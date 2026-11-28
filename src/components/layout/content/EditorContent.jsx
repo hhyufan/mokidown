@@ -21,7 +21,6 @@ import { Tooltip } from 'antd';
 import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 import useHistoryStore from '@store/useHistoryStore';
-import useThemeStore from '@store/useThemeStore';
 import useSnapshotStore from '@store/useSnapshotStore';
 import MonacoEditor from '@components/editor/LazyMonacoEditor';
 import FloatingToolbar from '@components/editor/FloatingToolbar';
@@ -56,20 +55,24 @@ const loadSnapshotModal = () => import('@components/overlays/SnapshotModal');
 import WebPageView from '@components/editor/WebPageView';
 
 function PluginDocsPage({ title }) {
-  const theme = useThemeStore((state) => state.theme);
+  const backgroundOn = useConfigStore((state) =>
+    Boolean(state.backgroundEnabled && state.backgroundImage),
+  );
   const frameRef = useRef(null);
-  const { syncFrameTheme } = usePreviewFrame(frameRef, { transparent: false });
+  const { syncFrameTheme, wallpaperProps } = usePreviewFrame(frameRef, { transparent: true });
   const url = new URL(`${import.meta.env.BASE_URL}docs/plugins/index.html`, document.baseURI);
-  url.searchParams.set('theme', theme);
+  if (backgroundOn) url.searchParams.set('transparent', '1');
   return (
-    <iframe
-      ref={frameRef}
-      onLoad={syncFrameTheme}
-      className="editor-content__builtin-html"
-      title={title}
-      src={url.href}
-      sandbox="allow-scripts allow-same-origin allow-downloads"
-    />
+    <div className="editor-content__builtin-html preview-wallpaper" {...wallpaperProps}>
+      <iframe
+        ref={frameRef}
+        onLoad={syncFrameTheme}
+        className="editor-content__builtin-html__frame"
+        title={title}
+        src={url.href}
+        sandbox="allow-scripts allow-same-origin allow-downloads"
+      />
+    </div>
   );
 }
 

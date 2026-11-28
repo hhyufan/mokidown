@@ -292,12 +292,23 @@
   }
 }
 .editor-content__builtin-html {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+.editor-content__builtin-html__frame {
   display: block;
   flex: 1;
   width: 100%;
+  min-width: 0;
   min-height: 0;
   border: 0;
-  background: var(--surface);
+  background: transparent;
 }
 
 .editor-content__html-surface {
