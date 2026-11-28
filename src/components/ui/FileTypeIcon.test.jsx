@@ -7,15 +7,18 @@ import FileTypeIcon from './FileTypeIcon';
 
 globalThis.React = React;
 
-vi.mock('@utils/materialIcons', () => ({
-  getMaterialIcons: () => ({
+vi.mock('@utils/materialIcons', () => {
+  const icons = {
     FileIcon: ({ fileName, isFolder, isExpanded, size, className }) => (
       <svg data-file-name={fileName} data-is-folder={String(Boolean(isFolder))} data-is-expanded={String(Boolean(isExpanded))} width={size} className={className} />
     ),
     Tree: () => <svg data-tree-icon="true" />,
-  }),
-  loadMaterialIcons: vi.fn(),
-}));
+  };
+  return {
+    getMaterialIcons: () => icons,
+    loadMaterialIcons: vi.fn(() => Promise.resolve(icons)),
+  };
+});
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
