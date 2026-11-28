@@ -22,7 +22,7 @@ npm run tauri build -- --app   # build the standalone editor EXE without an inst
 
 `npm run tauri:build` builds the branded React installer only; no MSI is built.
 `npm run tauri:build:nsis` and `npm run installer:bundle` run the same build.
-The result is `src-tauri/target/release/react/MokiDown_<version>_x64-setup.exe`.
+The default result is `src-tauri/target/release/react/MokiDown_<version>_x64-setup.exe`.
 The payload is embedded into one executable; no adjacent files are needed.
 Every package rebuilds the application so its version and updater settings match
 the installer. Reusing an older application binary is intentionally rejected.
@@ -51,11 +51,13 @@ use this certificate for their Windows executables. Unsigned local builds and
 downloads from a new publisher may trigger
 [Microsoft Defender SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation).
 
-Windows launches an EXE with Low integrity when the file inherits a Low label
-from its build directory. That process cannot write to ordinary user folders
-even when the user's ACL grants access. Set `MOKI_WINDOWS_OUTPUT_DIR` to an
-absolute path in an ordinary user folder to create the local build outputs there.
-Run the build from a regular PowerShell window.
+Windows runs a Low-labeled EXE at Low integrity, which prevents it from writing
+to ordinary user folders. When a local build directory has a Low label, the
+build automatically exports the installer and standalone EXE to
+`%USERPROFILE%\Downloads\MokiDown-build`. Open the EXE at the path printed by
+the build. Run the build from a regular PowerShell window so it can write there.
+Set `MOKI_WINDOWS_OUTPUT_DIR` to an absolute path to choose a different export
+directory. The build verifies the integrity of the final executables.
 
 ```powershell
 $env:MOKI_WINDOWS_OUTPUT_DIR = Join-Path $env:USERPROFILE 'Downloads/MokiDown-build'

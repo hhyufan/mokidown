@@ -1,11 +1,68 @@
 param(
     [Parameter(Mandatory)][string]$ExecutablePath,
     [ValidatePattern('^[a-fA-F0-9]{40}$')][string]$Thumbprint,
-    [switch]$VerifyOnly
+    [switch]$VerifyOnly,
+    [switch]$ReadIntegrity,
+    [switch]$RequireStandardIntegrity
 )
 
 $ErrorActionPreference = 'Stop'
 $executable = Get-Item -LiteralPath $ExecutablePath
+
+if ($ReadIntegrity -or $RequireStandardIntegrity) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+
+public static class WindowsExecutableIntegrity {
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetNamedSecurityInfo(string path, int objectType, int information,
+        IntPtr owner, IntPtr group, IntPtr dacl, out IntPtr label, out IntPtr descriptor);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool GetAce(IntPtr acl, int index, out IntPtr ace);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr LocalFree(IntPtr memory);
+
+    public static int Read(string path) {
+        const int FileObject = 1;
+        const int LabelSecurityInformation = 0x10;
+        const byte MandatoryLabelAce = 0x11;
+        const int MediumIntegrity = 0x2000;
+        IntPtr label, descriptor;
+        int error = GetNamedSecurityInfo(path, FileObject, LabelSecurityInformation,
+            IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, out label, out descriptor);
+        if (error != 0) throw new Win32Exception(error);
+        try {
+            if (label == IntPtr.Zero) return MediumIntegrity;
+            int count = (ushort)Marshal.ReadInt16(label, 4);
+            for (int index = 0; index < count; index++) {
+                IntPtr ace;
+                if (!GetAce(label, index, out ace)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                if (Marshal.ReadByte(ace) != MandatoryLabelAce) continue;
+                string sid = new SecurityIdentifier(IntPtr.Add(ace, 8)).Value;
+                return int.Parse(sid.Substring(sid.LastIndexOf('-') + 1));
+            }
+            return MediumIntegrity;
+        } finally {
+            LocalFree(descriptor);
+        }
+    }
+}
+'@
+    $integrity = [WindowsExecutableIntegrity]::Read($executable.FullName)
+    if ($ReadIntegrity) {
+        Write-Output $integrity
+        return
+    }
+    if ($integrity -lt 0x2000) {
+        throw "$($executable.FullName) has a Low integrity label. Build from a regular PowerShell window and choose a normal user output directory."
+    }
+}
+
 $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
 function Get-SdkTool([string]$name) {
     $tool = Get-ChildItem -Path (Join-Path $sdk "*/x64/$name") -File |

@@ -1,13 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
 const appOnly = args.includes('--app-only');
-const localOutput = process.env.MOKI_WINDOWS_OUTPUT_DIR?.trim();
+let localOutput = process.env.MOKI_WINDOWS_OUTPUT_DIR?.trim();
 if (localOutput && !path.isAbsolute(localOutput)) {
   throw new Error('MOKI_WINDOWS_OUTPUT_DIR must be an absolute Windows directory.');
 }
@@ -45,9 +46,10 @@ if (certificateThumbprint)
 const targetDirectory = path.resolve(root, process.env.CARGO_TARGET_DIR || 'src-tauri/target');
 const appOutput = path.join(targetDirectory, 'release');
 const appExecutable = path.join(appOutput, 'mokidown.exe');
+const releaseOutput = path.join(root, 'src-tauri/target/release/react');
+const mediumIntegrity = 0x2000;
 
-function checkExecutable(file, { verifyOnly = false } = {}) {
-  const signingArgs = certificateThumbprint ? ['-Thumbprint', certificateThumbprint] : [];
+function runExecutableTool(file, options, captureOutput = false) {
   const commandArgs = [
     '-NoProfile',
     '-NonInteractive',
@@ -57,17 +59,72 @@ function checkExecutable(file, { verifyOnly = false } = {}) {
     path.join(root, 'scripts/windows-executable.ps1'),
     '-ExecutablePath',
     file,
-    ...signingArgs,
-    ...(verifyOnly ? ['-VerifyOnly'] : []),
+    ...options,
   ];
-  const commandOptions = { stdio: 'inherit', windowsHide: true };
+  const commandOptions = {
+    stdio: captureOutput ? ['ignore', 'pipe', 'inherit'] : 'inherit',
+    encoding: 'utf8',
+    windowsHide: true,
+  };
   let result = spawnSync('pwsh.exe', commandArgs, commandOptions);
   if (result.error?.code === 'ENOENT') {
     result = spawnSync('powershell.exe', commandArgs, commandOptions);
   }
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`Could not validate Windows executable: ${file}`);
+  return result.stdout;
 }
+
+function readIntegrity(file) {
+  const value = runExecutableTool(file, ['-ReadIntegrity'], true).trim();
+  if (!/^\d+$/.test(value)) throw new Error(`Could not determine Windows integrity: ${file}`);
+  return Number(value);
+}
+
+function checkExecutable(file, { verifyOnly = false, requireStandardIntegrity = false } = {}) {
+  runExecutableTool(file, [
+    ...(certificateThumbprint ? ['-Thumbprint', certificateThumbprint] : []),
+    ...(verifyOnly ? ['-VerifyOnly'] : []),
+    ...(requireStandardIntegrity ? ['-RequireStandardIntegrity'] : []),
+  ]);
+}
+
+async function checkOutputDirectory(directory) {
+  const probe = path.join(directory, `.mokidown-output-${randomUUID()}.tmp`);
+  try {
+    await mkdir(directory, { recursive: true });
+    const handle = await open(probe, 'wx');
+    try {
+      if (readIntegrity(probe) < mediumIntegrity) {
+        throw new Error('New files receive a Low integrity label.');
+      }
+    } finally {
+      await handle.close();
+      await rm(probe, { force: true });
+    }
+  } catch (error) {
+    throw new Error(
+      `Cannot write a runnable executable to ${directory}. Run the build from a regular PowerShell window and set MOKI_WINDOWS_OUTPUT_DIR to a normal user directory. ${error.message}`,
+      { cause: error },
+    );
+  }
+}
+
+if (!localOutput) {
+  const defaultDirectories = appOnly ? [appOutput] : [appOutput, releaseOutput];
+  for (const directory of defaultDirectories) {
+    await mkdir(directory, { recursive: true });
+    if (readIntegrity(directory) < mediumIntegrity) {
+      if (/^(true|1)$/i.test(process.env.CI ?? '')) {
+        throw new Error(`CI output directory inherits a Low integrity label: ${directory}`);
+      }
+      localOutput = path.join(homedir(), 'Downloads', 'MokiDown-build');
+      console.log(`Windows launchable output: ${localOutput} (workspace output has Low integrity)`);
+      break;
+    }
+  }
+}
+if (localOutput) await checkOutputDirectory(localOutput);
 
 async function writeExecutable(source, destination, options) {
   await mkdir(path.dirname(destination), { recursive: true });
@@ -80,7 +137,7 @@ async function writeExecutable(source, destination, options) {
     } finally {
       await handle.close();
     }
-    checkExecutable(staging, options);
+    checkExecutable(staging, { ...options, requireStandardIntegrity: true });
     await rename(staging, destination);
   } finally {
     await rm(staging, { force: true });
@@ -97,9 +154,11 @@ run(
   ],
   { env: { ...process.env, CARGO_TARGET_DIR: targetDirectory } },
 );
-// Tauri signs the copy placed in NSIS, then restores the raw executable.
-checkExecutable(appExecutable);
 const standaloneOutput = localOutput ? path.join(localOutput, 'mokidown.exe') : appExecutable;
+// Tauri signs the copy placed in NSIS, then restores the raw executable.
+checkExecutable(appExecutable, {
+  requireStandardIntegrity: !path.relative(appExecutable, standaloneOutput),
+});
 if (path.relative(appExecutable, standaloneOutput)) {
   await writeExecutable(appExecutable, standaloneOutput, { verifyOnly: true });
 }
@@ -121,7 +180,6 @@ run(path.join(root, 'scripts/react-installer.mjs'), ['build', '--no-bundle'], {
 // The branded React installer is the only release artifact. The NSIS bundle
 // above is merely the payload embedded into it, so it stays where the bundler
 // writes it.
-const releaseOutput = path.join(root, 'src-tauri/target/release/react');
 const output = localOutput || releaseOutput;
 const destination = path.join(output, `MokiDown_${version}_x64-setup.exe`);
 // Rebuilding changes the signed bytes. Never leave an older signature/manifest
