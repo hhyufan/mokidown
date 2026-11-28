@@ -71,7 +71,11 @@ fn hand_over(app: &AppHandle) -> Result<(), String> {
 
 #[cfg(target_os = "macos")]
 pub fn suppress_startup_animation(app: &AppHandle) {
-    app.state::<StartupState>().0.lock().unwrap().animation_suppressed = true;
+    app.state::<StartupState>()
+        .0
+        .lock()
+        .unwrap()
+        .animation_suppressed = true;
     if let Some(splash) = app.get_webview_window("splash") {
         let _ = splash.close();
     }
@@ -90,12 +94,23 @@ pub async fn request_startup_splash(
         let handle = app.clone();
         app.run_on_main_thread(move || {
             if is_after_update_launch()
-                || !handle.state::<StartupState>().0.lock().unwrap().can_show_splash()
+                || !handle
+                    .state::<StartupState>()
+                    .0
+                    .lock()
+                    .unwrap()
+                    .can_show_splash()
                 || handle.get_webview_window("splash").is_some()
             {
                 return;
             }
-            let Some(config) = handle.config().app.windows.iter().find(|config| config.label == "splash") else {
+            let Some(config) = handle
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|config| config.label == "splash")
+            else {
                 return;
             };
             let result = tauri::WebviewWindowBuilder::from_config(&handle, config)
@@ -103,7 +118,8 @@ pub async fn request_startup_splash(
             if let Err(error) = result {
                 log::warn!("[startup] Could not create splash window: {error}");
             }
-        }).map_err(|error| error.to_string())?;
+        })
+        .map_err(|error| error.to_string())?;
     }
     #[cfg(not(desktop))]
     let _ = app;
@@ -112,12 +128,7 @@ pub async fn request_startup_splash(
 
 #[cfg(not(target_os = "android"))]
 fn request_handover(app: AppHandle) {
-    let scheduled = app
-        .state::<StartupState>()
-        .0
-        .lock()
-        .unwrap()
-        .schedule();
+    let scheduled = app.state::<StartupState>().0.lock().unwrap().schedule();
     if !scheduled {
         return;
     }
@@ -141,7 +152,9 @@ pub fn install_watchdog(app: &AppHandle) {
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs(10));
             if is_starting(&handle) {
-                log::warn!("[startup] Workspace is still preparing its first frame after 10 seconds");
+                log::warn!(
+                    "[startup] Workspace is still preparing its first frame after 10 seconds"
+                );
             }
         });
     }
@@ -160,7 +173,13 @@ pub fn splash_ready(
     }
     #[cfg(not(target_os = "android"))]
     {
-        if !app.state::<StartupState>().0.lock().unwrap().can_show_splash() {
+        if !app
+            .state::<StartupState>()
+            .0
+            .lock()
+            .unwrap()
+            .can_show_splash()
+        {
             return Ok(());
         }
         let background = if dark { (18, 18, 18) } else { (245, 245, 247) };

@@ -1982,7 +1982,9 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .enable_macos_default_menu(false)
         .plugin(webview_defaults::plugin())
-        .manage(startup::StartupState::new(!launch_markdown_paths().is_empty()))
+        .manage(startup::StartupState::new(
+            !launch_markdown_paths().is_empty(),
+        ))
         .manage(reader::ReaderState::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
