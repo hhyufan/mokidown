@@ -1,14 +1,76 @@
 import { test, expect } from '@playwright/test';
 
+for (const viewMode of ['split', 'preview']) {
+  const startupAnimation = viewMode === 'split';
+  test(`native handover includes restored Markdown in ${viewMode} mode with startup animation ${startupAnimation ? 'on' : 'off'}`, async ({ page }) => {
+    await page.addInitScript(({ mode, startupAnimation }) => {
+      const paths = ['/inactive.md', '/startup.md'];
+      localStorage.setItem('mokidown-config', JSON.stringify({ state: { autoSave: false, startupAnimation }, version: 0 }));
+      localStorage.setItem('mokidown-editor', JSON.stringify({ state: {
+        viewMode: mode, sidebarVisible: false,
+      }, version: 0 }));
+      localStorage.setItem('mokidown-session', JSON.stringify({
+        version: 1, activeTabId: paths[1],
+        tabs: paths.map((id) => ({ id, path: id, name: id.slice(1), ext: 'md' })),
+      }));
+      const reads = [];
+      let splashRequested = false;
+      let callbackId = 0;
+      window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+      window.__TAURI_INTERNALS__ = {
+        metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        transformCallback: () => ++callbackId,
+        unregisterCallback() {},
+        invoke: async (command, args = {}) => {
+          if (command === 'request_startup_splash') splashRequested = true;
+          if (command === 'read_file_content') {
+            reads.push(args.path);
+            if (!paths.includes(args.path)) return { success: false };
+            return { success: true, content: '# Startup note\n\n- [x] restored\n\n```js\nconst ready = true;\n```' };
+          }
+          if (command === 'main_window_ready') {
+            const preview = document.querySelector('.md-preview');
+            const task = preview?.querySelector('[role="checkbox"], input[type="checkbox"], [data-checked]');
+            window.workspaceAtHandover = {
+              firstRead: reads[0],
+              splashRequested,
+              heading: preview?.querySelector('h1')?.textContent,
+              rendered: Boolean(preview?.getBoundingClientRect().height),
+              codeHighlighted: Boolean(preview?.querySelector('pre .token.keyword, .cm-line span')),
+              checked: task?.checked === true || task?.getAttribute('aria-checked') === 'true' ||
+                task?.getAttribute('data-checked') === 'true',
+              sourceHighlighted: Boolean(document.querySelector('.monaco-editor .view-lines span[class^="mtk"]')),
+              fontsReady: document.fonts.status === 'loaded',
+            };
+          }
+          if (command.startsWith('plugin:event|')) return ++callbackId;
+          if (command.startsWith('is_')) return false;
+          if (['reader_bootstrap', 'read_recovery_snapshot', 'git_file_history', 'git_repository', 'git_status'].includes(command)) return null;
+          if (['get_cli_args', 'history_list', 'list_language_plugins', 'read_runtime_logs', 'reader_editor_handover'].includes(command)) return [];
+          return true;
+        },
+      };
+    }, { mode: viewMode, startupAnimation });
+    await page.goto('/');
+    await expect.poll(() => page.evaluate(() => window.workspaceAtHandover), { timeout: 15000 })
+      .toEqual({
+        firstRead: '/startup.md', splashRequested: startupAnimation, heading: 'Startup note', rendered: true, codeHighlighted: true,
+        checked: true, sourceHighlighted: viewMode === 'split', fontsReady: true,
+      });
+  });
+}
+
 test('packaged application resumes a saved document and keeps its viewport across reload', async ({ page }) => {
   await page.addInitScript(() => {
-    if (localStorage.getItem('mokidown-session')) return;
     const content = '# Resumed document\n\n' + 'Paragraph\n\n'.repeat(120);
-    localStorage.setItem('mokidown-external-docs', JSON.stringify({ state: { docs: {
-      'guest::a': { fileId: 'a', ownerUserId: 'guest', name: 'a.md', content },
-    } }, version: 0 }));
-    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, activeTabId: 'external-a',
-      tabs: [{ id: 'external-a', name: 'a.md', path: '', externalFileId: 'a', ext: 'md' }] }));
+    const saved = JSON.parse(localStorage.getItem('mokidown-session') || 'null');
+    if (saved) {
+      saved.tabs[0].content = content;
+      localStorage.setItem('mokidown-session', JSON.stringify(saved));
+      return;
+    }
+    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, activeTabId: 'a',
+      tabs: [{ id: 'a', name: 'a.md', path: '', content, ext: 'md' }] }));
     localStorage.setItem('mokidown-editor', JSON.stringify({ state: { viewMode: 'split', sidebarVisible: false, splitRatio: 0.6 }, version: 0 }));
     localStorage.setItem('mokidown-config', JSON.stringify({ state: { autoSave: false }, version: 0 }));
   });

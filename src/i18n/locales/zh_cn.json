@@ -224,6 +224,8 @@
   "settings.general.languageDesc": "界面显示语言。",
   "settings.general.startup": "启动时加载上次文件",
   "settings.general.startupDesc": "应用启动时加载上次打开的文件。",
+  "settings.general.startupAnimation": "启动动画",
+  "settings.general.startupAnimationDesc": "直接启动 MokiDown 时播放动画。通过关联文件打开时跳过动画。",
   "settings.general.workspacePath": "工作区路径",
   "settings.general.workspacePathDesc": "默认文件浏览的工作区目录。",
   "settings.appearance.previewFontSizeDesc": "预览区域的字体大小（px）。关闭联动后可单独调整。",

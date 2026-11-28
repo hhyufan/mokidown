@@ -261,8 +261,7 @@ pub async fn reader_bootstrap(
     {
         return Ok(Some(document));
     }
-    let cwd = std::env::current_dir().ok();
-    let paths = crate::collect_markdown_paths(std::env::args().skip(1), cwd.as_deref());
+    let paths = crate::launch_markdown_paths();
     let mut paths = paths.into_iter();
     let Some(first) = paths.next() else {
         return Ok(None);

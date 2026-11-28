@@ -35,6 +35,7 @@
       },
       {
         "label": "splash",
+        "create": false,
         "title": "MokiDown",
         "url": "splash/index.html",
         "width": 640,

@@ -88,6 +88,14 @@ describe('device-local settings isolation', () => {
     });
   });
 
+  it('includes startup animation in local settings only', () => {
+    applySettingsSnapshot({ startupAnimation: false });
+    expect(getLocalSettingsSnapshot({ includeDeviceLocal: true }).startupAnimation).toBe(false);
+    expect(getLocalSettingsSnapshot()).not.toHaveProperty('startupAnimation');
+    applySettingsSnapshot({ startupAnimation: true }, { includeDeviceLocal: false });
+    expect(useConfigStore.getState().startupAnimation).toBe(false);
+  });
+
   it('preserves welcome preferences and retires legacy companion settings', () => {
     applySettingsSnapshot({
       mokiDisplay: 'invalid',

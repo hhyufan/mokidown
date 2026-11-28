@@ -2,7 +2,7 @@ import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 
 import { readFileContent, startFileWatching, isSafUri } from '@utils/tauriApi';
-import { isMarkdownPath, loadMilkdownEditor } from '@utils/editorRendererBoot';
+import { prepareWorkspaceRenderer } from '@utils/editorRendererBoot';
 import { rememberDiskBaseline } from './localFileGuard';
 import {
   restoreDocumentViewStates,
@@ -65,20 +65,23 @@ export function restoreEditorSession() {
       restoreDocumentViewStates(savedAtBoot.views);
       const { tabs: initialTabs, viewMode } = useEditorStore.getState();
       const active = savedAtBoot.tabs.find((tab) => tab?.id === savedAtBoot.activeTabId);
-      if (!savedAtBoot.settingsActive && viewMode === 'preview' && isMarkdownPath(active?.name)) {
-        void loadMilkdownEditor().catch(() => {});
-      }
+      void prepareWorkspaceRenderer(active, viewMode, savedAtBoot.settingsActive)
+        .catch((error) => console.warn('[session] Could not preload the active renderer:', error));
       const tabs = new Array(savedAtBoot.tabs.length);
+      const activeIndex = savedAtBoot.tabs.indexOf(active);
+      const order = tabs.keys();
+      // The active document gets the first read; the tab strip keeps its saved order.
+      const activeRead = activeIndex >= 0 ? loadTab(active) : null;
       // Bound native reads; Promise.all preserves order through indexed results.
-      let next = 0;
       await Promise.all(
-        Array.from({ length: Math.min(4, tabs.length) }, async () => {
-          while (next < tabs.length) {
-            const index = next++;
+        Array.from({ length: Math.min(activeRead ? 3 : 4, tabs.length) }, async () => {
+          for (const index of order) {
+            if (index === activeIndex) continue;
             tabs[index] = await loadTab(savedAtBoot.tabs[index]);
           }
         }),
       );
+      if (activeRead) tabs[activeIndex] = await activeRead;
       useEditorStore
         .getState()
         .restoreSessionTabs(tabs.filter(Boolean), savedAtBoot.activeTabId, initialTabs);

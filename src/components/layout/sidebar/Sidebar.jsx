@@ -471,6 +471,8 @@ function Sidebar({ onOpenSettings }) {
   const gitVisible = Boolean(
     directory && gitWorkspace?.directory === directory && gitWorkspace.available,
   );
+  const gitPending = directory && window.__TAURI_INTERNALS__ && !isAndroidRuntime() &&
+    gitWorkspace?.directory !== directory;
   const setSidebarView = useEditorStore((s) => s.setSidebarView);
   const activeTab = useEditorStore((s) => s.tabs.find((tab) => tab.id === s.activeTabId));
   const sidebarWidth = useEditorStore((s) => s.sidebarWidth);
@@ -509,6 +511,8 @@ function Sidebar({ onOpenSettings }) {
   );
   const handleCheckUpdates = () => useUpdateStore.getState().check();
   const [appVersion, setAppVersion] = useState('');
+  const [versionReady, setVersionReady] = useState(() => !canCheckUpdates());
+  const [animateViewChange, setAnimateViewChange] = useState(false);
 
   // 底栏版本号取运行时的实际版本（tauri.conf.json 的 version），
   // 而不是源码里写死的字符串——否则升级后界面仍显示旧号。
@@ -519,7 +523,8 @@ function Sidebar({ onOpenSettings }) {
       .then((version) => {
         if (!cancelled) setAppVersion(version);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setVersionReady(true); });
     return () => {
       cancelled = true;
     };
@@ -568,6 +573,7 @@ function Sidebar({ onOpenSettings }) {
     <aside
       className={cn('sidebar', !sidebarVisible && 'sidebar--hidden')}
       inert={!sidebarVisible ? '' : undefined}
+      data-startup-pending={sidebarVisible && (pending || gitPending || !versionReady) ? '' : undefined}
       style={{
         '--sidebar-width': `${sidebarWidth}px`,
         '--sidebar-min-width': `${sidebarMinWidth}px`,
@@ -585,12 +591,15 @@ function Sidebar({ onOpenSettings }) {
       <SidebarTabs
         items={tabs}
         activeId={effectiveView}
-        onChange={setSidebarView}
+        onChange={(view) => {
+          setAnimateViewChange(true);
+          setSidebarView(view);
+        }}
         onMinWidthChange={setSidebarMinWidth}
         renderIcon={SidebarTabIcon}
       />
 
-      <div key={effectiveView} className="sidebar__content sidebar__content--enter">
+      <div key={effectiveView} className={cn('sidebar__content', animateViewChange && 'sidebar__content--enter')}>
         {effectiveView === 'knowledge' && (
           <div className="knowledge-tree__list">
             {trees.map((tree) => (

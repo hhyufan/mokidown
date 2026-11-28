@@ -15,23 +15,23 @@ import { prepareMonacoHighlighting } from './monacoShikiAssets';
  *
  * @returns {Promise<void>} 准备完成后的 Promise。
  */
-export function prepareMonacoRuntime() {
+export function prepareMonacoRuntime(language) {
   // Start fetching and parsing TextMate assets while Monaco loads in production.
-  if (import.meta.env.PROD) void prepareMonacoHighlighting().catch(() => {});
+  if (import.meta.env.PROD) void prepareMonacoHighlighting(language).catch(() => {});
   // Keep this import dynamic so Monaco stays outside the entry chunk.
-  return import('./monacoShiki').then(({ initMonacoShiki }) => initMonacoShiki());
+  return import('./monacoShiki').then(({ initMonacoShiki }) => initMonacoShiki(language));
 }
 
 let editorLoad = null;
 let loadedEditor = null;
 
 /** Start at application boot, and share the result with every editor mount. */
-export function preloadMonacoEditor() {
+export function preloadMonacoEditor(language) {
   if (!editorLoad) {
     // Importing the component does not create an editor. Load its code alongside
     // the highlighter, but expose it only after themes and tokenizers are ready.
     editorLoad = Promise.all([
-      prepareMonacoRuntime(),
+      prepareMonacoRuntime(language),
       import('../components/editor/MonacoEditor'),
     ]).then(([, module]) => {
       loadedEditor = module.default;

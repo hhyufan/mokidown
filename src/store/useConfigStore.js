@@ -26,6 +26,7 @@ const DEVICE_LOCAL_CONFIG_KEYS = new Set([
   // 键位取决于本机键盘布局与外接键盘，跨设备同步会把别人机器上的手感带过来。
   'hotkeys',
   'restoreLastSession',
+  'startupAnimation',
   // 品牌标识属于本机外观偏好，不必跟着账号同步到其它设备。
 ]);
 const initialLanguage = readInitialLanguage();
@@ -78,6 +79,7 @@ const useConfigStore = create(
       autoSave: true,
       // 启动时是否恢复上次打开的标签与视图状态。
       restoreLastSession: true,
+      startupAnimation: true,
       workspacePath: '',
       gitExecutablePath: '',
       settingsDocumentDirectory: '',

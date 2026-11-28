@@ -72,6 +72,7 @@ export function getLocalSettingsSnapshot({ includeDeviceLocal = false } = {}) {
     snapshot.backgroundTransparency = { ...config.backgroundTransparency };
     snapshot.hotkeys = { ...config.hotkeys };
     snapshot.restoreLastSession = config.restoreLastSession !== false;
+    snapshot.startupAnimation = config.startupAnimation !== false;
     // settingsDocumentDirectory 与 imageUploadRule 分别由配置目录和
     // image-host.jsonc 管理，写入快照会自指或覆盖独立文件，因此不包含。
   }
@@ -161,6 +162,9 @@ export function applySettingsSnapshot(snapshot = {}, { includeDeviceLocal = true
           : (useConfigStore.getState().htmlPreviewPort ?? 0),
       ...(includeDeviceLocal
         ? {
+            ...(typeof snapshot.startupAnimation === 'boolean'
+              ? { startupAnimation: snapshot.startupAnimation }
+              : {}),
             ...(snapshot.htmlPreviewLiveReload !== undefined
               ? { htmlPreviewLiveReload: snapshot.htmlPreviewLiveReload !== false }
               : {}),

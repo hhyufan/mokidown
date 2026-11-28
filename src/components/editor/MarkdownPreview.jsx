@@ -354,20 +354,20 @@ function makeHeading(tag, foldControl) {
  * @returns {JSX.Element} 解析后的图片元素。
  */
 function MarkdownImage({ src, alt, documentPath, ...props }) {
-  const [resolvedSrc, setResolvedSrc] = useState(src);
+  const [resolved, setResolved] = useState(null);
+  const ready = resolved?.source === src && resolved?.documentPath === documentPath;
 
   useEffect(() => {
     let objectUrl = null;
     let cancelled = false;
 
-    setResolvedSrc(src);
     loadMarkdownImageSrc(src, documentPath).then((result) => {
       if (cancelled) {
         if (result.objectUrl) URL.revokeObjectURL(result.objectUrl);
         return;
       }
       objectUrl = result.objectUrl;
-      setResolvedSrc(result.src || src);
+      setResolved({ source: src, documentPath, url: result.src || src });
     });
 
     return () => {
@@ -376,7 +376,10 @@ function MarkdownImage({ src, alt, documentPath, ...props }) {
     };
   }, [documentPath, src]);
 
-  return <img src={resolvedSrc} alt={alt || ''} loading="lazy" {...props} />;
+  return (
+    <img src={ready ? resolved.url : src} alt={alt || ''} loading="lazy"
+      data-startup-pending={ready ? undefined : ''} {...props} />
+  );
 }
 
 // 较重的 Markdown 解析与 VDOM 构建被隔离到独立的 `memo` 组件中，避免主题
@@ -648,26 +651,39 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   /**
    * 在浏览器空闲时间内分批执行 Prism 高亮，并在完成后补挂语言标签。
    */
-  const scheduleHighlight = useCallback(() => {
+  const scheduleHighlight = useCallback((paintViewport = false) => {
     const container = containerRef.current;
     if (!container) return;
 
     cancelHighlightJob();
 
     const pending = [];
+    const viewport = paintViewport ? container.getBoundingClientRect() : null;
+    const highlight = (element) => {
+      try {
+        Prism.highlightElement(element);
+      } catch (_) {
+        // Leave the original text visible when a grammar rejects this block.
+      }
+    };
     container.querySelectorAll('pre > code[class*="language-"]').forEach((codeEl) => {
       // 若首层子节点已经是 Prism token，说明这个代码块已高亮完成；只有正文
       // 真正变化时，React 才会重置 `code` 节点的子内容。
       if (codeEl.querySelector(':scope > .token')) return;
       // Mermaid 由专门的 `MermaidRenderer` 处理，这里不走 Prism 高亮。
       if (codeEl.classList.contains('language-mermaid')) return;
-      pending.push(codeEl);
+      const box = viewport && codeEl.getBoundingClientRect();
+      if (box && box.height && box.bottom > viewport.top && box.top < viewport.bottom) {
+        highlight(codeEl);
+      } else {
+        pending.push(codeEl);
+      }
     });
 
-    if (pending.length === 0) {
+    if (paintViewport || pending.length === 0) {
       addLangTags(container);
-      return;
     }
+    if (pending.length === 0) return;
 
     let i = 0;
     const work = (deadline) => {
@@ -676,12 +692,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
         deadline.didTimeout || (deadline.timeRemaining && deadline.timeRemaining() > 4);
 
       while (i < pending.length && hasTime()) {
-        const el = pending[i++];
-        try {
-          Prism.highlightElement(el);
-        } catch (_) {
-          // 单个代码块语法异常不应打断整批高亮任务。
-        }
+        highlight(pending[i++]);
       }
 
       if (i < pending.length) {
@@ -693,18 +704,6 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
 
     idleJobRef.current = requestIdle(work, { timeout: 500 });
   }, [addLangTags, cancelHighlightJob]);
-
-  // 延迟渲染提交后，再在下一帧补挂代码高亮，确保目标 DOM 已稳定。
-  useEffect(() => {
-    let raf = requestAnimationFrame(() => {
-      raf = 0;
-      scheduleHighlight();
-    });
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-      cancelHighlightJob();
-    };
-  }, [content, scheduleHighlight, cancelHighlightJob]);
 
   useEffect(() => {
     if (!visible) return undefined;
@@ -937,8 +936,13 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
 
   const isStale = isAnalyzing || content !== processedContent;
   useLayoutEffect(() => {
-    if (!isStale) onReady?.();
-  }, [isStale, onReady]);
+    if (isStale) return;
+    if (visible) scheduleHighlight(true);
+    onReady?.();
+    // Component changes can replace the React Markdown tree even when its
+    // source is identical (for example, when the split pane is resized).
+    return cancelHighlightJob;
+  }, [cancelHighlightJob, components, content, foldedRanges, isStale, onReady, scheduleHighlight, visible]);
   const fontSize = previewZoomSync ? editorFontSize : previewFontSize || editorFontSize;
   const lineHeight = previewZoomSync ? editorLineHeight : previewLineHeight || editorLineHeight;
 

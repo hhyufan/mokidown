@@ -33,7 +33,9 @@ import { useResponsiveLayout } from '@hooks/useResponsiveLayout';
 import usePreviewFrame from '@hooks/usePreviewFrame';
 import { startContentTransition } from '@hooks/useContentTransition';
 import { lazyWithRetry } from '@utils/lazyWithRetry';
-import { MilkdownEditor, loadHistoryDiffView } from '@utils/editorRendererBoot';
+import {
+  HtmlFilePreview, MarkdownPreview, MilkdownEditor, SettingsPage, TreeEditor, loadHistoryDiffView,
+} from '@utils/editorRendererBoot';
 import { registerEditorPaneTransition } from '@utils/editorPaneTransition';
 import { externalLink, openEditorLink } from '@utils/editorLinks';
 import { createAppHotkeyHandlers } from '@utils/hotkeyCommands';
@@ -42,17 +44,14 @@ import {
   bindMarkdownFolding,
   bindMarkdownScroll,
   toggleMonacoSection,
+  prepareMonacoViewport,
 } from '@components/editor/markdownSplitSync';
 import './editor-content.scss';
 import WelcomeScreen from '@components/moki/WelcomeScreen';
 
 // Markdown 相关渲染器保持在懒加载边界之后，确保非 Markdown 文件仍然走
 // 轻量的 Monaco 路径；纯预览模式使用可编辑的所见即所得，分栏预览则只读。
-const MarkdownPreview = lazyWithRetry(() => import('@components/editor/MarkdownPreview'));
-const TreeEditor = lazyWithRetry(() => import('@components/editor/TreeEditor'));
 const HistoryDiffView = lazy(loadHistoryDiffView);
-const HtmlFilePreview = lazyWithRetry(() => import('@components/editor/HtmlFilePreview'));
-const SettingsPage = lazyWithRetry(() => import('@components/overlays/SettingsModal'));
 const loadSnapshotModal = () => import('@components/overlays/SnapshotModal');
 import WebPageView from '@components/editor/WebPageView';
 
@@ -327,7 +326,7 @@ function resolveZoomTarget(target, { viewMode, isMarkdown }) {
  * 根据当前文件类型与视图模式渲染编辑区、预览区或分栏布局，并监听缩放、
  * 触控手势和分栏拖拽等主工作区行为。
  */
-function EditorContent() {
+function EditorContent({ onStartupReady }) {
   const { t } = useTranslation();
   const tabs = useEditorStore((s) => s.tabRenderList);
   const activeTabId = useEditorStore((s) => s.activeTabId);
@@ -400,6 +399,8 @@ function EditorContent() {
   const [markdownPreviewReady, setMarkdownPreviewReady] = useState(false);
   const [markdownPreviewTab, setMarkdownPreviewTab] = useState(null);
   const [readyEditors, setReadyEditors] = useState(() => new Set());
+  const [settingsRendered, setSettingsRendered] = useState(false);
+  const markSettingsReady = useCallback(() => setSettingsRendered(true), []);
   const visitedEditors = useRef(new Set());
   const lastSingleMode = useRef('edit');
   // 网页分屏：右侧直接展示链接，不依赖 Markdown 预览的就绪状态。
@@ -806,38 +807,45 @@ function EditorContent() {
   );
   useLayoutEffect(() => registerEditorPaneTransition(transitionWorkspace), [transitionWorkspace]);
 
+  const workspaceReady =
+    (!showMonaco || Boolean(splitEditor?.getModel())) &&
+    (!(showEditablePreview || showSplitTree) || readyEditors.has(activeTabId)) &&
+    (!showHtmlPreview || htmlPreviewTab === activeTabId) &&
+    (!showWorkspace || !splitRequested || !isMarkdown || isWebSplit ||
+      (isSplit && markdownPreviewTab === activeTabId));
+  const monacoStartup = useRef(null);
+  const startupReported = useRef(false);
+  useLayoutEffect(() => {
+    if (startupReported.current || !showMonaco || !splitEditor?.getModel()) return;
+    monacoStartup.current = prepareMonacoViewport(splitEditor);
+  }, [activeTabId, showMonaco, splitEditor]);
   useLayoutEffect(() => {
     const pending = workspaceTransition.current;
     if (!pending?.resolve) return;
-    const ready =
-      (!showMonaco || splitEditor) &&
-      (!(showEditablePreview || showSplitTree) || readyEditors.has(activeTabId)) &&
-      (!showHtmlPreview || htmlPreviewTab === activeTabId) &&
-      (!showWorkspace ||
-        !splitRequested ||
-        !isMarkdown ||
-        isWebSplit ||
-        markdownPreviewTab === activeTabId);
-    if (activeTabId !== pending.id || viewMode !== pending.mode || ready) {
+    if (activeTabId !== pending.id || viewMode !== pending.mode || workspaceReady) {
       clearTimeout(pending.timer);
       pending.resolve();
       pending.resolve = null;
     }
+  }, [activeTabId, viewMode, workspaceReady]);
+
+  useEffect(() => {
+    if (startupReported.current || !onStartupReady || !workspaceReady ||
+        ((isSettings || isSettingsSplit) && !settingsRendered)) {
+      return undefined;
+    }
+    let cancelled = false;
+    const pending = showMonaco ? monacoStartup.current : null;
+    void Promise.resolve(pending).then(() => {
+      if (!cancelled) {
+        startupReported.current = true;
+        onStartupReady();
+      }
+    });
+    return () => { cancelled = true; };
   }, [
-    activeTabId,
-    viewMode,
-    htmlPreviewTab,
-    isMarkdown,
-    isWebSplit,
-    markdownPreviewTab,
-    readyEditors,
-    showEditablePreview,
-    showHtmlPreview,
-    showMonaco,
-    showSplitTree,
-    showWorkspace,
-    splitEditor,
-    splitRequested,
+    activeTabId, isSettings, isSettingsSplit, onStartupReady, settingsRendered,
+    showMonaco, splitEditor, workspaceReady,
   ]);
 
   // Keep mounted iframes in the same DOM order when the tab strip is reordered.
@@ -871,6 +879,7 @@ function EditorContent() {
         (isSettings ? (
           <Suspense fallback={<PreviewFallback />}>
             <SettingsPage />
+            <RendererReady onReady={markSettingsReady} />
           </Suspense>
         ) : isPluginDocs ? (
           <PluginDocsPage title={activeTabMeta.name} />
@@ -1091,6 +1100,7 @@ function EditorContent() {
                   <div className="editor-content__preview editor-content__preview--half editor-content__settings-split">
                     <Suspense fallback={<PreviewFallback />}>
                       <SettingsPage side />
+                      <RendererReady onReady={markSettingsReady} />
                     </Suspense>
                   </div>
                 ) : (

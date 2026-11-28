@@ -132,7 +132,7 @@ function withMgtreeRules(themeName, monacoTheme) {
  *
  * @returns {Promise<void>} 注册完成（或失败并已上报）后解析。
  */
-export function initMonacoShiki() {
+export function initMonacoShiki(language) {
   disableBundledLanguageServices(monaco);
   if (runtime.ready) return Promise.resolve();
   if (runtime.promise) return runtime.promise;
@@ -141,14 +141,30 @@ export function initMonacoShiki() {
     try {
       registerMgtreeLanguage(monaco);
 
-      const { highlighter, adapter } = await prepareMonacoHighlighting();
+      const { highlighter, adapter, loaded, providers, loadLanguage } =
+        await prepareMonacoHighlighting(language);
       const { shikiToMonaco, textmateThemeToMonacoTheme } = adapter;
 
       // Patch a private, writable API first. A partial bootstrap failure must not
       // leave Monaco's public create/setTheme methods calling an unloaded theme.
       const shikiEditor = { ...monaco.editor, create: runtime.create, setTheme: runtime.setTheme };
-      const shikiHost = { editor: shikiEditor, languages: monaco.languages };
-      shikiToMonaco(highlighter, shikiHost);
+      // Let the adapter build every real tokenizer while only resolving the
+      // first document's grammar. Monaco loads the others on first use.
+      const shikiLanguages = {
+        getLanguages: monaco.languages.getLanguages,
+        setTokensProvider(id, provider) {
+          if (loaded.has(id)) return monaco.languages.setTokensProvider(id, provider);
+          return monaco.languages.registerTokensProviderFactory(id, {
+            async create() {
+              await loadLanguage(id);
+              return provider;
+            },
+          });
+        },
+      };
+      shikiToMonaco({
+        ...highlighter, getLoadedLanguages: () => [...providers],
+      }, { editor: shikiEditor, languages: shikiLanguages });
 
       // 给已加载的主题合并 mgtree 规则，再提交安全的公共方法。
       for (const themeName of [LIGHT_THEME_NAME, DARK_THEME_NAME]) {

@@ -85,6 +85,7 @@ test('native windows start hidden and splash assets load under the production CS
   const main = config.app.windows.find((window) => window.label === 'main');
   const card = config.app.windows.find((window) => window.label === 'splash');
   assert.equal(main.visible, false);
+  assert.equal(card.create, false);
   assert.equal(card.visible, false);
   assert.equal(card.focus, false);
   assert.equal(card.skipTaskbar, true);

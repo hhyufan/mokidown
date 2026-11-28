@@ -3,14 +3,21 @@ import { shikiToMonaco } from '@shikijs/monaco';
 
 const mock = vi.hoisted(() => ({
   editor: { create: vi.fn(), setTheme: vi.fn(), defineTheme: vi.fn() },
-  languages: { getLanguages: () => [], setTokensProvider: vi.fn() },
+  languages: {
+    getLanguages: vi.fn(() => []),
+    setTokensProvider: vi.fn(),
+    registerTokensProviderFactory: vi.fn(),
+  },
   createHighlighter: vi.fn(),
   highlighter: null,
   nativeCreate: null,
   nativeSetTheme: null,
 }));
 vi.mock('monaco-editor', () => ({ editor: mock.editor, languages: mock.languages }));
-vi.mock('shiki', () => ({ createHighlighter: mock.createHighlighter }));
+vi.mock('shiki', () => ({
+  createHighlighter: mock.createHighlighter,
+  bundledLanguagesInfo: [{ id: 'javascript', aliases: ['js'] }, { id: 'rust', aliases: ['rs'] }],
+}));
 vi.mock('./mgtreeLanguage', () => ({ registerMgtreeLanguage: vi.fn(), treeTokenRules: () => [] }));
 // The standalone editor runtime must not pull in the application's store graph.
 vi.mock('@store/useLspStore', () => {
@@ -23,6 +30,7 @@ beforeEach(() => {
   delete mock.editor[Symbol.for('mokidown.monaco.shiki.runtime')];
   mock.nativeCreate = mock.editor.create = vi.fn(() => ({ dispose: vi.fn() }));
   mock.nativeSetTheme = mock.editor.setTheme = vi.fn();
+  mock.languages.getLanguages.mockReturnValue([]);
   document.documentElement.dataset.theme = 'light';
   const themes = {
     'one-light': { type: 'light', rules: [], colors: { 'minimap.background': '#ffffff' } },
@@ -43,6 +51,21 @@ beforeEach(() => {
   mock.createHighlighter.mockResolvedValue(mock.highlighter);
 });
 afterEach(() => vi.restoreAllMocks());
+
+it('prepares the first code language and loads another real grammar on demand', async () => {
+  mock.languages.getLanguages.mockReturnValue([{ id: 'javascript' }, { id: 'rust' }]);
+  mock.highlighter.getLoadedLanguages = () => ['javascript'];
+  mock.highlighter.loadLanguage = vi.fn().mockResolvedValue(undefined);
+  const runtime = await import('./monacoShiki');
+  await runtime.initMonacoShiki('javascript');
+  expect(mock.createHighlighter).toHaveBeenCalledWith(expect.objectContaining({ langs: ['javascript'] }));
+  expect(mock.languages.setTokensProvider).toHaveBeenCalledWith('javascript', expect.any(Object));
+  const [id, factory] = mock.languages.registerTokensProviderFactory.mock.calls[0];
+  expect(id).toBe('rust');
+  expect(mock.highlighter.loadLanguage).not.toHaveBeenCalled();
+  expect(await factory.create()).toEqual(expect.objectContaining({ tokenize: expect.any(Function) }));
+  expect(mock.highlighter.loadLanguage).toHaveBeenCalledWith('rust');
+});
 
 it('normalizes built-in theme aliases for the real Shiki adapter and editor creation', async () => {
   const runtime = await import('./monacoShiki');

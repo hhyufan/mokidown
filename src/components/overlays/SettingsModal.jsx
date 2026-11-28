@@ -409,7 +409,7 @@ function SettingsPage({ side = false }) {
               .filter((key) => sectionForSettingKey(key) === section)
               .filter(
                 (key) =>
-                  (native || !key.startsWith('workspaceDiff.')) &&
+                  (native || (!key.startsWith('workspaceDiff.') && key !== 'settings.general.startupAnimation')) &&
                   (windows || key !== 'settings.general.externalFileDrag'),
               );
             return rows.flatMap((key) => {
@@ -688,6 +688,18 @@ function SettingsPage({ side = false }) {
                       onChange={(v) => handleChange('restoreLastSession', v)}
                     />
                   </SettingRow>
+                  {native && (
+                    <SettingRow
+                      label={t('settings.general.startupAnimation')}
+                      desc={t('settings.general.startupAnimationDesc')}
+                    >
+                      <Switch
+                        aria-label={t('settings.general.startupAnimation')}
+                        checked={config.startupAnimation !== false}
+                        onChange={(value) => handleChange('startupAnimation', value)}
+                      />
+                    </SettingRow>
+                  )}
                 </div>
               )}
 

@@ -57,7 +57,7 @@ function OutlineView() {
   }, [activeTabId]);
   const content = useEditorBufferContent(activeTabId, fallback, 320);
   const [collapsed, setCollapsed] = useState({});
-  const { value: items } = useMarkdownAnalysis(activeTabId, content, 'outline');
+  const { value: items, pending } = useMarkdownAnalysis(activeTabId, content, 'outline');
 
   const headings = useMemo(() => items.filter((it) => it.type === 'heading'), [items]);
   const minLevel = useMemo(
@@ -149,7 +149,9 @@ function OutlineView() {
     );
   }
   if (items.length === 0) {
-    return <MokiStatusEmpty title={t('empty.outline.title')} hint={t('empty.outline.hint')} />;
+    return <div data-startup-pending={pending ? '' : undefined}>
+      <MokiStatusEmpty title={t('empty.outline.title')} hint={t('empty.outline.hint')} />
+    </div>;
   }
 
   function renderGroups(groups) {
@@ -233,7 +235,7 @@ function OutlineView() {
     });
   }
 
-  return <div className="outline">{renderGroups(groups)}</div>;
+  return <div className="outline" data-startup-pending={pending ? '' : undefined}>{renderGroups(groups)}</div>;
 }
 
 export default OutlineView;

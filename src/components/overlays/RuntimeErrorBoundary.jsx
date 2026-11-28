@@ -21,6 +21,7 @@ export default class RuntimeErrorBoundary extends Component {
   componentDidCatch(error, info) {
     reportReactError(error, info);
     if (this.props.root) window.__mokiRuntimeLogs?.ready();
+    this.props.onFailure?.();
   }
 
   render() {

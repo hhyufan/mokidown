@@ -306,8 +306,10 @@ export function hydrateMarkdownImages(container, documentPath) {
     if (!rawSrc || img.dataset.mokiResolvedSrc === rawSrc) return;
     img.dataset.mokiOriginalSrc = rawSrc;
     img.dataset.mokiResolvedSrc = rawSrc;
+    img.dataset.startupPending = '';
 
     loadMarkdownImageSrc(rawSrc, documentPath).then(({ src, objectUrl }) => {
+      if (img.dataset.mokiResolvedSrc === rawSrc) delete img.dataset.startupPending;
       if (cancelled || !src || img.dataset.mokiResolvedSrc !== rawSrc || !img.isConnected) {
         if (objectUrl) URL.revokeObjectURL(objectUrl);
         return;

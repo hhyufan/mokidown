@@ -41,7 +41,17 @@ async function boot() {
     const { mountReader } = await import('./readerMain');
     mountReader(document);
   } else {
-    await import('./mainEditor');
+    if (
+      window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label === 'main' &&
+      !params.has('editor') &&
+      useConfigStore.getState().startupAnimation !== false
+    ) {
+      void invoke('request_startup_splash').catch((error) =>
+        console.warn('[startup] Could not prepare the startup animation:', error),
+      );
+    }
+    const { mountEditor } = await import('./mainEditor');
+    await mountEditor();
   }
 }
 

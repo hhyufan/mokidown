@@ -12,7 +12,7 @@ const MonacoConflictDiff = lazy(() => import('./MonacoConflictDiff'));
 
 const { Paragraph } = Typography;
 
-function RecoveryModal({ open, drafts, onRestore, onDiscard }) {
+function RecoveryModal({ open, drafts, onRestore, onDiscard, onReady }) {
   useTranslation();
   const theme = useThemeStore((state) => state.theme);
   const fontFamily = useConfigStore((state) => state.fontFamily);
@@ -95,6 +95,7 @@ function RecoveryModal({ open, drafts, onRestore, onDiscard }) {
               fileName={preview.path || preview.name}
               localLabel={typeof preview.diskContent === 'string' ? i18n.t('sync.conflict.remote') : i18n.t('unsaved.noDiskContent')}
               remoteLabel={i18n.t('unsaved.recoveredContent')}
+              onReady={onReady}
               theme={theme} fontFamily={fontFamily} tabSize={tabSize}
             />
           </Suspense>

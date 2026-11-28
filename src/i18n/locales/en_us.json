@@ -224,6 +224,8 @@
   "settings.general.languageDesc": "Interface display language.",
   "settings.general.startup": "Load the last file at startup",
   "settings.general.startupDesc": "Load the last file when the application starts.",
+  "settings.general.startupAnimation": "Startup animation",
+  "settings.general.startupAnimationDesc": "Play an animation when launching MokiDown directly. Skip it when opening an associated file.",
   "settings.general.workspacePath": "Workspace Path",
   "settings.general.workspacePathDesc": "Default workspace directory for file browsing.",
   "settings.appearance.previewFontSizeDesc": "Preview area font size (px). Available when sync is off.",

@@ -566,7 +566,7 @@ export default function WorkspaceChanges({ directory }) {
   };
 
   return (
-    <section className="sidebar__view workspace-changes">
+    <section className="sidebar__view workspace-changes" data-startup-pending={currentStatus ? undefined : ''}>
       <div className="sidebar__toolbar">
         <span className="sidebar__toolbar-label">
           {t('workspaceDiff.tab')}

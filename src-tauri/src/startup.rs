@@ -1,11 +1,19 @@
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::startup_gate::StartupGate;
 
-#[derive(Default)]
 pub struct StartupState(Mutex<StartupGate>);
+
+impl StartupState {
+    pub fn new(associated_file_launch: bool) -> Self {
+        Self(Mutex::new(StartupGate {
+            animation_suppressed: associated_file_launch,
+            ..StartupGate::default()
+        }))
+    }
+}
 
 #[cfg(all(windows, not(debug_assertions)))]
 pub fn show_startup_error(error: &tauri::Error) {
@@ -51,45 +59,90 @@ fn hand_over(app: &AppHandle) -> Result<(), String> {
         }
     }
     main.set_focus().map_err(|error| error.to_string())?;
-    if is_after_update_launch() {
+    let mut gate = app.state::<StartupState>().inner().0.lock().unwrap();
+    let animate_workspace = !gate.animation_suppressed && is_after_update_launch();
+    gate.finished = true;
+    drop(gate);
+    if animate_workspace {
         let _ = main.emit("moki:workspace-enter", ());
     }
-    app.state::<StartupState>().0.lock().unwrap().finished = true;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+pub fn suppress_startup_animation(app: &AppHandle) {
+    app.state::<StartupState>().0.lock().unwrap().animation_suppressed = true;
+    if let Some(splash) = app.get_webview_window("splash") {
+        let _ = splash.close();
+    }
+}
+
+#[tauri::command]
+pub async fn request_startup_splash(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Only the main window can request a startup animation".into());
+    }
+    #[cfg(desktop)]
+    {
+        let handle = app.clone();
+        app.run_on_main_thread(move || {
+            if is_after_update_launch()
+                || !handle.state::<StartupState>().0.lock().unwrap().can_show_splash()
+                || handle.get_webview_window("splash").is_some()
+            {
+                return;
+            }
+            let Some(config) = handle.config().app.windows.iter().find(|config| config.label == "splash") else {
+                return;
+            };
+            let result = tauri::WebviewWindowBuilder::from_config(&handle, config)
+                .and_then(|builder| crate::webview_defaults::app_window(builder).build());
+            if let Err(error) = result {
+                log::warn!("[startup] Could not create splash window: {error}");
+            }
+        }).map_err(|error| error.to_string())?;
+    }
+    #[cfg(not(desktop))]
+    let _ = app;
     Ok(())
 }
 
 #[cfg(not(target_os = "android"))]
-fn request_handover(app: AppHandle, force: bool) {
-    let delay = app
+fn request_handover(app: AppHandle) {
+    let scheduled = app
         .state::<StartupState>()
         .0
         .lock()
         .unwrap()
-        .schedule(Instant::now(), force);
-    let Some(delay) = delay else { return };
-    std::thread::spawn(move || {
-        std::thread::sleep(delay);
-        let handle = app.clone();
-        if let Err(error) = app.run_on_main_thread(move || {
-            if let Err(error) = hand_over(&handle) {
-                handle.state::<StartupState>().0.lock().unwrap().scheduled = false;
-                log::error!("[startup] Window handover failed: {error}");
-            }
-        }) {
-            app.state::<StartupState>().0.lock().unwrap().scheduled = false;
-            log::error!("[startup] Could not schedule window handover: {error}");
+        .schedule();
+    if !scheduled {
+        return;
+    }
+    let handle = app.clone();
+    if let Err(error) = app.run_on_main_thread(move || {
+        if let Err(error) = hand_over(&handle) {
+            handle.state::<StartupState>().0.lock().unwrap().scheduled = false;
+            log::error!("[startup] Window handover failed: {error}");
         }
-    });
+    }) {
+        app.state::<StartupState>().0.lock().unwrap().scheduled = false;
+        log::error!("[startup] Could not schedule window handover: {error}");
+    }
 }
 
-// If either page fails, do not leave the application permanently invisible.
+// Slow documents retain the splash until the workspace can hand over.
 pub fn install_watchdog(app: &AppHandle) {
     #[cfg(not(target_os = "android"))]
     {
         let handle = app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(Duration::from_secs(10));
-            request_handover(handle, true);
+            if is_starting(&handle) {
+                log::warn!("[startup] Workspace is still preparing its first frame after 10 seconds");
+            }
         });
     }
     #[cfg(target_os = "android")]
@@ -106,13 +159,8 @@ pub fn splash_ready(
         return Err("Only the splash window can announce its first frame".into());
     }
     #[cfg(not(target_os = "android"))]
-    if is_after_update_launch() {
-        let _ = window.close();
-        return Ok(());
-    }
-    #[cfg(not(target_os = "android"))]
     {
-        if app.state::<StartupState>().0.lock().unwrap().scheduled {
+        if !app.state::<StartupState>().0.lock().unwrap().can_show_splash() {
             return Ok(());
         }
         let background = if dark { (18, 18, 18) } else { (245, 245, 247) };
@@ -125,8 +173,6 @@ pub fn splash_ready(
             )))
             .map_err(|error| error.to_string())?;
         window.show().map_err(|error| error.to_string())?;
-        app.state::<StartupState>().0.lock().unwrap().splash_shown = Some(Instant::now());
-        request_handover(app, false);
     }
     #[cfg(target_os = "android")]
     let _ = (app, dark);
@@ -153,14 +199,7 @@ pub fn main_window_ready(
                 .set_background_color(Some(tauri::window::Color(r, g, b, 255)))
                 .map_err(|error| error.to_string())?;
         }
-        app.state::<StartupState>().0.lock().unwrap().main_ready = true;
-        let no_splash = app.get_webview_window("splash").is_none();
-        request_handover(app.clone(), no_splash);
-        // A broken splash page must not hold an already usable editor hostage.
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(750));
-            request_handover(app, true);
-        });
+        request_handover(app);
     }
     #[cfg(target_os = "android")]
     let _ = (app, dark);

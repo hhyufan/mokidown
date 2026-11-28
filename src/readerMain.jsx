@@ -676,7 +676,7 @@ export function mountReader(document) {
     <StyleProvider hashPriority="high">
       <ThemedConfigProvider>
         <RuntimeLogHost />
-        <TaskList reader />
+        <TaskList />
         <RuntimeErrorBoundary root>{createElement(ReaderHost, { document })}</RuntimeErrorBoundary>
       </ThemedConfigProvider>
     </StyleProvider>,

@@ -20,7 +20,7 @@ import {
 import { isImeComposing } from '@utils/keyboard';
 import { beginWindowDrag, isWindowDragExcluded } from '@utils/windowDrag';
 import { rememberDiskBaseline } from '@/services/localFileGuard';
-import { prepareReaderDragPreview, receiveReaderDocument } from '@/services/readerWindows';
+import { receiveReaderDocument } from '@/services/readerWindows';
 import { installReaderFileDrag } from '@/services/readerFileDrag';
 import { invoke } from '@utils/tauriInvoke';
 import { loadSettingsDocuments } from '@/services/settingsDocuments';
@@ -123,18 +123,12 @@ function isAssociatedMarkdownPath(path) {
  * 统一协调主题、认证、目录恢复、窗口事件、拖拽投放和全局弹窗状态，
  * 并渲染编辑器主布局与顶层模态层。
  */
-function App({ skipCliArgs = false }) {
-  useEffect(() => {
-    void prepareReaderDragPreview().catch((error) =>
-      console.error('[reader] Could not prepare drag preview:', error),
-    );
-  }, []);
+function App({ skipCliArgs = false, onStartupReady }) {
   useEffect(() => {
     window.__mokiRuntimeLogs?.ready();
   }, []);
   useEffect(() => disableNativeContextMenu(), []);
   const { t } = useTranslation();
-  const initTheme = useThemeStore((s) => s.initTheme);
   const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
   const setSidebarVisible = useEditorStore((s) => s.setSidebarVisible);
   const sidebarVisible = useEditorStore((s) => s.sidebarVisible);
@@ -155,7 +149,8 @@ function App({ skipCliArgs = false }) {
       ? indentRainbowStyle || 'surface'
       : 'off';
   }, [indentRainbowEnabled, indentRainbowStyle]);
-  const { url: backgroundUrl } = useBackgroundImage();
+  const backgroundId = useConfigStore((s) => s.backgroundImage);
+  const { url: backgroundUrl, error: backgroundError } = useBackgroundImage();
   const hasBackground = backgroundEnabled && Boolean(backgroundUrl);
   useBackgroundSurfaces({
     enabled: hasBackground,
@@ -172,6 +167,12 @@ function App({ skipCliArgs = false }) {
   const [pendingCloseTabIds, setPendingCloseTabIds] = useState(null);
   const savedCloseTabIds = useRef(new Map());
   const [recoveryDrafts, setRecoveryDrafts] = useState([]);
+  const [recoveryReady, setRecoveryReady] = useState(false);
+  const [recoveryDialogReady, setRecoveryDialogReady] = useState(false);
+  const markRecoveryDialogReady = useCallback(() => setRecoveryDialogReady(true), []);
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [directoryReady, setDirectoryReady] = useState(false);
+  const [cliReady, setCliReady] = useState(skipCliArgs || !window.__TAURI_INTERNALS__);
   const externalConflict = useEditorStore((s) => {
     const path = s.tabRenderList.find((tab) => tab.id === s.activeTabId)?.path;
     return s.externalFileConflicts.get(path);
@@ -184,16 +185,16 @@ function App({ skipCliArgs = false }) {
   const [crtBoot, setCrtBoot] = useState(false);
   const finishWorkspaceEntry = useCallback(() => setCrtBoot(false), []);
   useEffect(() => {
-    if (!window.__TAURI_INTERNALS__) return undefined;
+    if (skipCliArgs || !window.__TAURI_INTERNALS__) return undefined;
     let disposed = false;
     const subscription = listen('moki:workspace-enter', () => {
-      if (!disposed) setCrtBoot(true);
+      if (!disposed && useConfigStore.getState().startupAnimation !== false) setCrtBoot(true);
     });
     return () => {
       disposed = true;
       subscription.then((unlisten) => unlisten()).catch(() => {});
     };
-  }, []);
+  }, [skipCliArgs]);
   const lastDragPositionRef = useRef(null);
   const allowWindowCloseRef = useRef(false);
   const cliArgsOpenedRef = useRef(false);
@@ -274,16 +275,26 @@ function App({ skipCliArgs = false }) {
   const openSettings = useCallback(() => useEditorStore.getState().openSettingsTab(), []);
 
   useEffect(() => {
-    initTheme();
     useLspStore.getState().refresh();
-    void loadSettingsDocuments();
+    let cancelled = false;
+    void loadSettingsDocuments().finally(() => {
+      if (!cancelled) setSettingsReady(true);
+    });
+    const directory = useFileStore.getState().currentDir;
+    if (useEditorStore.getState().sidebarVisible && directory) {
+      void loadFilesOnly(directory).finally(() => {
+        if (!cancelled) setDirectoryReady(true);
+      });
+      return () => { cancelled = true; };
+    }
+    setDirectoryReady(true);
     const idle = window.requestIdleCallback || ((callback) => setTimeout(callback, 1));
     const task = idle(() => {
       const directory = useFileStore.getState().currentDir;
       if (directory) loadFilesOnly(directory);
     });
     return () => (window.cancelIdleCallback || clearTimeout)(task);
-  }, [initTheme, loadFilesOnly]);
+  }, [loadFilesOnly]);
 
   useEffect(() => {
     if (isAndroid) return undefined;
@@ -388,7 +399,10 @@ function App({ skipCliArgs = false }) {
       } catch (error) {
         console.warn('[App] Failed to load recovery snapshot:', error);
       } finally {
-        if (!cancelled) stopTracking = startRecoveryTracking();
+        if (!cancelled) {
+          stopTracking = startRecoveryTracking();
+          setRecoveryReady(true);
+        }
       }
     })();
     return () => {
@@ -405,7 +419,10 @@ function App({ skipCliArgs = false }) {
   }, [isMobileLayout, setSidebarVisible]);
 
   useEffect(() => {
-    if (cliArgsOpenedRef.current || isAndroid || skipCliArgs) return;
+    if (cliArgsOpenedRef.current || isAndroid || skipCliArgs) {
+      setCliReady(true);
+      return;
+    }
 
     let cancelled = false;
     (async () => {
@@ -421,6 +438,8 @@ function App({ skipCliArgs = false }) {
         }
       } catch (err) {
         console.warn('[App] Failed to open associated file args:', err);
+      } finally {
+        if (!cancelled) setCliReady(true);
       }
     })();
 
@@ -428,6 +447,12 @@ function App({ skipCliArgs = false }) {
       cancelled = true;
     };
   }, [isAndroid, openFileFromPath, skipCliArgs]);
+
+  const finishStartup = useCallback(() => onStartupReady?.(backgroundUrl), [backgroundUrl, onStartupReady]);
+  const startupInputsReady =
+    cliReady && recoveryReady && settingsReady && directoryReady &&
+    (!recoveryDrafts.length || recoveryDialogReady) &&
+    (!backgroundEnabled || !backgroundId || backgroundUrl || backgroundError);
 
   useEffect(() => {
     if (!window.__TAURI_INTERNALS__ || isAndroid) return undefined;
@@ -1022,8 +1047,8 @@ function App({ skipCliArgs = false }) {
               onSaveAs={handleSaveExternalAs}
             />
           )}
-          <RuntimeErrorBoundary>
-            <EditorContent />
+          <RuntimeErrorBoundary onFailure={finishStartup}>
+            <EditorContent onStartupReady={startupInputsReady ? finishStartup : undefined} />
           </RuntimeErrorBoundary>
           <OutputConsole />
           <Footer />
@@ -1069,6 +1094,7 @@ function App({ skipCliArgs = false }) {
             drafts={recoveryDrafts}
             onRestore={handleRestoreRecovery}
             onDiscard={handleDiscardRecovery}
+            onReady={markRecoveryDialogReady}
           />
         )}
       </Suspense>

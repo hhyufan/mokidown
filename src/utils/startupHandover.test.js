@@ -22,13 +22,11 @@ it('hands over as soon as the editor is ready and passes the theme', async () =>
   expect(invoke).toHaveBeenCalledOnce();
 });
 
-it('bounds a stalled preload and ignores its later completion', async () => {
+it('waits for the complete frame even if startup takes longer than the old timeout', async () => {
   let complete;
   announceMainWindowReady(new Promise((resolve) => { complete = resolve; }));
-  await vi.advanceTimersByTimeAsync(1499);
+  await vi.advanceTimersByTimeAsync(2000);
   expect(invoke).not.toHaveBeenCalled();
-  await vi.advanceTimersByTimeAsync(1);
-  expect(invoke).toHaveBeenCalledOnce();
   complete();
   await vi.advanceTimersByTimeAsync(0);
   expect(invoke).toHaveBeenCalledOnce();

@@ -8,6 +8,24 @@ export function restoreMonacoViewState(editor, state) {
   else editor.getContribution(foldingId)?.restoreViewState(state.contributionsState?.[foldingId]);
 }
 
+export async function prepareMonacoViewport(editor) {
+  const model = editor?.getModel();
+  if (!model) return;
+  const folding = editor.getContribution(foldingId);
+  const scheduler = folding?.updateScheduler;
+  // Run the already queued initial fold scan without waiting for the typing debounce.
+  if (scheduler?.task && scheduler.isTriggered()) scheduler.trigger(scheduler.task, 0);
+  await Promise.all([
+    folding?.getFoldingModel(),
+    import('monaco-editor/esm/vs/editor/common/languages.js')
+      .then(({ TokenizationRegistry }) => TokenizationRegistry.getOrCreate(model.getLanguageId())),
+  ]);
+  if (editor.getModel() !== model) return;
+  const lastLine = editor.getVisibleRanges().at(-1)?.endLineNumber;
+  if (lastLine) model.tokenization.forceTokenization(lastLine);
+  editor.render(true);
+}
+
 export function bindMonacoFoldControls(editor, getDocumentId) {
   const animated = editor.createDecorationsCollection();
   const hovered = editor.createDecorationsCollection();

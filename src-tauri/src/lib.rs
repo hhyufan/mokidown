@@ -1752,6 +1752,11 @@ where
     files
 }
 
+fn launch_markdown_paths() -> Vec<String> {
+    let current_dir = std::env::current_dir().ok();
+    collect_markdown_paths(std::env::args().skip(1), current_dir.as_deref())
+}
+
 /// 将主窗口带回前台并聚焦，用于关联文件打开与单实例转发场景。
 fn focus_main_window(app: &AppHandle) {
     if startup::is_starting(app) {
@@ -1768,9 +1773,7 @@ fn focus_main_window(app: &AppHandle) {
 /// 收集传递给应用进程的 Markdown 文件参数。
 #[tauri::command]
 async fn get_cli_args() -> Result<Vec<String>, String> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let current_dir = std::env::current_dir().ok();
-    Ok(collect_markdown_paths(&args, current_dir.as_deref()))
+    Ok(launch_markdown_paths())
 }
 
 /// 确保在桥接层触发的流程结束后，
@@ -1967,7 +1970,7 @@ pub fn run() {
         .app
         .windows
         .iter_mut()
-        .filter(|window| window.create && matches!(window.label.as_str(), "main" | "splash"))
+        .filter(|window| window.create && window.label == "main")
         .map(|window| {
             let config = window.clone();
             window.create = false;
@@ -1979,7 +1982,7 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .enable_macos_default_menu(false)
         .plugin(webview_defaults::plugin())
-        .manage(startup::StartupState::default())
+        .manage(startup::StartupState::new(!launch_markdown_paths().is_empty()))
         .manage(reader::ReaderState::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
@@ -2006,10 +2009,6 @@ pub fn run() {
             let window = tauri::WebviewWindowBuilder::from_config(app, config)
                 .and_then(|builder| webview_defaults::app_window(builder).build());
             if let Err(error) = window {
-                if config.label == "splash" {
-                    log::warn!("[startup] Could not create splash window: {error}");
-                    continue;
-                }
                 #[cfg(not(debug_assertions))]
                 {
                     startup::show_startup_error(&error);
@@ -2028,19 +2027,8 @@ pub fn run() {
             window_frame::configure(window, true);
             webview_defaults::prepare_editor_resize(window);
         }
-        // Both windows start hidden; the decoded splash and mounted App announce
-        // readiness independently. Never open devtools here and steal focus.
-        //
-        // 刚更新完的那次启动不播原生启动动画：用户刚在 React 安装器里看过一遍
-        // 完整流程，再放一遍开屏是重复的。这里直接把 splash 窗口关掉，
-        // main_window_ready 会走 no_splash 分支立即完成交接；主窗口随后由前端
-        // 播一段电视开机效果（见 CrtBoot）。
-        #[cfg(not(target_os = "android"))]
-        if startup::is_after_update_launch() {
-            if let Some(splash) = app.get_webview_window("splash") {
-                let _ = splash.close();
-            }
-        }
+        // The desktop editor starts hidden. Its first frame owns visibility,
+        // regardless of whether the frontend requests a splash window.
         startup::install_watchdog(app.handle());
         let _ = &main_window;
         Ok(())
@@ -2151,6 +2139,7 @@ pub fn run() {
             show_in_explorer,
             show_main_window,
             startup::main_window_ready,
+            startup::request_startup_splash,
             startup::splash_ready,
             startup::startup_after_update,
             reader::set_associated_open_mode,
@@ -2242,6 +2231,7 @@ pub fn run() {
                 })
                 .collect();
             if !paths.is_empty() {
+                startup::suppress_startup_animation(_app_handle);
                 reader::route_associated_paths(_app_handle, paths);
             }
         }

@@ -3,11 +3,8 @@ import { test, expect } from '@playwright/test';
 test('packaged Milkdown continues after its last code block and accepts a new heading', async ({ page }) => {
   await page.addInitScript(() => {
     const content = '# Document\n\n```text\nlast code line\n```\n';
-    localStorage.setItem('mokidown-external-docs', JSON.stringify({ state: { docs: {
-      'guest::flow': { fileId: 'flow', ownerUserId: 'guest', name: 'flow.md', content },
-    } }, version: 0 }));
-    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, activeTabId: 'external-flow',
-      tabs: [{ id: 'external-flow', name: 'flow.md', path: '', externalFileId: 'flow', ext: 'md' }] }));
+    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, activeTabId: 'flow',
+      tabs: [{ id: 'flow', name: 'flow.md', path: '', content, ext: 'md' }] }));
     localStorage.setItem('mokidown-editor', JSON.stringify({ state: { viewMode: 'preview', sidebarVisible: false }, version: 0 }));
     localStorage.setItem('mokidown-config', JSON.stringify({ state: { autoSave: false }, version: 0 }));
   });
@@ -34,11 +31,8 @@ test('packaged Milkdown continues after its last code block and accepts a new he
 
 test('packaged empty Markdown file accepts a caret and text after clicking its blank viewport', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('mokidown-external-docs', JSON.stringify({ state: { docs: {
-      'guest::empty': { fileId: 'empty', ownerUserId: 'guest', name: 'empty.md', content: '' },
-    } }, version: 0 }));
-    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, activeTabId: 'external-empty',
-      tabs: [{ id: 'external-empty', name: 'empty.md', path: '', externalFileId: 'empty', ext: 'md' }] }));
+    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, activeTabId: 'empty',
+      tabs: [{ id: 'empty', name: 'empty.md', path: '', content: '', ext: 'md' }] }));
     localStorage.setItem('mokidown-editor', JSON.stringify({ state: { viewMode: 'preview', sidebarVisible: false }, version: 0 }));
     localStorage.setItem('mokidown-config', JSON.stringify({ state: { autoSave: false }, version: 0 }));
   });
@@ -55,11 +49,8 @@ test('packaged empty Markdown file accepts a caret and text after clicking its b
 test('packaged Milkdown renders Markdown after HTML and renders pasted source immediately', async ({ page }) => {
   await page.addInitScript(() => {
     const content = '<br>\n# Heading\n\n<div>HTML</div>\n$$\nx^2\n$$\n\nTail\n';
-    localStorage.setItem('mokidown-external-docs', JSON.stringify({ state: { docs: {
-      'guest::boundaries': { fileId: 'boundaries', ownerUserId: 'guest', name: 'boundaries.md', content },
-    } }, version: 0 }));
-    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, activeTabId: 'external-boundaries',
-      tabs: [{ id: 'external-boundaries', name: 'boundaries.md', path: '', externalFileId: 'boundaries', ext: 'md' }] }));
+    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, activeTabId: 'boundaries',
+      tabs: [{ id: 'boundaries', name: 'boundaries.md', path: '', content, ext: 'md' }] }));
     localStorage.setItem('mokidown-editor', JSON.stringify({ state: { viewMode: 'preview', sidebarVisible: false }, version: 0 }));
     localStorage.setItem('mokidown-config', JSON.stringify({ state: { autoSave: false }, version: 0 }));
   });
@@ -84,11 +75,8 @@ test('packaged Milkdown renders Markdown after HTML and renders pasted source im
 test('packaged editor distinguishes a real empty paragraph from the separator after image HTML', async ({ page }) => {
   await page.addInitScript(() => {
     const content = '<p align="center">\n<img src="screenshots/main.png" width="880" alt="MokiDown 主界面" />\n</p>\n\n\n## 功能\n';
-    localStorage.setItem('mokidown-external-docs', JSON.stringify({ state: { docs: {
-      'guest::whitespace': { fileId: 'whitespace', ownerUserId: 'guest', name: 'whitespace.md', content },
-    } }, version: 0 }));
-    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, activeTabId: 'external-whitespace',
-      tabs: [{ id: 'external-whitespace', name: 'whitespace.md', path: '', externalFileId: 'whitespace', ext: 'md' }] }));
+    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, activeTabId: 'whitespace',
+      tabs: [{ id: 'whitespace', name: 'whitespace.md', path: '', content, ext: 'md' }] }));
     localStorage.setItem('mokidown-editor', JSON.stringify({ state: { viewMode: 'preview', sidebarVisible: false }, version: 0 }));
     localStorage.setItem('mokidown-config', JSON.stringify({ state: { autoSave: false }, version: 0 }));
   });

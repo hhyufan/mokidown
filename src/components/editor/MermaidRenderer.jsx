@@ -1,19 +1,17 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert } from 'antd';
-import mermaid from 'mermaid';
+import { importWithRetry } from '@utils/lazyWithRetry';
 
-// 配置 Mermaid 的全局默认渲染参数，供预览面板首次加载时复用。
-mermaid.initialize({
-  startOnLoad: false,
-  theme: 'default',
-  securityLevel: 'loose',
-  fontFamily: "'JetBrains Mono', Consolas, monospace",
-  fontSize: 14,
-  flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' },
-  sequence: { useMaxWidth: true, mirrorActors: true },
-  gantt: { useMaxWidth: true },
-});
+let runtime;
+function loadMermaid() {
+  runtime ??= importWithRetry(() => import('mermaid')).then(({ default: mermaid }) => mermaid)
+    .catch((error) => {
+      runtime = undefined;
+      throw error;
+    });
+  return runtime;
+}
 
 /**
  * Mermaid 图表渲染组件。
@@ -53,11 +51,18 @@ function MermaidRenderer({ code, isDark, onRendered, eager = false }) {
 
     (async () => {
       try {
+        const mermaid = await loadMermaid();
+        if (cancelled) return;
         // 每次渲染前同步主题，确保预览结果与编辑器当前外观保持一致。
         mermaid.initialize({
           theme: isDark ? 'dark' : 'default',
           startOnLoad: false,
           securityLevel: 'loose',
+          fontFamily: "'JetBrains Mono', Consolas, monospace",
+          fontSize: 14,
+          flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' },
+          sequence: { useMaxWidth: true, mirrorActors: true },
+          gantt: { useMaxWidth: true },
         });
         // 生成唯一渲染 ID，避免 Mermaid 在多次渲染时复用旧节点。
         const id = `mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -91,6 +96,7 @@ function MermaidRenderer({ code, isDark, onRendered, eager = false }) {
     <div
       ref={ref}
       className="md-preview__mermaid"
+      data-startup-pending={code && !svg ? '' : undefined}
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );

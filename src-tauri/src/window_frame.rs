@@ -102,7 +102,9 @@ pub(crate) fn configure(window: &WebviewWindow<Wry>, opaque: bool) {
                 std::mem::size_of::<u32>() as u32,
             )
         };
-        let _ = set_attribute(DWMWA_TRANSITIONS_FORCEDISABLED, 1);
+        // Opaque windows use system maximize/restore transitions. The
+        // translucent reader already has its own transition from a tab.
+        let _ = set_attribute(DWMWA_TRANSITIONS_FORCEDISABLED, u32::from(!opaque));
         let _ = set_attribute(DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE);
         if opaque {
             // DWM antialiases these corners and squares them for maximize and snap.

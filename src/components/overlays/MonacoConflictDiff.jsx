@@ -37,6 +37,7 @@ export default function MonacoConflictDiff({
   theme,
   fontFamily,
   tabSize,
+  onReady,
 }) {
   const wrapperRef = useRef(null);
   const containerRef = useRef(null);
@@ -77,7 +78,7 @@ export default function MonacoConflictDiff({
     // StrictMode replays mount effects. Do not start worker diffs for that
     // immediately disposed instance, whose models would vanish mid-request.
     const prepare = async () => {
-      await prepareMonacoRuntime();
+      await prepareMonacoRuntime(latestRef.current.language);
       if (disposed || !containerRef.current) return;
       const {
         original,
@@ -175,6 +176,10 @@ export default function MonacoConflictDiff({
       modifiedModelRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (editorReady) onReady?.();
+  }, [editorReady, onReady]);
 
   useEffect(() => {
     if (!wrapperRef.current || !editorReady) return undefined;

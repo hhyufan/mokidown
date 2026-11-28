@@ -87,6 +87,17 @@ it('chooses whether associated Markdown files open in the project editor or a si
   expect(useConfigStore.getState().associatedOpenMode).toBe('reader');
 });
 
+it('persists the desktop startup animation preference', async () => {
+  window.__TAURI_INTERNALS__ = {};
+  useConfigStore.setState({ startupAnimation: true });
+  await act(async () => render(<SettingsModal />));
+  const toggle = screen.getByRole('switch', { name: '启动动画' });
+  expect(toggle).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-checked', 'false');
+  expect(JSON.parse(localStorage.getItem('mokidown-config')).state.startupAnimation).toBe(false);
+});
+
 it('searches across sections and switches back to the selected category', async () => {
   const previous = useEditorStore.getState();
   const doc = { id: 'settings-test-doc', name: 'note.md' };
