@@ -1322,6 +1322,10 @@ html[data-theme='dark'] .settings-about__portrait > .moki-sprite {
   box-shadow: none !important;
 }
 
+.settings-nav__search > .ant-input {
+  padding-inline-start: 4px;
+}
+
 .settings-nav__count {
   color: var(--text-sec);
   font-size: 11px;
