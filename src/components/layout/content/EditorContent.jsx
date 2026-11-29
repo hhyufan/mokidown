@@ -364,7 +364,11 @@ function EditorContent({ onStartupReady }) {
   const workspaceTransition = useRef(null);
   const containerRef = useRef(null);
   const stopSplitDrag = useRef(null);
-  const [splitRatio, setSplitRatio] = useState(() => useEditorStore.getState().splitRatio);
+  const storeSplitRatio = useEditorStore((s) => s.splitRatio);
+  const [splitRatio, setSplitRatio] = useState(storeSplitRatio);
+  useEffect(() => {
+    setSplitRatio(storeSplitRatio);
+  }, [storeSplitRatio]);
   const [previewSyncHandle, setPreviewSyncHandle] = useState(null);
   const [splitEditor, setSplitEditor] = useState(null);
   const [foldedRanges, setFoldedRanges] = useState([]);

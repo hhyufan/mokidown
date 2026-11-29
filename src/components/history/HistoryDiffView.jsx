@@ -54,6 +54,7 @@ import MarkdownHistoryDiff, {
 } from './MarkdownHistoryDiff';
 import { useMarkdownHistoryComparison } from './useMarkdownHistoryComparison';
 import { prepareMonacoRuntime } from '@utils/monacoRuntimeBoot';
+import { buildMonacoFontFamily, watchMonacoFonts } from '@utils/monacoFonts';
 import './history.scss';
 
 function formatTime(timestamp) {
@@ -136,7 +137,7 @@ function MonacoHistoryDiff({
   const latestRef = useRef(null);
 
   const language = useMemo(() => getFileLanguage(fileName || ''), [fileName]);
-  const mono = useMemo(() => `'${fontFamily}', 'Fira Code', Consolas, monospace`, [fontFamily]);
+  const mono = useMemo(() => buildMonacoFontFamily(fontFamily), [fontFamily]);
   latestRef.current = {
     original,
     modified,
@@ -200,6 +201,7 @@ function MonacoHistoryDiff({
           lineNumbers: 'on',
           wordWrap: 'on',
           diffWordWrap: 'on',
+          wrappingStrategy: 'advanced',
           renderWhitespace: 'boundary',
           tabSize: props.tabSize,
           fontSize: props.fontSize,
@@ -231,6 +233,7 @@ function MonacoHistoryDiff({
         for (const editor of [originalEditor, modifiedEditor]) {
           listeners.push({ dispose: bindMonacoBase64Folds(editor, monaco) });
         }
+        listeners.push({ dispose: watchMonacoFonts(monaco) });
         modifiedEditor.updateOptions?.({ contextmenu: false });
         const contextListener = modifiedEditor.onContextMenu?.((event) => {
           const mouse = event.event.browserEvent ?? event.event;

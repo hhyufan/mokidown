@@ -3,6 +3,7 @@ import * as monaco from 'monaco-editor';
 import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
 import { getMonacoThemeName, initMonacoShiki } from '@utils/monacoShiki';
+import { buildMonacoFontFamily, watchMonacoFonts } from '@utils/monacoFonts';
 import { installIndentRainbow } from '@utils/monacoIndentRainbow';
 import './json-code-editor.scss';
 
@@ -35,7 +36,8 @@ export default function JsonCodeEditor({
   const configLineHeight = useConfigStore((s) => s.lineHeight);
   const fontSize = fontSizeProp ?? configFontSize;
   const lineHeight = lineHeightProp ?? configLineHeight;
-  const fontFamily = useConfigStore((s) => s.fontFamily);
+  const fontFamilyBase = useConfigStore((s) => s.fontFamily);
+  const fontFamily = buildMonacoFontFamily(fontFamilyBase);
   const tabSize = useConfigStore((s) => s.tabSize);
   const insertSpaces = useConfigStore((s) => s.insertSpaces);
   const dark = useThemeStore((s) => s.theme === 'dark');
@@ -62,6 +64,7 @@ export default function JsonCodeEditor({
       minimap: { enabled: false },
       lineNumbers: 'on',
       wordWrap: 'on',
+      wrappingStrategy: 'advanced',
       folding: true,
       scrollBeyondLastLine: false,
       renderLineHighlight: 'none',
@@ -74,10 +77,12 @@ export default function JsonCodeEditor({
     });
     editorRef.current = editor;
     const stopIndentRainbow = installIndentRainbow(editor, monaco);
+    const stopFontWatch = watchMonacoFonts(monaco);
     const subscription = editor.onDidChangeModelContent(() => {
       onChangeRef.current?.(editor.getValue());
     });
     return () => {
+      stopFontWatch();
       subscription.dispose();
       stopIndentRainbow?.();
       editor.dispose();

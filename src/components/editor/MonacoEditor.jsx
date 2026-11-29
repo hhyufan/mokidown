@@ -30,6 +30,7 @@ import { readFileContent } from '@utils/tauriApi';
 import { externalLink, openEditorLink } from '@utils/editorLinks';
 import { getFileLanguage } from '@utils/fileLanguage';
 import { initMonacoShiki, isMonacoShikiReady, getMonacoThemeName } from '@utils/monacoShiki';
+import { buildMonacoFontFamily, watchMonacoFonts } from '@utils/monacoFonts';
 import { installIndentRainbow } from '@utils/monacoIndentRainbow';
 import { setBuffer, getBuffer, registerEditorBufferFlusher } from '@utils/editorBuffer';
 import {
@@ -165,7 +166,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   const renderWhitespaceEnabled = useConfigStore((s) => s.renderWhitespaceEnabled);
   const insertSpaces = useConfigStore((s) => s.insertSpaces);
 
-  const fontFamily = `'${fontFamilyBase}', 'Fira Code', Consolas, monospace`;
+  const fontFamily = buildMonacoFontFamily(fontFamilyBase);
 
   const [highlighterReady, setHighlighterReady] = useState(isMonacoShikiReady());
   const [contextMenu, setContextMenu] = useState({ visible: false, x: 0, y: 0 });
@@ -312,6 +313,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       lineHeight,
       lineNumbers: lineNumbers ? 'on' : 'off',
       wordWrap: wordWrap ? 'on' : 'off',
+      wrappingStrategy: 'advanced',
       wrappingIndent: 'same',
       scrollBeyondLastLine: false,
       renderWhitespace: renderWhitespaceEnabled ? 'boundary' : 'selection',
@@ -738,8 +740,10 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(layout);
     resize?.observe(container);
     if (!resize) window.addEventListener('resize', layout);
+    const stopFontWatch = watchMonacoFonts(monaco, layout);
     layout();
     return () => {
+      stopFontWatch();
       resize?.disconnect();
       if (!resize) window.removeEventListener('resize', layout);
       window.removeEventListener('outline:jump', handleOutlineJump);

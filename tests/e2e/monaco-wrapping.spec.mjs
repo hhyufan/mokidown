@@ -121,3 +121,65 @@ test('IME composition across a wrapped line does not scroll or overlap the edito
   await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 });
 });
 
+test('split source pane remeasures late webfonts and never clips wrapped CJK, ASCII or emoji lines', async ({ page }) => {
+  test.setTimeout(60000);
+  let releaseFonts;
+  const fontGate = new Promise((resolve) => {
+    releaseFonts = resolve;
+  });
+  await page.route('**/*.woff2', async (route) => {
+    if (/JetBrainsMono|SourceHanSans/i.test(route.request().url())) {
+      await fontGate;
+    }
+    await route.continue();
+  });
+  await page.setViewportSize({ width: 1320, height: 850 });
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  const content = [
+    '# MDE (Markdown Editor) Code Wiki',
+    '',
+    '本文档旨在为 MDE (Markdown Editor)项目提供全面、结构化的代码架构与实现指南。MDE 是一个基于 Tauri 2 + React + Monaco Editor + Milkdown 构建的跨平台 Markdown 编辑器，支持本地文件管理、多视图编辑及增量云同步。',
+    '',
+    'MDE 项目采用**客户端-云端**混合架构。客户端是一个依托 Tauri 的跨平台桌面/移动应用，云端则是一个基于 NestJS 的同步服务。',
+    '',
+    '🎉🚀✅⚠️✨🔥💡📌'.repeat(6) + ' mixed tail',
+  ].join('\n');
+  await page.evaluate(async (text) => {
+    const { preloadMonacoEditor } = await import('/src/utils/monacoRuntimeBoot.js');
+    await preloadMonacoEditor();
+    const { default: store } = await import('/src/store/useEditorStore.js');
+    const { default: config } = await import('/src/store/useConfigStore.js');
+    config.getState().setConfig('autoSave', false);
+    config.getState().setConfig('wordWrap', true);
+    store.getState().setSidebarVisible(false);
+    store.getState().openFile({ path: '/split-wrap.md', name: 'split-wrap.md', content: text });
+    store.getState().setViewMode('split');
+  }, content);
+  await expect(page.locator('.editor-content__workspace--split .md-preview h1')).toBeVisible();
+  releaseFonts();
+  await expect.poll(() => page.evaluate(async () => {
+    const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+    const editor = monaco.editor.getEditors()[0];
+    return editor.getOption(monaco.editor.EditorOption.fontInfo).typicalHalfwidthCharacterWidth;
+  })).toBeGreaterThan(8);
+  for (const [width, ratio] of [[1320, 0.5], [1180, 0.42], [1440, 0.58]]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.evaluate(async (nextRatio) => {
+      const { default: store } = await import('/src/store/useEditorStore.js');
+      store.getState().setSplitRatio(nextRatio);
+    }, ratio);
+    await expect.poll(() => page.evaluate(() => {
+      const scrollable = document.querySelector('.monaco-editor .monaco-scrollable-element')?.getBoundingClientRect();
+      if (!scrollable) return 1;
+      const lines = [...document.querySelectorAll('.monaco-editor .view-line')];
+      if (!lines.length) return 1;
+      return Math.max(...lines.map((el) => {
+        const spans = [...el.querySelectorAll('span')];
+        const maxRight = spans.length ? Math.max(...spans.map((s) => s.getBoundingClientRect().right)) : scrollable.left;
+        return maxRight - scrollable.right;
+      }));
+    })).toBeLessThanOrEqual(0);
+  }
+});
+

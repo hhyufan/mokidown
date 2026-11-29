@@ -4,6 +4,7 @@ import '@/monaco-worker';
 import { getFileLanguage } from '@utils/fileLanguage';
 import { getMonacoThemeName } from '@utils/monacoShiki';
 import { prepareMonacoRuntime } from '@utils/monacoRuntimeBoot';
+import { buildMonacoFontFamily, watchMonacoFonts } from '@utils/monacoFonts';
 import { installIndentRainbow } from '@utils/monacoIndentRainbow';
 import useComparisonTypography from '@hooks/useComparisonTypography';
 
@@ -54,10 +55,7 @@ export default function MonacoConflictDiff({
     () => Math.max(2, String(Math.max(countLines(original), countLines(modified))).length),
     [original, modified],
   );
-  const monacoFontFamily = useMemo(
-    () => `'${fontFamily}', 'Fira Code', Consolas, monospace`,
-    [fontFamily],
-  );
+  const monacoFontFamily = useMemo(() => buildMonacoFontFamily(fontFamily), [fontFamily]);
   const latestRef = useRef(null);
   latestRef.current = {
     original,
@@ -115,6 +113,7 @@ export default function MonacoConflictDiff({
         lineNumbersPadding: 0,
         wordWrap: 'on',
         diffWordWrap: 'on',
+        wrappingStrategy: 'advanced',
         wrappingIndent: 'same',
         renderWhitespace: 'boundary',
         tabSize,
@@ -148,6 +147,7 @@ export default function MonacoConflictDiff({
       rainbowDisposersRef.current = [
         installIndentRainbow(diffEditor.getOriginalEditor(), monaco),
         installIndentRainbow(diffEditor.getModifiedEditor(), monaco),
+        watchMonacoFonts(monaco),
       ];
       originalModelRef.current = originalModel;
       modifiedModelRef.current = modifiedModel;
