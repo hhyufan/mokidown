@@ -54,6 +54,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
     const next = ranges.flatMap((range) => {
       const id = key(range);
       const open = expanded.has(id);
+      const label = range.longLine ? 'editor.longLine' : 'editor.base64';
       if (!open && limit >= 0) limit = Math.max(limit, model.getLineLength(range.line) + 128);
       const classes = [toggleClass, `${toggleIdPrefix}${id}`, !open && collapsedClass, id === animating && 'moki-base64-rotating']
         .filter(Boolean).join(' ');
@@ -64,15 +65,16 @@ export function bindMonacoBase64Folds(editor, monaco) {
           inlineClassName: open ? undefined : 'moki-base64-payload',
           inlineClassNameAffectsLetterSpacing: !open,
           before: {
-            content: open ? '\u2003' : '\u2003… Base64 …',
+            content: open ? '\u2003' : range.longLine ? '\u2003…' : '\u2003… Base64 …',
             inlineClassName: classes,
           },
-          hoverMessage: { value: i18n.t(open ? 'editor.base64.collapse' : 'editor.base64.expand') },
+          hoverMessage: { value: i18n.t(`${label}.${open ? 'collapse' : 'expand'}`) },
         },
       };
       if (!open) return [fold];
       const line = model.getLineContent(range.line);
-      const suffix = line.slice(range.end - 1).match(/^>?\s*(?:["'][^"']*["']\s*)?\)/)?.[0] ?? '';
+      const suffix = range.longLine ? '' :
+        line.slice(range.end - 1).match(/^>?\s*(?:["'][^"']*["']\s*)?\)/)?.[0] ?? '';
       const column = range.end + suffix.length;
       if (limit >= 0) limit = Math.max(limit, column + 128);
       return [fold, {
@@ -81,7 +83,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
           description: 'markdown-base64-fold-from-end',
           showIfCollapsed: true,
           after: { content: '\u2003', inlineClassName: `${classes} moki-base64-end-toggle` },
-          hoverMessage: { value: i18n.t('editor.base64.collapse') },
+          hoverMessage: { value: i18n.t(`${label}.collapse`) },
         },
       }];
     });
@@ -96,6 +98,17 @@ export function bindMonacoBase64Folds(editor, monaco) {
 
   const refresh = () => {
     ranges = model?.getLanguageId() === 'markdown' ? markdownBase64Ranges(model.getValue()) : [];
+    if (model && defaultRenderLimit > 56) {
+      const imageLines = new Set(ranges.map(({ line }) => line));
+      for (let line = 1; line <= model.getLineCount(); line++) {
+        const length = model.getLineLength(line);
+        if (length > defaultRenderLimit && !imageLines.has(line)) {
+          const prefix = model.getLineContent(line).slice(0, 56);
+          const start = 57 - Number(/[\uD800-\uDBFF]$/.test(prefix));
+          ranges.push({ line, start, end: length + 1, longLine: true });
+        }
+      }
+    }
     render();
   };
   const attach = () => {
@@ -176,12 +189,16 @@ export function bindMonacoBase64Folds(editor, monaco) {
     editor.onDidChangeCursorSelection(({ oldSelections }) => snapSelections(oldSelections ?? [])),
     editor.onDidChangeModelContent((event) => {
       clearTimeout(pending);
-      if (model?.getLanguageId() !== 'markdown') return;
-      const changedImage = event.isFlush || event.changes.some(({ text, range }) =>
+      if (!model) return;
+      const changedImage = model.getLanguageId() === 'markdown' && event.changes.some(({ text, range }) =>
         /data:image\//i.test(text) ||
         /data:image\//i.test(model.getLineContent(Math.min(range.startLineNumber, model.getLineCount()))),
       );
-      if (changedImage) {
+      const changedLongLine = defaultRenderLimit > 56 && event.changes.some(({ text, range }) =>
+        text.length > defaultRenderLimit ||
+        model.getLineLength(Math.min(range.startLineNumber, model.getLineCount())) > defaultRenderLimit,
+      );
+      if (event.isFlush || changedImage || changedLongLine) {
         refresh();
         return;
       }
