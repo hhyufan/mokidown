@@ -25,7 +25,13 @@ test('Windows preview synchronizes native bounds, navigation and overlays', asyn
   await page.evaluate(() => window.nativePreview.enableWallpaper());
   await expect
     .poll(async () => (await layout())?.appearance)
-    .toEqual({ enabled: true, light: 46, dark: 76 });
+    .toMatchObject({ enabled: true, light: 46, dark: 76 });
+  await page.evaluate(async () =>
+    (await import('/src/store/useThemeStore.js')).default.getState().setTheme('dark'),
+  );
+  await expect.poll(async () => (await layout())?.appearance.darkTheme).toBe(true);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect.poll(async () => (await layout())?.appearance.darkTheme).toBe(true);
   await expect(viewport).not.toHaveAttribute('data-native-wallpaper', '');
   const before = (await layout()).bounds.width;
   await page.evaluate(() => window.nativePreview.delayLayout());
@@ -255,7 +261,7 @@ test('cross-origin pages and dynamic controls get translucent surfaces without f
     (await import('/src/store/useThemeStore.js')).default.getState().setTheme('dark'),
   );
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
-  await expect(frame).toHaveCSS('color-scheme', 'light');
+  await expect(frame).toHaveCSS('color-scheme', 'dark');
   await expect(viewport).toHaveAttribute('data-preview-theme', 'light');
   await expect(viewport).toHaveCSS('--moki-preview-wash', '46%');
   await expect(preview.locator('html')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -320,11 +326,16 @@ test('cross-origin pages and dynamic controls get translucent surfaces without f
     delete html.dataset.theme;
     html.classList.add('follow-system');
   });
-  await expect(frame).toHaveCSS('color-scheme', 'light');
-  await expect(viewport).toHaveAttribute('data-preview-theme', 'light');
+  await expect(frame).toHaveCSS('color-scheme', 'dark');
+  await expect(viewport).toHaveAttribute('data-preview-theme', 'dark');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(viewport).toHaveAttribute('data-preview-theme', 'dark');
   await page.emulateMedia({ colorScheme: 'light' });
+  await expect(viewport).toHaveAttribute('data-preview-theme', 'dark');
+  await page.evaluate(async () =>
+    (await import('/src/store/useThemeStore.js')).default.getState().setTheme('light'),
+  );
+  await expect(frame).toHaveCSS('color-scheme', 'light');
   await expect(viewport).toHaveAttribute('data-preview-theme', 'light');
   await page.evaluate(async () =>
     (await import('/src/store/useConfigStore.js')).default.setState({ backgroundEnabled: false }),

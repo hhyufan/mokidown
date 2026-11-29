@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import useConfigStore from '@store/useConfigStore';
 import useEditorStore from '@store/useEditorStore';
+import useThemeStore from '@store/useThemeStore';
 import { getBackgroundTransparency } from '@utils/backgroundImage';
 import bridgeScript from '@utils/previewFrameBridge.js?raw';
 
@@ -11,12 +12,14 @@ export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transpa
   const enabled = useConfigStore((state) => transparent && Boolean(state.backgroundEnabled && state.backgroundImage));
   const transparency = useConfigStore((state) => state.backgroundTransparency);
   const captureLinks = useConfigStore((state) => state.openLinksInEditor === true);
+  const editorTheme = useThemeStore((state) => state.theme);
   const callbacks = useRef(null);
   callbacks.current = { onNavigate, onPage };
   const [pageTheme, setPageTheme] = useState(null);
   const sync = useCallback(() => {
     const frame = iframeRef.current;
     if (!frame?.contentWindow) return;
+    frame.style.colorScheme = editorTheme;
     try {
       // Same-origin pages can also work in a regular browser. Cross-origin
       // documents receive the identical bridge from the native WebView2 hook.
@@ -27,10 +30,14 @@ export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transpa
         (document.head || document.documentElement).append(script);
       }
     } catch { /* Cross-origin access is intentionally delegated to WebView2. */ }
-    frame.contentWindow.postMessage({ type: 'mokidown:preview-theme', enabled, captureLinks }, '*');
-  }, [enabled, captureLinks, iframeRef]);
+    frame.contentWindow.postMessage({
+      type: 'mokidown:preview-theme', enabled, captureLinks, editorTheme,
+    }, '*');
+  }, [enabled, captureLinks, editorTheme, iframeRef]);
+  useLayoutEffect(() => {
+    sync();
+  }, [sync]);
   useEffect(() => {
-    const initialFrame = iframeRef.current;
     const receive = (event) => {
       const frame = iframeRef.current;
       if (!frame || event.source !== frame.contentWindow) return;
@@ -55,22 +62,12 @@ export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transpa
       }
       if (type === 'mokidown:preview-scheme' && enabled && ['light', 'dark', 'light dark'].includes(scheme)
         && (theme === 'light' || theme === 'dark')) {
-        frame.style.colorScheme = scheme;
         setPageTheme(theme);
       }
     };
-    const preference = window.matchMedia?.('(prefers-color-scheme: dark)');
-    const syncPreference = () => {
-      iframeRef.current?.style.removeProperty('color-scheme');
-      sync();
-    };
     window.addEventListener('message', receive);
-    preference?.addEventListener('change', syncPreference);
-    syncPreference();
     return () => {
-      initialFrame?.style.removeProperty('color-scheme');
       window.removeEventListener('message', receive);
-      preference?.removeEventListener('change', syncPreference);
     };
   }, [enabled, captureLinks, iframeRef, sync]);
   return {

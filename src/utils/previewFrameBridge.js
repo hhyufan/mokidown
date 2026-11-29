@@ -106,11 +106,13 @@
     else if (foreground !== null) theme = foreground > 145 ? 'dark' : 'light';
     else theme = preference.matches && supported.includes('dark') ? 'dark' : 'light';
 
-    // Some sites follow the dark media query without declaring color-scheme.
-    // Match their canvas to the iframe without changing that media query.
-    const declareScheme = !supported.length && theme === 'dark' && preference.matches;
-    const scheme = declareScheme || supported.length > 1 ? 'light dark' : supported[0] || 'light';
-    return { theme, scheme, declareScheme };
+    // An iframe with a mismatched canvas is forced opaque by the browser.
+    // Match the embedding scheme while still sampling the site's own colors.
+    const editorTheme = settings?.editorTheme;
+    const canvasScheme = !native && (editorTheme === 'light' || editorTheme === 'dark')
+      ? editorTheme : '';
+    const scheme = supported.length > 1 ? 'light dark' : supported[0] || 'light';
+    return { theme, scheme, canvasScheme };
   }
 
   function observeScope(root) {
@@ -153,7 +155,7 @@
     return `rgb(${opaque.join(', ')})`;
   }
 
-  function sample(element, theme, declareScheme) {
+  function sample(element, theme, canvasScheme) {
     if (!element.style || /^(SCRIPT|STYLE|LINK|META)$/.test(element.tagName)) return;
     const scope = observeScope(element.getRootNode());
     const style = getComputedStyle(element);
@@ -191,7 +193,7 @@
       let id = ids.get(element);
       if (!id) { id = ++nextId; ids.set(element, id); }
       if (element.getAttribute(marker) !== String(id)) element.setAttribute(marker, id);
-      const declarations = [!native && isRoot && declareScheme && 'color-scheme:light dark!important',
+      const declarations = [isRoot && canvasScheme && `color-scheme:${canvasScheme} only!important`,
         paintedColor && `background-color:${paintedColor}!important`,
         paintedImage && `background-image:${paintedImage}!important`].filter(Boolean).join(';');
       // The deliberately unmatchable branch raises specificity for authored
@@ -215,7 +217,7 @@
     for (const { sheet } of scopes.values()) sheet.disabled = true;
     const visited = new Set();
     try {
-      const { theme, scheme, declareScheme } = pageAppearance();
+      const { theme, scheme, canvasScheme } = pageAppearance();
       updateWallpaper(theme);
       if (theme !== reportedTheme?.theme || scheme !== reportedTheme?.scheme) {
         reportedTheme = { theme, scheme };
@@ -224,7 +226,7 @@
       const visit = (element) => {
         if (element === wallpaper?.host || visited.has(element) || !element.isConnected) return;
         visited.add(element);
-        sample(element, theme, declareScheme);
+        sample(element, theme, canvasScheme);
         element.shadowRoot?.querySelectorAll('*').forEach(visit);
       };
       visit(document.documentElement);

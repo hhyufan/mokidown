@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Channel } from '@tauri-apps/api/core';
 import useConfigStore from '@store/useConfigStore';
 import useEditorStore from '@store/useEditorStore';
+import useThemeStore from '@store/useThemeStore';
 import { invoke } from '@utils/tauriInvoke';
 import { openExternal } from '@utils/tauriApi';
 import { getBackgroundTransparency, readBackgroundImage } from '@utils/backgroundImage';
@@ -134,11 +135,13 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
   );
   const wallpaperEnabled = Boolean(wallpaperId);
   const transparency = useConfigStore((state) => state.backgroundTransparency);
+  const darkTheme = useThemeStore((state) => state.theme === 'dark');
   const appearance = useRef(null);
   appearance.current = {
     enabled: wallpaperEnabled,
     light: getBackgroundTransparency(transparency, 'light'),
     dark: getBackgroundTransparency(transparency, 'dark'),
+    darkTheme,
   };
   const onPageRef = useRef(onPage);
   onPageRef.current = onPage;
@@ -328,7 +331,7 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
   }, [attempt, reload, revision, url]);
   useLayoutEffect(() => {
     scheduleLayout.current?.();
-  }, [wallpaperEnabled, transparency]);
+  }, [wallpaperEnabled, transparency, darkTheme]);
   useEffect(() => {
     const session = activeSession.current;
     if (!session) return undefined;

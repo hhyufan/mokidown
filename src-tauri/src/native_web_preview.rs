@@ -89,9 +89,27 @@ pub(crate) struct Appearance {
     enabled: bool,
     light: f64,
     dark: f64,
+    #[serde(default, rename = "darkTheme")]
+    dark_theme: bool,
 }
 
 impl Appearance {
+    fn apply_theme(self, controller: &ICoreWebView2Controller) -> windows::core::Result<()> {
+        let scheme = if self.dark_theme {
+            COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK
+        } else {
+            COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT
+        };
+        // All embedded pages share this separate preview profile.
+        unsafe {
+            controller
+                .CoreWebView2()?
+                .cast::<ICoreWebView2_13>()?
+                .Profile()?
+                .SetPreferredColorScheme(scheme)
+        }
+    }
+
     fn apply_background(self, controller: &ICoreWebView2Controller) -> windows::core::Result<()> {
         let color = COREWEBVIEW2_COLOR {
             A: if self.enabled { 0 } else { 255 },
@@ -712,8 +730,11 @@ fn create_controller(environment: &ICoreWebView2Environment, id: String) {
             };
             let opened = unsafe {
                 configure(id, &controller).and_then(|web| {
-                    web.Navigate(&HSTRING::from(url))?;
+                    if let Err(error) = appearance.apply_theme(&controller) {
+                        log::warn!("Could not set the native preview theme: {error}");
+                    }
                     appearance.apply_background(&controller)?;
+                    web.Navigate(&HSTRING::from(url))?;
                     bounds.apply(parent, &controller, None)
                 })
             };
@@ -919,6 +940,8 @@ pub async fn native_web_preview_layout(
                 let wallpaper_moved = session.bounds.wallpaper != bounds.wallpaper;
                 session.bounds = bounds;
                 let changed = appearance.filter(|next| session.appearance != *next);
+                let theme_changed =
+                    changed.is_some_and(|next| session.appearance.dark_theme != next.dark_theme);
                 if let Some(value) = changed {
                     session.appearance = value;
                 }
@@ -929,10 +952,25 @@ pub async fn native_web_preview_layout(
                     fitted,
                     session.applied_bounds.replace(fitted),
                     wallpaper_moved,
+                    theme_changed,
                 ))
             });
-            if let Some((pane, controller, changed, fitted, previous, wallpaper_moved)) = view {
+            if let Some((
+                pane,
+                controller,
+                changed,
+                fitted,
+                previous,
+                wallpaper_moved,
+                theme_changed,
+            )) = view
+            {
                 if let Some(value) = changed {
+                    if theme_changed {
+                        if let Err(error) = value.apply_theme(&controller) {
+                            log::warn!("Could not update the native preview theme: {error}");
+                        }
+                    }
                     if let Err(error) = value.apply_background(&controller) {
                         log::warn!("Could not update web preview appearance: {error}");
                     }
@@ -1278,6 +1316,7 @@ mod tests {
                     enabled: true,
                     light: 46.0,
                     dark: 76.0,
+                    ..Appearance::default()
                 },
                 wallpaper: Some(test_wallpaper()),
                 navigation_id: 0,
