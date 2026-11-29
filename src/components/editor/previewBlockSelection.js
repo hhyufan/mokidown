@@ -1,6 +1,7 @@
 import { guardSelectedMarkdownLinks, selectionElement } from '@utils/markdownSelection';
 
 const markerSelector = 'h1, h2, ul > li, ol > li';
+const taskCodeSelector = 'li:is([data-task-state], .task-list-item) :not(pre) > code';
 const ignoredText = [
   'button',
   '[hidden]',
@@ -110,6 +111,36 @@ function rangeCoversBlock(range, element) {
   );
 }
 
+function appendTaskCodeSelection(range, code, viewport, markers) {
+  if (code.closest('pre') || !rangeCoversBlock(range, code)) return;
+  const document = code.ownerDocument;
+  const text = document.createRange();
+  text.selectNodeContents(code);
+  const rects = [...text.getClientRects()].filter((rect) => rect.width > 0);
+  if (!rects.length) return;
+  const style = document.defaultView.getComputedStyle(code);
+  const rowStyle = document.defaultView.getComputedStyle(code.parentElement);
+  const height = parseFloat(rowStyle.lineHeight) || rects[0].height / viewport.scaleY;
+  const rtl = style.direction === 'rtl';
+  for (const start of [true, false]) {
+    const boundary = start ? range.startContainer : range.endContainer;
+    if (code.contains(boundary)) continue;
+    const inlineStart = start === !rtl;
+    const rect = start ? rects[0] : rects.at(-1);
+    const width = (parseFloat(start ? style.marginInlineStart : style.marginInlineEnd) || 0) +
+      (parseFloat(start ? style.paddingInlineStart : style.paddingInlineEnd) || 0);
+    if (width <= 0) continue;
+    const edge = ((inlineStart ? rect.left : rect.right) - viewport.left) / viewport.scaleX;
+    const highlight = document.createElement('span');
+    highlight.className = 'md-preview__selection-code-edge';
+    highlight.style.left = `${inlineStart ? edge - width : edge}px`;
+    highlight.style.top = `${(rect.top + rect.height / 2 - viewport.top) / viewport.scaleY - height / 2}px`;
+    highlight.style.width = `${width}px`;
+    highlight.style.height = `${height}px`;
+    markers.append(highlight);
+  }
+}
+
 export function observePreviewBlockSelection(root, { highlightBlocks = true } = {}) {
   const document = root.ownerDocument,
     window = document.defaultView;
@@ -163,6 +194,9 @@ export function observePreviewBlockSelection(root, { highlightBlocks = true } = 
           highlight.style.width = `${bounds.width}px`;
           highlight.style.height = `${bounds.height}px`;
           markers.append(highlight);
+        }
+        for (const code of collectBlocks(scope, root, taskCodeSelector)) {
+          appendTaskCodeSelection(range, code, viewport, markers);
         }
         if (highlightBlocks) {
           for (const block of collectBlocks(scope, root, 'blockquote, pre')) {

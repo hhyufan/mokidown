@@ -689,6 +689,9 @@ function beginInlinePointerGesture(view, event, inline, gap) {
   const mathTo = mathElement && view.posAtDOM(mathElement, mathElement.childNodes.length);
   // Capture the side of real text before the decorations can change the layout.
   const textHit = mathElement ? null : inlineTextHit(view, inline, event);
+  const taskCodeRow = event.target.closest?.('li[data-task-state]')?.querySelector('p code');
+  const taskDoc = taskCodeRow && view.state.doc;
+  const anchor = taskCodeRow && view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
   const pointer = pointerPresentation(view);
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -757,7 +760,17 @@ function beginInlinePointerGesture(view, event, inline, gap) {
   window.addEventListener('mousemove', (move) => { dragged ||= moved(move); }, { capture: true, signal });
   window.addEventListener('mouseup', (up) => {
     if (up.button !== 0) return;
-    clicked = !dragged && !moved(up) && view.dom.contains(up.target);
+    const inside = view.dom.contains(up.target);
+    clicked = !dragged && !moved(up) && inside;
+    if (!clicked && inside && anchor != null && taskDoc === view.state.doc) {
+      const head = view.posAtCoords({ left: up.clientX, top: up.clientY })?.pos;
+      if (head != null && anchor !== head) {
+        const selection = TextSelection.between(taskDoc.resolve(anchor), taskDoc.resolve(head));
+        if (!selection.empty && !selection.eq(view.state.selection)) {
+          view.dispatch(view.state.tr.setSelection(selection).setMeta('pointer', true));
+        }
+      }
+    }
     released = true;
     schedule();
   }, { capture: true, signal });

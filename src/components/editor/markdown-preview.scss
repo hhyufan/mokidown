@@ -1880,3 +1880,16 @@ html[data-theme='dark'] .md-preview {
   color: var(--text-dim);
   font-variant-ligatures: none;
 }
+.markdown-image-open-tab {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+
+  &:hover { background: rgb(255 255 255 / 12%); }
+}
