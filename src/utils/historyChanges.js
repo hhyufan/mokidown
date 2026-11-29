@@ -1,3 +1,8 @@
+export const historySourceDiffOptions = {
+  ignoreTrimWhitespace: false,
+  maxComputationTime: 5000,
+};
+
 function* selectedRanges(changes, selection, side) {
   if (!selection || !changes?.length) return;
   const selectedStart = selection.startLineNumber;
@@ -30,6 +35,14 @@ export function historyAddition(change) {
   return { ...change, originalEndLineNumber: 0, modifiedStartLineNumber: firstAdded };
 }
 
+export function historyReplacement(change) {
+  const { originalStartLineNumber: os, originalEndLineNumber: oe,
+    modifiedStartLineNumber: ms, modifiedEndLineNumber: me } = change;
+  if (!oe) return null;
+  if (!me || oe - os >= me - ms) return change;
+  return { ...change, modifiedEndLineNumber: ms + oe - os };
+}
+
 export function hasSelectedHistoryChanges(changes, selection, side) {
   if (
     !selection ||
@@ -50,7 +63,9 @@ export function restoreSelectedHistoryChanges(
 ) {
   if (!selection || !changes?.length) return modified;
   const originalLines = original.split(/\r\n|\r|\n/);
-  const modifiedLines = modified.split(/\r\n|\r|\n/);
+  const emptyInsertion = !modified && changes.every((change) =>
+    change.modifiedStartLineNumber === 0 && change.modifiedEndLineNumber === 0);
+  const modifiedLines = emptyInsertion ? [] : modified.split(/\r\n|\r|\n/);
   const eol = modified.includes('\r\n') ? '\r\n' : modified.includes('\r') ? '\r' : '\n';
   const edits = [];
   for (const { change, start, from, to } of selectedRanges(changes, selection, side)) {

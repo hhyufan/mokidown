@@ -1,12 +1,22 @@
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { PluginKey } from '@milkdown/kit/prose/state';
-import { EditorView as CodeMirrorView } from '@codemirror/view';
+import { StateEffect, StateField } from '@codemirror/state';
+import { Decoration as CodeMirrorDecoration, EditorView as CodeMirrorView } from '@codemirror/view';
 import { comparisonLineReaders } from '../history/comparisonLineReaders';
 
 export const comparisonLayoutKey = new PluginKey('moki-comparison-layout');
 
 const isBlankParagraph = (node) => node.type.name === 'paragraph' && !node.content.size;
 const listTypes = new Set(['bullet_list', 'ordered_list']);
+const setCodeChanges = StateEffect.define();
+const codeChanges = StateField.define({
+  create: () => CodeMirrorDecoration.none,
+  update(decorations, tr) {
+    const effect = tr.effects.find((effect) => effect.is(setCodeChanges));
+    return effect ? effect.value : decorations.map(tr.changes);
+  },
+  provide: (field) => CodeMirrorView.decorations.from(field),
+});
 
 function visitBlocks(doc, layout, visit) {
   let index = 0;
@@ -22,7 +32,7 @@ function visitBlocks(doc, layout, visit) {
       if ((source.list || listTypes.has(kind)) && source.list !== kind) matches = false;
       index++;
       nextBlank = source.end + 2;
-      visit(node, position, source.start, source.end, source.lineSpans);
+      visit(node, position, source.start, source.end, source.lineSpans, source.taskMarkers);
     } else {
       matches = false;
     }
@@ -30,10 +40,124 @@ function visitBlocks(doc, layout, visit) {
   return matches && index === layout.blocks.length;
 }
 
+function visitRenderedSpans(node, pos, spans, visit) {
+  const candidates = [{ node, pos }];
+  node.descendants((child, offset) => {
+    if (child.isBlock) candidates.push({ node: child, pos: pos + offset + 1 });
+  });
+  let index = 0;
+  for (const span of spans) {
+    const found = candidates.findIndex(({ node }, i) => i >= index && (
+      node.type.name === span.kind || (span.kind === 'table_cell' && node.type.name === 'table_header')
+    ));
+    if (found < 0) continue;
+    index = found + 1;
+    visit(candidates[found], span);
+  }
+}
+
+function renderedFragments({ node, pos }, span) {
+  if (!node.inlineContent || node.isAtom || !span.fragments.length) return [];
+  const segments = [];
+  let rendered = '';
+  node.forEach((child, offset) => {
+    if (!child.isText) {
+      rendered += '\0';
+      return;
+    }
+    segments.push({ start: rendered.length, pos: pos + offset + 1, length: child.text.length });
+    rendered += child.text;
+  });
+  let cursor = 0;
+  return span.fragments.flatMap((fragment) => {
+    const start = rendered.indexOf(fragment.text, cursor);
+    if (start < 0) return [];
+    cursor = start + fragment.text.length;
+    const segment = segments.find((segment) => start >= segment.start && start < segment.start + segment.length);
+    return segment ? [{ ...fragment, pos: segment.pos + start - segment.start }] : [];
+  });
+}
+
+function addChangeDecorations(entry, span, layout, decorations) {
+  if (!span.fragments?.length) return;
+  if (!layout.changes?.slice(span.start, span.end + 1).some(Boolean)) return;
+  const tone = layout.side === 'original' ? 'removed' : 'added';
+  for (const { line, column, text, pos } of renderedFragments(entry, span)) {
+    const changes = layout.changes[line];
+    if (!changes) continue;
+    if (!column || !text.trim()) continue;
+    for (const { from, to } of changes) {
+      const start = Math.max(0, from - column);
+      const end = Math.min(text.length, to - column);
+      if (end > start) {
+        decorations.push(Decoration.inline(pos + start, pos + end, { class: `history-markdown-word--${tone}` }));
+      }
+    }
+  }
+}
+
+function addTaskChanges(node, position, markers, layout, decorations) {
+  if (!markers.length) return;
+  const tone = layout.side === 'original' ? 'removed' : 'added';
+  let index = 0;
+  node.descendants((child, offset) => {
+    if (child.type.name !== 'list_item' || typeof child.attrs.checked !== 'boolean') return;
+    const marker = markers[index++];
+    if (marker?.checked !== child.attrs.checked) return;
+    if (layout.changes[marker.line]?.some(({ from, to }) => from <= marker.column && to > marker.column)) {
+      decorations.push(Decoration.node(position + offset + 1, position + offset + 1 + child.nodeSize,
+        { class: `history-markdown-task--${tone}` }));
+    }
+  });
+}
+
+function renderedBounds(view, element, start, end) {
+  const first = view.coordsAtPos(start, 1);
+  const last = view.coordsAtPos(end, -1);
+  const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
+  const top = Math.min(first.top, last.top);
+  const bottom = Math.max(first.bottom, last.bottom);
+  const extra = (rect) => Math.max(0, (lineHeight || 0) - (rect.bottom - rect.top)) / 2;
+  return { top: top - extra(first), bottom: bottom + extra(last) };
+}
+
+function readCodeEditor(view, pos) {
+  const dom = view.nodeDOM(pos);
+  const root = dom?.matches?.('.cm-editor') ? dom : dom?.querySelector?.('.cm-editor');
+  return root && CodeMirrorView.findFromDOM(root);
+}
+
+function syncCodeChanges(cm, span, layout) {
+  const ranges = [];
+  const tone = layout.side === 'original' ? 'removed' : 'added';
+  for (const { line, column, text } of span.fragments) {
+    const inline = layout.changes[line];
+    const index = line - span.codeStart + 1;
+    if (!inline || index > cm.state.doc.lines) continue;
+    const { from, to, text: actual } = cm.state.doc.line(index);
+    if (actual !== text) continue;
+    if (!column) continue;
+    for (const change of inline) {
+      const start = from + Math.max(0, change.from - column);
+      const end = Math.min(to, from + change.to - column);
+      if (end > start) {
+        ranges.push(CodeMirrorDecoration.mark({ class: `history-markdown-word--${tone}` }).range(start, end));
+      }
+    }
+  }
+  const installed = cm.state.field(codeChanges, false);
+  if (!installed && !ranges.length) return;
+  const effects = [setCodeChanges.of(CodeMirrorDecoration.set(ranges, true))];
+  if (!installed) effects.unshift(StateEffect.appendConfig.of(codeChanges));
+  cm.dispatch({ effects });
+}
+
 export function bindComparisonLineReader(view, getLayout) {
   let lastLayout;
   let lastDoc;
   const lines = new Map();
+  const codeEditors = [];
+  const appliedCodeChanges = new WeakMap();
   comparisonLineReaders.set(view.dom, (line) => {
     const layout = getLayout();
     if (!layout) return undefined;
@@ -41,27 +165,26 @@ export function bindComparisonLineReader(view, getLayout) {
       lastLayout = layout;
       lastDoc = view.state.doc;
       lines.clear();
+      codeEditors.length = 0;
       visitBlocks(lastDoc, layout, (node, pos, start, end, spans = []) => {
         const add = (number, read) => {
           if (!lines.has(number)) lines.set(number, read);
         };
-        for (let line = start; line <= end; line++) {
-          add(line, () => view.nodeDOM(pos)?.getBoundingClientRect()?.top);
+        if (!spans.length || start === end) {
+          for (let line = start; line <= end; line++) {
+            add(line, () => view.nodeDOM(pos)?.getBoundingClientRect());
+          }
         }
-        const candidates = [{ node, pos }];
-        node.descendants((child, offset) => {
-          if (child.isBlock) candidates.push({ node: child, pos: pos + offset + 1 });
-        });
-        let index = 0;
         const assigned = new Set();
-        for (const span of spans) {
-          const found = candidates.findIndex(
-            ({ node }, i) => i >= index && node.type.name === span.kind,
-          );
-          if (found < 0) continue;
-          index = found + 1;
-          const entry = candidates[found];
+        visitRenderedSpans(node, pos, spans, (entry, span) => {
+          if (span.kind === 'list_item') return;
+          if (span.kind === 'code_block') codeEditors.push({ pos: entry.pos, span });
           const positions = [entry.pos + 1];
+          const fragments = new Map();
+          for (const fragment of renderedFragments(entry, span)) {
+            const from = fragments.get(fragment.line)?.from ?? fragment.pos;
+            fragments.set(fragment.line, { from, to: fragment.pos + fragment.text.length });
+          }
           entry.node.forEach((child, offset) => {
             if (child.type.name === 'hardbreak') positions.push(entry.pos + offset + 1 + child.nodeSize);
           });
@@ -71,23 +194,38 @@ export function bindComparisonLineReader(view, getLayout) {
             lines.set(line, () => {
               const dom = view.nodeDOM(entry.pos);
               if (span.kind === 'code_block') {
-                const cmRoot = dom?.matches?.('.cm-editor') ? dom : dom?.querySelector?.('.cm-editor');
-                const cm = cmRoot && CodeMirrorView.findFromDOM(cmRoot);
+                const cm = readCodeEditor(view, entry.pos);
                 // The fence shares the first rendered code line.
-                if (cm && cm.state.doc.lines)
-                  return cm.documentTop + cm.lineBlockAt(
-                    cm.state.doc.line(Math.min(cm.state.doc.lines, Math.max(1, line - span.start))).from,
-                  ).top;
+                if (cm && cm.state.doc.lines) {
+                  const { from } = cm.state.doc.line(
+                    Math.min(cm.state.doc.lines, Math.max(1, line - span.codeStart + 1)),
+                  );
+                  const box = cm.lineBlockAt(from);
+                  return { top: cm.documentTop + box.top, bottom: cm.documentTop + box.bottom };
+                }
               }
-              if (entry.node.inlineContent && !entry.node.isAtom) {
-                const position = positions[Math.min(line - span.start, positions.length - 1)];
-                return view.coordsAtPos(position, 1).top;
+              if (dom instanceof HTMLElement && entry.node.inlineContent && !entry.node.isAtom) {
+                const fragment = fragments.get(line);
+                if (fragment) return renderedBounds(view, dom, fragment.from, fragment.to);
+                if (positions.length > 1) {
+                  const offset = Math.min(line - span.start, positions.length - 1);
+                  const end = positions[offset + 1] ?? entry.pos + entry.node.nodeSize - 1;
+                  return renderedBounds(view, dom, positions[offset], end);
+                }
               }
-              return dom?.getBoundingClientRect()?.top;
+              return dom?.getBoundingClientRect();
             });
           }
-        }
+        });
       });
+    }
+    if (line == null) {
+      for (const { pos, span } of codeEditors) {
+        const cm = readCodeEditor(view, pos);
+        if (!cm || appliedCodeChanges.get(cm) === span) continue;
+        appliedCodeChanges.set(cm, span);
+        syncCodeChanges(cm, span, layout);
+      }
     }
     return lines.get(line)?.();
   });
@@ -106,8 +244,14 @@ export function comparisonDecorations(doc, layout) {
   if (!layout) return DecorationSet.empty;
   const decorations = [];
   const folds = [];
+  const changes = [];
   const positions = new Map();
-  const matches = visitBlocks(doc, layout, (node, position, line, end) => {
+  const syncPositions = new Map();
+  const rememberSync = (line, position) => {
+    const point = layout.syncByLine?.get(line);
+    if (point && !syncPositions.has(point)) syncPositions.set(point, position);
+  };
+  const matches = visitBlocks(doc, layout, (node, position, line, end, spans = [], taskMarkers = []) => {
     const row = layout.rowByLine[line];
     if (layout.foldedLines[line] && layout.foldedLines[end]) {
       folds.push(
@@ -120,8 +264,14 @@ export function comparisonDecorations(doc, layout) {
           { node },
         ),
       );
-    } else if (row !== undefined && !positions.has(row)) {
-      positions.set(row, position);
+    } else {
+      if (row !== undefined && !positions.has(row)) positions.set(row, position);
+      rememberSync(line, position);
+      visitRenderedSpans(node, position, spans, (entry, span) => {
+        if (span.kind !== 'table_cell') rememberSync(span.start, entry.pos);
+        addChangeDecorations(entry, span, layout, changes);
+      });
+      addTaskChanges(node, position, taskMarkers, layout, changes);
     }
   });
   const keys = [...layout.keys, 'end'];
@@ -145,7 +295,22 @@ export function comparisonDecorations(doc, layout) {
       ),
     );
   }
+  for (const [{ key, row, striped }, offset] of syncPositions) {
+    decorations.push(Decoration.widget(offset, (view) => {
+      const spacer = view.dom.ownerDocument.createElement('div');
+      spacer.className = 'history-markdown-draft__sync';
+      spacer.dataset.historySync = key;
+      spacer.dataset.historySyncRow = row;
+      if (striped) spacer.dataset.historySyncGap = '';
+      spacer.setAttribute('aria-hidden', 'true');
+      return spacer;
+    }, {
+      side: keys.length + 1,
+      key: `history-sync:${row}:${key}:${Boolean(striped)}`,
+      ignoreSelection: true,
+    }));
+  }
   // Positional matches alone can hide following blocks when the parser and the
   // live editor disagree about a list boundary.
-  return DecorationSet.create(doc, matches ? decorations.concat(folds) : decorations);
+  return DecorationSet.create(doc, matches ? decorations.concat(folds, changes) : decorations);
 }

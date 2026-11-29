@@ -512,6 +512,7 @@ fn apply_worktree_text(
     expected: &str,
     expected_missing: bool,
     content: &str,
+    remove: bool,
 ) -> Result<String, String> {
     let target = root.join(path);
     let parent = target.parent().ok_or("invalidGitPath")?;
@@ -535,6 +536,10 @@ fn apply_worktree_text(
         || current.as_ref().map_or("", |text| text.content.as_str()) != expected
     {
         return Err("staleComparison".into());
+    }
+    if remove {
+        fs::remove_file(target).map_err(|error| error.to_string())?;
+        return Ok(String::new());
     }
     let fallback = if current.is_none() {
         blob_text(exe, root, &format!(":0:{path}"))?
@@ -564,6 +569,7 @@ fn apply_index_text(
     expected: &str,
     expected_missing: bool,
     content: &str,
+    remove: bool,
 ) -> Result<(), String> {
     let index = stdout(git(
         exe,
@@ -612,33 +618,40 @@ fn apply_index_text(
         } else {
             None
         };
-        let bytes = replacement_bytes(content, current.as_ref().or(fallback.as_ref()))?;
         let folder = tempfile::tempdir_in(index.parent().ok_or("invalidGitPath")?)
             .map_err(|error| error.to_string())?;
         let alternate_index = folder.path().join("index");
-        let input = folder.path().join("content");
         fs::copy(index, &alternate_index).map_err(|error| error.to_string())?;
-        fs::write(&input, bytes).map_err(|error| error.to_string())?;
-        let object = stdout(git(
-            exe,
-            Some(root),
-            [
-                OsString::from("hash-object"),
-                "-w".into(),
-                "--no-filters".into(),
-                "--".into(),
-                input.into_os_string(),
-            ],
-        )?)?;
-        let object = String::from_utf8(object).map_err(|_| "invalidGitObject")?;
-        let entry = format!("{mode},{},{path}", object.trim());
-        stdout(
-            git_command(exe, Some(root))
-                .env("GIT_INDEX_FILE", &alternate_index)
-                .args(["update-index", "--add", "--cacheinfo", &entry])
-                .output()
-                .map_err(|error| error.to_string())?,
-        )?;
+        let mut update = git_command(exe, Some(root));
+        update.env("GIT_INDEX_FILE", &alternate_index);
+        if remove {
+            update.args([
+                "--literal-pathspecs",
+                "update-index",
+                "--force-remove",
+                "--",
+                path,
+            ]);
+        } else {
+            let bytes = replacement_bytes(content, current.as_ref().or(fallback.as_ref()))?;
+            let input = folder.path().join("content");
+            fs::write(&input, bytes).map_err(|error| error.to_string())?;
+            let object = stdout(git(
+                exe,
+                Some(root),
+                [
+                    OsString::from("hash-object"),
+                    "-w".into(),
+                    "--no-filters".into(),
+                    "--".into(),
+                    input.into_os_string(),
+                ],
+            )?)?;
+            let object = String::from_utf8(object).map_err(|_| "invalidGitObject")?;
+            let entry = format!("{mode},{},{path}", object.trim());
+            update.args(["update-index", "--add", "--cacheinfo", &entry]);
+        }
+        stdout(update.output().map_err(|error| error.to_string())?)?;
         let mut updated = fs::File::open(alternate_index).map_err(|error| error.to_string())?;
         std::io::copy(&mut updated, &mut lock_file).map_err(|error| error.to_string())?;
         lock_file
@@ -653,7 +666,15 @@ fn apply_index_text(
     Ok(())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum SavedHunkTarget {
+    Content,
+    Missing,
+}
+
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn git_workspace_apply(
     directory: String,
     git_path: String,
@@ -662,6 +683,8 @@ pub(crate) async fn git_workspace_apply(
     expected: String,
     expected_missing: bool,
     content: String,
+    revision: Option<String>,
+    saved_hunk_target: Option<SavedHunkTarget>,
 ) -> Result<String, String> {
     background(move || {
         if !Path::new(&path)
@@ -672,20 +695,56 @@ pub(crate) async fn git_workspace_apply(
         }
         let exe = executable(&git_path)?;
         let root = repository_root(&exe, &directory)?;
-        let exists = changes(&exe, &root)?
-            .into_iter()
-            .any(|change| change.path == path && change.layer == layer);
-        if !exists {
+        let revision = revision.filter(|_| layer == Layer::Worktree);
+        if let Some(revision) = &revision {
+            commit(&exe, &root, revision)?;
+        }
+        let remove = matches!(saved_hunk_target, Some(SavedHunkTarget::Missing));
+        if remove && (expected_missing || !content.is_empty()) {
+            return Err("staleComparison".into());
+        }
+        // Replaying a successful hunk may start from a clean, still tracked file.
+        let tracked_file = if revision.is_some() || saved_hunk_target.is_some() {
+            let files = git(
+                &exe,
+                Some(&root),
+                ["--literal-pathspecs", "ls-files", "-z", "--", &path],
+            )?;
+            files.status.success()
+                && files
+                    .stdout
+                    .split(|byte| *byte == 0)
+                    .any(|file| file == path.as_bytes())
+        } else {
+            false
+        };
+        if !tracked_file
+            && !changes(&exe, &root)?
+                .into_iter()
+                .any(|change| change.path == path && change.layer == layer)
+        {
             return Err("staleComparison".into());
         }
         match layer {
-            Layer::Index => {
-                apply_index_text(&exe, &root, &path, &expected, expected_missing, &content)
-                    .map(|_| content)
-            }
-            Layer::Worktree => {
-                apply_worktree_text(&exe, &root, &path, &expected, expected_missing, &content)
-            }
+            Layer::Index => apply_index_text(
+                &exe,
+                &root,
+                &path,
+                &expected,
+                expected_missing,
+                &content,
+                remove,
+            )
+            .map(|_| content),
+            Layer::Worktree => apply_worktree_text(
+                &exe,
+                &root,
+                &path,
+                &expected,
+                expected_missing,
+                &content,
+                remove,
+            ),
         }
     })
     .await
@@ -1119,6 +1178,26 @@ mod tests {
             "-qm",
             "Fixture",
         ]);
+        let head = String::from_utf8(run(vec!["rev-parse", "HEAD"])).unwrap();
+        let apply_history = |expected: &str, content: &str| {
+            tauri::async_runtime::block_on(git_workspace_apply(
+                root.to_string_lossy().into_owned(),
+                exe.to_string_lossy().into_owned(),
+                "a note.md".into(),
+                Layer::Worktree,
+                expected.into(),
+                false,
+                content.into(),
+                Some(head.trim().into()),
+                None,
+            ))
+        };
+        apply_history("original\n", "from history\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "from history\n");
+        assert_eq!(
+            apply_history("original\n", "stale").unwrap_err(),
+            "staleComparison"
+        );
         std::fs::write(&file, "staged\n").unwrap();
         run(vec!["add", "--", "a note.md"]);
         std::fs::write(&file, "working\n").unwrap();
@@ -1147,6 +1226,8 @@ mod tests {
                 expected,
                 false,
                 content.into(),
+                None,
+                None,
             ))
         };
         apply(Layer::Index, staged.modified, "index edit\n").unwrap();
@@ -1177,7 +1258,72 @@ mod tests {
             b"review/notes\n"
         );
         switch(initial_branch.trim(), false);
-        assert_eq!(std::fs::read_to_string(file).unwrap(), "working edit\n");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "working edit\n");
+
+        apply(Layer::Worktree, "working edit\n".into(), "index edit\n").unwrap();
+        apply(Layer::Index, "index edit\n".into(), "original\n").unwrap();
+        apply(Layer::Worktree, "index edit\n".into(), "original\n").unwrap();
+        let replay = |layer, expected: &str, expected_missing, content: &str, target| {
+            tauri::async_runtime::block_on(git_workspace_apply(
+                root.to_string_lossy().into_owned(),
+                exe.to_string_lossy().into_owned(),
+                "a note.md".into(),
+                layer,
+                expected.into(),
+                expected_missing,
+                content.into(),
+                None,
+                Some(target),
+            ))
+        };
+        assert_eq!(
+            replay(
+                Layer::Worktree,
+                "stale",
+                false,
+                "",
+                SavedHunkTarget::Missing
+            )
+            .unwrap_err(),
+            "staleComparison"
+        );
+        replay(
+            Layer::Worktree,
+            "original\n",
+            false,
+            "",
+            SavedHunkTarget::Missing,
+        )
+        .unwrap();
+        assert!(!file.exists());
+        replay(
+            Layer::Worktree,
+            "",
+            true,
+            "original\n",
+            SavedHunkTarget::Content,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "original\n");
+        replay(
+            Layer::Index,
+            "original\n",
+            false,
+            "",
+            SavedHunkTarget::Missing,
+        )
+        .unwrap();
+        assert!(blob_text(&exe, root, ":0:a note.md").unwrap().is_none());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "original\n");
+        replay(
+            Layer::Index,
+            "",
+            true,
+            "original\n",
+            SavedHunkTarget::Content,
+        )
+        .unwrap();
+        assert!(run(vec!["status", "--porcelain"]).is_empty());
     }
 
     #[test]

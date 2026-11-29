@@ -24,11 +24,14 @@ import {
 import { sha256 } from '../../../shared/plugin-package.mjs';
 import { historyCapture, onFileChanged, readFileContent, writeFileContent } from '@utils/tauriApi';
 import { withFileOperation } from '@/services/localFileGuard';
+import { reconcileFileChange } from '@/services/localFileOperations';
 import { reportRuntimeLog } from '@/services/runtimeLogs';
 import { getFileLanguage } from '@utils/fileLanguage';
 import {
   hasSelectedHistoryChanges,
   historyAddition,
+  historyReplacement,
+  historySourceDiffOptions,
   restoreSelectedHistoryChanges,
 } from '@utils/historyChanges';
 import { mountHistorySourceArrows } from './historySourceArrows';
@@ -37,6 +40,8 @@ import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import MilkdownTooltips from '@components/editor/MilkdownTooltips';
 import MonacoContextMenu from '@components/editor/MonacoContextMenu';
 import { monacoEditingCommands, pasteMonacoClipboard } from '@components/editor/monacoImagePaste';
+import { bindMonacoBase64Folds } from '@components/editor/monacoBase64Folds';
+import '@components/editor/monaco-editor.scss';
 import { handleEditingShortcut } from '@utils/basicEditingShortcuts';
 import { matchesHotkey, replacedHotkey } from '@hooks/useHotkeys';
 import { isCapturingShortcut } from '@/configs/hotkeys';
@@ -107,6 +112,7 @@ function MonacoHistoryDiff({
   noChanges,
   initiallyExpanded,
   onDraftChange,
+  onRevert,
   onSelectionReady,
   onSplitChange,
   onDiffComputed,
@@ -147,6 +153,7 @@ function MonacoHistoryDiff({
     busy,
     initiallyExpanded,
     onDraftChange,
+    onRevert,
     onSelectionReady,
     onSplitChange,
     onDiffComputed,
@@ -185,8 +192,10 @@ function MonacoHistoryDiff({
           scrollBeyondLastLine: false,
           renderLineHighlight: 'none',
           glyphMargin: true,
+          lineDecorationsWidth: 22,
           renderMarginRevertIcon: false,
           renderGutterMenu: false,
+          fixedOverflowWidgets: true,
           folding: false,
           lineNumbers: 'on',
           wordWrap: 'on',
@@ -197,7 +206,7 @@ function MonacoHistoryDiff({
           fontFamily: props.mono,
           lineHeight: props.lineHeight,
           diffAlgorithm: 'advanced',
-          ignoreTrimWhitespace: false,
+          ...historySourceDiffOptions,
           hideUnchangedRegions: {
             enabled: true,
             contextLineCount: HISTORY_FOLD_CONTEXT,
@@ -219,12 +228,15 @@ function MonacoHistoryDiff({
         const originalEditor = diff.getOriginalEditor(),
           modifiedEditor = diff.getModifiedEditor();
         contextEditorRef.current = modifiedEditor;
+        for (const editor of [originalEditor, modifiedEditor]) {
+          listeners.push({ dispose: bindMonacoBase64Folds(editor, monaco) });
+        }
         modifiedEditor.updateOptions?.({ contextmenu: false });
         const contextListener = modifiedEditor.onContextMenu?.((event) => {
           const mouse = event.event.browserEvent ?? event.event;
           mouse.preventDefault();
           mouse.stopPropagation();
-          setContextMenu({ x: mouse.clientX, y: mouse.clientY });
+          setContextMenu({ x: mouse.clientX, y: mouse.clientY, position: event.target?.position });
         });
         if (contextListener) listeners.push(contextListener);
         const modifiedDom = modifiedEditor.getDomNode?.();
@@ -345,6 +357,10 @@ function MonacoHistoryDiff({
             selectedSide,
           );
           if (content === modifiedModel.getValue()) return;
+          if (latestRef.current.onRevert) {
+            latestRef.current.onRevert(content);
+            return;
+          }
           modifiedEditor.pushUndoStop();
           modifiedEditor.executeEdits('history-selection', [
             { range: modifiedModel.getFullModelRange(), text: content },
@@ -373,18 +389,18 @@ function MonacoHistoryDiff({
               ? []
               : (changes || []).flatMap((change) => {
                   const {
-                    originalEndLineNumber: oe,
                     modifiedStartLineNumber: ms,
                     modifiedEndLineNumber: me,
                   } = change;
                   const actions = [];
-                  if (oe)
+                  const replacement = historyReplacement(change);
+                  if (replacement)
                     actions.push({
                       line: ms,
                       after: !me,
                       direction: 'right',
                       label: labels.revert,
-                      run: () => restoreChange(change),
+                      run: () => restoreChange(replacement),
                     });
                   const addition = historyAddition(change);
                   if (addition)
@@ -578,6 +594,7 @@ function MonacoHistoryDiff({
         visible={active && !noChanges && Boolean(contextMenu)}
         x={contextMenu?.x}
         y={contextMenu?.y}
+        position={contextMenu?.position}
         onClose={closeContextMenu}
         editorRef={contextEditorRef}
         documentInfo={{ name: fileName, path: documentPath }}
@@ -601,18 +618,23 @@ export default function HistoryDiffView({ active = true, comparison }) {
     [revertLabel, removeLabel],
   );
   const diff = useHistoryStore((s) => comparison ?? s.diff);
-  const mode = useHistoryStore((s) => s.viewMode);
+  const mode = useHistoryStore((s) =>
+    s.comparisonModes[comparison?.tabId ?? s.diff?.tabId] ?? s.viewMode);
   const clearDiff = useHistoryStore((s) => s.clearDiff);
+  const closeComparison = useHistoryStore((s) => s.closeComparison);
   const tabs = useEditorStore((s) => s.tabs);
   const theme = useThemeStore((s) => s.theme);
   const fontFamily = useConfigStore((s) => s.fontFamily);
   const tabSize = useConfigStore((s) => s.tabSize);
-  const { saveTab } = useFileManager();
+  const { openFileFromPath, saveTab } = useFileManager();
 
   const [pendingDiff, setPendingDiff] = useState(null);
   const busy = diff != null && pendingDiff === diff;
   const [draftState, setDraftState] = useState(null);
   const [liveModified, setLiveModified] = useState(null);
+  const externalWrite = useRef(0);
+  const saveHunkRef = useRef(null);
+  const saveInFlight = useRef(false);
   const draftRef = useRef(null);
   const [selectionReady, setSelectionReady] = useState(false);
   const [historyHash, setHistoryHash] = useState(null);
@@ -695,9 +717,10 @@ export default function HistoryDiffView({ active = true, comparison }) {
     };
     const read = () => {
       const request = ++issued;
+      const write = externalWrite.current;
       readCurrent()
         .then((result) => {
-          if (!active || request < applied) return;
+          if (!active || request < applied || write !== externalWrite.current) return;
           applied = request;
           if (!result) return;
           const { content, missing } = result;
@@ -774,12 +797,23 @@ export default function HistoryDiffView({ active = true, comparison }) {
       event.preventDefault();
       event.stopPropagation();
       if (!step) return;
+      if (step.persisted) {
+        if (content !== step.expected || currentMissing !== step.expectedMissing ||
+            draftRef.current?.comparison === diff || (step.remove && !gitEdit)) {
+          setActionError(t('history.applyConflict'));
+          return;
+        }
+        void saveHunkRef.current(step.text, step.remove ? 'missing' : 'content').then((result) => {
+          if (result) step.commit();
+        });
+        return;
+      }
       step.commit();
       writeDraft(step.text);
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [active, busy, current, diff, editable, writeDraft]);
+  }, [active, busy, current, currentMissing, diff, editable, gitEdit, t, writeDraft]);
   const handleMonacoReady = useCallback(
     (value) => setMonacoReady(value ? { diff, renderAttempt } : null),
     [diff, renderAttempt],
@@ -810,12 +844,12 @@ export default function HistoryDiffView({ active = true, comparison }) {
     originalText,
     modifiedText,
     rendered,
-    draft != null,
+    draft != null || Boolean(gitEdit),
     renderAttempt,
   );
   const currentDiff = (rendered ? preview : renderedDiff)?.modified === modifiedText;
   const noChanges = identical || (rendered && currentDiff && Boolean(preview?.identical));
-  const showEmpty = noChanges && (!rendered || draft == null);
+  const showEmpty = !gitEdit && noChanges && (!rendered || draft == null);
   const isCurrentAttempt = (state) =>
     state?.diff === diff && state?.renderAttempt === renderAttempt;
   const renderError = rendered
@@ -850,12 +884,22 @@ export default function HistoryDiffView({ active = true, comparison }) {
     }
   }, [active, diffReady, openFailure, rendered]);
   if (!diff) return null;
+  const dismiss = async () => {
+    const closed = await closeComparison(diff, openFileFromPath);
+    if (closed !== false && diff.pluginId) {
+      sendToPlugin(diff.pluginId, {
+        type: 'event',
+        name: 'diffClosed',
+        payload: { path: external?.modifiedPath ?? tab?.path },
+      });
+    }
+  };
   if (!canRender) {
     return (
       <div className="history-diff">
         <div className="history-diff__load-status" role="alert">
           <span>{t('history.openFailed')}</span>
-          <Button onClick={() => clearDiff(diff)}>{t('history.closeDiff')}</Button>
+          <Button onClick={dismiss}>{t('history.closeDiff')}</Button>
         </div>
       </div>
     );
@@ -885,7 +929,7 @@ export default function HistoryDiffView({ active = true, comparison }) {
       ? change.originalStartLineNumber
       : change.modifiedStartLineNumber;
     const endLineNumber = fromHistory ? change.originalEndLineNumber : change.modifiedEndLineNumber;
-    updateDraft(
+    applyRevert(
       restoreSelectedHistoryChanges(
         diff.content,
         modified,
@@ -900,8 +944,9 @@ export default function HistoryDiffView({ active = true, comparison }) {
     );
   };
 
-  const saveChanges = async (content, rollback = false) => {
-    if (busy || useHistoryStore.getState().diff !== diff) return;
+  const saveChanges = async (content, rollback = false, stayOpen = false) => {
+    if (busy || saveInFlight.current || useHistoryStore.getState().diff !== diff) return;
+    saveInFlight.current = true;
     setPendingDiff(diff);
     setActionError('');
     try {
@@ -917,7 +962,7 @@ export default function HistoryDiffView({ active = true, comparison }) {
       }
       const path = result.path ?? tab.path;
       const saved = result.savedContent ?? content;
-      clearDiff(diff);
+      if (!stayOpen) clearDiff(diff);
       void captureAppliedHistory(
         path,
         result.previousContent ?? current,
@@ -930,17 +975,22 @@ export default function HistoryDiffView({ active = true, comparison }) {
       // Generic notification: the plugin that opened the comparison decides
       // what to do with the applied content.
       broadcastToPlugins({ type: 'event', name: 'diffApplied', payload: { path, content: saved } });
+      return { previous: result.previousContent ?? current, content: saved };
     } catch (error) {
       console.warn('[history] restore failed:', error);
       if (useHistoryStore.getState().diff === diff) setActionError(t('history.applyFailed'));
     } finally {
+      saveInFlight.current = false;
       setPendingDiff((pending) => (pending === diff ? null : pending));
     }
   };
 
-  const saveExternal = async (content) => {
-    if (busy || !editable || !external?.modifiedPath || useHistoryStore.getState().diff !== diff)
+  const saveExternal = async (content, stayOpen = false, savedHunkTarget) => {
+    if (busy || saveInFlight.current || !editable || !external?.modifiedPath ||
+        useHistoryStore.getState().diff !== diff)
       return;
+    saveInFlight.current = true;
+    externalWrite.current++;
     setPendingDiff(diff);
     setActionError('');
     try {
@@ -950,6 +1000,7 @@ export default function HistoryDiffView({ active = true, comparison }) {
         pending?.comparison === diff && pending.content === content
           ? pending.base
           : { content: current, missing: currentMissing };
+      let written = content;
       if (gitEdit) {
         const worktree = gitEdit.layer === 'worktree';
         const findTarget = () =>
@@ -974,19 +1025,24 @@ export default function HistoryDiffView({ active = true, comparison }) {
           return invoke('git_workspace_apply', {
             ...gitEdit,
             directory: external.repository,
+            revision: external.gitReference,
             expected: base.content,
             expectedMissing: base.missing,
             content,
+            savedHunkTarget,
           });
         };
         const saved = worktree
           ? await withFileOperation(findTarget()?.path || path, apply)
           : await apply();
+        if (typeof saved === 'string') written = saved;
         external.onGitApplied?.();
-        if (worktree)
-          void captureAppliedHistory(path, current, saved ?? content, undefined, (messageKey) => {
+        if (worktree) {
+          void reconcileFileChange(findTarget()?.path || path).catch(() => {});
+          void captureAppliedHistory(path, current, written, undefined, (messageKey) => {
             useNotificationStore.getState().notify('warning', t('history.title'), t(messageKey));
           });
+        }
       } else {
         if (base.content !== current || base.missing !== currentMissing) {
           setActionError(t('history.applyConflict'));
@@ -994,7 +1050,13 @@ export default function HistoryDiffView({ active = true, comparison }) {
         }
         await writeFileContent(path, content);
       }
-      clearDiff(diff);
+      if (stayOpen) {
+        externalWrite.current++;
+        setLiveModified({ external, content: written, missing: savedHunkTarget === 'missing' });
+      } else {
+        clearDiff(diff);
+      }
+      return { previous: base.content, previousMissing: base.missing, content: written };
     } catch (error) {
       if (useHistoryStore.getState().diff === diff) {
         const detail = String(error?.message || error);
@@ -1003,7 +1065,28 @@ export default function HistoryDiffView({ active = true, comparison }) {
         );
       }
     } finally {
+      saveInFlight.current = false;
       setPendingDiff((pending) => (pending === diff ? null : pending));
+    }
+  };
+
+  saveHunkRef.current = (content, savedHunkTarget) => external
+    ? saveExternal(content, true, savedHunkTarget)
+    : saveChanges(content, false, true);
+
+  const applyRevert = async (content) => {
+    if (busy || content === modified) return;
+    if (draftRef.current?.comparison === diff || diff.pluginId) {
+      updateDraft(content);
+    } else {
+      const saved = await saveHunkRef.current(content);
+      if (saved && (saved.content !== saved.previous || saved.previousMissing) &&
+          useHistoryStore.getState().diff === diff) {
+        recordMarkdownEdit(diff, null, saved.previous, saved.content, {
+          persisted: true,
+          beforeMissing: saved.previousMissing,
+        });
+      }
     }
   };
 
@@ -1078,16 +1161,7 @@ export default function HistoryDiffView({ active = true, comparison }) {
                 aria-label={t('history.closeDiff')}
                 icon={<CloseOutlined aria-hidden="true" />}
                 disabled={busy}
-                onClick={() => {
-                  if (useHistoryStore.getState().diff !== diff) return;
-                  clearDiff(diff);
-                  if (diff.pluginId)
-                    sendToPlugin(diff.pluginId, {
-                      type: 'event',
-                      name: 'diffClosed',
-                      payload: { path: tab.path },
-                    });
-                }}
+                onClick={dismiss}
               />
             </span>
           </Tooltip>
@@ -1259,7 +1333,7 @@ export default function HistoryDiffView({ active = true, comparison }) {
           {!showEmpty && <ScrollEdgeShadows selector=".history-markdown-diff" />}
         </div>
       )}
-      {!rendered && (!noChanges || draft != null) && (
+      {!rendered && (!showEmpty || draft != null) && (
         <MonacoHistoryDiff
           key={`${comparisonId}:${diff.timestamp}:${renderAttempt}`}
           original={diff.content}
@@ -1274,9 +1348,10 @@ export default function HistoryDiffView({ active = true, comparison }) {
           tabSize={tabSize}
           arrowLabels={arrowLabels}
           busy={busy || !editable}
-          noChanges={noChanges}
+          noChanges={showEmpty}
           initiallyExpanded={markdownFolds.defaultExpanded}
           onDraftChange={updateDraft}
+          onRevert={applyRevert}
           onSelectionReady={setSelectionReady}
           onSplitChange={setSplitOffset}
           onDiffComputed={setComputedDiff}

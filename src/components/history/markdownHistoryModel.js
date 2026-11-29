@@ -1,5 +1,4 @@
-import { markdownBlockKey, parseMarkdownBlocks } from '../editor/markdownSections';
-import { historyAddition } from '../../utils/historyChanges';
+import { parseMarkdownBlocks } from '../editor/markdownSections';
 
 const renderedLineKinds = {
   paragraph: 'paragraph',
@@ -11,15 +10,64 @@ const renderedLineKinds = {
   thematicBreak: 'hr',
 };
 
-function renderedLineSpans(block) {
+function renderedTextFragments(node, lines) {
+  if (!node.position || !['text', 'inlineCode'].includes(node.type)) {
+    return node.children?.flatMap((child) => renderedTextFragments(child, lines)) ?? [];
+  }
+  const { start, end } = node.position;
+  return node.value.split('\n').flatMap((text, offset) => {
+    if (!text) return [];
+    const line = start.line + offset;
+    const raw = lines[line - 1];
+    if (raw == null || line > end.line) return [];
+    const column = raw.indexOf(text, offset === 0 ? start.column - 1 : 0) + 1;
+    return [{ line, column, text }];
+  });
+}
+
+function renderedLineSpans(block, lines) {
+  if (block.type === 'listItem' && block.position) {
+    return [
+      { kind: 'list_item', start: block.position.start.line },
+      ...block.children.flatMap((child) => renderedLineSpans(child, lines)),
+    ];
+  }
   const kind = renderedLineKinds[block.type];
   if (kind && block.position) {
-    return [{ kind, start: block.position.start.line, end: block.position.end.line }];
+    const { start, end } = block.position;
+    const codeStart = kind === 'code_block'
+      ? start.line + Number(/^(?:`{3,}|~{3,})/.test(lines[start.line - 1].slice(start.column - 1)))
+      : null;
+    const fragments = codeStart == null
+      ? renderedTextFragments(block, lines)
+      : block.value.split('\n').map((text, offset) => {
+        const line = codeStart + offset;
+        return { line, column: (lines[line - 1]?.lastIndexOf(text) ?? -1) + 1, text };
+      });
+    return [{
+      kind,
+      start: start.line,
+      end: end.line,
+      codeStart,
+      fragments,
+    }];
   }
-  return block.children?.flatMap(renderedLineSpans) ?? [];
+  return block.children?.flatMap((child) => renderedLineSpans(child, lines)) ?? [];
+}
+
+function taskMarkers(block, lines) {
+  const start = block.position?.start;
+  const match = start && typeof block.checked === 'boolean' &&
+    /^(?:[-+*]|\d+[.)])[ \t]+\[([ xX])\]/.exec(lines[start.line - 1].slice(start.column - 1));
+  const nested = block.children?.flatMap((child) => taskMarkers(child, lines)) ?? [];
+  return match
+    ? [{ line: start.line, column: start.column + match[0].length - 2, checked: block.checked }, ...nested]
+    : nested;
 }
 
 export function parseDocument(source) {
+  // Monaco's text model keeps the BOM outside the first line.
+  source = source.replace(/^\uFEFF/, '');
   const lines = source.split(/\r\n|\r|\n/);
   const blocks = parseMarkdownBlocks(source);
   const anchors = blocks
@@ -29,150 +77,101 @@ export function parseDocument(source) {
       end: block.position.end.line,
       empty: block.type === 'paragraph' && !block.children.length,
       list: block.type === 'list' ? (block.ordered ? 'ordered_list' : 'bullet_list') : null,
-      lineSpans: renderedLineSpans(block),
+      lineSpans: renderedLineSpans(block, lines),
+      taskMarkers: taskMarkers(block, lines),
     }));
-  const blankLines = lines.map((line) => !line.trim());
-  for (const { position } of blocks) {
-    blankLines.fill(false, position.start.line - 1, position.end.line);
-  }
-  return { lines, blocks, anchors, blankLines };
+  return { lines, anchors };
 }
 
-function alignLines(changes, originalLength, modifiedLength) {
+export function alignBlocks(left, right, hunks) {
   const slots = [];
   const originalSlots = [];
   const modifiedSlots = [];
-  let left = 0;
-  let right = 0;
-  const add = (leftLength, rightLength, change = null) => {
-    for (let offset = 0; offset < Math.max(leftLength, rightLength); offset++) {
-      const original = offset < leftLength ? left++ : null;
-      const modified = offset < rightLength ? right++ : null;
+  const ends = [];
+  let originalLine = 1;
+  let modifiedLine = 1;
+  const append = (originalCount, modifiedCount, hunk) => {
+    const length = Math.max(originalCount, modifiedCount);
+    if (hunk) ends[slots.length] = slots.length + length - 1;
+    for (let offset = 0; offset < length; offset++) {
+      const original = offset < originalCount ? originalLine++ : null;
+      const modified = offset < modifiedCount ? modifiedLine++ : null;
       if (original != null) originalSlots[original] = slots.length;
       if (modified != null) modifiedSlots[modified] = slots.length;
-      slots.push({ original, modified, change });
+      slots.push({ original, modified, hunk: offset === 0 ? hunk : undefined });
     }
   };
-  for (const change of changes) {
-    const {
-      originalStartLineNumber: os,
-      originalEndLineNumber: oe,
-      modifiedStartLineNumber: ms,
-      modifiedEndLineNumber: me,
-    } = change;
-    // In Monaco, an empty range points at the line before the insertion/deletion.
-    add((oe ? os - 1 : os) - left, (me ? ms - 1 : ms) - right);
-    add(oe ? oe - os + 1 : 0, me ? me - ms + 1 : 0, change);
+  for (const hunk of hunks) {
+    const { originalRange, modifiedRange } = hunk;
+    append(originalRange.start - originalLine, modifiedRange.start - modifiedLine);
+    append(originalRange.length, modifiedRange.length, hunk);
   }
-  add(originalLength - left, modifiedLength - right);
-  return { slots, originalSlots, modifiedSlots };
-}
+  append(left.lines.length + 1 - originalLine, right.lines.length + 1 - modifiedLine);
 
-export function alignBlocks(left, right, changes) {
-  const { slots, originalSlots, modifiedSlots } = alignLines(
-    changes,
-    left.lines.length,
-    right.lines.length,
-  );
-  const blockEnds = [];
-  const originalBlocks = [];
-  const modifiedBlocks = [];
-  for (const [document, lineSlots, blocksBySlot] of [
-    [left, originalSlots, originalBlocks],
-    [right, modifiedSlots, modifiedBlocks],
-  ]) {
-    for (const block of document.blocks) {
-      const { position } = block;
-      const start = lineSlots[position.start.line - 1];
-      const end = lineSlots[position.end.line - 1];
-      blockEnds[start] = Math.max(blockEnds[start] ?? start, end);
-      (blocksBySlot[start] ??= []).push(block);
+  // Keep each rendered node intact for editing. Several source hunks can
+  // share this layout row, with their own positions, colors and actions.
+  const [leftStarts, rightStarts] = [[left, originalSlots], [right, modifiedSlots]].map(([document, indexes]) => {
+    const starts = new Set();
+    for (const { start, end, lineSpans } of document.anchors) {
+      const slot = indexes[start];
+      ends[slot] = Math.max(ends[slot] ?? slot, indexes[end]);
+      starts.add(start);
+      for (const span of lineSpans) {
+        // Table cells and lines within one rendered paragraph cannot host a block spacer.
+        if (span.kind !== 'table_cell') starts.add(span.start);
+      }
     }
-  }
-  // Treat a continuous missing range as one row so its hatch spans every block.
-  for (let start = 0; start < slots.length; start++) {
-    const missing = slots[start].original == null ? 'original' : 'modified';
-    if (slots[start][missing] != null) continue;
-    let end = start;
-    while (end + 1 < slots.length && slots[end + 1][missing] == null) end++;
-    blockEnds[start] = Math.max(blockEnds[start] ?? start, end);
-    start = end;
-  }
-
+    return starts;
+  });
   const rows = [];
-  const seenChanges = new Set();
-  const additions = new Map(changes.map((change) => [change, historyAddition(change)]));
   for (let start = 0; start < slots.length;) {
-    const candidateActions = new Map();
-    const oldBlocks = [];
-    const newBlocks = [];
-    let changed = false;
-    let changedBlank = false;
-    let removed = false;
-    let added = false;
+    const rowHunks = [];
     let firstOriginal;
     let lastOriginal;
     let firstModified;
     let lastModified;
     let hasContent = false;
     let end = start;
-    // Close over blocks from both documents so neither side is split mid-block.
-    for (let i = start; i <= end; i++) {
-      end = Math.max(end, blockEnds[i] ?? i);
-      const slot = slots[i];
-      if (originalBlocks[i]) oldBlocks.push(...originalBlocks[i]);
-      if (modifiedBlocks[i]) newBlocks.push(...modifiedBlocks[i]);
-      if (slot.original != null) {
-        firstOriginal ??= slot.original + 1;
-        lastOriginal = slot.original + 1;
+    for (let index = start; index <= end; index++) {
+      end = Math.max(end, ends[index] ?? index);
+      const { original, modified, hunk } = slots[index];
+      if (original != null) {
+        firstOriginal ??= original;
+        lastOriginal = original;
       }
-      if (slot.modified != null) {
-        hasContent ||= Boolean(right.lines[slot.modified].trim());
-        firstModified ??= slot.modified + 1;
-        lastModified = slot.modified + 1;
+      if (modified != null) {
+        firstModified ??= modified;
+        lastModified = modified;
+        hasContent ||= Boolean(right.lines[modified - 1].trim());
       }
-      if (!slot.change) continue;
-      changed = true;
-      changedBlank ||=
-        (slot.original == null && right.blankLines[slot.modified]) ||
-        (slot.modified == null && left.blankLines[slot.original]);
-      removed ||= slot.original != null;
-      added ||= slot.modified != null;
-      if (slot.change.originalEndLineNumber && !seenChanges.has(slot.change)) {
-        candidateActions.set(slot.change, 'right');
-      }
-      const addition = additions.get(slot.change);
-      if (
-        addition &&
-        slot.modified != null &&
-        slot.modified + 1 === addition.modifiedStartLineNumber
-      ) {
-        candidateActions.set(addition, 'left');
+      if (hunk) rowHunks.push(hunk);
+    }
+    const syncPoints = [];
+    if (rowHunks.length) {
+      let originalGap = false;
+      let modifiedGap = false;
+      for (let index = start; index <= end; index++) {
+        const { original, modified } = slots[index];
+        originalGap ||= original == null;
+        modifiedGap ||= modified == null;
+        if (index === start || !leftStarts.has(original) || !rightStarts.has(modified)) continue;
+        syncPoints.push({
+          key: `${original}:${modified}`,
+          original,
+          modified,
+          gapSide: originalGap === modifiedGap ? undefined : originalGap ? 'original' : 'modified',
+        });
+        originalGap = false;
+        modifiedGap = false;
       }
     }
-    changed &&= changedBlank || markdownBlockKey(oldBlocks) !== markdownBlockKey(newBlocks);
-    const actions = [];
-    if (changed)
-      for (const [change, direction] of candidateActions) {
-        if (seenChanges.has(change)) continue;
-        seenChanges.add(change);
-        actions.push({ change, direction });
-      }
-    if (changed || firstModified != null)
-      rows.push({
-        key: firstOriginal ?? `added:${firstModified}`,
-        firstOriginal,
-        lastOriginal,
-        firstModified,
-        lastModified,
-        hasContent,
-        changed,
-        removed: changed && removed,
-        added: changed && added,
-        originalGap: changed && firstOriginal == null,
-        modifiedGap: changed && firstModified == null,
-        actions,
-      });
+    rows.push({
+      key: firstOriginal ?? `added:${firstModified}`,
+      firstOriginal, lastOriginal, firstModified, lastModified, hasContent,
+      hunks: rowHunks,
+      syncPoints,
+      changed: rowHunks.length > 0,
+    });
     start = end + 1;
   }
   return rows;

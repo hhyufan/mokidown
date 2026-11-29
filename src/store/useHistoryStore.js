@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import useEditorStore from '@store/useEditorStore';
 import { isMarkdownPath, prepareComparisonRenderer } from '@utils/editorRendererBoot';
+import { explorerPathKey } from '@utils/explorerPaths';
 
 let comparisonSequence = Date.now();
 const previousHistory = import.meta.hot?.data?.history;
@@ -19,7 +20,7 @@ export function isMarkdownComparison(tab, diff) {
 
 /** 同一个变更的稳定标识：源标签 + 左右两侧路径。 */
 function comparisonIdentity(sourceTabId, external) {
-  return `${sourceTabId}|${external?.originalPath ?? ''}|${external?.modifiedPath ?? ''}|${external?.gitEdit?.layer ?? ''}`;
+  return `${sourceTabId}|${external?.originalPath ?? ''}|${external?.modifiedPath ?? ''}|${external?.gitEdit?.layer ?? ''}|${external?.gitReference ?? ''}`;
 }
 
 function viewModeFor(external) {
@@ -27,6 +28,10 @@ function viewModeFor(external) {
     [external.originalPath, external.modifiedPath].every(isMarkdownPath)
     ? 'preview'
     : 'edit';
+}
+
+export function comparisonForTab(state, tabId) {
+  return state.comparisons[tabId] ?? (state.diff?.tabId === tabId ? state.diff : null);
 }
 
 /**
@@ -39,6 +44,7 @@ function viewModeFor(external) {
 const useHistoryStore = create((set, get) => ({
   diff: previousHistory?.diff ?? null,
   comparisons: previousHistory?.comparisons ?? {},
+  comparisonModes: previousHistory?.comparisonModes ?? {},
   historyWrite: null,
   viewMode: previousHistory?.viewMode ?? 'preview',
 
@@ -66,7 +72,7 @@ const useHistoryStore = create((set, get) => ({
       (item) => item.identity === identity && editor.tabs.some((tab) => tab.id === item.tabId),
     );
     const id = existing?.tabId ?? `diff:${crypto.randomUUID()}`;
-    const viewMode = viewModeFor(external);
+    const viewMode = get().comparisonModes[id] ?? viewModeFor(external);
     prepareComparisonRenderer(viewMode === 'preview');
     const comparison = {
       tabId: id,
@@ -79,6 +85,7 @@ const useHistoryStore = create((set, get) => ({
     };
     set((state) => ({
       comparisons: { ...state.comparisons, [id]: comparison },
+      comparisonModes: { ...state.comparisonModes, [id]: viewMode },
       diff: comparison,
       viewMode,
     }));
@@ -87,8 +94,14 @@ const useHistoryStore = create((set, get) => ({
 
   /** 切换标签时恢复该对比标签自己的数据。 */
   activateComparison: (tabId) => {
-    const comparison = get().comparisons[tabId] ?? null;
-    if (get().diff !== comparison) set({ diff: comparison });
+    const { comparisons, comparisonModes, diff } = get();
+    const comparison = comparisons[tabId] ?? null;
+    if (diff !== comparison) {
+      set({
+        diff: comparison,
+        ...(comparison && { viewMode: comparisonModes[tabId] ?? viewModeFor(comparison.external) }),
+      });
+    }
   },
 
   /** 丢弃关闭的对比标签记录；当前 diff 指向被丢弃的记录时清空。 */
@@ -96,19 +109,33 @@ const useHistoryStore = create((set, get) => ({
     const discarded = new Set(tabIds);
     set((state) => {
       const comparisons = { ...state.comparisons };
-      for (const id of discarded) delete comparisons[id];
+      const comparisonModes = { ...state.comparisonModes };
+      for (const id of discarded) {
+        delete comparisons[id];
+        delete comparisonModes[id];
+      }
       return {
         comparisons,
+        comparisonModes,
         diff: state.diff && discarded.has(state.diff.tabId) ? null : state.diff,
       };
     });
   },
 
-  toggleViewMode: () => {
-    const { diff, viewMode } = get();
-    const nextMode = viewMode === 'preview' ? 'edit' : 'preview';
-    if (diff) prepareComparisonRenderer(nextMode === 'preview');
-    set({ viewMode: nextMode });
+  toggleViewMode: (tabId) => {
+    const state = get();
+    const diff = tabId == null ? state.diff : comparisonForTab(state, tabId);
+    if (!diff) return;
+    const mode = state.comparisonModes[diff.tabId] ?? state.viewMode;
+    const viewMode = mode === 'preview' ? 'edit' : 'preview';
+    prepareComparisonRenderer(viewMode === 'preview');
+    set({
+      diff,
+      viewMode,
+      ...(state.comparisons[diff.tabId] && {
+        comparisonModes: { ...state.comparisonModes, [diff.tabId]: viewMode },
+      }),
+    });
   },
 
   /** 关闭一处对比：丢弃记录并关掉它自己的标签页。 */
@@ -118,9 +145,14 @@ const useHistoryStore = create((set, get) => ({
     const tabId = target?.tabId;
     set((state) => {
       const comparisons = { ...state.comparisons };
-      if (tabId) delete comparisons[tabId];
+      const comparisonModes = { ...state.comparisonModes };
+      if (tabId) {
+        delete comparisons[tabId];
+        delete comparisonModes[tabId];
+      }
       return {
         comparisons,
+        comparisonModes,
         diff: state.diff === target ? null : state.diff,
       };
     });
@@ -129,13 +161,37 @@ const useHistoryStore = create((set, get) => ({
     if (tab?.builtin === 'diff') useEditorStore.getState().closeTabs([tabId]);
   },
 
+  closeComparison: (comparison, openFile) => {
+    const editor = useEditorStore.getState();
+    const external = comparison.external;
+    const path = external?.modifiedPath;
+    const target = path && explorerPathKey(path);
+    const file = editor.tabs.find((tab) => !tab.builtin && (target
+      ? tab.path && explorerPathKey(tab.path) === target
+      : tab.id === (comparison.sourceTabId ?? comparison.tabId)));
+    const name = path && (external.modifiedName || path.split(/[\\/]/).at(-1));
+    const tab = editor.tabs.find((tab) => tab.id === comparison.tabId);
+    if (!file && path && openFile && tab?.builtin === 'diff') {
+      return openFile(path, name, {
+        replaceComparisonId: comparison.tabId,
+        isCurrent: () => get().comparisons[comparison.tabId] === comparison,
+      }).then((opened) => {
+        if (opened) get().discardComparisons([comparison.tabId]);
+        return opened;
+      });
+    }
+    if (file) editor.setActiveTab(file.id);
+    get().clearDiff(comparison);
+    if (!file && path && openFile) return openFile(path, name);
+  },
+
   notifyHistoryWrite: (path) => set({ historyWrite: { path } }),
 }));
 
 if (import.meta.hot) {
   import.meta.hot.dispose((data) => {
-    const { diff, comparisons, viewMode } = useHistoryStore.getState();
-    data.history = { diff, comparisons, viewMode };
+    const { diff, comparisons, comparisonModes, viewMode } = useHistoryStore.getState();
+    data.history = { diff, comparisons, comparisonModes, viewMode };
   });
 }
 

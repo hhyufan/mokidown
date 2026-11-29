@@ -430,7 +430,7 @@ body.moki-has-background .history-diff {
     padding-block: 0;
     padding-inline: var(--history-diff-gutter);
   }
-  &__editor .milkdown-editor > :not([data-history-anchor]) {
+  &__editor .milkdown-editor > :not([data-history-anchor], [data-history-sync]) {
     margin-block: 8px;
   }
   &__editor .milkdown-editor > .history-markdown-diff__hidden-draft-node {
@@ -446,6 +446,23 @@ body.moki-has-background .history-diff {
     height: 0;
     padding-block-start: 1px;
     pointer-events: none;
+  }
+
+  &__sync {
+    display: flow-root;
+    box-sizing: border-box;
+    height: 0;
+    margin: 0;
+    padding: 0;
+    pointer-events: none;
+
+    &[data-history-sync-gap] {
+      background: repeating-linear-gradient(
+        -45deg,
+        var(--history-diff-stripe) 0 1px,
+        transparent 1px 6px
+      );
+    }
   }
 
   .history-markdown-diff__fold,
@@ -490,6 +507,11 @@ body.moki-has-background .history-diff {
   display: block;
   width: 14px;
   height: 14px;
+}
+
+@mixin history-change-indicator {
+  color: var(--text-sec);
+  font: 11px var(--font-editor);
 }
 
 .history-diff__editor {
@@ -537,6 +559,16 @@ body.moki-has-background .history-diff {
     .editor.modified {
       border-left: 0;
     }
+
+    .cldr:is(.insert-sign, .delete-sign) {
+      justify-content: center;
+      opacity: 1 !important;
+
+      &::before { @include history-change-indicator; }
+    }
+
+    .cldr.insert-sign::before { content: '+'; }
+    .cldr.delete-sign::before { content: '−'; }
   }
 }
 
@@ -582,6 +614,7 @@ body.moki-has-background .history-diff {
 .history-markdown-diff {
   --history-diff-gutter: 40px;
   --history-diff-action-size: 24px;
+  --history-diff-stripe: color-mix(in srgb, var(--text) 19%, transparent);
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -600,6 +633,19 @@ body.moki-has-background .history-diff {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  &__background {
+    position: absolute;
+    inset-inline: var(--history-diff-gutter) 0;
+    pointer-events: none;
+
+    &[data-kind='removed'] {
+      background: color-mix(in srgb, var(--error) 12%, transparent);
+    }
+    &[data-kind='added'] {
+      background: color-mix(in srgb, var(--success) 11%, transparent);
+    }
+  }
+
   &__cell {
     grid-area: 1 / 2;
     position: relative;
@@ -610,39 +656,47 @@ body.moki-has-background .history-diff {
     &:first-child {
       grid-column: 1;
     }
-    &[data-change='removed'] {
-      background: color-mix(in srgb, var(--error) 15%, transparent);
-    }
-    &[data-change='added'] {
-      background: color-mix(in srgb, var(--success) 15%, transparent);
-    }
-    &[data-change] {
-      min-height: 26px;
-    }
+  }
 
-    &[data-gap] {
-      --history-diff-stripe: color-mix(in srgb, var(--text) 19%, transparent);
-      background: repeating-linear-gradient(
-        -45deg,
-        var(--history-diff-stripe) 0 1px,
-        transparent 1px 6px
-      );
-      background-clip: content-box;
-      padding-block: 0;
-    }
+  &__background[data-kind='gap'],
+  &__gap-tail {
+    background: repeating-linear-gradient(
+      -45deg,
+      var(--history-diff-stripe) 0 1px,
+      transparent 1px 6px
+    );
+  }
+
+  &__gap-tail {
+    position: absolute;
+    inset-inline: var(--history-diff-gutter) 0;
   }
 
   &__marker {
     position: absolute;
-    inset-block-start: 10px;
+    inset-block-start: 0;
     inset-inline-start: 0;
     width: var(--history-diff-gutter);
     text-align: center;
-    color: var(--text-sec);
-    font: 11px var(--font-editor);
+    @include history-change-indicator;
   }
 
-  [data-side='modified'] > &__marker {
+  &__line {
+    position: absolute;
+    inset-inline: 0;
+  }
+
+  .history-markdown-word--removed,
+  .history-markdown-task--removed > p .md-preview__task-checkbox {
+    background-color: color-mix(in srgb, var(--error) 33%, transparent);
+  }
+
+  .history-markdown-word--added,
+  .history-markdown-task--added > p .md-preview__task-checkbox {
+    background-color: color-mix(in srgb, var(--success) 32%, transparent);
+  }
+
+  [data-side='modified'] &__marker {
     inset-inline-start: calc(var(--history-diff-action-size) + 2px);
     width: calc(var(--history-diff-gutter) - var(--history-diff-action-size) - 2px);
   }

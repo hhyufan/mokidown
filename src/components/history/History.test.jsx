@@ -22,20 +22,15 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({ saveTab: mock.saveTab }) }));
 vi.mock('./MarkdownComparisonEditor', () => ({ default: () => null }));
+vi.mock('@components/editor/monacoBase64Folds', () => ({ bindMonacoBase64Folds: () => () => {} }));
 vi.mock('./useMarkdownHistoryComparison', async () => {
-  const { alignBlocks, parseDocument } = await import('./markdownHistoryModel');
+  const { createMarkdownHistoryComparison } = await import('./markdownHistoryComparison');
   return {
     useMarkdownHistoryComparison: (original, modified, enabled) => {
       if (!enabled || original === modified) return null;
-      const left = parseDocument(original);
-      const right = parseDocument(modified);
       return {
         modified,
-        layout: {
-          rows: alignBlocks(left, right, mock.changes),
-          originalBlocks: left.anchors,
-          modifiedBlocks: right.anchors,
-        },
+        layout: createMarkdownHistoryComparison(original)(modified),
       };
     },
   };
@@ -420,10 +415,10 @@ it('renders Markdown blocks with folded context and applies only the reverted ch
       <HistoryDiffView />
     </>,
   );
-  const removed = container.querySelector('[data-change="removed"]');
+  const removed = container.querySelector('[data-history-background][data-kind="removed"]');
   expect(
-    removed.closest('.history-markdown-diff__row').querySelector('[data-side="modified"]'),
-  ).toHaveAttribute('data-change', 'added');
+    removed.closest('.history-markdown-diff__row').querySelector('[data-history-background][data-side="modified"]'),
+  ).toHaveAttribute('data-kind', 'added');
   const fold = container.querySelector('.history-markdown-diff__fold');
   expect(fold).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(fold);
@@ -435,11 +430,10 @@ it('renders Markdown blocks with folded context and applies only the reverted ch
   const revert = container.querySelector('.history-markdown-diff__revert');
   expect(revert).toBeEnabled();
   fireEvent.click(revert);
-  expect(getBuffer(doc)).toBe(current);
   expect(container.querySelector('.history-diff__editor')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: '应用修改' }));
   const expected = ['# Earlier heading', ...context, '- [x] Current task'].join('\n');
-  await waitFor(() => expect(useHistoryStore.getState().diff).toBeNull());
+  await waitFor(() => expect(mock.saveTab).toHaveBeenCalledWith(doc, { replacement: expected }));
+  expect(useHistoryStore.getState().diff).not.toBeNull();
   expect(getBuffer(doc)).toBe(expected);
   await waitFor(() =>
     expect(historyList.mock.calls.filter(([path]) => path === doc)).toHaveLength(2),

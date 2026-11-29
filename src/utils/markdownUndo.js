@@ -7,7 +7,7 @@ const maxGroups = 100;
 const maxSourceCharacters = 4 * 1024 * 1024;
 const sourceLength = (value) => typeof value === 'string' ? value.length : 0;
 
-export function recordMarkdownEdit(tabId, group, before, after) {
+export function recordMarkdownEdit(tabId, group, before, after, { persisted = false, beforeMissing = false } = {}) {
   let history = histories.get(tabId);
   if (!history) {
     history = { entries: [], index: 0 };
@@ -17,7 +17,7 @@ export function recordMarkdownEdit(tabId, group, before, after) {
   entries.splice(history.index);
   const last = entries.at(-1);
   if (last?.group === group && group != null) last.after = after;
-  else entries.push({ group, before, after });
+  else entries.push({ group, before, after, persisted, beforeMissing });
   let characters = 0;
   for (let i = entries.length - 1; i >= 0; i -= 1) {
     characters += sourceLength(entries[i].before) + sourceLength(entries[i].after);
@@ -44,7 +44,16 @@ export function markdownUndoStep(tabId, direction, current) {
     const entry = history.entries[direction < 0 ? index : index - 1];
     const value = direction < 0 ? entry.before : entry.after;
     const text = typeof value === 'function' ? value() : value;
-    if (text !== current) return { text, commit: () => { history.index = index; } };
+    if (entry.persisted || text !== current) {
+      return {
+        text,
+        persisted: entry.persisted,
+        expected: direction < 0 ? entry.after : entry.before,
+        expectedMissing: direction > 0 && entry.beforeMissing,
+        remove: direction < 0 && entry.beforeMissing,
+        commit: () => { history.index = index; },
+      };
+    }
   }
   return null;
 }

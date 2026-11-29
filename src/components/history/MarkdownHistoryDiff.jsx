@@ -98,36 +98,87 @@ function foldRows(rows, foldState, previous) {
   return { visible, collapsedCount, expandedCount, collapsedRanges };
 }
 
-function comparisonLayout(rows, blocks, firstLine, lastLine) {
+function comparisonLayout(rows, blocks, side) {
   const rowByLine = [];
   const foldedLines = [];
+  const changes = [];
+  const syncByLine = new Map();
+  const suffix = side === 'original' ? 'Original' : 'Modified';
   for (const row of rows) {
-    const start = row[firstLine];
-    const end = row[lastLine];
+    const start = row[`first${suffix}`];
+    const end = row[`last${suffix}`];
     if (start == null) continue;
     if (row.fold) {
       for (let line = start; line <= end; line++) foldedLines[line] = true;
       continue;
     }
     for (let line = start; line <= end; line++) rowByLine[line] = row.key;
+    for (const point of row.syncPoints ?? []) {
+      syncByLine.set(point[side], { key: point.key, row: row.key, striped: point.gapSide === side });
+    }
+    for (const hunk of row.hunks) {
+      for (const { line, inline } of hunk[`${side}Changes`]) changes[line] = inline;
+    }
   }
-  return { blocks, rowByLine, foldedLines, keys: rows.map(({ key }) => key) };
+  return { blocks, rowByLine, foldedLines, changes, syncByLine, side, keys: rows.map(({ key }) => key) };
 }
 
-function DiffCell({ change, gap, side }) {
+function DiffCell({ row, side }) {
+  const tone = side === 'original' ? 'removed' : 'added';
+  const [firstLine, lastLine] = side === 'original'
+    ? [row.firstOriginal, row.lastOriginal]
+    : [row.firstModified, row.lastModified];
+  const opposite = side === 'original' ? 'modified' : 'original';
   return (
-    <div
-      className="history-markdown-diff__cell"
-      data-side={side}
-      data-change={change}
-      data-gap={gap || undefined}
-    >
-      {change && (
-        <span className="history-markdown-diff__marker" aria-hidden="true">
-          {change === 'removed' ? '−' : '+'}
-        </span>
-      )}
+    <div className="history-markdown-diff__cell" data-side={side}>
+      {row.hunks.map((hunk) => {
+        const marks = hunk[`${side}Changes`];
+        const { start, length } = hunk[`${side}Range`];
+        const tail = length > 0 && start + length - 1 === lastLine &&
+          length < hunk[`${opposite}Range`].length;
+        return (
+          <DiffHunk
+            key={hunk.key}
+            side={side}
+            tone={tone}
+            marks={marks}
+            start={start}
+            length={length}
+            tail={tail}
+            empty={lastLine == null}
+            atStart={firstLine === start}
+            atEnd={lastLine === start + length - 1}
+          />
+        );
+      })}
     </div>
+  );
+}
+
+function DiffHunk({ side, tone, marks, start, length, tail, empty, atStart, atEnd }) {
+  return (
+    <>
+      {(length > 0 || empty) && (
+        <span
+          className="history-markdown-diff__background"
+          data-history-background
+          data-side={side}
+          data-kind={length > 0 ? tone : 'gap'}
+          data-first-line={length > 0 ? marks[0]?.line ?? start : undefined}
+          data-last-line={length > 0 ? marks.at(-1)?.line ?? start + length - 1 : undefined}
+          data-row-start={atStart || undefined}
+          data-row-end={atEnd || undefined}
+          aria-hidden="true"
+        />
+      )}
+      {marks.map(({ line }) => (
+        <span className="history-markdown-diff__line" data-history-change-line={line}
+          aria-hidden="true" key={line}>
+          <span className="history-markdown-diff__marker">{tone === 'removed' ? '−' : '+'}</span>
+        </span>
+      ))}
+      {tail && <span className="history-markdown-diff__gap-tail" aria-hidden="true" />}
+    </>
   );
 }
 
@@ -167,11 +218,11 @@ export default function MarkdownHistoryDiff({
     onFoldSummary({ collapsedCount, expandedCount });
   }, [collapsedCount, expandedCount, onFoldSummary]);
   const originalLayout = useMemo(
-    () => comparisonLayout(visible, originalBlocks, 'firstOriginal', 'lastOriginal'),
+    () => comparisonLayout(visible, originalBlocks, 'original'),
     [visible, originalBlocks],
   );
   const modifiedLayout = useMemo(
-    () => comparisonLayout(visible, modifiedBlocks, 'firstModified', 'lastModified'),
+    () => comparisonLayout(visible, modifiedBlocks, 'modified'),
     [visible, modifiedBlocks],
   );
 
@@ -238,22 +289,15 @@ export default function MarkdownHistoryDiff({
                 ))}
               {row.changed && (
                 <>
-                  <DiffCell
-                    side="original"
-                    change={row.removed ? 'removed' : undefined}
-                    gap={row.originalGap}
-                  />
-                  <DiffCell
-                    side="modified"
-                    change={row.added ? 'added' : undefined}
-                    gap={row.modifiedGap}
-                  />
+                  <DiffCell side="original" row={row} />
+                  <DiffCell side="modified" row={row} />
                 </>
               )}
               {onRevert && ['left', 'right'].map((direction) => {
-                const actions = row.actions.filter((action) => action.direction === direction);
+                const actions = row.hunks.filter((hunk) => hunk.direction === direction);
+                const side = direction === 'right' ? 'original' : 'modified';
                 const label = t(
-                  direction === 'left' ? 'history.revertAddition' : 'history.revertChange',
+                  direction === 'left' ? 'history.revertAddedBlock' : 'history.revertBlock',
                 );
                 return (
                   actions.length > 0 && (
@@ -262,11 +306,9 @@ export default function MarkdownHistoryDiff({
                       data-direction={direction}
                       key={direction}
                     >
-                      {actions.map(({ change }) => (
+                      {actions.map((hunk) => (
                         <Tooltip
-                          key={
-                            change.originalStartLineNumber + ':' + change.modifiedStartLineNumber
-                          }
+                          key={hunk.key}
                           title={label}
                           placement="top"
                           mouseEnterDelay={0.3}
@@ -274,12 +316,11 @@ export default function MarkdownHistoryDiff({
                           <button
                             type="button"
                             className="history-markdown-diff__revert"
-                            data-history-line={direction === 'right'
-                              ? change.originalStartLineNumber
-                              : change.modifiedStartLineNumber}
+                            data-history-line={hunk[`${side}Range`].start}
+                            data-history-anchor-line={hunk[`${side}Changes`][0]?.line}
                             disabled={busy || !ready}
                             aria-label={label}
-                            onClick={() => onRevert(change)}
+                            onClick={() => onRevert(hunk.change)}
                           >
                             <span
                               className={`codicon codicon-arrow-${direction}`}

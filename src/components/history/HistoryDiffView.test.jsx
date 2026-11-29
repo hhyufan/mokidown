@@ -5,16 +5,21 @@ import { webcrypto } from 'node:crypto';
 import useEditorStore from '@store/useEditorStore';
 import useHistoryStore from '@store/useHistoryStore';
 import HistoryDiffView from './HistoryDiffView';
+import GitFileTimeline from './GitFileTimeline';
 
 globalThis.React = React;
-const mock = vi.hoisted(() => ({ execute: vi.fn(), save: vi.fn(), invoke: vi.fn() }));
+const mock = vi.hoisted(() => ({
+  execute: vi.fn(), save: vi.fn(), invoke: vi.fn(), openFile: vi.fn(),
+}));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mock.invoke }));
 vi.mock('@utils/pluginBus', () => ({
   executePluginCommand: mock.execute,
   sendToPlugin: vi.fn(),
   broadcastToPlugins: vi.fn(),
 }));
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({ saveTab: mock.save }) }));
+vi.mock('@hooks/useFileManager', () => ({
+  useFileManager: () => ({ saveTab: mock.save, openFileFromPath: mock.openFile }),
+}));
 vi.mock('monaco-editor', () => ({ editor: {} }));
 vi.mock('@utils/monacoShiki', () => ({
   initMonacoShiki: () => new Promise(() => {}),
@@ -28,10 +33,10 @@ vi.mock('@utils/tauriApi', () => ({
   onFileChanged: vi.fn(async () => () => {}),
 }));
 vi.mock('@components/moki/MokiStatusEmpty', () => ({ default: () => null }));
-vi.mock('react-i18next', async (importOriginal) => ({
-  ...(await importOriginal()),
-  useTranslation: () => ({ t: (key) => key }),
-}));
+vi.mock('react-i18next', async (importOriginal) => {
+  const t = (key) => key;
+  return { ...(await importOriginal()), useTranslation: () => ({ t }) };
+});
 const actions = [
   ['local', '使用本地'],
   ['remote', '使用云端'],
@@ -115,7 +120,118 @@ it('opens a standalone comparison without an editor tab or history restore actio
   expect(screen.queryByRole('button', { name: 'history.restore' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'history.closeDiff' }));
   expect(useHistoryStore.getState().diff).toBeNull();
+  expect(mock.openFile).toHaveBeenCalledWith('/notes/after.md', 'after.md');
   expect(mock.save).not.toHaveBeenCalled();
+});
+
+it('closing a comparison activates the existing tab for its target without rereading the file', () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const source = 'C:/notes/other.md';
+  const target = 'C:/notes/after.md';
+  useEditorStore.getState().openFile({ path: source, name: 'other.md', content: '' });
+  useEditorStore.getState().openFile({ path: target, name: 'after.md', content: 'right' });
+  useHistoryStore.getState().openFileComparison(source, 'left', {
+    modified: 'right',
+    originalPath: 'C:/notes/before.md',
+    modifiedPath: 'c:\\NOTES\\after.md',
+    modifiedName: 'after.md',
+  });
+  const comparison = useHistoryStore.getState().diff;
+  render(<HistoryDiffView />);
+  fireEvent.click(screen.getByRole('button', { name: 'history.closeDiff' }));
+  expect(useEditorStore.getState().tabs.some((tab) => tab.id === comparison.tabId)).toBe(false);
+  expect(useEditorStore.getState().activeTabId).toBe(target);
+  expect(mock.openFile).not.toHaveBeenCalled();
+});
+
+it('replaces the comparison in place after the unopened target is read', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const editor = useEditorStore.getState();
+  editor.openFile({ path: '/before.txt', name: 'before.txt', content: 'left' });
+  useHistoryStore.getState().openFileComparison('/before.txt', 'left', {
+    modified: 'stale snapshot',
+    originalPath: '/before.txt',
+    modifiedPath: '/after.txt',
+    modifiedName: 'after.txt',
+  });
+  const comparison = useHistoryStore.getState().diff;
+  editor.openFile({ path: '/neighbor.txt', name: 'neighbor.txt', content: 'neighbor' });
+  editor.setActiveTab(comparison.tabId);
+  let finishRead;
+  mock.openFile.mockImplementationOnce((path, name, options) => new Promise((resolve) => {
+    finishRead = () => resolve(editor.openFile({ path, name, content: 'current disk' }, options));
+  }));
+  render(<HistoryDiffView />);
+  fireEvent.click(screen.getByRole('button', { name: 'history.closeDiff' }));
+  expect(useEditorStore.getState().activeTabId).toBe(comparison.tabId);
+  expect(useEditorStore.getState().tabs.map((tab) => tab.id))
+    .toEqual(['/before.txt', comparison.tabId, '/neighbor.txt']);
+  finishRead();
+  await waitFor(() => expect(useHistoryStore.getState().diff).toBeNull());
+  expect(useEditorStore.getState().tabs.map((tab) => tab.id))
+    .toEqual(['/before.txt', '/after.txt', '/neighbor.txt']);
+  expect(useEditorStore.getState().activeTabId).toBe('/after.txt');
+  expect(useEditorStore.getState().getTabByPath('/after.txt').content).toBe('current disk');
+});
+
+it('switches the active comparison renderer even when another tab was last selected', () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const editor = useEditorStore.getState();
+  const history = useHistoryStore.getState();
+  const external = { modified: 'Current', originalPath: '/old.md', modifiedPath: '/current.md' };
+  history.openFileComparison(null, 'First version', { ...external, gitReference: 'first' });
+  const first = useHistoryStore.getState().diff;
+  editor.toggleEditPreview();
+  expect(useHistoryStore.getState().viewMode).toBe('edit');
+  history.openFileComparison(null, 'Second version', { ...external, gitReference: 'second' });
+  const second = useHistoryStore.getState().diff;
+  expect(useHistoryStore.getState().viewMode).toBe('preview');
+  editor.setActiveTab(first.tabId);
+  editor.toggleEditPreview();
+  expect(useHistoryStore.getState()).toMatchObject({ diff: first, viewMode: 'preview' });
+  editor.toggleEditPreview();
+  history.activateComparison(second.tabId);
+  expect(useHistoryStore.getState()).toMatchObject({ diff: second, viewMode: 'preview' });
+  history.activateComparison(first.tabId);
+  expect(useHistoryStore.getState()).toMatchObject({ diff: first, viewMode: 'edit' });
+  useHistoryStore.getState().clearDiff(second);
+});
+
+it('opens a Git revision against the editable working copy at the current path', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  window.__TAURI_INTERNALS__ = {};
+  useEditorStore.getState().openFile({ path: '/repo/new.md', name: 'new.md', content: 'Local' });
+  mock.invoke.mockImplementation(async (command) => {
+    if (command === 'git_file_history') return {
+      root: '/repo',
+      path: 'new.md',
+      revisions: [{
+        hash: '123456789', parent: '987654321', path: 'old.md', previousPath: 'older.md',
+        subject: 'Original commit', author: 'Author', time: '2023-11-14T22:13:20Z',
+      }],
+    };
+    if (command === 'git_compare_revisions') return { original: '', modified: 'Git reference' };
+    if (command === 'git_workspace_read_worktree') return 'Local';
+  });
+  try {
+    render(<GitFileTimeline />);
+    await waitFor(() => expect(mock.invoke).toHaveBeenCalledWith(
+      'git_file_history', expect.objectContaining({ file: '/repo/new.md' }),
+    ));
+    fireEvent.click(await screen.findByRole('button', { name: 'workspaceDiff.fileHistory' }));
+    fireEvent.click(screen.getByRole('button', { name: /Original commit/ }));
+    await waitFor(() => expect(useHistoryStore.getState().diff).toMatchObject({
+      content: 'Git reference',
+      external: {
+        modified: 'Local',
+        originalPath: '/repo/old.md',
+        modifiedPath: '/repo/new.md',
+        gitEdit: { path: 'new.md', layer: 'worktree', expectedMissing: false },
+      },
+    }));
+  } finally {
+    delete window.__TAURI_INTERNALS__;
+  }
 });
 
 it('keeps the Git revert in the draft until apply and writes the selected Git layer', async () => {

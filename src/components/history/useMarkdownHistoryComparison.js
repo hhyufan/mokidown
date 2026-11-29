@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { historySourceDiffOptions } from '../../utils/historyChanges';
 
 const MAX_CACHED_COMPARISONS = 2;
 const MAX_CACHED_SOURCE_LENGTH = 500_000;
@@ -25,6 +26,7 @@ export function useMarkdownHistoryComparison(
     if (!enabled) return undefined;
     let worker;
     let watchdog = 0;
+    let fallback;
     let inlineCompare = null;
     let loadingInline = false;
     let active = null;
@@ -53,6 +55,7 @@ export function useMarkdownHistoryComparison(
     };
     const fail = (error) => {
       if (disposed) return;
+      clearTimeout(watchdog);
       worker?.terminate();
       worker = null;
       inlineCompare = null;
@@ -93,18 +96,17 @@ export function useMarkdownHistoryComparison(
         openInline();
         return;
       }
-      const fallback = () => {
+      fallback = () => {
         clearTimeout(watchdog);
-        worker?.terminate();
+        if (!worker) return;
+        worker.onmessage = null;
+        worker.onerror = null;
+        worker.onmessageerror = null;
+        worker.terminate();
         worker = null;
         active = null;
         openInline();
       };
-      // Worker 在个别环境里会静默不返回（模块加载失败但无 error 事件），
-      // 超时后切到同线程计算，避免对比界面一直停在加载态。
-      watchdog = setTimeout(() => {
-        if (!hasResult) fallback();
-      }, 1500);
       worker.onmessage = ({ data }) => {
         clearTimeout(watchdog);
         if (active && requested === active) {
@@ -121,6 +123,7 @@ export function useMarkdownHistoryComparison(
       };
       worker.onmessageerror = fallback;
       worker.postMessage({ original });
+      run();
     };
     const run = () => {
       if (disposed || active || !requested) return;
@@ -144,6 +147,8 @@ export function useMarkdownHistoryComparison(
       }
       try {
         active = requested;
+        // Allow the shared Monaco diff budget plus time for worker startup and parsing.
+        watchdog = setTimeout(fallback, historySourceDiffOptions.maxComputationTime + 2500);
         worker.postMessage(active);
       } catch (error) {
         fail(error);

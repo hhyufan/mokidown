@@ -58,6 +58,7 @@ export default function GitFileTimeline() {
       try {
         const next = await invoke('git_file_history', { file, gitPath, offset });
         if (request.current !== id) return;
+        if (next && !Array.isArray(next.revisions)) return;
         setLoaded((previous) => {
           if (offset && next && previous?.data) {
             const seen = new Set(previous.data.revisions.map((item) => item.hash));
@@ -98,32 +99,37 @@ export default function GitFileTimeline() {
   }, [cancelPending, load]);
 
   const openRevision = async (revision) => {
-    prepareComparisonRenderer([revision.previousPath, revision.path].every(isMarkdownPath));
+    prepareComparisonRenderer([revision.path, data.path].every(isMarkdownPath));
     const id = ++comparisonRequest.current;
     setSelected({ file, hash: revision.hash });
     try {
-      const { original, modified } = await invoke('git_compare_revisions', {
-        directory: data.root,
-        gitPath,
-        original: revision.parent,
-        modified: revision.hash,
-        originalPath: revision.previousPath,
-        modifiedPath: revision.path,
-      });
+      const [{ modified: reference }, local] = await Promise.all([
+        invoke('git_compare_revisions', {
+          directory: data.root,
+          gitPath,
+          original: null,
+          modified: revision.hash,
+          originalPath: revision.path,
+          modifiedPath: revision.path,
+        }),
+        invoke('git_workspace_read_worktree', { directory: data.root, path: data.path }),
+      ]);
       if (id !== comparisonRequest.current || useEditorStore.getState().activeTabId !== tabId)
         return;
       useHistoryStore.getState().openFileComparison(
         tabId,
-        original,
+        reference,
         {
-          modified,
+          modified: local ?? '',
           repository: data.root,
-          originalPath: filePath(data.root, revision.previousPath),
-          modifiedPath: filePath(data.root, revision.path),
-          originalName: fileName(revision.previousPath),
-          modifiedName: fileName(revision.path),
-          originalLabel: revision.parent?.slice(0, 8) || '∅',
-          modifiedLabel: revision.hash.slice(0, 8),
+          gitReference: revision.hash,
+          gitEdit: { gitPath, path: data.path, layer: 'worktree', expectedMissing: local === null },
+          originalPath: filePath(data.root, revision.path),
+          modifiedPath: filePath(data.root, data.path),
+          originalName: fileName(revision.path),
+          modifiedName: fileName(data.path),
+          originalLabel: revision.hash.slice(0, 8),
+          modifiedLabel: t('workspaceDiff.worktree'),
         },
         revision.subject || t('workspaceDiff.fileHistory'),
       );
