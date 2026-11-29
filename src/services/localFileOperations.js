@@ -19,7 +19,7 @@ const isInputComposing = () => composingTarget === true || Boolean(composingTarg
 // Call only while holding the path's operation queue. Read editor state AFTER IO;
 // neither a captured Zustand state nor a watcher event is a disk snapshot.
 async function inspectFile(path, isCurrent = () => true, tabId, replacement) {
-  const matches = (tab) => tab.path === path && (!tabId || tab.id === tabId);
+  const matches = (tab) => !tab.image && tab.path === path && (!tabId || tab.id === tabId);
   for (let attempt = 0; attempt < 3; attempt += 1) {
     if (!isCurrent() || !useEditorStore.getState().tabs.some(matches)) return null;
     const baseline = getDiskBaseline(path);

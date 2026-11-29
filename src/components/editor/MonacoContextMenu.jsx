@@ -9,15 +9,18 @@ import { openSnapshotPayload, readMonacoSnapshot, runQuickSnapshot } from '@util
 import useEditorStore from '@store/useEditorStore';
 import { MONACO_ACTION_IDS } from '@/services/monacoHotkeys';
 import EditorContextMenu from './EditorContextMenu';
+import { sourceImageAt } from './markdownSections';
+import { useOpenImageTab } from '@hooks/useOpenImageTab';
 
 /**
  * Monaco 编辑器自定义右键菜单。
  * 仅负责菜单展示、关闭交互以及将菜单项映射到 Monaco 内建命令。
  */
 export default function MonacoContextMenu({
-  visible, x, y, onClose, editorRef, replayHistory, documentInfo, readOnly = false,
+  visible, x, y, position, image: hitImage, onClose, editorRef, replayHistory, documentInfo, readOnly = false,
 }) {
   const { t } = useTranslation();
+  const openImageTab = useOpenImageTab();
   const { keybindingOf } = useHotkeys();
   const binding = (id) => {
     const keybinding = keybindingOf(id);
@@ -25,6 +28,9 @@ export default function MonacoContextMenu({
   };
 
   if (!visible) return null;
+  const model = editorRef.current?.getModel?.();
+  const imagePosition = position || editorRef.current?.getPosition?.();
+  const image = hitImage === undefined ? sourceImageAt(model, imagePosition) : hitImage;
 
   // 统一通过 Monaco 的 command id 触发内建动作，避免在这里复制编辑逻辑。
   const trigger = (actionId) => () => {
@@ -79,6 +85,15 @@ export default function MonacoContextMenu({
     key, label: t(`editor.menu.${key}`), ...binding(id), run, disabled,
   });
   const items = [
+    ...(image ? [{
+      key: 'open-image-tab',
+      label: t('media.openImageTab'),
+      run: () => {
+        const { tabs, activeTabId } = useEditorStore.getState();
+        const path = documentInfo?.path ?? tabs.find((tab) => tab.id === activeTabId)?.path;
+        return openImageTab(image.address, image.alt, path);
+      },
+    }, { key: 'image-separator', separator: true }] : []),
     editing('undo'),
     editing('redo'),
     { key: 's1', separator: true },

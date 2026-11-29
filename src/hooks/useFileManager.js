@@ -42,10 +42,16 @@ import i18n from '@/i18n';
 import { untitledFileName } from '@utils/untitledFileName';
 import { isMarkdownPath, loadMilkdownEditor } from '@utils/editorRendererBoot';
 import { decodeTextBytes, MAX_TEXT_BYTES, TextFileError } from '@utils/textFilePolicy';
+import { rasterImageType, rasterImageTypes } from '@utils/imageFileTypes';
 
 // Marketing-site demo builds (VITE_WEB_DEMO=1) may pick files through the
 // browser File System Access API; the desktop build compiles these branches away.
 const webDemo = typeof __MOKI_WEB_DEMO__ !== 'undefined' && __MOKI_WEB_DEMO__;
+const webImageTypes = Object.entries({ ...rasterImageTypes, svg: 'image/svg+xml' })
+  .reduce((types, [ext, mime]) => {
+    (types[mime] ??= []).push(`.${ext}`);
+    return types;
+  }, {});
 
 let newMarkdownTabQueue = Promise.resolve();
 
@@ -586,13 +592,20 @@ export function useFileManager() {
    *
    * @param {string} filePath 本地路径、SAF URI 或云路径。
    * @param {string} fileName 展示文件名。
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean | undefined>}
    */
   const openFileFromPath = useCallback(
-    async (filePath, fileName) => {
+    async (filePath, fileName, options) => {
       if (webDemo && !window.__TAURI_INTERNALS__ && !isWebPath(filePath)) {
         notify('info', i18n.t('webDemo.title'), i18n.t('webDemo.openFile'));
         return;
+      }
+      if (rasterImageType(fileName)) {
+        if (options?.isCurrent?.() === false) return false;
+        const opened = openTab({ name: fileName, path: filePath, image: true }, options);
+        if (opened === false) return false;
+        addRecentFile({ name: fileName, path: filePath, ext: fileName.split('.').pop() });
+        return true;
       }
 
       // external 标签打开；首次保存再走另存为并把本地路径登记到服务端。
@@ -614,13 +627,15 @@ export function useFileManager() {
           const ext = fileName.split('.').pop() || '';
 
           const alreadyOpen = Boolean(useEditorStore.getState().getTabByPath(filePath));
-          openTab({
+          if (options?.isCurrent?.() === false) return false;
+          const opened = openTab({
             name: fileName,
             path: filePath,
             content: result.content || '',
             encoding: result.encoding || 'UTF-8',
             lineEnding: result.line_ending || 'LF',
-          });
+          }, options);
+          if (opened === false) return false;
           // 新打开的文件强制记录起始版本，即使与上次历史内容完全相同。
           // 已打开标签的重复选择不产生记录，定时/退出快照仍按内容去重。
           if (!isAndroid && !alreadyOpen) {
@@ -633,15 +648,18 @@ export function useFileManager() {
             name: 'didOpen',
             payload: { path: filePath, name: fileName },
           });
+          return true;
         } else {
           notify(
             result.blockedReason ? 'warning' : 'error',
             t('notification.error'),
             result.message,
           );
+          return false;
         }
       } catch (err) {
         notify('error', t('notification.error'), String(err));
+        return false;
       }
     },
     [addRecentFile, isAndroid, notify, openTab, t],
@@ -743,6 +761,7 @@ export function useFileManager() {
           'text/plain',
           'application/json',
           'text/*',
+          'image/*',
           'application/octet-stream',
           '*/*',
         ]);
@@ -764,6 +783,10 @@ export function useFileManager() {
                 description: 'Markdown',
                 accept: { 'text/markdown': ['.md', '.markdown', '.mdown', '.txt'] },
               },
+              {
+                description: t('media.imageFiles'),
+                accept: webImageTypes,
+              },
             ],
           });
           for (const handle of handles) {
@@ -784,6 +807,7 @@ export function useFileManager() {
           { name: 'Markdown', extensions: ['md'] },
           { name: 'Text', extensions: ['txt'] },
           { name: 'JSON', extensions: ['json'] },
+          { name: t('media.imageFiles'), extensions: [...Object.keys(rasterImageTypes), 'svg'] },
           { name: 'All Files', extensions: ['*'] },
         ],
       });
@@ -818,7 +842,7 @@ export function useFileManager() {
       const activeId = useEditorStore.getState().activeTabId;
       flushEditorBuffer(tabId || activeId);
       const tab = getLiveTabById(tabId || activeId);
-      if (!tab || tab.builtin) return { ok: false };
+      if (!tab || tab.builtin || tab.image) return { ok: false };
 
       if (!tab.path) {
         // 而不是再次触发整篇内容回推同步。
@@ -903,7 +927,7 @@ export function useFileManager() {
   const saveAsDialog = useCallback(async () => {
     flushEditorBuffer(useEditorStore.getState().activeTabId);
     const tab = useEditorStore.getState().getActiveTab();
-    if (!tab || tab.builtin) return;
+    if (!tab || tab.builtin || tab.image) return;
 
     try {
       // Android 没有统一可用的原生另存为对话框，因此回退到应用私有 Documents
@@ -1141,7 +1165,7 @@ export function useFileManager() {
               moveDiskBaseline(path, target);
               updateTabPath(tab.id, target, fileName);
               void stopFileWatching(path).catch(() => {});
-              void startFileWatching(target).catch(() => {});
+              if (!tab.image) void startFileWatching(target).catch(() => {});
             }
             replaceRecentFilePath(path, target, fileName);
             replaceBookmarkPath(path, target);
@@ -1201,7 +1225,7 @@ export function useFileManager() {
         if (existingTab) {
           updateTabPath(existingTab.id, targetPath, trimmed);
           stopFileWatching(sourcePath).catch(() => {});
-          if (!isAndroid) startFileWatching(targetPath).catch(() => {});
+          if (!isAndroid && !existingTab.image) startFileWatching(targetPath).catch(() => {});
         }
         replaceRecentFilePath(sourcePath, targetPath, trimmed);
         replaceBookmarkPath(sourcePath, targetPath);

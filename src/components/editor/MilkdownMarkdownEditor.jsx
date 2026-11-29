@@ -2501,14 +2501,18 @@ function MilkdownInner(
       onClick={(event) => handleFootnoteClick(event, footnoteOrigins.current)}
       onMouseDownCapture={(event) => {
         const range = event.button === 2 ? selectedRange(event.currentTarget) : null;
-        contextMenuSelection.current = range?.cloneRange() || null;
-        if (range) {
+        const image = event.target.closest?.('img[src], [data-moki-empty-image]');
+        const selection = image && getMediaView()?.state.selection;
+        const editingImage = selection?.node?.type.name === 'image' || (image && !range?.toString().trim());
+        contextMenuSelection.current = !editingImage && range ? range.cloneRange() : null;
+        if (contextMenuSelection.current) {
           event.preventDefault();
           event.stopPropagation();
         }
       }}
       onContextMenuCapture={(event) => {
-        if (contextMenuSelection.current || selectedRange(event.currentTarget))
+        const image = event.target.closest?.('img[src], [data-moki-empty-image]');
+        if (contextMenuSelection.current || (!image && selectedRange(event.currentTarget)))
           handleContextMenu(event);
       }}
       onContextMenu={handleContextMenu}

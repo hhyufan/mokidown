@@ -53,7 +53,7 @@ import { configureMonacoHotkeys, disposeMonacoHotkeys } from '@/services/monacoH
 import { bindMonacoMarkdownPairs } from './monacoMarkdownPairs';
 import MarkdownCodeLanguageMenu from './MarkdownCodeLanguageMenu';
 import './monaco-editor.scss';
-import { markdownFoldingRanges } from './markdownSections';
+import { markdownFoldingRanges, sourceImageAt } from './markdownSections';
 import { bindMonacoBase64Folds } from './monacoBase64Folds';
 import { monacoEditingCommands, pasteMonacoClipboard, pasteMonacoImages } from './monacoImagePaste';
 import { handleEditingShortcut } from '@utils/basicEditingShortcuts';
@@ -325,6 +325,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       folding: true,
       links: true,
       contextmenu: false,
+      fixedOverflowWidgets: true,
       overviewRulerBorder: false,
       renderLineHighlight: 'none',
       unusualLineTerminators: 'off',
@@ -589,10 +590,11 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       browserEvent?.stopPropagation?.();
 
       const targetPosition = event.target?.position;
+      const image = sourceImageAt(editor.getModel(), targetPosition);
       const selection = editor.getSelection();
       const selectionEmpty = !selection || selection.isEmpty();
 
-      if (useSelectionBarRef.current) {
+      if (useSelectionBarRef.current && !image) {
         // 触摸路径需要先补出一个可操作选区：先把光标放到按压位置，再扩展到
         // 周围单词范围，便于后续移动端操作条接管。
         if (targetPosition && selectionEmpty) {
@@ -622,7 +624,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       const rawY = browserEvent?.clientY ?? 0;
       const x = Math.min(rawX, window.innerWidth - menuWidth - 8);
       const y = Math.min(rawY, window.innerHeight - menuHeight - 8);
-      setContextMenu({ visible: true, x, y });
+      setContextMenu({ visible: true, x, y, position: targetPosition, image });
     });
 
     initMonacoShiki()
@@ -1063,11 +1065,13 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
           })) event.stopPropagation();
         }}
       />
-      {activeTabId != null && !useSelectionBar && (
+      {activeTabId != null && (!useSelectionBar || contextMenu.image) && (
         <MonacoContextMenu
           visible={contextMenu.visible}
           x={contextMenu.x}
           y={contextMenu.y}
+          position={contextMenu.position}
+          image={contextMenu.image}
           onClose={closeContextMenu}
           editorRef={editorRef}
           replayHistory={replayHistory}

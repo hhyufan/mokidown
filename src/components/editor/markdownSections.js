@@ -4,12 +4,64 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
 import remarkTaskListSpacing from '@utils/remarkTaskListSpacing';
+import { isImageAddress } from '@utils/imageFileTypes';
 
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkTaskListSpacing).use(remarkMath);
 const previewParser = parser().use(remarkMarkdownHtml);
 
 export function parseMarkdownBlocks(source) {
   return previewParser.runSync(previewParser.parse(source), source).children;
+}
+
+export function markdownImageAt(source, offset) {
+  const tree = parser.parse(source);
+  const definitions = new Map();
+  const find = (node) => {
+    const { start, end } = node.position;
+    if (offset < start.offset || offset > end.offset) return null;
+    for (const child of node.children ?? []) {
+      const image = find(child);
+      if (image) return image;
+    }
+    const address = node.url ?? definitions.get(node.identifier);
+    if (address && (node.type === 'image' || node.type === 'imageReference' ||
+        (['link', 'linkReference'].includes(node.type) && isImageAddress(address)))) {
+      return { address, alt: node.alt };
+    }
+    if (node.type === 'html') {
+      for (const tag of node.value.matchAll(/<img\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi)) {
+        const at = start.offset + tag.index;
+        if (offset < at || offset > at + tag[0].length) continue;
+        const src = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag[0]);
+        if (src) return { address: src[1] ?? src[2] ?? src[3] };
+      }
+    }
+    return null;
+  };
+  const collectDefinitions = (node) => {
+    if (node.type === 'definition' && !definitions.has(node.identifier)) {
+      definitions.set(node.identifier, node.url);
+    }
+    node.children?.forEach(collectDefinitions);
+  };
+  collectDefinitions(tree);
+  return find(tree);
+}
+
+export function sourceImageAt(model, position) {
+  if (!model?.getLineContent || !position) return null;
+  if (model.getLanguageId?.() === 'markdown' && model.getOffsetAt) {
+    const image = markdownImageAt(model.getValue(), model.getOffsetAt(position));
+    if (image) return image;
+  }
+  const line = model.getLineContent(position.lineNumber);
+  const offset = position.column - 1;
+  for (const match of line.matchAll(/"([^"]+)"|'([^']+)'|[^\s<>"'()[\]{}]+/g)) {
+    const address = match[1] ?? match[2] ?? match[0];
+    if (offset >= match.index && offset <= match.index + match[0].length &&
+        isImageAddress(address)) return { address };
+  }
+  return null;
 }
 
 export function markdownBlockKey(blocks) {

@@ -17,15 +17,20 @@ import {
   DisconnectOutlined,
   EditOutlined,
   LinkOutlined,
+  ExportOutlined,
   PictureOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
-import { TextSelection } from '@milkdown/kit/prose/state';
+import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import { closeHistory } from '@milkdown/kit/prose/history';
 import { loadMarkdownImageSrc } from '@utils/markdownAssets';
 import { matchesHotkey } from '@hooks/useHotkeys';
 import { isImeComposing } from '@utils/keyboard';
 import { selectedRange } from '@utils/markdownSelection';
+import { isImageAddress } from '@utils/imageFileTypes';
+import { useOpenImageTab } from '@hooks/useOpenImageTab';
+import { useEditorContextMenu } from '@hooks/useEditorContextMenu';
+import EditorContextMenu from './EditorContextMenu';
 import { copyMarkdownImage } from './milkdownImageClipboard';
 import {
   mediaAt,
@@ -41,6 +46,9 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
   ref,
 ) {
   const { t } = useTranslation();
+  const openImageTab = useOpenImageTab();
+  const { menu: imageMenu, openMenu: openImageMenu, closeMenu: closeImageMenu } =
+    useEditorContextMenu(documentPath);
   const [surface, setSurface] = useState(null);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState(null);
@@ -248,12 +256,79 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
   useEffect(() => {
     const root = rootRef.current;
     if (!ready || !root) return undefined;
+    let gesture;
+    const imageSelector = 'img[src]:not(.ProseMirror-separator)';
+    const imagePoint = (event, view) => {
+      const target = event.target;
+      const block = target.closest?.('p');
+      const children = block && [...block.children].filter((element) =>
+        !element.matches('.ProseMirror-separator, .ProseMirror-trailingBreak'));
+      const image = target.closest?.(imageSelector) || (
+        children?.length === 1 && !block.textContent.trim()
+          ? children[0].matches(imageSelector) ? children[0] : children[0].querySelector(imageSelector)
+          : null
+      );
+      if (!image || !view.dom.contains(image) || image.closest('.md-preview__html-block')) return;
+      const media = mediaAt(view, view.posAtDOM(image, 0), 'image');
+      if (!media) return;
+      const box = image.getBoundingClientRect();
+      const rtl = getComputedStyle(image).direction === 'rtl';
+      const right = event.clientX >= (box.left + box.right) / 2;
+      return { media, pos: right !== rtl ? media.to : media.from };
+    };
+    const begin = (event) => {
+      gesture = null;
+      if (event.button !== 0 || event.shiftKey || event.pointerType === 'touch') return;
+      const view = getView();
+      if (!view || !view.dom.contains(event.target)) return;
+      const point = imagePoint(event, view);
+      gesture = { view, point, doc: view.state.doc, x: event.clientX, y: event.clientY, dragged: false };
+    };
+    const move = (event, release = false) => {
+      if (!release && !(event.buttons & 1)) return;
+      if (!gesture || gesture.view.isDestroyed || gesture.view.state.doc !== gesture.doc) return;
+      const { view, point, doc, x, y } = gesture;
+      if (!gesture.dragged && Math.hypot(event.clientX - x, event.clientY - y) < 4) return;
+      gesture.dragged = true;
+      if (readOnly || !point) return;
+      const head = imagePoint(event, view)?.pos ??
+        view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+      if (head == null) return;
+      const from = Math.min(point.pos, head);
+      const to = Math.max(point.pos, head);
+      const selection = release && from === point.media.from && to === point.media.to
+        ? NodeSelection.create(doc, from)
+        : TextSelection.between(doc.resolve(point.pos), doc.resolve(head));
+      if (release) event.stopPropagation();
+      if (!selection.eq(view.state.selection)) {
+        view.dispatch(view.state.tr.setSelection(selection).setMeta('pointer', true));
+      }
+    };
+    const movePointer = (event) => move(event);
+    const releasePointer = (event) => move(event, true);
+    const cancelPointer = () => { gesture = null; };
     const contextMenu = (event) => {
-      if (readOnly || event.target.closest?.('.milkdown-media-inline')) return;
-      if (selectedRange(root) && root.ownerDocument.getSelection().toString().trim()) return;
+      if (event.target.closest?.('.milkdown-media-inline')) return;
       const element = event.target.closest?.('a, img[src], [data-moki-empty-image]');
       const view = getView();
       if (!view || !element || !view.dom.contains(element)) return;
+      const image = element.matches('img[src]');
+      const href = element.getAttribute('href');
+      const address = image
+        ? element.dataset.mokiOriginalSrc || element.getAttribute('src')
+        : isImageAddress(href) ? href : null;
+      if (address && (readOnly || element.closest('.md-preview__html-block'))) {
+        event.stopImmediatePropagation();
+        openImageMenu(event, [{
+          key: 'open-image-tab',
+          label: t('media.openImageTab'),
+          run: () => openImageTab(address, element.alt, documentPath),
+        }], 'preview');
+        return;
+      }
+      if (readOnly) return;
+      if (!address && !(view.state.selection instanceof NodeSelection) &&
+        selectedRange(root) && root.ownerDocument.getSelection().toString().trim()) return;
       try {
         const kind = element.matches('img, [data-moki-empty-image]') ? 'image' : 'link';
         const target = mediaAt(view, view.posAtDOM(element, 0), kind);
@@ -268,10 +343,10 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
       }
     };
     const click = (event) => {
-      const image = event.target.closest?.('img[src], [data-moki-empty-image]');
+      const image = event.target.closest?.(`${imageSelector}, [data-moki-empty-image]`);
       const view = getView();
       if (!image || !view?.dom.contains(image)) return;
-      if (selectedRange(root)?.intersectsNode(image)) return;
+      if (event.detail && gesture?.dragged) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
@@ -327,15 +402,23 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
     };
     root.addEventListener('contextmenu', contextMenu, true);
     root.addEventListener('click', click, true);
+    root.addEventListener('pointerdown', begin, true);
     root.addEventListener('keydown', keydown, true);
+    window.addEventListener('pointermove', movePointer, true);
+    window.addEventListener('pointercancel', cancelPointer, true);
+    window.addEventListener('mouseup', releasePointer, true);
     document.addEventListener('pointerdown', outside, true);
     return () => {
       root.removeEventListener('contextmenu', contextMenu, true);
       root.removeEventListener('click', click, true);
+      root.removeEventListener('pointerdown', begin, true);
       root.removeEventListener('keydown', keydown, true);
+      window.removeEventListener('pointermove', movePointer, true);
+      window.removeEventListener('pointercancel', cancelPointer, true);
+      window.removeEventListener('mouseup', releasePointer, true);
       document.removeEventListener('pointerdown', outside, true);
     };
-  }, [ready, rootRef, getView, readOnly, show, clear, commit]);
+  }, [ready, rootRef, getView, readOnly, show, clear, commit, openImageMenu, openImageTab, t, documentPath]);
   const change = (patch) => {
     update({ ...current.current, ...patch, dirty: true });
     setError('');
@@ -517,6 +600,15 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
                 </button>
               </Tooltip>
             )}
+            {surface.address && (surface.kind === 'image' || isImageAddress(surface.address)) && (
+              <Tooltip title={t('media.openImageTab')}>
+                <button type="button" aria-label={t('media.openImageTab')}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => openImageTab(surface.address, surface.text, documentPath)}>
+                  <ExportOutlined />
+                </button>
+              </Tooltip>
+            )}
             <Tooltip title={t(surface.kind === 'image' ? 'media.remove' : 'media.unlink')}>
               <button
                 type="button"
@@ -536,6 +628,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
           </form>,
           surface.dom,
         )}
+      <EditorContextMenu menu={imageMenu} onClose={closeImageMenu} />
       {preview &&
         createPortal(
           <div className="milkdown-media-preview-host" ref={setPreviewHost} />,
@@ -564,6 +657,17 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
                   className="milkdown-media-preview-tools"
                   onMouseDown={(event) => event.stopPropagation()}
                 >
+                  <Tooltip title={t('media.openImageTab')}>
+                    <button type="button" aria-label={t('media.openImageTab')}
+                      onClick={async () => {
+                        if (await openImageTab(preview.source.address, preview.alt, documentPath)) {
+                          setPreview(null);
+                          setPreviewEdit(null);
+                        }
+                      }}>
+                      <ExportOutlined />
+                    </button>
+                  </Tooltip>
                   <Tooltip title={t('media.copyImage')}>
                     <button
                       type="button"

@@ -16,6 +16,7 @@ import {
   isSafUri,
   listFolder as safListFolder,
   statUri as safStatUri,
+  readFileBytes as safReadFileBytes,
   readFileText as safReadFileText,
   writeFileText as safWriteFileText,
   deleteUri as safDeleteUri,
@@ -172,6 +173,22 @@ export async function readFileContent(path) {
   if (result.success) blockedTextFiles.delete(path);
   else if (result.blockedReason) blockedTextFiles.add(path);
   return result;
+}
+
+export async function readImageFile(path, mimeType) {
+  const maxBytes = 32 * 1024 * 1024;
+  if (webDemo && isWebPath(path)) {
+    const file = await webFiles.get(normalizeWebPath(path))?.handle?.getFile();
+    if (!file) throw new Error('File is no longer available');
+    if (file.size > maxBytes) throw new TextFileError('too-large');
+    return file.slice(0, file.size, mimeType || file.type);
+  }
+  if (isSafUri(path)) {
+    return new Blob([await safReadFileBytes(path)], { type: mimeType || '' });
+  }
+  const { content_base64: content, mime_type: detectedType } = await invoke('read_binary_file', { path, maxBytes });
+  const bytes = Uint8Array.from(atob(content), (character) => character.charCodeAt(0));
+  return new Blob([bytes], { type: mimeType || detectedType || '' });
 }
 
 async function readTextFile(path) {

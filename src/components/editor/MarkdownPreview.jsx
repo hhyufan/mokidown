@@ -9,6 +9,7 @@ import {
   useEffect,
   useRef,
   createElement,
+  cloneElement,
   useCallback,
   useDeferredValue,
   useId,
@@ -19,6 +20,8 @@ import {
   useLayoutEffect,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Image, Tooltip } from 'antd';
+import { ExportOutlined } from '@ant-design/icons';
 import { rehypeMarkdownSections } from './markdownSections';
 import { clearFoldAnimations, updateFoldControl } from './markdownFoldControl';
 import { observeFoldDrawers } from './markdownFoldDrawer';
@@ -71,6 +74,8 @@ import 'prismjs/components/prism-r';
 import 'prismjs/components/prism-dart';
 import i18n from '@/i18n';
 import { useFileManager } from '@hooks/useFileManager';
+import { useOpenImageTab } from '@hooks/useOpenImageTab';
+import { isImageAddress } from '@utils/imageFileTypes';
 import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 import useNotificationStore from '@store/useNotificationStore';
@@ -353,7 +358,7 @@ function makeHeading(tag, foldControl) {
  * @param {object} props 图片节点属性。
  * @returns {JSX.Element} 解析后的图片元素。
  */
-function MarkdownImage({ src, alt, documentPath, ...props }) {
+function MarkdownImage({ src, alt, documentPath, onPreviewImage, ...props }) {
   const [resolved, setResolved] = useState(null);
   const ready = resolved?.source === src && resolved?.documentPath === documentPath;
 
@@ -376,9 +381,16 @@ function MarkdownImage({ src, alt, documentPath, ...props }) {
     };
   }, [documentPath, src]);
 
+  const preview = (event) => {
+    if (!src || (event.type === 'keydown' && !['Enter', ' '].includes(event.key))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onPreviewImage({ address: src, alt, src: event.currentTarget.currentSrc || event.currentTarget.src });
+  };
   return (
-    <img src={ready ? resolved.url : src} alt={alt || ''} loading="lazy"
-      data-startup-pending={ready ? undefined : ''} {...props} />
+    <img {...props} src={ready ? resolved.url : src} alt={alt || ''} loading="lazy"
+      tabIndex={0} data-moki-original-src={src} onClick={preview} onKeyDown={preview}
+      data-startup-pending={ready ? undefined : ''} />
   );
 }
 
@@ -436,6 +448,9 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   const previewLineHeight = useConfigStore((s) => s.previewLineHeight);
   const previewZoomSync = useConfigStore((s) => s.previewZoomSync);
   const { openFileFromPath } = useFileManager();
+  const openImageTab = useOpenImageTab();
+  const [imagePreview, setImagePreview] = useState(null);
+  useEffect(() => setImagePreview(null), [activeTabId]);
   const activeTab = useMemo(() => {
     return useEditorStore.getState().tabs.find((t) => t.id === activeTabId) || null;
   }, [activeTabId]);
@@ -448,6 +463,9 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   const { menu, openMenu, closeMenu } = useEditorContextMenu(activeTabId);
   useEffect(closeMenu, [closeMenu, rawContent]);
   const handleContextMenu = (event) => {
+    const image = event.target.closest?.('img[data-moki-original-src]');
+    const href = event.target.closest?.('a[href]')?.getAttribute('href');
+    const address = image?.dataset.mokiOriginalSrc || (isImageAddress(href) ? href : null);
     const selection = window.getSelection();
     const root = containerRef.current;
     const selected =
@@ -461,6 +479,11 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
     openMenu(
       event,
       [
+        ...(address ? [{
+          key: 'open-image-tab',
+          label: t('media.openImageTab'),
+          run: () => openImageTab(address, image?.alt, documentPath),
+        }, { key: 'image-separator', separator: true }] : []),
         {
           key: 'copy',
           label: i18n.t('editor.menu.copy'),
@@ -928,7 +951,8 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
       abbr: ({ children, ...props }) => <abbr {...props}>{children}</abbr>,
       kbd: ({ children }) => <kbd className="md-preview__kbd">{children}</kbd>,
       img: ({ src, alt, ...props }) => (
-        <MarkdownImage src={src} alt={alt} documentPath={documentPath} {...props} />
+        <MarkdownImage {...props} src={src} alt={alt} documentPath={documentPath}
+          onPreviewImage={setImagePreview} />
       ),
     }),
     [activeTabId, activeTab?.name, documentPath, foldControl, handleLinkClick, jumpToCode],
@@ -994,6 +1018,29 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
       <MarkdownView content={content} components={components} taskCascade={taskCascade} />
       <MilkdownTooltips rootRef={containerRef} readOnly />
       <EditorContextMenu menu={menu} onClose={closeMenu} />
+      {visible && imagePreview && (
+        <Image
+          style={{ display: 'none' }}
+          src={imagePreview.src}
+          alt={imagePreview.alt || ''}
+          preview={{
+            visible: true,
+            onVisibleChange: (open) => { if (!open) setImagePreview(null); },
+            toolbarRender: (original) => cloneElement(original, undefined, original.props.children,
+              <Tooltip title={t('media.openImageTab')}>
+                <button className="markdown-image-open-tab" type="button"
+                  aria-label={t('media.openImageTab')}
+                  onClick={async () => {
+                    if (await openImageTab(imagePreview.address, imagePreview.alt, documentPath)) {
+                      setImagePreview(null);
+                    }
+                  }}>
+                  <ExportOutlined />
+                </button>
+              </Tooltip>),
+          }}
+        />
+      )}
     </div>
   );
 });

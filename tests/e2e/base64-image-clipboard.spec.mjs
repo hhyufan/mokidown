@@ -2,6 +2,36 @@ import { expect, test } from '@playwright/test';
 
 const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZs0AAAAASUVORK5CYII=';
 
+test('the Base64 hint can paint outside the Monaco split pane', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width: 1120, height: 750 });
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  await page.evaluate(async (address) => {
+    const { default: store } = await import('/src/store/useEditorStore.js');
+    const { default: i18n } = await import('/src/i18n/index.js');
+    await i18n.changeLanguage('en');
+    store.getState().openFile({
+      path: '/split-base64.md', name: 'split-base64.md',
+      content: `![${'label'.repeat(6)}](${address})`,
+    });
+    store.getState().setViewMode('split');
+  }, pixel);
+  const split = page.locator('.editor-content__workspace--split');
+  const toggle = split.locator('.moki-base64-collapsed');
+  await expect(toggle).toBeVisible();
+  await toggle.hover();
+  const hover = split.locator('.monaco-hover').filter({ hasText: 'Click to expand the Base64 image source' });
+  await expect(hover).toBeVisible();
+  const divider = await split.locator('.editor-content__split-divider').boundingBox();
+  expect(await hover.evaluate((element, boundary) => {
+    const rect = element.getBoundingClientRect();
+    const x = (Math.max(boundary, rect.left) + rect.right) / 2;
+    const y = rect.top + rect.height / 2;
+    return rect.right > boundary && element.contains(document.elementFromPoint(x, y));
+  }, divider.x + divider.width)).toBe(true);
+});
+
 test('Monaco folds an embedded image on a single line and selects the real closing bracket', async ({ page, context }) => {
   test.setTimeout(60000);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);

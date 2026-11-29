@@ -19,10 +19,11 @@ import { captureDocumentViewState, renameDocumentViewState } from '@utils/docume
 import { transitionEditorPane } from '@utils/editorPaneTransition';
 import { untitledFileName } from '@utils/untitledFileName';
 import { parsePreviewAddress, samePreview } from '@utils/previewAddress';
-import useHistoryStore, { isMarkdownComparison } from './useHistoryStore';
+import useHistoryStore, { comparisonForTab, isMarkdownComparison } from './useHistoryStore';
 import { isMarkdownPath, loadMilkdownEditor } from '@utils/editorRendererBoot';
 
 let untitledCounter = 1;
+let imageTabCounter = 1;
 const pluginDocsTabId = 'mokidown:plugin-docs';
 export const SETTINGS_TAB_ID = 'mokidown:settings';
 
@@ -42,6 +43,9 @@ function toTabMeta(tab) {
     name: tab.name,
     path: tab.path,
     ext: tab.ext,
+    image: tab.image,
+    imageSource: tab.imageSource,
+    imageSourceIsFile: tab.imageSourceIsFile,
     builtin: tab.builtin,
     url: tab.url,
     webLocation: tab.webLocation,
@@ -129,20 +133,30 @@ const useEditorStore = create(
        * `tabs` 保留持久化内容快照，`tabRenderList` 只保留渲染所需轻量元数据；
        * 真正的实时编辑内容交给 `editorBuffer` 托管。
        */
-      openFile: (file) => {
+      openFile: (file, { replaceComparisonId } = {}) => {
         const { activeTabId } = get();
         if (activeTabId !== file.path) flushEditorBuffer(activeTabId);
-        const { tabs } = get();
+        const { tabs, tabRenderList } = get();
+        const replacement = tabs.find((tab) => tab.id === replaceComparisonId && tab.builtin === 'diff');
+        if (replaceComparisonId && !replacement) return false;
+        const active = !replaceComparisonId || activeTabId === replaceComparisonId;
         const existing = tabs.find((t) => t.path === file.path);
         if (existing) {
-          set({ activeTabId: existing.id });
-          return;
+          set({
+            ...(replacement ? {
+              tabs: tabs.filter((tab) => tab.id !== replaceComparisonId),
+              tabRenderList: tabRenderList.filter((tab) => tab.id !== replaceComparisonId),
+            } : {}),
+            ...(active ? { activeTabId: existing.id } : {}),
+          });
+          return true;
         }
         const newTab = {
           id: file.path,
           name: file.name,
           path: file.path,
           ext: file.name.split('.').pop() || '',
+          ...(file.image && { image: true }),
           content: file.content || '',
           encoding: file.encoding || 'UTF-8',
           lineEnding: file.lineEnding || 'LF',
@@ -150,9 +164,40 @@ const useEditorStore = create(
         };
         setBuffer(newTab.id, newTab.content);
         set({
-          tabs: [...tabs, newTab],
-          tabRenderList: [...get().tabRenderList, toTabMeta(newTab)],
-          activeTabId: newTab.id,
+          tabs: replacement
+            ? tabs.map((tab) => tab === replacement ? newTab : tab)
+            : [...tabs, newTab],
+          tabRenderList: replacement
+            ? tabRenderList.map((tab) => tab.id === replaceComparisonId ? toTabMeta(newTab) : tab)
+            : [...tabRenderList, toTabMeta(newTab)],
+          ...(active ? { activeTabId: newTab.id } : {}),
+        });
+        return true;
+      },
+
+      openImageTab: (source, name, { file = false } = {}) => {
+        const { tabs, tabRenderList, activeTabId } = get();
+        const existing = tabs.find((tab) => tab.imageSource === source && tab.imageSourceIsFile === file);
+        if (existing) {
+          get().setActiveTab(existing.id);
+          return;
+        }
+        flushEditorBuffer(activeTabId);
+        const tab = {
+          id: `mokidown:image:${imageTabCounter++}`,
+          name,
+          path: null,
+          ext: name.split('.').pop() || '',
+          image: true,
+          imageSource: source,
+          imageSourceIsFile: file,
+          content: '',
+          modified: false,
+        };
+        set({
+          tabs: [...tabs, tab],
+          tabRenderList: [...tabRenderList, toTabMeta(tab)],
+          activeTabId: tab.id,
         });
       },
 
@@ -743,14 +788,15 @@ const useEditorStore = create(
       toggleEditPreview: () => {
         const { activeTabId, tabRenderList, viewMode, setViewMode } = get();
         const comparison = useHistoryStore.getState();
-        if (comparison.diff?.tabId === activeTabId && comparison.diff) {
+        const diff = comparisonForTab(comparison, activeTabId);
+        if (diff) {
           if (
             isMarkdownComparison(
               tabRenderList.find((tab) => tab.id === activeTabId),
-              comparison.diff,
+              diff,
             )
           )
-            comparison.toggleViewMode();
+            comparison.toggleViewMode(activeTabId);
         } else if (viewMode !== 'split') {
           setViewMode(viewMode === 'edit' ? 'preview' : 'edit', { animate: true });
         }

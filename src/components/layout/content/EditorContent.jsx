@@ -33,7 +33,7 @@ import usePreviewFrame from '@hooks/usePreviewFrame';
 import { startContentTransition } from '@hooks/useContentTransition';
 import { lazyWithRetry } from '@utils/lazyWithRetry';
 import {
-  HtmlFilePreview, MarkdownPreview, MilkdownEditor, SettingsPage, TreeEditor, loadHistoryDiffView,
+  HtmlFilePreview, MarkdownPreview, MediaFilePreview, MilkdownEditor, SettingsPage, TreeEditor, loadHistoryDiffView,
 } from '@utils/editorRendererBoot';
 import { registerEditorPaneTransition } from '@utils/editorPaneTransition';
 import { externalLink, openEditorLink } from '@utils/editorLinks';
@@ -375,9 +375,10 @@ function EditorContent({ onStartupReady }) {
     () => tabs.find((item) => item.id === activeTabId) || null,
     [tabs, activeTabId],
   );
-  const isMarkdown = /\.(md|markdown|mdx)$/i.test(activeTabMeta?.name || '');
-  const isTree = activeTabMeta?.ext?.toLowerCase() === 'mgtree';
-  const isHtml = !activeTabMeta?.builtin && /^(html?|xhtml)$/i.test(activeTabMeta?.ext || '');
+  const isMarkdown = !activeTabMeta?.image && /\.(md|markdown|mdx)$/i.test(activeTabMeta?.name || '');
+  const isTree = !activeTabMeta?.image && activeTabMeta?.ext?.toLowerCase() === 'mgtree';
+  const isHtml = !activeTabMeta?.builtin && !activeTabMeta?.image && /^(html?|xhtml)$/i.test(activeTabMeta?.ext || '');
+  const isSvg = !activeTabMeta?.builtin && !activeTabMeta?.image && /^svg$/i.test(activeTabMeta?.ext || '');
   const isWebPage = activeTabMeta?.builtin === 'web';
   const isPluginDocs = activeTabMeta?.builtin === 'pluginDocs';
   const isSettings = activeTabMeta?.builtin === 'settings';
@@ -394,11 +395,12 @@ function EditorContent({ onStartupReady }) {
     }
     if (isWebPage) visitedWebTabs.current.add(activeTabId);
   }, [webTabs, activeTabId, isWebPage]);
-  const hasPreview = isMarkdown || isTree || isHtml;
+  const hasPreview = isMarkdown || isTree || isHtml || isSvg;
   const splitRequested = viewMode === 'split' && hasPreview && !isSettingsSplit;
   const [splitPreviewMounted, setSplitPreviewMounted] = useState(false);
   const [htmlPreviewMounted, setHtmlPreviewMounted] = useState(false);
   const [htmlPreviewTab, setHtmlPreviewTab] = useState(null);
+  const [mediaPreviewTab, setMediaPreviewTab] = useState(null);
   const [markdownPreviewReady, setMarkdownPreviewReady] = useState(false);
   const [markdownPreviewTab, setMarkdownPreviewTab] = useState(null);
   const [readyEditors, setReadyEditors] = useState(() => new Set());
@@ -421,6 +423,7 @@ function EditorContent({ onStartupReady }) {
     setMarkdownPreviewTab(activeTabId);
   }, [activeTabId]);
   const markHtmlPreviewReady = useCallback(() => setHtmlPreviewTab(activeTabId), [activeTabId]);
+  const markMediaPreviewReady = useCallback(() => setMediaPreviewTab(activeTabId), [activeTabId]);
   const markEditorReady = useCallback((id) => {
     setReadyEditors((previous) => (previous.has(id) ? previous : new Set(previous).add(id)));
   }, []);
@@ -703,6 +706,7 @@ function EditorContent({ onStartupReady }) {
   const showMonaco = Boolean(
     showWorkspace &&
     activeTabMeta &&
+    !activeTabMeta.image &&
     !isWebPage &&
     !isPluginDocs &&
     !showMilkdown &&
@@ -719,6 +723,10 @@ function EditorContent({ onStartupReady }) {
     !isSettingsSplit,
   );
   const showSplitTree = Boolean(showWorkspace && splitRequested && isTree && !isWebSplit);
+  const showMediaPreview = Boolean(showWorkspace && (
+    activeTabMeta?.image || (isSvg && viewMode !== 'edit' && !isSettingsSplit &&
+      !(isWebSplit && viewMode === 'split'))
+  ));
   const [monacoMounted, setMonacoMounted] = useState(false);
   useLayoutEffect(() => {
     if (showMonaco) setMonacoMounted(true);
@@ -814,6 +822,7 @@ function EditorContent({ onStartupReady }) {
     (!showMonaco || Boolean(splitEditor?.getModel())) &&
     (!(showEditablePreview || showSplitTree) || readyEditors.has(activeTabId)) &&
     (!showHtmlPreview || htmlPreviewTab === activeTabId) &&
+    (!showMediaPreview || mediaPreviewTab === activeTabId) &&
     (!showWorkspace || !splitRequested || !isMarkdown || isWebSplit ||
       (isSplit && markdownPreviewTab === activeTabId));
   const monacoStartup = useRef(null);
@@ -977,6 +986,18 @@ function EditorContent({ onStartupReady }) {
               </div>
             )}
             {isPluginDocs && <PluginDocsPage title={activeTabMeta.name} />}
+            {showMediaPreview && (
+              <div className={isSvg && isSplit && !isWebSplit
+                ? 'editor-content__html-surface editor-content__html-surface--half'
+                : 'editor-content__html-surface editor-content__primary-surface'}>
+                <RendererErrorBoundary key={activeTabId}
+                  fallback={<RendererLoadError onReady={markMediaPreviewReady} />}>
+                  <Suspense fallback={<PreviewFallback />}>
+                    <MediaFilePreview tab={activeTabMeta} onReady={markMediaPreviewReady} />
+                  </Suspense>
+                </RendererErrorBoundary>
+              </div>
+            )}
             {isHtml && (viewMode !== 'edit' || htmlPreviewMounted) && (
               <div
                 className={`editor-content__html-surface${isSplit && !isWebSplit ? ' editor-content__html-surface--half' : ''}`}
@@ -1040,7 +1061,7 @@ function EditorContent({ onStartupReady }) {
                   }
                 >
                   <Suspense fallback={<PreviewFallback />}>
-                    {isHtml ? null : isTree ? (
+                    {isHtml || isSvg ? null : isTree ? (
                       <>
                         <TreeEditor
                           key={activeTabId}

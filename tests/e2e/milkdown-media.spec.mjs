@@ -10,6 +10,52 @@ const form = (page) => page.locator('.milkdown-media-form');
 const address = (page) => page.locator('#milkdown-media-address');
 const label = (page) => page.locator('#milkdown-media-text');
 const submit = (page) => address(page).press('Enter');
+const editDescription = /Edit image description|修改图片说明/;
+const editSource = /Edit image source|修改图源/;
+
+test('a Base64 image supports click preview and a right-to-left image-only selection', async ({ page }) => {
+  await open(page, `上文\n\n![image.png](${picture})\n\n下文\n`);
+  const image = page.locator('.milkdown-editor img[alt="image.png"]');
+  await image.click();
+  const preview = page.locator('.milkdown-media-preview-host .ant-image-preview');
+  await expect(preview).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeHidden();
+  const { x, y, width, height } = await image.boundingBox();
+  await page.mouse.move(x + width + 8, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + 2, y + height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => window.trial.state().selection.type)).toBe('node');
+  await expect(preview).toBeHidden();
+});
+
+test('task-list drag selection spans inline code on either side', async ({ page }) => {
+  await open(page, '- [x] First `$$` last\n- [ ] Next task\n');
+  const task = page.locator('.milkdown-editor li[data-task-state]').first();
+  const [start, end] = await task.evaluate((element) => {
+    const paragraph = element.querySelector('p');
+    const edge = (node, offset) => {
+      const range = document.createRange();
+      range.setStart(node, offset);
+      range.collapse(true);
+      const box = range.getBoundingClientRect();
+      return { x: box.x, y: box.y + box.height / 2 };
+    };
+    const first = [...paragraph.childNodes].find((node) => node.textContent.includes('First'));
+    const last = [...paragraph.childNodes].find((node) => node.textContent.includes('last'));
+    return [edge(first, 0), edge(last, last.length)];
+  });
+  for (const [from, to] of [[start, end], [end, start]]) {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 14 });
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() => document.getSelection().toString()))
+      .toBe('First $$ last');
+    await expect(page.locator('.md-preview__selection-code-edge')).toHaveCount(2);
+  }
+});
 
 test('toolbar link uses an inline form; cancel leaves bytes unchanged; apply renders a real link and supports undo', async ({
   page,
@@ -110,7 +156,8 @@ test('read only images preview but expose no editing controls', async ({ page })
   await expect(page.locator('.milkdown-media-tools')).toHaveCount(0);
   await image.click();
   await expect(page.locator('.ant-image-preview')).toBeVisible();
-  await expect(page.locator('.milkdown-media-preview-tools')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: editSource })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: editDescription })).toHaveCount(0);
 });
 
 test('hover never opens editing; right click opens a pinned toolbar; preview edits alt and source in place', async ({
@@ -129,12 +176,12 @@ test('hover never opens editing; right click opens a pinned toolbar; preview edi
   await image.click();
   const tools = page.locator('.milkdown-media-preview-tools');
   await expect(tools).toBeVisible();
-  await tools.locator('button').nth(0).click();
+  await tools.getByRole('button', { name: editDescription }).click();
   await tools.locator('input').fill('新的说明');
   await tools.locator('input').press('Enter');
   await expect(image).toHaveAttribute('alt', '新的说明');
   await expect(page.locator('.ant-image-preview')).toBeVisible();
-  await tools.locator('button').nth(1).click();
+  await tools.getByRole('button', { name: editSource }).click();
   const replacement = picture + '#replacement';
   await tools.locator('input').fill(replacement);
   await tools.locator('input').press('Enter');
@@ -169,7 +216,7 @@ test('preview source input opens the native image picker and refreshes the image
   const image = page.locator('.milkdown-editor img[src]');
   await image.click();
   const tools = page.locator('.milkdown-media-preview-tools');
-  await tools.locator('button').nth(1).click();
+  await tools.getByRole('button', { name: editSource }).click();
   const editor = page.locator('.milkdown-media-preview-editor');
   await expect(editor.locator('input')).toBeVisible();
   await editor.locator('button').first().click();

@@ -310,12 +310,12 @@ function detectLineEnding(content) {
 }
 
 /**
- * 以文本形式读取 SAF 文件，并返回内容与编码元信息。
+ * 读取 Android SAF 文件的二进制内容。
  *
  * @param {string} uri 待读取文件的 URI。
- * @returns {Promise<{content: string, encoding: string, lineEnding: 'CRLF' | 'CR' | 'LF', size: number}>} 文件文本及元信息。
+ * @returns {Promise<Uint8Array>} 文件字节。
  */
-export async function readFileText(uri) {
+export async function readFileBytes(uri) {
   const b = getBridge();
   if (!b) throw new Error('AndroidSaf bridge unavailable');
   const info = await statUri(uri);
@@ -327,13 +327,17 @@ export async function readFileText(uri) {
     throwIfError(data);
     throw new Error(i18n.t('error.safRead'));
   }
-  const bytes = base64ToBytes(data.content_base64 || '');
+  return base64ToBytes(data.content_base64 || '');
+}
+
+export async function readFileText(uri) {
+  const bytes = await readFileBytes(uri);
   const { content, encoding } = decodeTextBytes(bytes);
   return {
     content,
     encoding,
     lineEnding: detectLineEnding(content),
-    size: data.size,
+    size: bytes.length,
   };
 }
 

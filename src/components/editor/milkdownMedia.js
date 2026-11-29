@@ -124,6 +124,7 @@ export const milkdownMediaImageView = $view(imageSchema.node, () => (initialNode
   const empty = !node.attrs.src;
   const dom = document.createElement(empty ? 'button' : 'img');
   dom.contentEditable = 'false';
+  dom.addEventListener('dragstart', (event) => event.preventDefault());
   if (empty) {
     dom.type = 'button';
     dom.className = 'moki-image-empty';

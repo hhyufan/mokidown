@@ -14,27 +14,32 @@ export const isMarkdownPath = (path) =>
 const loadMarkdownPreview = () => importWithRetry(() => import('../components/editor/MarkdownPreview'));
 const loadTreeEditor = () => importWithRetry(() => import('../components/editor/TreeEditor'));
 const loadHtmlPreview = () => importWithRetry(() => import('../components/editor/HtmlFilePreview'));
+const loadMediaPreview = () => importWithRetry(() => import('../components/editor/MediaFilePreview'));
 const loadSettingsPage = () => importWithRetry(() => import('../components/overlays/SettingsModal'));
 
 export const MarkdownPreview = lazy(loadMarkdownPreview);
 export const TreeEditor = lazy(loadTreeEditor);
 export const HtmlFilePreview = lazy(loadHtmlPreview);
+export const MediaFilePreview = lazy(loadMediaPreview);
 export const SettingsPage = lazy(loadSettingsPage);
 
 export function prepareWorkspaceRenderer(tab, mode, settingsActive) {
   if (settingsActive) return loadSettingsPage();
   if (!tab) return Promise.resolve();
+  if (tab.image) return loadMediaPreview();
   const markdown = isMarkdownPath(tab.name);
   const tree = tab.ext?.toLowerCase() === 'mgtree';
   const html = /^(html?|xhtml)$/i.test(tab.ext || '');
+  const svg = /^svg$/i.test(tab.ext || '');
   const loads = [];
-  if (mode !== 'preview' || !(markdown || tree || html)) {
+  if (mode !== 'preview' || !(markdown || tree || html || svg)) {
     loads.push(preloadMonacoEditor(getFileLanguage(tab.name)));
   }
   if (markdown && mode === 'preview') loads.push(loadMilkdownEditor());
   if (markdown && mode === 'split') loads.push(loadMarkdownPreview());
   if (tree && mode !== 'edit') loads.push(loadTreeEditor());
   if (html && mode !== 'edit') loads.push(loadHtmlPreview());
+  if (svg && mode !== 'edit') loads.push(loadMediaPreview());
   return Promise.all(loads);
 }
 

@@ -3,7 +3,7 @@ import { useHorizontalDragScroll } from '@hooks/useHorizontalDragScroll';
 import { useTranslation } from 'react-i18next';
 import { Dropdown, Tooltip } from 'antd';
 import useEditorStore from '@store/useEditorStore';
-import useHistoryStore, { isMarkdownComparison } from '@store/useHistoryStore';
+import useHistoryStore, { comparisonForTab, isMarkdownComparison } from '@store/useHistoryStore';
 import useUpdateStore from '@store/useUpdateStore';
 import usePluginContributions from '@store/usePluginContributions';
 import { sendToPlugin } from '@utils/pluginBus';
@@ -22,7 +22,7 @@ import usePathContextMenu from '@hooks/usePathContextMenu';
 import EditorContextMenu from '@components/editor/EditorContextMenu';
 import './footer.scss';
 
-const PREVIEW_EXT = /^(md|markdown|mdx|mgtree|html?|xhtml)$/i;
+const PREVIEW_EXT = /^(md|markdown|mdx|mgtree|html?|xhtml|svg)$/i;
 
 function EyeIcon() {
   return (
@@ -85,8 +85,8 @@ function Footer() {
   const pluginStatus = usePluginContributions((s) => s.statusBar);
   const tabs = useEditorStore((s) => s.tabRenderList);
   const activeTabId = useEditorStore((s) => s.activeTabId);
-  const historyDiff = useHistoryStore((s) => s.diff);
-  const historyMode = useHistoryStore((s) => s.viewMode);
+  const historyDiff = useHistoryStore((s) => comparisonForTab(s, activeTabId));
+  const historyMode = useHistoryStore((s) => s.comparisonModes[activeTabId] ?? s.viewMode);
   const cursorPosition = useEditorStore((s) => s.cursorPosition);
   const characterCount = useEditorStore((s) => s.characterCount);
 
@@ -102,10 +102,10 @@ function Footer() {
   const pathContext = usePathContextMenu(activeTab?.path);
   const webUrl = activeTab?.builtin === 'web' ? activeTab.webLocation || activeTab.url : '';
 
-  const comparing = Boolean(historyDiff && historyDiff.tabId === activeTabId);
+  const comparing = Boolean(historyDiff);
   const showModeToggle = comparing
     ? isMarkdownComparison(activeTab, historyDiff)
-    : activeTab && !activeTab.builtin && PREVIEW_EXT.test(activeTab.ext) && viewMode !== 'split';
+    : activeTab && !activeTab.builtin && !activeTab.image && PREVIEW_EXT.test(activeTab.ext) && viewMode !== 'split';
   const editing = (comparing ? historyMode : viewMode) === 'edit';
   const modeLabel = t(editing ? 'footer.switchToPreview' : 'footer.switchToCode');
 
@@ -418,7 +418,7 @@ function Footer() {
             }
           />
         )}
-        {activeTab && (
+        {activeTab && !activeTab.image && (
           <>
             <span>
               {t('footer.line')} {cursorPosition.lineNumber}, {t('footer.column')}{' '}
@@ -431,9 +431,13 @@ function Footer() {
             <span className="footer__sep" />
           </>
         )}
-        <span>{activeTab?.encoding || 'UTF-8'}</span>
-        <span className="footer__sep" />
-        <span>{activeTab?.lineEnding || 'LF'}</span>
+        {!activeTab?.image && (
+          <>
+            <span>{activeTab?.encoding || 'UTF-8'}</span>
+            <span className="footer__sep" />
+            <span>{activeTab?.lineEnding || 'LF'}</span>
+          </>
+        )}
         {pluginStatus.some((item) => !item.documentId || item.documentId === activeTabId) && (
           <span className="footer__sep" />
         )}

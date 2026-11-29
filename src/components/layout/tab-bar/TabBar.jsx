@@ -256,7 +256,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
   );
   const isMarkdown = useMemo(() => /^(md|markdown|mdx)$/i.test(activeTab?.ext || ''), [activeTab]);
   const canSplit =
-    !activeTab?.builtin && /^(md|markdown|mdx|mgtree|html?|xhtml)$/i.test(activeTab?.ext || '');
+    !activeTab?.builtin && !activeTab?.image && /^(md|markdown|mdx|mgtree|html?|xhtml|svg)$/i.test(activeTab?.ext || '');
   const canShowConsole = consoleAvailable(viewMode, activeTab);
   const terminalEnabled = terminalSupported();
   const consoleLabel = t(terminalEnabled ? 'terminal.title' : 'tabbar.console');

@@ -34,6 +34,7 @@ async function loadTab(tab) {
   if (!tab || typeof tab.id !== 'string' || typeof tab.name !== 'string') return null;
 
   if (!tab.path) return { ...tab, content: tab.content || '', modified: !!tab.modified };
+  if (tab.image) return { ...tab, content: '', modified: false };
   try {
     const disk = await readFileContent(tab.path);
     if (!disk?.success) return tab.modified && typeof tab.content === 'string' ? tab : null;
@@ -104,17 +105,18 @@ export function flushEditorSession() {
   // Startup must not replace yesterday's session with a temporary empty store.
   if (!restored) return;
   const { tabs, activeTabId } = useEditorStore.getState();
-  const files = tabs.filter((tab) => !tab.builtin);
+  const files = tabs.filter((tab) => !tab.builtin && !tab.imageSource);
   const snapshot = {
     version: 1,
     activeTabId: files.some((tab) => tab.id === activeTabId)
       ? activeTabId
       : (files.at(-1)?.id ?? null),
-    tabs: files.map(({ id, name, path, ext, encoding, lineEnding, externalFileId }) => ({
+    tabs: files.map(({ id, name, path, ext, image, encoding, lineEnding, externalFileId }) => ({
       id,
       name,
       path,
       ext,
+      image,
       encoding,
       lineEnding,
       externalFileId,

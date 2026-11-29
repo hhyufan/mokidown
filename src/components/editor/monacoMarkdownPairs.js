@@ -40,8 +40,11 @@ export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
     popupKey = '';
     fenceContext = null;
     showCodeLanguageMenu(null);
+    // SVG markup can replace a selection in one input; only quotes should surround it.
+    const svg = /\.svg$/i.test(editor.getModel()?.uri?.path || '');
     editor.updateOptions({
-      autoClosingBrackets: isMarkdown() ? 'never' : 'languageDefined',
+      autoClosingBrackets: isMarkdown() || svg ? 'never' : 'languageDefined',
+      autoSurround: svg ? 'quotes' : 'languageDefined',
       autoClosingDelete: isMarkdown() ? 'never' : 'auto',
     });
   };

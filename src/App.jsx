@@ -31,6 +31,7 @@ import {
 } from '@/services/localFileOperations';
 import useThemeStore from '@store/useThemeStore';
 import useEditorStore from '@store/useEditorStore';
+import useHistoryStore from '@store/useHistoryStore';
 import { flushEditorBuffer, getBuffer } from '@utils/editorBuffer';
 
 import useFileStore from '@store/useFileStore';
@@ -259,6 +260,14 @@ function App({ skipCliArgs = false, onStartupReady }) {
         .getState()
         .tabRenderList.filter((item) => tabIds.includes(item.id));
       if (!targets.length) return;
+      if (targets.length === 1 && targets[0].builtin === 'diff' && targets[0].id === editor.activeTabId) {
+        const history = useHistoryStore.getState();
+        const comparison = history.comparisons[targets[0].id];
+        if (comparison) {
+          history.closeComparison(comparison, openFileFromPath);
+          return;
+        }
+      }
       const dirty = targets.filter((tab) => tab.modified && (!autoSave || !tab.path));
       if (dirty.length) {
         openUnsavedClosePrompt(
@@ -269,7 +278,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
       }
       closeTabs(targets.map(({ id }) => id));
     },
-    [autoSave, closeTabs, openUnsavedClosePrompt],
+    [autoSave, closeTabs, openFileFromPath, openUnsavedClosePrompt],
   );
   const requestTabClose = useCallback((tabId) => requestTabsClose([tabId]), [requestTabsClose]);
   const openSettings = useCallback(() => useEditorStore.getState().openSettingsTab(), []);
@@ -316,7 +325,8 @@ function App({ skipCliArgs = false, onStartupReady }) {
     });
     const checkActiveFile = () => {
       if (!window.__TAURI_INTERNALS__) return;
-      const path = useEditorStore.getState().getActiveTab()?.path;
+      const tab = useEditorStore.getState().getActiveTab();
+      const path = tab?.image ? null : tab?.path;
       if (path && !/^[a-z][a-z\d+.-]*:\/\//i.test(path)) observer({ path });
     };
     const unsubscribe = useEditorStore.subscribe((state, previous) => {
@@ -348,6 +358,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
       const tab = tabs.find((item) => item.id === activeTabId);
       if (
         !tab ||
+        tab.image ||
         !tab.path ||
         /^[a-z][a-z\d+.-]*:\/\//i.test(tab.path) ||
         tab.path.startsWith('content://')
@@ -367,6 +378,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
     const tab = useEditorStore.getState().tabs.find((item) => item.id === prevId);
     if (
       !tab ||
+      tab.image ||
       !tab.path ||
       /^[a-z][a-z\d+.-]*:\/\//i.test(tab.path) ||
       tab.path.startsWith('content://')
@@ -713,6 +725,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
       const activeTab = tabs.find((item) => item.id === activeTabId);
       if (
         activeTab &&
+        !activeTab.image &&
         activeTab.path &&
         !/^[a-z][a-z\d+.-]*:\/\//i.test(activeTab.path) &&
         !activeTab.path.startsWith('content://')

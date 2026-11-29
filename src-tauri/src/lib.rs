@@ -465,9 +465,27 @@ fn guess_mime_from_path(path: &Path) -> &'static str {
 
 /// 读取二进制文件，并返回供前端预览的 base64 内容。
 #[tauri::command]
-async fn read_binary_file(path: String) -> Result<BinaryFileResult, String> {
+async fn read_binary_file(
+    path: String,
+    max_bytes: Option<u64>,
+) -> Result<BinaryFileResult, String> {
     let file_path = Path::new(&path);
-    let bytes = fs::read(file_path).map_err(|e| format!("Failed to read binary file: {}", e))?;
+    let read_error = |error| format!("Failed to read binary file: {error}");
+    let bytes = if let Some(limit) = max_bytes {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        fs::File::open(file_path)
+            .map_err(read_error)?
+            .take(limit.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(read_error)?;
+        if bytes.len() as u64 > limit {
+            return Err("too-large".into());
+        }
+        bytes
+    } else {
+        fs::read(file_path).map_err(read_error)?
+    };
     Ok(BinaryFileResult {
         content_base64: general_purpose::STANDARD.encode(&bytes),
         mime_type: guess_mime_from_path(file_path).to_string(),
