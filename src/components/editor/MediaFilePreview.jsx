@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Tooltip } from 'antd';
 import { ExpandOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons';
 import { useEditorBufferContent } from '@hooks/useEditorBufferContent';
 import { rasterImageType } from '@utils/imageFileTypes';
@@ -82,23 +83,31 @@ export default function MediaFilePreview({ tab, onReady }) {
   return (
     <section className="media-file-preview" aria-label={t(svg ? 'media.svgPreview' : 'media.imagePreview')}>
       <div className="media-file-preview__toolbar">
-        <button type="button" title={t('media.zoomOut')} aria-label={t('media.zoomOut')}
-          disabled={!dimensions || Boolean(error) || zoom === minZoom} onClick={() => changeZoom(0.8)}>
-          <ZoomOutOutlined aria-hidden="true" />
-        </button>
-        <button type="button" title={t('media.actualSize')} aria-label={t('media.actualSize')}
-          disabled={!dimensions || Boolean(error)}
-          onClick={() => setZoom(1)}>
-          {zoom == null ? '100%' : `${Math.round(zoom * 100)}%`}
-        </button>
-        <button type="button" title={t('media.zoomIn')} aria-label={t('media.zoomIn')}
-          disabled={!dimensions || Boolean(error) || zoom === maxZoom} onClick={() => changeZoom(1.25)}>
-          <ZoomInOutlined aria-hidden="true" />
-        </button>
-        <button type="button" title={t('media.fitPreview')} aria-label={t('media.fitPreview')}
-          aria-pressed={zoom == null} onClick={() => setZoom(null)}>
-          <ExpandOutlined aria-hidden="true" />
-        </button>
+        <Tooltip title={t('media.zoomOut')} placement="top" mouseEnterDelay={0.3}>
+          <button type="button" aria-label={t('media.zoomOut')}
+            disabled={!dimensions || Boolean(error) || zoom === minZoom} onClick={() => changeZoom(0.8)}>
+            <ZoomOutOutlined aria-hidden="true" />
+          </button>
+        </Tooltip>
+        <Tooltip title={t('media.actualSize')} placement="top" mouseEnterDelay={0.3}>
+          <button type="button" aria-label={t('media.actualSize')}
+            disabled={!dimensions || Boolean(error)}
+            onClick={() => setZoom(1)}>
+            {zoom == null ? '100%' : `${Math.round(zoom * 100)}%`}
+          </button>
+        </Tooltip>
+        <Tooltip title={t('media.zoomIn')} placement="top" mouseEnterDelay={0.3}>
+          <button type="button" aria-label={t('media.zoomIn')}
+            disabled={!dimensions || Boolean(error) || zoom === maxZoom} onClick={() => changeZoom(1.25)}>
+            <ZoomInOutlined aria-hidden="true" />
+          </button>
+        </Tooltip>
+        <Tooltip title={t('media.fitPreview')} placement="top" mouseEnterDelay={0.3}>
+          <button type="button" aria-label={t('media.fitPreview')}
+            aria-pressed={zoom == null} onClick={() => setZoom(null)}>
+            <ExpandOutlined aria-hidden="true" />
+          </button>
+        </Tooltip>
         {dimensions?.width > 0 && (
           <span className="media-file-preview__dimensions">{dimensions.width} × {dimensions.height}</span>
         )}
