@@ -98,3 +98,42 @@ test('packaged application resumes a saved document and keeps its viewport acros
   }, vendorUrl)).toEqual(saved);
   await expect(page.locator('.editor-content__welcome')).toHaveCount(0);
 });
+
+test('restores image tabs and decodes the active image before native handover', async ({ page }) => {
+  await page.addInitScript(() => {
+    const tabs = ['inactive.png', 'startup.png'].map((name) => ({
+      id: `/${name}`, path: `/${name}`, name, ext: 'png', image: true,
+    }));
+    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, tabs, activeTabId: '/startup.png' }));
+    localStorage.setItem('mokidown-config', JSON.stringify({ state: { startupAnimation: false }, version: 0 }));
+    const reads = [];
+    let id = 0;
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      transformCallback: () => ++id,
+      unregisterCallback() {},
+      invoke: async (command, args = {}) => {
+        if (command === 'read_file_content') reads.push(`text:${args.path}`);
+        if (command === 'read_binary_file') {
+          reads.push(args.path);
+          return { content_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZs0AAAAASUVORK5CYII=' };
+        }
+        if (command === 'main_window_ready') {
+          const image = document.querySelector('.media-file-preview img');
+          window.imageAtHandover = { reads: [...reads], width: image?.naturalWidth };
+        }
+        if (command.startsWith('plugin:event|')) return ++id;
+        if (command.startsWith('is_')) return false;
+        if (['reader_bootstrap', 'read_recovery_snapshot', 'git_file_history', 'git_repository', 'git_status'].includes(command)) return null;
+        if (['get_cli_args', 'history_list', 'list_language_plugins', 'read_runtime_logs', 'reader_editor_handover'].includes(command)) return [];
+        return true;
+      },
+    };
+  });
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => window.imageAtHandover), { timeout: 15000 })
+    .toEqual({ reads: ['/startup.png'], width: 1 });
+  await page.locator('[data-tab-id="/inactive.png"]').click();
+  await expect(page.getByRole('img', { name: 'inactive.png' })).toHaveJSProperty('naturalWidth', 1);
+});
