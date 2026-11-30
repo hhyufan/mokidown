@@ -120,6 +120,13 @@ export function attachMonacoColorDecorations(
   onPick,
   { interactive = true } = {},
 ) {
+  if (
+    !['getModel', 'deltaDecorations', 'onDidChangeModelContent', 'onDidChangeModel', 'onMouseDown'].every(
+      (method) => typeof editor?.[method] === 'function',
+    )
+  ) {
+    return { dispose() {} };
+  }
   const canInteract = () =>
     typeof interactive === 'function' ? interactive() : interactive;
   let decorationIds = [];
