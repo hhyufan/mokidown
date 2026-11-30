@@ -3,6 +3,7 @@ name = "mokidown-installer"
 version = "0.2.0"
 edition = "2021"
 description = "React installer for MokiDown"
+license = "GPL-3.0-only"
 
 [build-dependencies]
 tauri-build = { version = "2.0.0", features = [] }

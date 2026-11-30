@@ -78,6 +78,8 @@
     "active": true,
     "targets": ["nsis", "msi"],
     "createUpdaterArtifacts": true,
+    "license": "GPL-3.0-only",
+    "licenseFile": "../LICENSE",
     "windows": {
       "nsis": {
         "template": "windows/installer.nsi",

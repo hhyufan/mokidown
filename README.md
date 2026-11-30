@@ -7,7 +7,7 @@
 <p align="center">本地优先的个人工作台：写作、代码、版本与知识整理都在一个窗口里。</p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue" alt="GPL-3.0-only License" /></a>
   <img src="https://img.shields.io/badge/Tauri-2.x-24C8DB?logo=tauri" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/React-18.3.1-61DAFB?logo=react" alt="React 18.3.1" />
 </p>
@@ -115,4 +115,4 @@ npm run tauri:android:build
 
 * 欢迎通过 [Issues](https://github.com/hhyufan/mde-tauri/issues) 反馈问题或提交 Pull Request。
 
-本项目采用 [MIT 许可证](LICENSE)。
+本项目采用 [GNU General Public License v3.0](LICENSE) 许可证。

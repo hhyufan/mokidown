@@ -2,6 +2,7 @@
 name = "mokidown"
 version = "0.2.0"
 description = "A cross-platform Markdown editor based on Tauri"
+license = "GPL-3.0-only"
 authors = ["hhyufan"]
 edition = "2021"
 

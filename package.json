@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.2.0",
   "description": "A cross-platform Markdown editor based on Tauri",
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
