@@ -8,7 +8,10 @@ import Footer from './Footer';
 
 globalThis.React = React;
 const openFile = vi.hoisted(() => vi.fn());
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({ openFileFromPath: openFile }) }));
+const loadDirectory = vi.hoisted(() => vi.fn());
+vi.mock('@hooks/useFileManager', () => ({
+  useFileManager: () => ({ openFileFromPath: openFile, loadDirectory }),
+}));
 vi.mock('@components/ui/SyncStatusIndicator', () => ({ default: () => <span>sync</span> }));
 vi.mock('@components/ui/FileTypeIcon', () => ({ default: () => <span>icon</span> }));
 vi.mock('@utils/tauriApi', () => ({
@@ -39,5 +42,15 @@ describe('footer breadcrumb triggers', () => {
     fireEvent.click(screen.getByText('other.md'));
     expect(openFile).toHaveBeenCalledWith('C:\\Notes\\other.md', 'other.md');
     expect(warnings.mock.calls.flat().join(' ')).not.toMatch(/findDOMNode|Maximum update depth|does not support refs/);
+  });
+
+  it('opens a breadcrumb folder in the explorer from its context menu', async () => {
+    useEditorStore.setState({ sidebarVisible: false, sidebarView: 'recent' });
+    render(<Footer />);
+    fireEvent.contextMenu(screen.getByText('Notes'));
+    fireEvent.click(await screen.findByText('打开文件夹'));
+    await waitFor(() => expect(loadDirectory).toHaveBeenCalledWith('C:\\Notes'));
+    expect(useEditorStore.getState().sidebarVisible).toBe(true);
+    expect(useEditorStore.getState().sidebarView).toBe('explorer');
   });
 });

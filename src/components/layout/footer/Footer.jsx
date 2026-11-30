@@ -13,6 +13,7 @@ import { useRuntimeLogStore } from '@/services/runtimeLogs';
 import { getDirectoryContents, isSafUri, openExternal, safDisplayName } from '@utils/tauriApi';
 import { isWebDemo, notifyWebDemo } from '@utils/webDemo';
 import { splitPath, buildFullPath } from '@utils/pathUtils';
+import { parentDirectory } from '@utils/explorerPaths';
 import { beginWindowDrag, isWindowDragExcluded } from '@utils/windowDrag';
 
 import FileTypeIcon from '@components/ui/FileTypeIcon';
@@ -81,7 +82,13 @@ function ChevronIcon() {
  */
 function Footer() {
   const { t } = useTranslation();
-  const { toggleSidebar, viewMode, toggleEditPreview } = useEditorStore();
+  const {
+    toggleSidebar,
+    viewMode,
+    toggleEditPreview,
+    setSidebarVisible,
+    setSidebarView,
+  } = useEditorStore();
   const pluginStatus = usePluginContributions((s) => s.statusBar);
   const tabs = useEditorStore((s) => s.tabRenderList);
   const activeTabId = useEditorStore((s) => s.activeTabId);
@@ -94,7 +101,7 @@ function Footer() {
   const hasLogs = useRuntimeLogStore((s) => s.entries.length > 0);
   // 当前该在状态栏露出的任务（更新或语言服务安装），以及它的确定进度（没有则为 undefined）。
   const { active: activeTask } = useTasks();
-  const { openFileFromPath } = useFileManager();
+  const { openFileFromPath, loadDirectory } = useFileManager();
   const activeTab = useMemo(
     () => tabs.find((item) => item.id === activeTabId) || null,
     [tabs, activeTabId],
@@ -228,6 +235,21 @@ function Footer() {
       }
     },
     [openFileFromPath],
+  );
+
+  const handleOpenBreadcrumbFolder = useCallback(
+    (path, index) => {
+      if (!path) return;
+      const folderPath =
+        index === pathSegments.length - 1 ? parentDirectory(path) : path;
+      if (!folderPath || isSafUri(folderPath) || isWebDemo() || folderPath.startsWith('web:')) {
+        return;
+      }
+      setSidebarVisible(true);
+      setSidebarView('explorer');
+      void loadDirectory(folderPath);
+    },
+    [loadDirectory, pathSegments.length, setSidebarView, setSidebarVisible],
   );
 
   // 网页标签的底部面包屑：右键复制链接或交给浏览器打开。
@@ -370,7 +392,23 @@ function Footer() {
                                   index === pathSegments.length - 1
                                     ? activeTab?.path
                                     : buildFullPath(pathSegments, index);
-                                pathContext.onPathMenu(event, path);
+                                const folderPath =
+                                  index === pathSegments.length - 1
+                                    ? parentDirectory(path)
+                                    : path;
+                                const canOpenFolder =
+                                  Boolean(folderPath) &&
+                                  !isSafUri(folderPath) &&
+                                  !isWebDemo() &&
+                                  !folderPath.startsWith('web:');
+                                pathContext.onPathMenu(event, path, [
+                                  {
+                                    key: 'openFolder',
+                                    label: t('sidebar.explorer.openFolder'),
+                                    disabled: !canOpenFolder,
+                                    run: () => handleOpenBreadcrumbFolder(path, index),
+                                  },
+                                ]);
                               }}
                             >
                               {/^[A-Z]:\\$/i.test(segment) ? segment.substring(0, 2) : segment}

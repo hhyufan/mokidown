@@ -9,12 +9,13 @@ export default function usePathContextMenu(resetKey) {
   const { menu, openMenu, closeMenu } = useEditorContextMenu(resetKey);
   return {
     menu, closeMenu,
-    onPathMenu(event, path) {
+    onPathMenu(event, path, extraItems = []) {
       if (!path) return;
       openMenu(event, [
         { key: 'reveal', label: t('sidebar.explorer.openInExplorer'),
           disabled: isAndroidRuntime() || isSafUri(path) || isWebDemo(), run: () => showInExplorer(path) },
         { key: 'copyPath', label: t('editor.menu.copyPath'), run: () => navigator.clipboard.writeText(path) },
+        ...extraItems,
       ], 'path');
     },
   };
