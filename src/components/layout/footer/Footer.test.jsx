@@ -53,4 +53,11 @@ describe('footer breadcrumb triggers', () => {
     expect(useEditorStore.getState().sidebarVisible).toBe(true);
     expect(useEditorStore.getState().sidebarView).toBe('explorer');
   });
+
+  it('does not offer to open a folder from the current file segment', async () => {
+    render(<Footer />);
+    fireEvent.contextMenu(screen.getByText('note.md'));
+    expect(await screen.findByText('在文件管理器中打开')).toBeVisible();
+    expect(screen.queryByText('打开文件夹')).toBeNull();
+  });
 });

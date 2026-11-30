@@ -13,7 +13,6 @@ import { useRuntimeLogStore } from '@/services/runtimeLogs';
 import { getDirectoryContents, isSafUri, openExternal, safDisplayName } from '@utils/tauriApi';
 import { isWebDemo, notifyWebDemo } from '@utils/webDemo';
 import { splitPath, buildFullPath } from '@utils/pathUtils';
-import { parentDirectory } from '@utils/explorerPaths';
 import { beginWindowDrag, isWindowDragExcluded } from '@utils/windowDrag';
 
 import FileTypeIcon from '@components/ui/FileTypeIcon';
@@ -238,18 +237,13 @@ function Footer() {
   );
 
   const handleOpenBreadcrumbFolder = useCallback(
-    (path, index) => {
-      if (!path) return;
-      const folderPath =
-        index === pathSegments.length - 1 ? parentDirectory(path) : path;
-      if (!folderPath || isSafUri(folderPath) || isWebDemo() || folderPath.startsWith('web:')) {
-        return;
-      }
+    (path) => {
+      if (!path || isSafUri(path) || isWebDemo() || path.startsWith('web:')) return;
       setSidebarVisible(true);
       setSidebarView('explorer');
-      void loadDirectory(folderPath);
+      void loadDirectory(path);
     },
-    [loadDirectory, pathSegments.length, setSidebarView, setSidebarVisible],
+    [loadDirectory, setSidebarView, setSidebarVisible],
   );
 
   // 网页标签的底部面包屑：右键复制链接或交给浏览器打开。
@@ -388,27 +382,25 @@ function Footer() {
                               onClick={() => handleSegmentClick(index)}
                               onContextMenu={(event) => {
                                 setOpenDropdown(null);
-                                const path =
-                                  index === pathSegments.length - 1
-                                    ? activeTab?.path
-                                    : buildFullPath(pathSegments, index);
-                                const folderPath =
-                                  index === pathSegments.length - 1
-                                    ? parentDirectory(path)
-                                    : path;
-                                const canOpenFolder =
-                                  Boolean(folderPath) &&
-                                  !isSafUri(folderPath) &&
-                                  !isWebDemo() &&
-                                  !folderPath.startsWith('web:');
-                                pathContext.onPathMenu(event, path, [
-                                  {
+                                const isFileSegment = index === pathSegments.length - 1;
+                                const path = isFileSegment
+                                  ? activeTab?.path
+                                  : buildFullPath(pathSegments, index);
+                                const extraItems = [];
+                                if (!isFileSegment) {
+                                  const canOpenFolder =
+                                    Boolean(path) &&
+                                    !isSafUri(path) &&
+                                    !isWebDemo() &&
+                                    !path.startsWith('web:');
+                                  extraItems.push({
                                     key: 'openFolder',
                                     label: t('sidebar.explorer.openFolder'),
                                     disabled: !canOpenFolder,
-                                    run: () => handleOpenBreadcrumbFolder(path, index),
-                                  },
-                                ]);
+                                    run: () => handleOpenBreadcrumbFolder(path),
+                                  });
+                                }
+                                pathContext.onPathMenu(event, path, extraItems);
                               }}
                             >
                               {/^[A-Z]:\\$/i.test(segment) ? segment.substring(0, 2) : segment}
