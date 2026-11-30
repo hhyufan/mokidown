@@ -9,19 +9,62 @@ body.moki-has-background,
 .app--background {
   --moki-glass-surface: color-mix(in srgb, var(--surface) 38%, transparent);
   --moki-glass-code: color-mix(in srgb, var(--bg) 38%, transparent);
-  --moki-glass-hover: color-mix(in srgb, var(--text) 7%, transparent);
+  --moki-glass-hover: color-mix(in srgb, var(--accent) 8%, transparent);
   --moki-glass-selected: color-mix(in srgb, var(--accent) 14%, transparent);
+  --moki-segmented-rail: color-mix(in srgb, var(--text) 7%, transparent);
+  --moki-segmented-thumb: var(--moki-glass-surface);
+  --moki-control-surface: transparent;
+  --moki-control-hover: var(--moki-glass-hover);
+  --moki-control-selected: var(--moki-glass-selected);
+  --moki-control-border: color-mix(in srgb, var(--accent) 24%, transparent);
+  --moki-control-rail: color-mix(in srgb, var(--accent) 19%, transparent);
+  --moki-control-placeholder: var(--text-sec);
+  --moki-control-primary: color-mix(in srgb, var(--accent) 22%, transparent);
+  --moki-control-danger: color-mix(in srgb, var(--error) 20%, transparent);
+  --moki-control-primary-text: color-mix(in srgb, var(--accent) 50%, var(--text));
+  --moki-control-danger-text: color-mix(in srgb, var(--error) 50%, var(--text));
   // 雾化过渡使用半透明底色；下拉浮层独立绘制底图，不能透出正文。
   --moki-glass-popup: color-mix(in srgb, var(--surface) 12%, transparent);
+
+  // Native actions and third-party buttons that use ordinary theme tokens.
+  // Controls with a transparent resting state can keep it and share the same hover fill.
+  :where(button, input[type='button'], input[type='submit'], input[type='reset'],
+    [role='button'], [role='tab'], [role='menuitem'], [role='option'], [role='radio']) {
+    --surface: var(--moki-control-surface);
+    --bg: var(--moki-control-surface);
+    --hover: var(--moki-control-hover);
+    --accent-bg: var(--moki-control-selected);
+    --accent-light: var(--moki-control-selected);
+    --border: var(--moki-control-border);
+  }
+
+  // Native form fields share the outline without adding a second border to
+  // inputs inside compound controls, such as search and address bars.
+  :where(input:not([type]), input:is([type='text'], [type='search'], [type='number'],
+    [type='email'], [type='password'], [type='url'], [type='tel']), textarea, select) {
+    --surface: var(--moki-control-surface);
+    --bg: var(--moki-control-surface);
+    --border: var(--moki-control-border);
+    --border-light: var(--moki-control-border);
+  }
+
+  :is(.titlebar__search, .preview-address, .explorer-search__bar, .workspace-changes__search-bar,
+    .tabbar__tab--renaming, .search-dropdown__panel) {
+    border-color: var(--moki-control-border);
+
+    &:focus-within {
+      border-color: var(--accent);
+    }
+  }
 
   .external-file-notice {
     background: transparent;
 
     button {
-      background: var(--moki-glass-surface);
+      background: var(--moki-control-surface);
 
       &:hover {
-        background: var(--moki-glass-hover);
+        background: var(--moki-control-hover);
       }
     }
   }
@@ -30,15 +73,11 @@ body.moki-has-background,
   .html-preview__bar,
   .preview-address,
   .web-page__bar,
-  .sidebar__tab-slider,
   .editor-content__renderer-error,
-  .editor-content__renderer-error button,
-  .timeline__count,
   .moki-tree__top {
     background: var(--moki-glass-surface);
   }
 
-  .sidebar__tabs,
   .sidebar__version,
   .output-console__badge {
     background: var(--moki-glass-hover);
@@ -106,8 +145,14 @@ body.moki-has-background,
     background: color-mix(in srgb, var(--surface) 18%, transparent);
   }
 
-  .snapshot-quick-settings__stage {
-    background-color: color-mix(in srgb, var(--surface) 18%, transparent);
+  .settings-page .settings-section {
+    --border: var(--moki-control-border);
+  }
+
+  :is(.settings-about__hero, .service-extensions__developer, .service-extensions__card,
+    .extension-settings__directory, .snapshot-quick-settings__stage) {
+    background-color: var(--moki-control-surface);
+    border-color: var(--moki-control-border);
   }
 
   .preview-wallpaper[data-preview-theme] {
@@ -215,7 +260,7 @@ body.moki-has-background {
   // antd 开关：底色同样出自它运行时注入的样式，普通选择器压不稳，所以用 !important。
   // 未开启走玻璃面；开启态用强调色的半透明版——保留"开着"的语义，但不做成实色块。
   .ant-switch {
-    background: color-mix(in srgb, var(--surface) 16%, transparent) !important;
+    background: var(--moki-control-rail) !important;
 
     &.ant-switch-checked {
       background: color-mix(in srgb, var(--accent) 42%, transparent) !important;
@@ -261,8 +306,6 @@ body.moki-has-background {
   // 背景色完全遮住下层组件，图片及透明度与工作区一致。
   // 不改定位、滚动容器或子元素层级，保留 antd 的布局与虚拟列表行为。
   //
-  // 这里**不含** .ant-select-dropdown：设置里的下拉框要求不透背景，而应用里的
-  // antd 下拉基本都出自设置（其余下拉各有自己的类名），所以让它不参与这套。
   // antd 的 Select 弹层（改名后缀、搜索范围、设置等）与面包屑下拉同一套：
   // 它 portal 到 body，所以必须写在 body 级这一份清单里，挂在 .app 上的那份对它无效。
   .ant-select-dropdown,
@@ -298,8 +341,9 @@ body.moki-has-background {
   .moki-monaco-surface.moki-monaco-surface {
     @include background-popup.image-surface;
     background-color: var(--moki-background-base) !important;
-    --moki-monaco-control: color-mix(in srgb, var(--text) 7%, transparent);
+    --moki-monaco-control: var(--moki-control-surface);
     --vscode-input-background: var(--moki-monaco-control);
+    --vscode-input-border: var(--moki-control-border);
     --vscode-editorHoverWidget-statusBarBackground: var(--moki-monaco-control);
     --vscode-toolbar-hoverBackground: var(--moki-glass-hover);
     --vscode-toolbar-activeBackground: var(--moki-glass-hover);
@@ -330,22 +374,20 @@ body.moki-has-background {
   // 次级两个本色就是 var(--surface)，与 --moki-glass-surface 同档；
   // 主按钮本色是强调蓝，若也套表面色玻璃，蓝色就整个没了（只剩一层近乎透明的白）。
   .moki-action {
-    background: var(--moki-glass-surface);
+    background: var(--moki-control-surface);
 
     &:hover {
-      background: color-mix(in srgb, var(--accent-light) 38%, transparent);
+      background: var(--moki-control-selected);
     }
   }
 
   .moki-action--primary {
-    background: color-mix(in srgb, var(--accent) 38%, transparent);
+    background: var(--moki-control-primary);
 
-    // 半透明之后底色是淡蓝，原来压在实蓝上的白字就看不清了；
-    // 改成淡蓝底配强调色文字。图标、说明与快捷键原本各自带色，
-    // 所以这里连它们一起改，只改按钮本身的话箭头还是白的。
+    // Keep the text, icon and shortcut legible on the new fill.
     &,
     :where(.anticon, strong, small, kbd) {
-      color: var(--accent);
+      color: var(--moki-control-primary-text);
     }
   }
 
@@ -381,9 +423,12 @@ body.moki-has-background {
 
   // 轮廓沿用轻边框与阴影。
   .ant-select-dropdown,
+  .ant-dropdown .ant-dropdown-menu,
+  .ant-picker-dropdown .ant-picker-panel-container,
+  .language-picker .list-wrapper,
   .footer__dropdown,
   .sort-dropdown {
-    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+    border: 1px solid var(--moki-control-border);
     box-shadow: 0 8px 32px color-mix(in srgb, #000 22%, transparent);
   }
 
@@ -397,10 +442,54 @@ body.moki-has-background {
   }
 }
 
-// 暗色下 --surface 本身很暗，同样的实色占比叠出来会偏黑，单独再压一档。
+body.moki-has-background,
+.app--background {
+  .shortcut-input__field,
+  .timeline__count,
+  .editor-content__renderer-error button:not(:hover),
+  .language-services__icon {
+    background-color: var(--moki-control-surface);
+  }
+
+  .settings-nav,
+  .shortcut-input:not(.shortcut-input--capturing) .shortcut-input__field:not(:hover, :focus-visible),
+  .timeline__count,
+  .language-services__icon {
+    border-color: var(--moki-control-border);
+  }
+
+  .shortcut-input__field:is(:hover, :focus-visible),
+  .shortcut-input--capturing .shortcut-input__field {
+    background-color: var(--moki-control-selected);
+  }
+
+  .timeline__toggle,
+  .timeline__refresh {
+    border-radius: var(--radius-sm);
+
+    &:is(:hover, :focus-visible):not(:disabled) {
+      background-color: var(--moki-control-hover);
+    }
+  }
+
+  .shortcut-input__kbd--unknown {
+    color: var(--text-sec);
+  }
+}
+
+// 暗色壁纸上用浅色叠层照亮控件，主操作继续使用浅色文字。
 html[data-theme='dark'] body.moki-has-background,
 html[data-theme='dark'] .app--background {
   --moki-glass-popup: color-mix(in srgb, var(--surface) 8%, transparent);
+  --moki-glass-hover: color-mix(in srgb, var(--text) 7%, transparent);
+  --moki-control-surface: var(--moki-glass-hover);
+  --moki-control-hover: color-mix(in srgb, var(--text) 10%, transparent);
+  --moki-control-border: color-mix(in srgb, var(--accent) 32%, transparent);
+  --moki-control-rail: color-mix(in srgb, var(--text) 23%, transparent);
+  --moki-control-primary: color-mix(in srgb, var(--accent) 42%, transparent);
+  --moki-control-danger: color-mix(in srgb, var(--error) 42%, transparent);
+  --moki-control-primary-text: #fff;
+  --moki-control-danger-text: #fff;
 }
 
 // 提示框（浮在上层）：与面包屑下拉同一套——按本元素坐标重绘壁纸。

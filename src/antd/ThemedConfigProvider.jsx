@@ -4,7 +4,7 @@
  * 本文件负责把应用自己的 CSS 变量主题系统与语言状态映射为 antd 的
  * `ConfigProvider` 配置，统一注入设计令牌、组件主题算法与本地化语言包。
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ConfigProvider, theme as antdTheme, App as AntApp } from 'antd';
 // 入口首包中只保留英文语言包。
 // 这里的大多数文案属于组件内部文本（如日期选择器、分页标签等），
@@ -13,6 +13,7 @@ import { ConfigProvider, theme as antdTheme, App as AntApp } from 'antd';
 import enUS from 'antd/locale/en_US';
 import useThemeStore from '@store/useThemeStore';
 import useConfigStore from '@store/useConfigStore';
+import { hasWorkspaceBackground } from '@utils/workspaceBackground';
 
 let zhCnLocale = null;
 let zhCnPromise = null;
@@ -102,13 +103,18 @@ const getViewportPopupContainer = () => document.body;
 export default function ThemedConfigProvider({ children }) {
   const theme = useThemeStore((s) => s.theme);
   const language = useConfigStore((s) => s.language);
+  const componentBorders = useConfigStore((s) => s.componentBorders !== false);
   // 背景模式：antd 组件不读应用的 CSS 变量，它们的底色是下面 buildTokens 读一次值后
   // 烘焙进 CSS-in-JS 的。所以要让它透，只能在这里改令牌，改 CSS 变量对它无效。
-  const backgroundEnabled = useConfigStore((s) => s.backgroundEnabled);
-  const backgroundImage = useConfigStore((s) => s.backgroundImage);
-  const hasBackground = backgroundEnabled && Boolean(backgroundImage);
+  const hasBackground = useConfigStore(hasWorkspaceBackground);
   const [tokenVersion, setTokenVersion] = useState(0);
   const [zhLoaded, setZhLoaded] = useState(() => Boolean(zhCnLocale));
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute('data-hide-decorative-borders', !componentBorders);
+    return () => root.removeAttribute('data-hide-decorative-borders');
+  }, [componentBorders]);
 
   // 主题切换后 CSS 变量会随之更新，因此下一帧重新读取一次 token。
   useEffect(() => {
@@ -182,6 +188,13 @@ export default function ThemedConfigProvider({ children }) {
           },
           Input: {
             activeShadow: 'none',
+          },
+          Slider: {
+            // 恢复实心强调色轨道；仅底轨保持半透明，与按钮组件对齐。
+            railBg: 'var(--moki-segmented-rail)',
+            railHoverBg: 'var(--moki-segmented-rail)',
+            trackBg: 'var(--accent)',
+            trackHoverBg: 'var(--accent)',
           },
         },
       }}

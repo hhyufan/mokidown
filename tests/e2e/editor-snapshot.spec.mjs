@@ -199,3 +199,60 @@ test('Settings Quick Snapshot tab expands cleanly with translucent stage, bounde
   expect(metrics.cardWidth).toBeLessThanOrEqual(metrics.clientWidth);
   expect(metrics.stageBg).toMatch(/rgba|color\(srgb .* \/ 0\./);
 });
+
+test('snapshot previews and PNG export select the built-in wallpaper by card theme', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(async () => {
+    const { default: config } = await import('/src/store/useConfigStore.js');
+    const { default: theme } = await import('/src/store/useThemeStore.js');
+    const { default: snapshots } = await import('/src/store/useSnapshotStore.js');
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    config.setState({ language: 'en', backgroundEnabled: true, defaultBackgroundEnabled: true });
+    theme.getState().setTheme('light');
+    snapshots.getState().setQuickPref('useAppBackground', true);
+    snapshots.getState().setQuickPref('cardTheme', 'dark');
+    editor.getState().openSettingsTab();
+  });
+  await page.getByRole('button', { name: 'Quick Snapshot', exact: true }).click();
+  const sample = page.locator('.snapshot-quick-settings .snapshot-card__wallpaper');
+  await expect(sample).toHaveCSS('background-image', /mokidown-dark\.webp/);
+  const codeEditor = page.locator('.snapshot-quick-settings .snapshot-card__code .monaco-editor');
+  await expect(codeEditor.locator('.view-lines')).toContainText('greet');
+  await expect(codeEditor).toHaveCSS('outline-style', 'none');
+  await expect(page.locator('.snapshot-quick-settings .snapshot-card')).toHaveCSS('border-top-width', '1px');
+  await page.evaluate(async () => {
+    (await import('/src/store/useThemeStore.js')).default.getState().setTheme('dark');
+    (await import('/src/store/useSnapshotStore.js')).default.getState().setQuickPref('cardTheme', 'light');
+  });
+  await expect(sample).toHaveCSS('background-image', /mokidown-light\.webp/);
+
+  const download = page.waitForEvent('download');
+  const decodedWallpapers = await page.evaluate(async () => {
+    const { default: theme } = await import('/src/store/useThemeStore.js');
+    const { default: snapshots } = await import('/src/store/useSnapshotStore.js');
+    const { runQuickSnapshot } = await import('/src/utils/snapshotCapture.js');
+    theme.getState().setTheme('light');
+    snapshots.getState().setQuickPref('cardTheme', 'dark');
+    snapshots.getState().setQuickPref('quickAction', 'save');
+    const payload = { mode: 'code', content: 'const answer = 42;', language: 'javascript', fileName: 'sample.js' };
+    const images = [];
+    const decode = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = async function () {
+      await decode.call(this);
+      const path = new URL(this.src, document.baseURI).pathname;
+      if (/mokidown-(light|dark)\.webp$/.test(path)) images.push(path);
+    };
+    try {
+      await runQuickSnapshot(payload);
+    } finally {
+      HTMLImageElement.prototype.decode = decode;
+    }
+    snapshots.getState().openSnapshot(payload);
+    return images;
+  });
+  expect((await download).suggestedFilename()).toBe('sample-snapshot.png');
+  expect(decodedWallpapers).toEqual([expect.stringMatching(/mokidown-dark\.webp$/)]);
+  await expect(page.locator('.snapshot-modal .snapshot-card__wallpaper')).toHaveCSS(
+    'background-image', /mokidown-dark\.webp/,
+  );
+});

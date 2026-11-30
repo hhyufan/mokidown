@@ -266,13 +266,13 @@ body.moki-has-background :is(.moki-external-file-conflict-root, .moki-recovery-r
 
   &--primary {
     border-color: var(--accent);
-    background: var(--accent);
-    color: #fff;
+    background: var(--moki-control-primary, var(--accent));
+    color: var(--moki-control-primary-text, #fff);
 
     &:hover {
-      background: color-mix(in srgb, var(--accent) 90%, #000 10%);
+      background: var(--moki-control-primary, color-mix(in srgb, var(--accent) 90%, #000 10%));
       border-color: color-mix(in srgb, var(--accent) 88%, #000 12%);
-      color: #fff;
+      color: var(--moki-control-primary-text, #fff);
       opacity: 1;
     }
 

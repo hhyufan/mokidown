@@ -32,7 +32,7 @@
     &:hover,
     &:focus {
       color: var(--text) !important;
-      background: var(--hover) !important;
+      background: var(--moki-control-hover, var(--hover)) !important;
     }
 
     &.ant-btn-dangerous {
@@ -41,24 +41,29 @@
   }
 
   &.ant-btn-primary:not(:disabled) {
-    background: var(--accent);
-    color: #fff;
+    background: var(--moki-control-primary, var(--accent));
+    color: var(--moki-control-primary-text, #fff);
 
     &:hover {
-      background: var(--accent);
+      background: var(--moki-control-primary, var(--accent));
       filter: brightness(1.08);
+    }
+
+    &.ant-btn-dangerous {
+      background: var(--moki-control-danger, var(--accent));
+      color: var(--moki-control-danger-text, #fff);
     }
   }
 
   &.ant-btn-default {
-    background: var(--surface);
-    border-color: var(--border);
+    background: var(--moki-control-surface, var(--surface));
+    border-color: var(--moki-control-border, var(--border));
     color: var(--text);
 
     &:hover {
       border-color: var(--accent);
-      color: var(--accent) !important;
-      background: var(--surface);
+      color: var(--moki-control-primary-text, var(--accent)) !important;
+      background: var(--moki-control-selected, var(--surface));
     }
   }
 }
@@ -70,14 +75,20 @@
 .ant-input-number-affix-wrapper,
 .ant-select:not(.ant-select-customize-input) .ant-select-selector,
 .ant-picker {
-  background: var(--surface);
-  border-color: var(--border);
+  background: var(--moki-control-surface, var(--surface));
+  border-color: var(--moki-control-border, var(--border));
   color: var(--text);
   border-radius: var(--radius-sm);
   font-family: var(--font-app);
 
   &::placeholder {
-    color: var(--text-dim);
+    color: var(--moki-control-placeholder, var(--text-dim));
+  }
+}
+
+.ant-select:not(.ant-select-customize-input) {
+  .ant-select-selection-placeholder {
+    color: var(--moki-control-placeholder, var(--text-dim));
   }
 }
 
@@ -85,6 +96,22 @@
 .ant-input-number-affix-wrapper {
   .ant-input {
     background: transparent;
+  }
+}
+
+// Ant Design outlines the affix wrapper and the Select selector, not the
+// nested input. Match those surfaces with enough specificity to beat its theme.
+body.moki-has-background,
+.app--background {
+  :is(
+    .ant-input-outlined:not(.ant-input-status-error, .ant-input-status-warning),
+    .ant-input-number-outlined:not(.ant-input-number-status-error, .ant-input-number-status-warning),
+    .ant-picker-outlined:not(.ant-picker-status-error, .ant-picker-status-warning),
+    .ant-select-outlined:not(.ant-select-customize-input, .ant-select-status-error, .ant-select-status-warning)
+      .ant-select-selector
+  ) {
+    background-color: var(--moki-control-surface);
+    border-color: var(--moki-control-border);
   }
 }
 
@@ -100,7 +127,7 @@
 
 .ant-select-dropdown {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--moki-control-border, var(--border));
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
 
@@ -588,13 +615,14 @@ html[data-theme='dark'] {
 
 // ── 分段选择器 ─────────────────────────────────────────────────────────────
 .ant-segmented {
-  background: var(--hover);
+  background: var(--moki-segmented-rail);
   padding: 3px;
   border-radius: var(--radius-sm);
   font-family: var(--font-app);
 
-  .ant-segmented-item-selected {
-    background: var(--surface);
+  .ant-segmented-item-selected,
+  .ant-segmented-thumb {
+    background: var(--moki-segmented-thumb);
     color: var(--text);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   }

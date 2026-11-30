@@ -377,6 +377,11 @@
     width: 100%;
     height: 23px;
     min-width: 0;
+
+    // Monaco's standalone stylesheet outlines every editor, even before focus.
+    .monaco-editor {
+      outline: none;
+    }
   }
 
   &__watermark {

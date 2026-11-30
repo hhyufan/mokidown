@@ -79,6 +79,8 @@
   /* 与 Monaco 的 One Light 主题一致（editor.selectionBackground）。 */
   --selection-bg: #e5e5e6;
   --hover: #f0f0f2;
+  --moki-segmented-rail: var(--hover);
+  --moki-segmented-thumb: var(--surface);
   --active: #e8e8ea;
   --success: #34c759;
   --warning: #ff9500;
@@ -118,6 +120,15 @@ html[data-theme='dark'] {
   --info: #5a9fff;
   --shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+// Retain the decorative frame dimensions when its color is disabled.
+html[data-hide-decorative-borders] :is(
+  .settings-nav, .settings-capsule, .moki-theme-card,
+  .setting-background__preview, .settings-about__hero, .snapshot-quick-settings__stage, .snapshot-card,
+  .service-extensions__developer, .service-extensions__card, .language-services__icon
+) {
+  border-color: transparent !important;
 }
 
 @media (forced-colors: none) {

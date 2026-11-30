@@ -69,19 +69,16 @@
   .search-dropdown__item[aria-selected='true'] { background: var(--moki-glass-selected); }
   .search-dropdown__error { background: color-mix(in srgb, var(--error) 14%, transparent); }
   .search-dropdown__footer { border-top-color: transparent; }
-  // 范围选择器本体（弹层在 body 级由 background-surfaces 统一适配）。
-  // 触发器（显示"整个工作区"的那个框）**不透明**：透的是它下面的列表弹层。
-  // 原先这条给的是 --moki-glass-surface（约 63% 透明），于是框和列表一样透，
-  // 在壁纸上就成了一片、看不出边界。
-  // antd v5 的样式是运行时注入到 head 的，选择器形如
-  // `.ant-select-outlined:not(.ant-select-customize-input) .ant-select-selector`，
-  // 权重高于这里两条类名，所以普通写法会被压住（改了半天没效果就是这个原因）。
-  // 这两处要的就是"直接透明"，用 !important 明确压过组件库。
+  // The search select lives over the wallpaper-backed results panel.
   .search-dropdown__scope .ant-select-selector,
   .search-dropdown__scope.ant-select .ant-select-selector {
     background: transparent !important;
     box-shadow: none !important;
-    border-color: var(--border-light) !important;
+    border-color: var(--moki-control-border) !important;
+  }
+
+  .search-dropdown__scope.ant-select-focused .ant-select-selector {
+    border-color: var(--accent) !important;
   }
 }
 @media (max-width: 768px) {

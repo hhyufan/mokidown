@@ -8,6 +8,7 @@ import useSnapshotStore from '@store/useSnapshotStore';
 import useThemeStore from '@store/useThemeStore';
 import useConfigStore from '@store/useConfigStore';
 import { useBackgroundImage } from '@hooks/useBackgroundImage';
+import { selectBackgroundTransparency } from '@utils/workspaceBackground';
 import { trimCommonIndent } from '@utils/snapshotCapture';
 import { useStageMaxCardWidth } from '@hooks/useStageMaxCardWidth';
 import { SnapshotControlsPanel, SnapshotStagePreview } from './SnapshotStudioView';
@@ -35,8 +36,7 @@ export default function QuickSnapshotSettings({ SettingGroup, SettingRow }) {
   const tabSize = useConfigStore((s) => s.tabSize) || 2;
   const indentRainbowStyle = useConfigStore((s) => s.indentRainbowStyle) || 'surface';
   const backgroundEnabled = useConfigStore((s) => s.backgroundEnabled);
-  const backgroundTransparency = useConfigStore((s) => s.backgroundTransparency);
-  const { url: backgroundUrl } = useBackgroundImage();
+  const backgroundTransparency = useConfigStore(selectBackgroundTransparency);
 
   const [sampleMode, setSampleMode] = useState('code');
   const markdownBodyRef = useRef(null);
@@ -44,6 +44,7 @@ export default function QuickSnapshotSettings({ SettingGroup, SettingRow }) {
   const maxCardWidth = useStageMaxCardWidth(stageScrollRef, quick.backdrop, quick.padding);
 
   const dark = quick.cardTheme === 'auto' ? appTheme === 'dark' : quick.cardTheme === 'dark';
+  const { url: backgroundUrl } = useBackgroundImage({ theme: dark ? 'dark' : 'light' });
   const effectiveCode = useMemo(() => {
     const sample = getSampleCode(tabSize);
     return quick.trimIndent ? trimCommonIndent(sample, tabSize) : sample;

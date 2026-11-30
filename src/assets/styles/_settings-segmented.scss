@@ -1,16 +1,12 @@
 .settings-indent-segmented.ant-segmented {
   padding: 5px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--settings-segmented-surface, var(--surface)) 58%, transparent);
-
-  body.moki-has-background & {
-    --settings-segmented-surface: var(--moki-background-base);
-  }
+  background: var(--moki-segmented-rail);
 
   .ant-segmented-thumb,
   .ant-segmented-item-selected {
-    background: color-mix(in srgb, var(--settings-segmented-surface, var(--surface)) 78%, transparent);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent);
+    background: var(--moki-segmented-thumb);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
     border-radius: 6px;
   }
 
@@ -21,6 +17,6 @@
   }
 
   .ant-segmented-item-selected {
-    color: var(--text);
+    color: var(--accent);
   }
 }

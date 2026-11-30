@@ -184,10 +184,10 @@
     }
   }
   .task-primary {
-    background: var(--accent);
-    color: white;
+    background: var(--moki-control-primary, var(--accent));
+    color: var(--moki-control-primary-text, #fff);
     &:hover {
-      background: var(--accent);
+      background: var(--moki-control-primary, var(--accent));
       filter: brightness(0.95);
     }
   }

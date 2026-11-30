@@ -9,6 +9,7 @@ import useNotificationStore from '@store/useNotificationStore';
 import { useBackgroundImage } from '@hooks/useBackgroundImage';
 import { useStageMaxCardWidth } from '@hooks/useStageMaxCardWidth';
 import { getBackgroundTransparency } from '@utils/backgroundImage';
+import { selectBackgroundTransparency } from '@utils/workspaceBackground';
 import { formatSnapshotFileName, trimCommonIndent } from '@utils/snapshotCapture';
 import {
   copySnapshotCanvas,
@@ -50,8 +51,7 @@ export default function SnapshotModal() {
   const tabSize = useConfigStore((s) => s.tabSize) || 2;
   const indentRainbowStyle = useConfigStore((s) => s.indentRainbowStyle) || 'surface';
   const backgroundEnabled = useConfigStore((s) => s.backgroundEnabled);
-  const backgroundTransparency = useConfigStore((s) => s.backgroundTransparency);
-  const { url: backgroundUrl } = useBackgroundImage();
+  const backgroundTransparency = useConfigStore(selectBackgroundTransparency);
   const notify = useNotificationStore((s) => s.notify);
 
   const [title, setTitle] = useState('');
@@ -80,6 +80,7 @@ export default function SnapshotModal() {
 
   const renderMode = payload?.mode === 'markdown' ? 'markdown' : 'code';
   const dark = cardTheme === 'auto' ? appTheme === 'dark' : cardTheme === 'dark';
+  const { url: backgroundUrl } = useBackgroundImage({ theme: dark ? 'dark' : 'light' });
   const effectiveCode = useMemo(() => {
     const raw = payload?.content || '';
     return renderMode === 'code' && trimIndent ? trimCommonIndent(raw, tabSize) : raw;

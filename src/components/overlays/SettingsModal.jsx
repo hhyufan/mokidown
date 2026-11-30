@@ -160,6 +160,7 @@ const SEARCH_SECTIONS = [
   ['settings.snapshot.', 'general'],
   ['moki.', 'appearance'],
   ['settings.background.', 'appearance'],
+  ['settings.appearance.componentBorders', 'appearance'],
   ['settings.appearance.', 'renderer'],
   ['settings.editor.', 'editor'],
   ['settings.documents.', 'languages'],
@@ -707,6 +708,16 @@ function SettingsPage({ side = false }) {
                 <div className="settings-section">
                   <MokiSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
                   <BackgroundSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
+                  <SettingRow
+                    label={t('settings.appearance.componentBorders')}
+                    desc={t('settings.appearance.componentBordersDesc')}
+                  >
+                    <Switch
+                      aria-label={t('settings.appearance.componentBorders')}
+                      checked={config.componentBorders !== false}
+                      onChange={(checked) => handleChange('componentBorders', checked)}
+                    />
+                  </SettingRow>
                   {/* 主题切换统一由上面的 Moki 卡片区承担；这里曾有一份 Light/Dark 单选，
                     两处改的是同一个 store，属于重复入口，已移除。 */}
                 </div>
