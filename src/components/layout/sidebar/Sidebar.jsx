@@ -447,19 +447,29 @@ function Sidebar({ onOpenSettings }) {
   const sidebarView = useEditorStore((s) => s.sidebarView);
   const directory = useFileStore((s) => s.currentDir);
   const gitPath = useConfigStore((s) => s.gitExecutablePath);
+  const canProbeGit = Boolean(directory && window.__TAURI_INTERNALS__ && !isAndroidRuntime());
   const [gitWorkspace, setGitWorkspace] = useState(null);
   useEffect(() => {
-    if (!directory || !window.__TAURI_INTERNALS__ || isAndroidRuntime()) return undefined;
+    if (!canProbeGit) {
+      setGitWorkspace(null);
+      return undefined;
+    }
     let request = 0;
     const probe = () => {
       const current = ++request;
-      invoke('git_workspace_available', { directory, gitPath })
-        .then((available) => {
-          if (current === request) setGitWorkspace({ directory, available });
-        })
-        .catch(() => {
-          if (current === request) setGitWorkspace({ directory, available: false });
-        });
+      const settle = (available) => {
+        if (
+          current !== request ||
+          useFileStore.getState().currentDir !== directory ||
+          useConfigStore.getState().gitExecutablePath !== gitPath
+        ) return;
+        setGitWorkspace((previous) => ({
+          directory,
+          gitPath,
+          available: typeof available === 'boolean' ? available : previous?.available === true,
+        }));
+      };
+      invoke('git_workspace_available', { directory, gitPath }).then(settle, () => settle());
     };
     probe();
     window.addEventListener('focus', probe);
@@ -467,12 +477,11 @@ function Sidebar({ onOpenSettings }) {
       request++;
       window.removeEventListener('focus', probe);
     };
-  }, [directory, gitPath]);
-  const gitVisible = Boolean(
-    directory && gitWorkspace?.directory === directory && gitWorkspace.available,
-  );
-  const gitPending = directory && window.__TAURI_INTERNALS__ && !isAndroidRuntime() &&
-    gitWorkspace?.directory !== directory;
+  }, [canProbeGit, directory, gitPath]);
+  // Keep the confirmed tab state while a different folder is being checked.
+  const gitVisible = canProbeGit && gitWorkspace?.available === true;
+  const gitPending = canProbeGit &&
+    (gitWorkspace?.directory !== directory || gitWorkspace?.gitPath !== gitPath);
   const setSidebarView = useEditorStore((s) => s.setSidebarView);
   const activeTab = useEditorStore((s) => s.tabs.find((tab) => tab.id === s.activeTabId));
   const sidebarWidth = useEditorStore((s) => s.sidebarWidth);

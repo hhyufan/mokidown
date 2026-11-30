@@ -13,7 +13,7 @@ import { formatHistoryTime } from '@utils/historyFormat';
 import { isAndroidRuntime } from '@utils/platform';
 import { openEditorLink } from '@utils/editorLinks';
 import { isMarkdownPath, prepareComparisonRenderer } from '@utils/editorRendererBoot';
-import './history.scss';
+import HistoryTimeline from './HistoryTimeline';
 
 export default function GitFileTimeline() {
   const { t } = useTranslation();
@@ -138,10 +138,14 @@ export default function GitFileTimeline() {
     }
   };
 
-  if (!eligible || !data) return null;
+  const changingFile = loaded?.file !== file || loaded?.gitPath !== gitPath;
+  if (!eligible || !(data || (changingFile && loaded?.data))) return null;
   return (
-    <section className={`timeline timeline--git${expanded ? ' timeline--open' : ''}`}>
-      <header className="timeline__header">
+    <HistoryTimeline
+      className="timeline--git"
+      expanded={expanded}
+      loading={loading}
+      header={<>
         <button
           type="button"
           className="timeline__toggle"
@@ -167,8 +171,8 @@ export default function GitFileTimeline() {
           </Tooltip>
         )}
         <span className="timeline__count">
-          {data.revisions.length}
-          {data.hasMore ? '+' : ''}
+          {data?.revisions.length ?? '…'}
+          {data?.hasMore ? '+' : ''}
         </span>
         <Tooltip title={t('history.refresh')} placement="top">
           <button
@@ -181,13 +185,9 @@ export default function GitFileTimeline() {
             <ReloadOutlined spin={loading} />
           </button>
         </Tooltip>
-      </header>
-      <div
-        className="timeline__body"
-        aria-hidden={!expanded}
-        aria-busy={loading}
-        inert={expanded ? undefined : ''}
-      >
+      </>}
+    >
+      {data && (
         <ul className="timeline__list">
           {data.revisions.map((revision) => (
             <li key={revision.hash}>
@@ -223,7 +223,7 @@ export default function GitFileTimeline() {
             <li className="timeline__placeholder">{t('workspaceDiff.noGitHistory')}</li>
           )}
         </ul>
-      </div>
-    </section>
+      )}
+    </HistoryTimeline>
   );
 }

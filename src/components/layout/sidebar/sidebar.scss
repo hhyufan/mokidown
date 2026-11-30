@@ -88,7 +88,7 @@
   // 使用当前主题的 hover 色作为底板，
   // 让分段控件贴合侧边栏，而不是像额外贴上去的一层。
   // 浅色主题是柔和灰色，深色主题是半透明白色调，都会跟随当前主题切换。
-  background: var(--hover);
+  background: var(--moki-segmented-rail);
   box-shadow: none;
 }
 
@@ -232,7 +232,7 @@
   // 使用 surface 颜色为激活态标签提供类似面板的填充效果。
   // 在深色主题下，--surface 是标准面板色，因此滑块会比轨道略亮，
   // 但不会亮到接近纯白。
-  background: var(--surface);
+  background: var(--moki-segmented-thumb);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   z-index: 0;
   pointer-events: none;

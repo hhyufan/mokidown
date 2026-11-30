@@ -7,15 +7,12 @@ import useEditorStore from '@store/useEditorStore';
 import usePluginContributions from '@store/usePluginContributions';
 import { sendToPlugin } from '@utils/pluginBus';
 import { formatHistoryTime, formatHistoryBytes } from '@utils/historyFormat';
-import '@components/history/history.scss';
+import HistoryTimeline from '@components/history/HistoryTimeline';
 
 const normalize = (value) => String(value || '').replace(/\\/g, '/');
 
 /**
- * Generic, collapsible sidebar panel fed by plugins. It copies the exact
- * timeline structure (including the `timeline--open` class that drives the
- * height transition and chevron rotation) so it looks and behaves identically
- * to local history; title and entries come from the plugin.
+ * Collapsible sidebar timeline with a plugin-provided title and entries.
  */
 export default function PluginPanel() {
   const { t } = useTranslation();
@@ -32,8 +29,10 @@ export default function PluginPanel() {
   );
   if (!source) return null;
   return (
-    <section className={`timeline${expanded ? ' timeline--open' : ''}`} aria-label={source.title}>
-      <header className="timeline__header">
+    <HistoryTimeline
+      expanded={expanded}
+      label={source.title}
+      header={<>
         <Tooltip title={t(expanded ? 'tree.collapseAll' : 'tree.expandAll')}>
           <button
             type="button"
@@ -57,8 +56,8 @@ export default function PluginPanel() {
             <ReloadOutlined />
           </button>
         </Tooltip>
-      </header>
-      <div className="timeline__body" aria-hidden={!expanded}>
+      </>}
+    >
         <ul className="timeline__list">
           {source.items.length === 0 && (
             <li className="timeline__placeholder">{source.emptyText || t('history.empty')}</li>
@@ -95,7 +94,6 @@ export default function PluginPanel() {
             </li>
           ))}
         </ul>
-      </div>
-    </section>
+    </HistoryTimeline>
   );
 }

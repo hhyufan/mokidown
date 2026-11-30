@@ -76,3 +76,99 @@ test('local history docks at the sidebar bottom, starts collapsed, and pages at 
   const collapsedBox = await timeline.boundingBox();
   expect(Math.round(collapsedBox.y + collapsedBox.height)).toBe(Math.round(viewBox.y + viewBox.height));
 });
+
+test('the Changes tab and slider stay mounted while a different folder is checked', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible();
+  await page.evaluate(installHistory);
+  await page.evaluate(async () => {
+    const { default: files } = await import('/src/store/useFileStore.js');
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.pendingGit = {};
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === 'git_workspace_available') {
+        if (args.directory === '/repo') return true;
+        return new Promise((resolve) => { window.pendingGit[args.directory] = resolve; });
+      }
+      if (command === 'git_workspace_status') return { repository: null };
+      return invoke(command, args);
+    };
+    window.switchFolder = (directory) => {
+      files.getState().setCurrentDir(directory);
+      editor.getState().openFile({ path: `${directory}/file.txt`, name: 'file.txt', content: 'file' });
+    };
+    window.switchFolder('/repo');
+  });
+  const changes = page.getByRole('tab', { name: /^(Changes|变动)$/ });
+  await changes.click();
+  await expect(changes).toHaveAttribute('aria-selected', 'true');
+  await changes.evaluate((element) => {
+    window.changesTab = element;
+    window.changesSlider = document.querySelector('.sidebar__tab-slider');
+  });
+  await page.evaluate(() => window.switchFolder('/repo/child'));
+  await page.waitForFunction(() => window.pendingGit['/repo/child']);
+  await expect(changes).toHaveAttribute('aria-selected', 'true');
+  expect(await changes.evaluate((element) =>
+    window.changesTab === element && window.changesSlider === document.querySelector('.sidebar__tab-slider'),
+  )).toBe(true);
+  await page.evaluate(() => {
+    window.switchFolder('/repo/second');
+    window.pendingGit['/repo/child'](false);
+  });
+  await page.waitForFunction(() => window.pendingGit['/repo/second']);
+  await expect(changes).toHaveAttribute('aria-selected', 'true');
+  await page.evaluate(() => window.pendingGit['/repo/second'](true));
+  await expect(changes).toHaveAttribute('aria-selected', 'true');
+  await page.evaluate(() => window.switchFolder('/elsewhere'));
+  await page.waitForFunction(() => window.pendingGit['/elsewhere']);
+  await expect(changes).toHaveAttribute('aria-selected', 'true');
+  await page.evaluate(() => window.pendingGit['/elsewhere'](false));
+  await expect(changes).toHaveCount(0);
+});
+
+test('Git, local history and plugin lists animate into view and expand to their actual height', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible();
+  await page.evaluate(installHistory);
+  await page.evaluate(async () => {
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    const { default: plugins } = await import('/src/store/usePluginContributions.js');
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === 'git_file_history') {
+        return { revisions: [{ hash: '123456789', subject: 'Test revision', time: new Date().toISOString() }] };
+      }
+      return invoke(command, args);
+    };
+    window.timelineEntrances = [];
+    document.addEventListener('animationstart', (event) => {
+      if (event.animationName === 'timeline-appear') {
+        window.timelineEntrances.push(event.target.querySelector('.timeline__label').textContent);
+      }
+    });
+    const path = '/repo/history.txt';
+    editor.getState().openFile({ path, name: 'history.txt', content: 'sample' });
+    window.injectVersions = (count) => plugins.getState().setVersionSource('demo', {
+      path, title: 'Plugin versions',
+      items: Array.from({ length: count }, (_, id) => ({ id: String(id), label: `Version ${id}` })),
+    });
+    window.injectVersions(1);
+  });
+  const git = page.locator('.timeline--git');
+  const local = page.locator('.timeline:not([aria-label], .timeline--git)');
+  const plugin = page.getByRole('region', { name: 'Plugin versions' });
+  const height = (panel) => panel.locator('.timeline__body').evaluate((element) => element.offsetHeight);
+  await expect.poll(() => page.evaluate(() => window.timelineEntrances.length)).toBe(3);
+  for (const [panel, rows] of [[git, 1], [local, 6], [plugin, 1]]) {
+    expect(await height(panel)).toBe(0);
+    await panel.locator('.timeline__toggle').click();
+    await expect(panel.locator('.timeline__body')).toHaveCSS('transition-property', 'height');
+    await expect.poll(() => height(panel)).toBe(rows * 27);
+  }
+  await page.evaluate(() => window.injectVersions(3));
+  await expect.poll(() => height(plugin)).toBe(3 * 27);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(plugin.locator('.timeline__body')).toHaveCSS('transition-duration', '0s');
+});

@@ -10,7 +10,7 @@ import { prepareComparisonRenderer } from '@utils/editorRendererBoot';
 import { reportRuntimeLog } from '@/services/runtimeLogs';
 import { historyList, historyRead, onHistoryChanged } from '@utils/tauriApi';
 import { formatHistoryTime, formatHistoryBytes } from '@utils/historyFormat';
-import './history.scss';
+import HistoryTimeline from './HistoryTimeline';
 
 /**
  * 左侧资源管理器底部的本地历史时间线（VS Code Timeline 同款位置）。
@@ -119,8 +119,10 @@ export default function Timeline() {
   if (!eligible) return null;
 
   return (
-    <section className={`timeline${expanded ? ' timeline--open' : ''}`}>
-      <header className="timeline__header">
+    <HistoryTimeline
+      expanded={expanded}
+      loading={loading}
+      header={<>
         <Tooltip title={t(expanded ? 'tree.collapseAll' : 'tree.expandAll')}>
           <button
             type="button"
@@ -145,14 +147,8 @@ export default function Timeline() {
             <ReloadOutlined spin={loading} />
           </button>
         </Tooltip>
-      </header>
-
-      {/*
-        内容始终挂载，靠高度过渡做出抽屉效果——条件渲染会把元素直接移除，
-        没有任何可过渡的高度。
-        折叠时用 aria-hidden 让辅助技术跳过它（jsdom 下的 role 查询同样会忽略）。
-      */}
-      <div className="timeline__body" aria-hidden={!expanded} aria-busy={loading}>
+      </>}
+    >
         {entries.length === 0 ? (
           loading && !loaded ? null : (
             /*
@@ -204,7 +200,6 @@ export default function Timeline() {
             ))}
           </ul>
         )}
-      </div>
-    </section>
+    </HistoryTimeline>
   );
 }
