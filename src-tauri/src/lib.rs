@@ -15,6 +15,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
+mod color_picker;
 mod directory_index;
 mod extensions;
 mod file_drop;
@@ -2004,6 +2005,7 @@ pub fn run() {
             !launch_markdown_paths().is_empty(),
         ))
         .manage(reader::ReaderState::default())
+        .manage(color_picker::ColorPickerState::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::default().build())
@@ -2221,6 +2223,8 @@ pub fn run() {
             language_plugins::cancel_language_plugin_install,
             language_plugins::set_language_plugin_enabled,
             language_plugins::uninstall_language_plugin,
+            color_picker::start_color_pick,
+            color_picker::stop_color_pick,
         ]);
 
     let app = match builder.build(context) {

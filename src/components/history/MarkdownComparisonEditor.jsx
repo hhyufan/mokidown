@@ -18,6 +18,7 @@ export default function MarkdownComparisonEditor({
   onReady,
 }) {
   const [initialContent] = useState(content);
+  const [activeTextColor, setActiveTextColor] = useState(null);
   const editorRef = useRef(null);
 
   return (
@@ -33,6 +34,7 @@ export default function MarkdownComparisonEditor({
             ref={editorRef}
             className="editor-content__preview editor-content__editor--milkdown history-markdown-draft__editor"
             readOnly={readOnly}
+            onActiveTextColorChange={readOnly ? undefined : setActiveTextColor}
             comparison={{
               tabId,
               filePath,
@@ -50,6 +52,8 @@ export default function MarkdownComparisonEditor({
       {!readOnly && (
         <FloatingToolbar
           boundsRef={boundsRef}
+          getActiveColor={() => editorRef.current?.getActiveTextColor?.() ?? null}
+          activeColor={activeTextColor}
           onInsert={(action) => {
             if (!busy && editorRef.current?.getEditor()?.status === 'Created') {
               applyMarkdownToolbarAction(editorRef.current, action);

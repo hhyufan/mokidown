@@ -457,6 +457,7 @@ export async function runQuickSnapshot(payload) {
     const commonOptions = {
       dark,
       backdrop: quick.backdrop,
+      customBackdropColor: quick.customBackdropColor,
       padding: quick.padding,
       radius: quick.radius,
       shadow: quick.shadow,

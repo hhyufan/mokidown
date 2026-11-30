@@ -16,7 +16,7 @@ body.moki-has-background,
   --moki-control-surface: transparent;
   --moki-control-hover: var(--moki-glass-hover);
   --moki-control-selected: var(--moki-glass-selected);
-  --moki-control-border: color-mix(in srgb, var(--accent) 24%, transparent);
+  --moki-control-border: color-mix(in srgb, var(--accent) var(--moki-control-border-opacity), transparent);
   --moki-control-rail: color-mix(in srgb, var(--accent) 19%, transparent);
   --moki-control-placeholder: var(--text-sec);
   --moki-control-primary: color-mix(in srgb, var(--accent) 22%, transparent);
@@ -484,7 +484,6 @@ html[data-theme='dark'] .app--background {
   --moki-glass-hover: color-mix(in srgb, var(--text) 7%, transparent);
   --moki-control-surface: var(--moki-glass-hover);
   --moki-control-hover: color-mix(in srgb, var(--text) 10%, transparent);
-  --moki-control-border: color-mix(in srgb, var(--accent) 32%, transparent);
   --moki-control-rail: color-mix(in srgb, var(--text) 23%, transparent);
   --moki-control-primary: color-mix(in srgb, var(--accent) 42%, transparent);
   --moki-control-danger: color-mix(in srgb, var(--error) 42%, transparent);

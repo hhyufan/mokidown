@@ -10,10 +10,33 @@ import { Tooltip } from 'antd';
 import useEditorStore from '@store/useEditorStore';
 import { cn } from '@utils/classNames';
 import TablePicker from './TablePicker';
+import TextColorPicker from './TextColorPicker';
 import { tableMarkdown } from './tableDimensions';
+import { formatTextColorOpenTag, normalizeTextColor, TEXT_COLOR_PRESETS } from '@utils/color';
 import './floating-toolbar.scss';
 
 const TOOLBAR_POSITION_KEY = 'mokidown:floating-toolbar-position';
+const DEFAULT_TEXT_COLOR = TEXT_COLOR_PRESETS[0].color;
+
+function EraserIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" />
+      <path d="M22 21H7" />
+      <path d="m5 11 9 9" />
+    </svg>
+  );
+}
 
 const HEADING_OPTIONS = [
   { label: 'H1', prefix: '# ' },
@@ -35,12 +58,15 @@ const HEADING_OPTIONS = [
  * }} props 按钮属性
  * @returns {JSX.Element} 带提示的按钮组件
  */
-function FtBtn({ title, className, onClick, children }) {
+function FtBtn({ title, className, onClick, tabIndex, ariaHidden, disabled, children }) {
   return (
     <Tooltip title={title} placement="top" mouseEnterDelay={0.3}>
       <button
         className={className}
         aria-label={title}
+        aria-hidden={ariaHidden || undefined}
+        tabIndex={tabIndex}
+        disabled={disabled}
         onMouseDown={(event) => event.preventDefault()}
         onClick={onClick}
         type="button"
@@ -109,16 +135,23 @@ function readSavedPosition() {
  * @param {{ onInsert?: (action: Record<string, unknown>) => void }} props 组件属性
  * @returns {JSX.Element} 悬浮工具栏
  */
-function FloatingToolbar({ onInsert, boundsRef }) {
+function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = null }) {
   const { t } = useTranslation();
   const visible = useEditorStore((s) => s.toolbarVisible);
   const toggleToolbar = useEditorStore((s) => s.toggleToolbar);
   const toolbarRef = useRef(null);
   const tableAnchorRef = useRef(null);
+  const colorAnchorRef = useRef(null);
   const dragRef = useRef(null);
   const [position, setPosition] = useState(() => readSavedPosition());
   const [headingOpen, setHeadingOpen] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
+  const [colorOpen, setColorOpen] = useState(false);
+  const [lastColor, setLastColor] = useState(DEFAULT_TEXT_COLOR);
+  const [pickerColor, setPickerColor] = useState(DEFAULT_TEXT_COLOR);
+  const normalizedActiveColor = normalizeTextColor(activeColor || '', true);
+  const hasActiveColor = Boolean(normalizedActiveColor);
+  const displayColor = normalizedActiveColor || lastColor;
   const bounds = useCallback(
     () => boundsRef?.current?.getBoundingClientRect() || getToolbarBounds(),
     [boundsRef],
@@ -134,9 +167,36 @@ function FloatingToolbar({ onInsert, boundsRef }) {
       onInsert?.(action);
       setHeadingOpen(false);
       setTableOpen(false);
+      setColorOpen(false);
     },
     [onInsert],
   );
+
+  const applyTextColor = useCallback(
+    (rawColor) => {
+      const normalized = normalizeTextColor(rawColor, true);
+      if (!normalized) return;
+      setLastColor(normalized);
+      setPickerColor(normalized);
+      runAction({
+        type: 'wrap',
+        command: 'textColor',
+        color: normalized,
+        before: formatTextColorOpenTag(normalized),
+        after: '</span>',
+      });
+    },
+    [runAction],
+  );
+
+  const clearTextColor = useCallback(() => {
+    runAction({
+      type: 'insert',
+      command: 'textColor',
+      clear: true,
+      text: '',
+    });
+  }, [runAction]);
 
   /**
    * 对当前选区包裹前后缀，适用于粗体、斜体、链接等行内语法。
@@ -163,6 +223,8 @@ function FloatingToolbar({ onInsert, boundsRef }) {
       event.preventDefault();
       event.stopPropagation();
       setHeadingOpen(false);
+      setTableOpen(false);
+      setColorOpen(false);
 
       const rect = toolbarRef.current.getBoundingClientRect();
       const startPosition = {
@@ -265,6 +327,29 @@ function FloatingToolbar({ onInsert, boundsRef }) {
     return () => cancelAnimationFrame(frame);
   }, [bounds, visible]);
 
+  useEffect(() => {
+    if (!visible || !position) return undefined;
+    const timer = setTimeout(() => {
+      setPosition((current) => {
+        const clamped = clampPosition(
+          current,
+          toolbarRef.current?.getBoundingClientRect(),
+          bounds(),
+        );
+        if (!clamped || (current && clamped.x === current.x && clamped.y === current.y)) {
+          return current;
+        }
+        try {
+          localStorage.setItem(TOOLBAR_POSITION_KEY, JSON.stringify(clamped));
+        } catch {
+          // Ignore storage quota or private-mode failures.
+        }
+        return clamped;
+      });
+    }, 230);
+    return () => clearTimeout(timer);
+  }, [bounds, hasActiveColor, position, visible]);
+
   return (
     <>
       <div
@@ -305,13 +390,68 @@ function FloatingToolbar({ onInsert, boundsRef }) {
         >
           <s>S</s>
         </FtBtn>
+        <div className="ft__color-wrap">
+          <FtBtn
+            title={t('toolbar.textColor')}
+            className={cn('ft__btn', colorOpen && 'ft__btn--active')}
+            onClick={(event) => {
+              colorAnchorRef.current = event.currentTarget;
+              setHeadingOpen(false);
+              setTableOpen(false);
+              setColorOpen((open) => {
+                if (!open) {
+                  const active = normalizeTextColor(
+                    activeColor || getActiveColor?.() || '',
+                    true,
+                  );
+                  setPickerColor(active || lastColor);
+                }
+                return !open;
+              });
+            }}
+          >
+            <span
+              className="ft__color-btn-a"
+              style={{ '--moki-dye': displayColor }}
+              aria-hidden="true"
+            >
+              A
+            </span>
+          </FtBtn>
+          {visible && colorOpen && (
+            <TextColorPicker
+              anchor={colorAnchorRef.current}
+              getBounds={bounds}
+              initialColor={pickerColor}
+              onApply={applyTextColor}
+              onClear={clearTextColor}
+              onClose={() => setColorOpen(false)}
+            />
+          )}
+        </div>
+        <div className={cn('ft__eraser-slot', hasActiveColor && 'ft__eraser-slot--visible')}>
+          <FtBtn
+            title={t('toolbar.clearTextColor')}
+            className="ft__btn ft__eraser-btn"
+            tabIndex={hasActiveColor ? 0 : -1}
+            ariaHidden={!hasActiveColor}
+            disabled={!hasActiveColor}
+            onClick={clearTextColor}
+          >
+            <EraserIcon />
+          </FtBtn>
+        </div>
         <span className="ft__sep" />
 
         <div className="ft__heading-group">
           <FtBtn
             title={t('toolbar.heading')}
             className="ft__btn"
-            onClick={() => setHeadingOpen(!headingOpen)}
+            onClick={() => {
+              setTableOpen(false);
+              setColorOpen(false);
+              setHeadingOpen((open) => !open);
+            }}
           >
             <b>H</b>
           </FtBtn>
@@ -362,6 +502,7 @@ function FloatingToolbar({ onInsert, boundsRef }) {
             onClick={(event) => {
               tableAnchorRef.current = event.currentTarget;
               setHeadingOpen(false);
+              setColorOpen(false);
               setTableOpen((open) => !open);
             }}
           >
@@ -490,6 +631,8 @@ function FloatingToolbar({ onInsert, boundsRef }) {
           onClick={() => {
             toggleToolbar();
             setHeadingOpen(false);
+            setTableOpen(false);
+            setColorOpen(false);
           }}
         >
           <svg

@@ -190,3 +190,30 @@
     }
   }
 }
+
+@mixin text-color-brush {
+  .moki-text-color,
+  span[data-moki-color] {
+    --moki-dye: var(--moki-color, var(--accent));
+    --moki-dye-alpha: 28%;
+
+    display: inline;
+    // Keep the brush flush with the text so selection crosses adjacent marks cleanly.
+    border-radius: 2px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    background: linear-gradient(
+      to bottom,
+      transparent 0% 44%,
+      color-mix(in srgb, var(--moki-dye) var(--moki-dye-alpha), transparent) 44% 96%,
+      transparent 96% 100%
+    );
+  }
+}
+
+@mixin text-color-brush-dark {
+  .moki-text-color,
+  span[data-moki-color] {
+    --moki-dye-alpha: 42%;
+  }
+}

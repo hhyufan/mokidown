@@ -536,6 +536,24 @@
   }
 }
 
+.snapshot-control__custom-color {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+
+  .is-active-backdrop {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+
+.snapshot-control__sublabel {
+  font-size: 11.5px;
+  color: var(--text-sec);
+}
+
 .snapshot-toggles {
   display: flex;
   flex-direction: column;

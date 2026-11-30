@@ -7,6 +7,24 @@ async function open(page, content, toolbar = false) {
   await expect(page.locator('.milkdown-editor')).toBeVisible();
 }
 
+test('colour picker tracks leave room for the endpoint knobs', async ({ page }) => {
+  await open(page, '正文\n', true);
+  await page.locator('.ft__color-wrap > button').click();
+  const panel = page.locator('.ft__color-panel');
+  await expect(panel).toBeVisible();
+  const hue = panel.locator('.moki-color-picker__hue');
+  await hue.click({ position: { x: 0, y: 5 } });
+  const gaps = await panel.evaluate((element) => {
+    const bounds = (name) => element.querySelector(`.moki-color-picker__${name}`).getBoundingClientRect();
+    return {
+      beforeHue: bounds('hue > .moki-color-picker__slider').left - bounds('eyedropper').right,
+      afterAlpha: bounds('controls').right - bounds('alpha > .moki-color-picker__slider').right,
+    };
+  });
+  expect(gaps.beforeHue).toBeGreaterThanOrEqual(7);
+  expect(gaps.afterAlpha).toBeGreaterThanOrEqual(-0.5);
+});
+
 for (const theme of ['light', 'dark']) {
   test(`table insertion panel fits its fields and translucent button in ${theme} theme`, async ({
     page,

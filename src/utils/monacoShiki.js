@@ -48,9 +48,12 @@ const fallbackCreate = (element, options, overrides) =>
 
 function themeOverrides(dark) {
   const caret = dark ? '#528bff' : '#526fff';
+  const selection = dark ? '#67769660' : '#9090963c';
   const colors = {
     'minimap.background': '#00000000',
     'editor.lineHighlightBackground': '#00000000',
+    'editor.selectionBackground': selection,
+    'editor.inactiveSelectionBackground': selection,
     'editorCursor.foreground': caret,
     'editorMultiCursor.primary.foreground': caret,
     'editorMultiCursor.secondary.foreground': caret,

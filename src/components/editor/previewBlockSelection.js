@@ -1,7 +1,7 @@
 import { guardSelectedMarkdownLinks, selectionElement } from '@utils/markdownSelection';
 
 const markerSelector = 'h1, h2, ul > li, ol > li';
-const taskCodeSelector = 'li:is([data-task-state], .task-list-item) :not(pre) > code';
+const inlineCodeSelector = ':not(pre) > code';
 const ignoredText = [
   'button',
   '[hidden]',
@@ -111,8 +111,8 @@ function rangeCoversBlock(range, element) {
   );
 }
 
-function appendTaskCodeSelection(range, code, viewport, markers) {
-  if (code.closest('pre') || !rangeCoversBlock(range, code)) return;
+function appendInlineCodeSelection(range, code, viewport, markers) {
+  if (code.closest('pre, .cm-editor') || !range.intersectsNode(code)) return;
   const document = code.ownerDocument;
   const text = document.createRange();
   text.selectNodeContents(code);
@@ -123,8 +123,8 @@ function appendTaskCodeSelection(range, code, viewport, markers) {
   const height = parseFloat(rowStyle.lineHeight) || rects[0].height / viewport.scaleY;
   const rtl = style.direction === 'rtl';
   for (const start of [true, false]) {
-    const boundary = start ? range.startContainer : range.endContainer;
-    if (code.contains(boundary)) continue;
+    const offset = start ? 0 : code.childNodes.length;
+    if (range.comparePoint(code, offset) !== 0) continue;
     const inlineStart = start === !rtl;
     const rect = start ? rects[0] : rects.at(-1);
     const width = (parseFloat(start ? style.marginInlineStart : style.marginInlineEnd) || 0) +
@@ -195,8 +195,8 @@ export function observePreviewBlockSelection(root, { highlightBlocks = true } = 
           highlight.style.height = `${bounds.height}px`;
           markers.append(highlight);
         }
-        for (const code of collectBlocks(scope, root, taskCodeSelector)) {
-          appendTaskCodeSelection(range, code, viewport, markers);
+        for (const code of collectBlocks(scope, root, inlineCodeSelector)) {
+          appendInlineCodeSelection(range, code, viewport, markers);
         }
         if (highlightBlocks) {
           for (const block of collectBlocks(scope, root, 'blockquote, pre')) {

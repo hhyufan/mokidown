@@ -9,6 +9,7 @@ import useConfigStore from '@store/useConfigStore';
 import Prism from '@utils/prismGlobal';
 import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
 import rehypeTaskListTree from '@utils/rehypeTaskListTree';
+import { normalizeTextColor } from '@utils/color';
 import 'katex/dist/katex.min.css';
 import {
   ALLOWED_IMAGE_PROTOCOLS,
@@ -44,6 +45,14 @@ const SNAPSHOT_SANITIZE_SCHEMA = {
   attributes: {
     ...defaultSchema.attributes,
     '*': [...(defaultSchema.attributes?.['*'] || []), 'className', 'class', 'id', 'style'],
+    span: [
+      ...(defaultSchema.attributes?.span || []),
+      'className',
+      'class',
+      'style',
+      'id',
+      'dataMokiColor',
+    ],
     code: [...(defaultSchema.attributes?.code || []), 'className', 'class'],
     img: [...(defaultSchema.attributes?.img || []), 'src', 'alt', 'title', 'width', 'height'],
     li: [...(defaultSchema.attributes?.li || []), ['dataTaskState', 'true', 'false', 'mixed']],
@@ -93,12 +102,16 @@ function rehypeSnapshotStyles() {
       if (typeof node.properties?.style === 'string') {
         style ||= document.createElement('span').style;
         style.cssText = node.properties.style;
-        node.properties.style = snapshotStyleProperties
-          .flatMap((property) => {
-            const value = style.getPropertyValue(property);
-            return value ? [`${property}: ${value}`] : [];
-          })
-          .join('; ');
+        const allowed = snapshotStyleProperties.flatMap((property) => {
+          const value = style.getPropertyValue(property);
+          return value ? [`${property}: ${value}`] : [];
+        });
+        const dye = normalizeTextColor(
+          style.getPropertyValue('--moki-color') || node.properties?.dataMokiColor || '',
+          true,
+        );
+        if (dye) allowed.push(`--moki-color: ${dye}`);
+        node.properties.style = allowed.join('; ');
       }
       node.children?.forEach(visit);
     };

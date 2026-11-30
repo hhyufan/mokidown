@@ -87,6 +87,9 @@ it('registers complete fallback theme data before asynchronous initialization or
     expect(theme.colors['editor.foreground']).toBeUndefined();
     expect(theme.colors['editor.background']).toBeUndefined();
     expect(theme.colors['minimap.background']).toBe('#00000000');
+    const selection = name === 'one-light' ? '#9090963c' : '#67769660';
+    expect(theme.colors['editor.selectionBackground']).toBe(selection);
+    expect(theme.colors['editor.inactiveSelectionBackground']).toBe(selection);
     expect(theme.colors['editorCursor.foreground']).toBe(
       name === 'one-light' ? '#526fff' : '#528bff',
     );
@@ -106,7 +109,10 @@ it('keeps the minimap canvas transparent in both Shiki themes', async () => {
     const theme = mock.editor.defineTheme.mock.calls.filter(([id]) => id === name).at(-1)[1];
     expect(theme.colors['minimap.background']).toBe('#00000000');
     const caret = name === 'one-light' ? '#526fff' : '#528bff';
+    const selection = name === 'one-light' ? '#9090963c' : '#67769660';
     expect(theme.colors).toMatchObject({
+      'editor.selectionBackground': selection,
+      'editor.inactiveSelectionBackground': selection,
       'editorCursor.foreground': caret,
       'editorMultiCursor.primary.foreground': caret,
       'editorMultiCursor.secondary.foreground': caret,

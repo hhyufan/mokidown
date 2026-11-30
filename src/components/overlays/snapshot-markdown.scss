@@ -24,6 +24,7 @@
 
   @include markdown.headings;
   @include markdown.list-markers;
+  @include markdown.text-color-brush;
 
   p {
     margin: 0.65em 0;
@@ -224,4 +225,8 @@
     vertical-align: middle;
     border-radius: 6px;
   }
+}
+
+.snapshot-card--dark .snapshot-card__markdown {
+  @include markdown.text-color-brush-dark;
 }

@@ -33,6 +33,12 @@ const INTERACTIVE_SELECTOR = [
   '.ant-modal-root',
   '.monaco-editor',
   '.md-preview',
+  // 取色器面板通过 portal 挂在 body 上，React 事件仍会冒泡到 App 根节点；
+  // 不排除会把拖动色相/透明度滑块误判成窗口拖动。
+  '.moki-color-picker',
+  '.moki-color-picker__panel',
+  '.moki-color-picker__popover',
+  '.ft__color-panel',
 ].join(', ');
 
 // 缓存全屏状态：全屏窗口不应被拖动。切换全屏必然触发 resize，

@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 
 export const DEFAULT_SNAPSHOT_PREFS = Object.freeze({
   backdrop: 'vitality',
+  customBackdropColor: '#4091ff',
   cardTheme: 'auto',
   padding: 40,
   radius: 14,

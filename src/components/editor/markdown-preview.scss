@@ -53,16 +53,8 @@
     }
   }
 
-  &__selection-markers {
-    mix-blend-mode: multiply;
-
-    html[data-theme='dark'] & {
-      mix-blend-mode: screen;
-    }
-
-    > span {
-      background: var(--selection-bg);
-    }
+  &__selection-markers > span {
+    background: var(--selection-bg);
   }
 
   &__selection-cells > span {
@@ -1765,6 +1757,10 @@
   border-radius: var(--md-radius-sm);
 }
 
+.md-preview {
+  @include markdown.text-color-brush;
+}
+
 /* 删除线（GFM） */
 .md-preview del {
   color: color-mix(in srgb, var(--text) 50%, transparent);
@@ -1804,6 +1800,7 @@ html[data-theme='dark'] .md-preview {
   // 表头回到"淡蓝底 + 亮蓝字"：白字只配实心底，这里不用。
   --md-table-head-bg: color-mix(in srgb, var(--md-tint) 34%, transparent);
   --md-table-head-fg: color-mix(in srgb, var(--md-tint) 35%, var(--text));
+  @include markdown.text-color-brush-dark;
 }
 
 // Milkdown 的 tables.css 里写着 .ProseMirror .tableWrapper { overflow-x: auto; }，

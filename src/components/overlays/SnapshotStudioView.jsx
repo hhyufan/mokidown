@@ -15,6 +15,8 @@ import {
 } from '@utils/snapshotExport';
 import SnapshotCodePreview from './SnapshotCodePreview';
 import SnapshotMarkdownBody from './SnapshotMarkdownBody';
+import ColorPicker from '@components/ui/ColorPicker';
+import { TEXT_COLOR_PRESETS } from '@utils/color';
 
 export function SnapshotStagePreview({
   prefs,
@@ -46,6 +48,7 @@ export function SnapshotStagePreview({
 
   const {
     backdrop,
+    customBackdropColor = '#4091ff',
     padding,
     radius,
     shadow,
@@ -128,7 +131,9 @@ export function SnapshotStagePreview({
   };
 
   const stagePad = getSnapshotFramePadding(backdrop, padding);
-  const stageBackground = stagePad ? backdropCssGradient(backdrop, dark) : 'none';
+  const stageBackground = stagePad
+    ? backdropCssGradient(backdrop, dark, customBackdropColor)
+    : 'none';
   const badgeText = renderMode === 'markdown' ? 'Markdown' : formatLanguageLabel(language);
 
   return (
@@ -249,6 +254,7 @@ export function SnapshotControlsPanel({
   const { t } = useTranslation();
   const {
     backdrop,
+    customBackdropColor = '#4091ff',
     cardTheme,
     padding,
     shadow,
@@ -317,6 +323,20 @@ export function SnapshotControlsPanel({
                 </Tooltip>
               );
             })}
+          </div>
+          <div className="snapshot-control__custom-color">
+            <span className="snapshot-control__sublabel">{t('snapshot.backdrop.custom')}</span>
+            <ColorPicker
+              size="small"
+              allowAlpha
+              value={customBackdropColor}
+              presets={TEXT_COLOR_PRESETS}
+              className={activeBackdrop === 'custom' ? 'is-active-backdrop' : undefined}
+              onChange={(color) => {
+                onPrefChange('customBackdropColor', color);
+                selectBackdrop('custom');
+              }}
+            />
           </div>
         </div>
 

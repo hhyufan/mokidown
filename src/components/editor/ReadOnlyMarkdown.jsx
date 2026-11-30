@@ -24,7 +24,7 @@ const remarkPlugins = [remarkGfm, remarkMath, remarkMarkdownHtml];
 const schema = {
   ...defaultSchema,
   clobberPrefix: '',
-  tagNames: [...defaultSchema.tagNames, 'mark', 'kbd', 'sub', 'sup', 'details', 'summary'],
+  tagNames: [...defaultSchema.tagNames, 'span', 'mark', 'kbd', 'sub', 'sup', 'details', 'summary'],
   protocols: {
     ...defaultSchema.protocols,
     src: ALLOWED_IMAGE_PROTOCOLS,
@@ -32,6 +32,7 @@ const schema = {
   attributes: {
     ...defaultSchema.attributes,
     '*': [...(defaultSchema.attributes['*'] || []), 'className', 'id'],
+    span: [...(defaultSchema.attributes.span || []), 'className', 'class', 'style', 'dataMokiColor'],
     code: [...defaultSchema.attributes.code, 'className'],
   },
 };

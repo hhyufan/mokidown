@@ -110,7 +110,14 @@ import { tags } from '@lezer/highlight';
 import katex from 'katex';
 import remarkMath from 'remark-math';
 import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
+import remarkMarkdownTextColor from '@utils/remarkMarkdownTextColor';
 import remarkTaskListSpacing from '@utils/remarkTaskListSpacing';
+import {
+  applyMilkdownTextColor,
+  clearMilkdownTextColor,
+  getActiveMilkdownTextColor,
+  milkdownTextColorMark,
+} from './milkdownTextColorMark';
 import { milkdownRawText } from './milkdownRawText';
 import { milkdownTaskListCheckboxes } from './milkdownTaskListCheckboxes';
 import { javascript, json, typescript } from '@codemirror/legacy-modes/mode/javascript';
@@ -380,6 +387,7 @@ const mathBlockSelectMeta = 'mokidownMathBlockSelect';
 const markdownSourceEditMeta = 'mokidownMarkdownSourceEdit';
 const remarkMathPlugin = $remark('remarkMath', () => remarkMath);
 const taskListSpacingPlugin = $remark('mokiTaskListSpacing', () => remarkTaskListSpacing);
+const markdownTextColorPlugin = $remark('mokiMarkdownTextColor', () => remarkMarkdownTextColor);
 const markdownHtmlPlugin = $remark('mokiMarkdownHtml', () => remarkMarkdownHtml, { editing: true });
 
 const footnoteReferenceLink = footnoteReferenceSchema.extendSchema((base) => (ctx) => ({
@@ -1582,6 +1590,7 @@ function MilkdownInner(
     comparisonSource,
     comparisonPath,
     onReady,
+    onActiveTextColorChange,
     previewBoundsRef,
   },
   ref,
@@ -1589,6 +1598,11 @@ function MilkdownInner(
   const isComparison = comparisonSource !== undefined;
   const onDraftChangeRef = useRef(onDraftChange);
   onDraftChangeRef.current = onDraftChange;
+  const onActiveTextColorChangeRef = useRef(onActiveTextColorChange);
+  onActiveTextColorChangeRef.current = onActiveTextColorChange;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const lastReportedTextColorRef = useRef(undefined);
   const comparisonLayoutRef = useRef(comparisonLayout);
   comparisonLayoutRef.current = comparisonLayout;
   const syncedComparisonRef = useRef(comparisonSource);
@@ -1819,7 +1833,39 @@ function MilkdownInner(
             publishedMarkdownRef.current = content || '';
           }
         })
+        .use(markdownTextColorPlugin)
         .use(markdownHtmlPlugin)
+        .use(milkdownTextColorMark)
+        .use(
+          $prose(
+            (ctx) =>
+              new Plugin({
+                view(initialView) {
+                  const report = (view) => {
+                    const next = activeRef.current
+                      ? getActiveMilkdownTextColor(view.state, milkdownTextColorMark.type(ctx))
+                      : null;
+                    if (next !== lastReportedTextColorRef.current) {
+                      lastReportedTextColorRef.current = next;
+                      onActiveTextColorChangeRef.current?.(next);
+                    }
+                  };
+                  report(initialView);
+                  return {
+                    update(view) {
+                      report(view);
+                    },
+                    destroy() {
+                      if (lastReportedTextColorRef.current !== null) {
+                        lastReportedTextColorRef.current = null;
+                        onActiveTextColorChangeRef.current?.(null);
+                      }
+                    },
+                  };
+                },
+              }),
+          ),
+        )
         .use(milkdownTableKeys)
         .use(commonmark.filter((plugin) => plugin !== createCodeBlockInputRule))
         .use(
@@ -1945,6 +1991,31 @@ function MilkdownInner(
     prepareViewport();
     return () => cancelAnimationFrame(frame);
   }, [active, editorInfo.loading, isComparison, viewportReady]);
+  useLayoutEffect(() => {
+    if (!active) {
+      if (lastReportedTextColorRef.current !== null) {
+        lastReportedTextColorRef.current = null;
+        onActiveTextColorChangeRef.current?.(null);
+      }
+      return;
+    }
+    if (editorInfo.loading) return;
+    try {
+      editorRef.current?.action((ctx) => {
+        const next = getActiveMilkdownTextColor(
+          ctx.get(editorViewCtx).state,
+          milkdownTextColorMark.type(ctx),
+        );
+        if (next !== lastReportedTextColorRef.current) {
+          lastReportedTextColorRef.current = next;
+          onActiveTextColorChangeRef.current?.(next);
+        }
+      });
+    } catch {
+      // Ignore until editor view is mounted.
+    }
+  }, [active, editorInfo.loading]);
+
   useLayoutEffect(() => {
     if (viewportReady) onReady?.();
   }, [onReady, viewportReady]);
@@ -2083,6 +2154,20 @@ function MilkdownInner(
     ref,
     () => ({
       getEditor: () => editorRef.current,
+      getActiveTextColor: () => {
+        let color = null;
+        try {
+          editorRef.current?.action((ctx) => {
+            color = getActiveMilkdownTextColor(
+              ctx.get(editorViewCtx).state,
+              milkdownTextColorMark.type(ctx),
+            );
+          });
+        } catch {
+          color = null;
+        }
+        return color;
+      },
       getCurrentValue: () =>
         editorRef.current?.action((ctx) =>
           ctx.get(serializerCtx)(persistentMilkdownDocument(ctx.get(editorViewCtx).state)),
@@ -2113,6 +2198,14 @@ function MilkdownInner(
             case 'strikethrough':
               run(toggleStrikethroughCommand);
               break;
+            case 'textColor': {
+              const markType = milkdownTextColorMark.type(ctx);
+              handled = action.clear
+                ? clearMilkdownTextColor(view, markType)
+                : applyMilkdownTextColor(view, markType, action.color);
+              view.focus();
+              break;
+            }
             case 'heading':
               run(wrapInHeadingCommand, action.level || 1);
               break;
@@ -2689,7 +2782,16 @@ class MilkdownErrorBoundary extends Component {
  * 并用 ErrorBoundary 包住第三方编辑器初始化过程。
  */
 const MilkdownMarkdownEditor = forwardRef(function MilkdownMarkdownEditor(
-  { className, onAutoSave, readOnly = false, comparison, tabId, active = true, onReady },
+  {
+    className,
+    onAutoSave,
+    readOnly = false,
+    comparison,
+    tabId,
+    active = true,
+    onReady,
+    onActiveTextColorChange,
+  },
   ref,
 ) {
   const documentVersion = useEditorStore(
@@ -2749,6 +2851,7 @@ const MilkdownMarkdownEditor = forwardRef(function MilkdownMarkdownEditor(
           comparisonSource={comparison?.content}
           comparisonPath={comparison?.filePath}
           onReady={notifyReady}
+          onActiveTextColorChange={onActiveTextColorChange}
           previewBoundsRef={comparison?.previewBoundsRef}
           readOnly={readOnly}
         />

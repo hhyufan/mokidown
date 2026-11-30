@@ -31,6 +31,8 @@ import { externalLink, openEditorLink } from '@utils/editorLinks';
 import { getFileLanguage } from '@utils/fileLanguage';
 import { initMonacoShiki, isMonacoShikiReady, getMonacoThemeName } from '@utils/monacoShiki';
 import { buildMonacoFontFamily, watchMonacoFonts } from '@utils/monacoFonts';
+import { formatTextColorOpenTag } from '@utils/color';
+import { findEnclosingColorSpan } from '@utils/remarkMarkdownTextColor';
 import { installIndentRainbow } from '@utils/monacoIndentRainbow';
 import { setBuffer, getBuffer, registerEditorBufferFlusher } from '@utils/editorBuffer';
 import {
@@ -132,11 +134,13 @@ function horizontalScrollbarOptions(wrapped) {
  * 并对主题、字号、语言与自动保存等外部配置变化做增量响应。
  */
 const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
-  { className, onAutoSave, appHotkeyHandlers = {}, onEditorReady, tabId },
+  { className, onAutoSave, appHotkeyHandlers = {}, onEditorReady, onActiveTextColorChange, tabId },
   ref,
 ) {
   const containerRef = useRef(null);
   const editorRef = useRef(null);
+  const onActiveTextColorChangeRef = useRef(onActiveTextColorChange);
+  onActiveTextColorChangeRef.current = onActiveTextColorChange;
   // 快捷键回调通过 ref 传递：它们来自上层工作区，身份每次渲染都可能变化，
   // 放进依赖数组会导致反复重注册 Monaco 命令。
   const hotkeyHandlersRef = useRef(appHotkeyHandlers);
@@ -215,6 +219,114 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     () => ({
       getEditor: () => editorRef.current,
       getCurrentValue: () => editorRef.current?.getValue() ?? '',
+      getActiveTextColor() {
+        const editor = editorRef.current;
+        const model = editor?.getModel();
+        const selection = editor?.getSelection();
+        if (!model || !selection || selection.startLineNumber !== selection.endLineNumber) {
+          return null;
+        }
+        const line = model.getLineContent(selection.startLineNumber);
+        const span = findEnclosingColorSpan(
+          line,
+          selection.startColumn - 1,
+          selection.endColumn - 1,
+        );
+        return span?.color ?? null;
+      },
+      handleToolbarAction(action) {
+        if (action?.command !== 'textColor') return false;
+        const editor = editorRef.current;
+        const model = editor?.getModel();
+        const selection = editor?.getSelection();
+        if (!editor || !model || !selection) return false;
+
+        const sameLine = selection.startLineNumber === selection.endLineNumber;
+        const lineText = sameLine ? model.getLineContent(selection.startLineNumber) : '';
+        const enclosing = sameLine
+          ? findEnclosingColorSpan(lineText, selection.startColumn - 1, selection.endColumn - 1)
+          : null;
+
+        if (action.clear) {
+          if (!enclosing) {
+            editor.focus();
+            return true;
+          }
+          const inner = lineText.slice(enclosing.openEnd, enclosing.closeStart);
+          const lineNumber = selection.startLineNumber;
+          editor.executeEdits('toolbar', [
+            {
+              range: new monaco.Range(
+                lineNumber,
+                enclosing.openStart + 1,
+                lineNumber,
+                enclosing.closeEnd + 1,
+              ),
+              text: inner,
+              forceMoveMarkers: true,
+            },
+          ]);
+          editor.setSelection(
+            new monaco.Selection(
+              lineNumber,
+              enclosing.openStart + 1,
+              lineNumber,
+              enclosing.openStart + 1 + inner.length,
+            ),
+          );
+          editor.focus();
+          return true;
+        }
+
+        const openTag = formatTextColorOpenTag(action.color);
+        if (!openTag) return false;
+
+        if (enclosing) {
+          const lineNumber = selection.startLineNumber;
+          editor.executeEdits('toolbar', [
+            {
+              range: new monaco.Range(
+                lineNumber,
+                enclosing.openStart + 1,
+                lineNumber,
+                enclosing.openEnd + 1,
+              ),
+              text: openTag,
+              forceMoveMarkers: true,
+            },
+          ]);
+          editor.focus();
+          return true;
+        }
+
+        const selectedText = model.getValueInRange(selection);
+        const closeTag = '</span>';
+        editor.executeEdits('toolbar', [
+          {
+            range: selection,
+            text: `${openTag}${selectedText}${closeTag}`,
+            forceMoveMarkers: true,
+          },
+        ]);
+        const start = selection.getStartPosition();
+        if (selectedText && sameLine) {
+          editor.setSelection(
+            new monaco.Selection(
+              start.lineNumber,
+              start.column + openTag.length,
+              start.lineNumber,
+              start.column + openTag.length + selectedText.length,
+            ),
+          );
+        } else if (!selectedText) {
+          editor.setPosition({
+            lineNumber: start.lineNumber,
+            column: start.column + openTag.length,
+          });
+        }
+        editor.focus();
+        return true;
+      },
       insertText(text) {
         const editor = editorRef.current;
         if (!editor) return;
@@ -568,12 +680,33 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       },
     );
 
+    let lastReportedTextColor;
+    const syncActiveTextColor = () => {
+      const model = editor.getModel();
+      const selection = editor.getSelection();
+      let next = null;
+      if (model && selection && selection.startLineNumber === selection.endLineNumber) {
+        const line = model.getLineContent(selection.startLineNumber);
+        next =
+          findEnclosingColorSpan(line, selection.startColumn - 1, selection.endColumn - 1)?.color ??
+          null;
+      }
+      if (next !== lastReportedTextColor) {
+        lastReportedTextColor = next;
+        onActiveTextColorChangeRef.current?.(next);
+      }
+    };
+
     editor.onDidChangeCursorPosition((e) => {
       setCursorPosition({
         lineNumber: e.position.lineNumber,
         column: e.position.column,
       });
     });
+    editor.onDidChangeCursorSelection(syncActiveTextColor);
+    editor.onDidChangeModel(syncActiveTextColor);
+    editor.onDidChangeModelContent(syncActiveTextColor);
+    syncActiveTextColor();
 
     // 统一的右键菜单与长按入口。Monaco 的 `onContextMenu` 既会在桌面右键时
     // 触发，也会在 Android 长按时触发，并且事件负载自带目标位置，省去了
@@ -767,6 +900,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       models.clear();
       editorRef.current = null;
       setEditorInstance(null);
+      onActiveTextColorChangeRef.current?.(null);
     };
   }, []);
 

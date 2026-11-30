@@ -1,7 +1,8 @@
 import * as React from 'react';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import useEditorStore from '@store/useEditorStore';
+import { TEXT_COLOR_PRESETS } from '@utils/color';
 import FloatingToolbar from './FloatingToolbar';
 
 globalThis.React = React;
@@ -46,4 +47,31 @@ it('位置本来就在可视区内时保持不动', async () => {
   await waitFor(() => expect(document.querySelector('.ft')).toBeTruthy());
   await new Promise((resolve) => setTimeout(resolve, 60));
   expect(JSON.parse(localStorage.getItem(POSITION_KEY))).toEqual({ x: 100, y: 100 });
+});
+
+it('默认显示第一个预设涂鸦色，选中彩色文本时切换颜色并在右侧显示橡皮擦', () => {
+  const onInsert = vi.fn();
+  const { rerender } = render(<FloatingToolbar onInsert={onInsert} activeColor={null} />);
+
+  const brushA = document.querySelector('.ft__color-btn-a');
+  expect(brushA).toBeTruthy();
+  expect(brushA.style.getPropertyValue('--moki-dye')).toBe(TEXT_COLOR_PRESETS[0].color);
+
+  const eraserSlot = document.querySelector('.ft__eraser-slot');
+  expect(eraserSlot).not.toHaveClass('ft__eraser-slot--visible');
+  const eraserBtn = screen.getByLabelText('toolbar.clearTextColor');
+  expect(eraserBtn).toBeDisabled();
+
+  rerender(<FloatingToolbar onInsert={onInsert} activeColor="#22c55e" />);
+  expect(brushA.style.getPropertyValue('--moki-dye')).toBe('#22c55e');
+  expect(eraserSlot).toHaveClass('ft__eraser-slot--visible');
+  expect(eraserBtn).not.toBeDisabled();
+
+  fireEvent.click(eraserBtn);
+  expect(onInsert).toHaveBeenCalledWith({
+    type: 'insert',
+    command: 'textColor',
+    clear: true,
+    text: '',
+  });
 });

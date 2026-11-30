@@ -1,5 +1,6 @@
 import { invoke } from '@utils/tauriInvoke';
 import { DARK_THEME_NAME, LIGHT_THEME_NAME, prepareMonacoHighlighting } from './monacoShikiAssets';
+import { hsvToRgb, parseColor } from './color';
 
 export const SNAPSHOT_BACKDROPS = [
   {
@@ -187,7 +188,29 @@ export function getBackdropPreset(id) {
   return SNAPSHOT_BACKDROPS.find((item) => item.id === id) || SNAPSHOT_BACKDROPS[0];
 }
 
-export function backdropCssGradient(id, dark) {
+function customBackdropStops(customColor, dark) {
+  const parsed = parseColor(customColor || '#4091ff', true) || parseColor('#4091ff', true);
+  const alpha = parsed.a;
+  const startHsv = dark
+    ? { ...parsed, s: Math.min(1, parsed.s * 1.05), v: Math.max(0.12, parsed.v * 0.65) }
+    : { ...parsed, s: parsed.s * 0.52, v: Math.min(1, parsed.v * 0.35 + 0.65) };
+  const startRgb = hsvToRgb(startHsv);
+  const endRgb = hsvToRgb(parsed);
+  const format = ({ r, g, b }) =>
+    alpha >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(3))})`;
+  return [
+    [0, format(startRgb)],
+    [1, format(endRgb)],
+  ];
+}
+
+export function backdropCssGradient(id, dark, customColor) {
+  if (id === 'custom') {
+    const stops = customBackdropStops(customColor, dark);
+    return `linear-gradient(135deg, ${stops
+      .map(([offset, color]) => `${color} ${Math.round(offset * 100)}%`)
+      .join(', ')})`;
+  }
   const preset = getBackdropPreset(id);
   const stops = dark ? preset.dark : preset.light;
   if (!stops) return 'none';
@@ -350,9 +373,14 @@ function roundedRectPath(ctx, x, y, width, height, radius) {
   ctx.closePath();
 }
 
-function drawBackdrop(ctx, width, height, backdropId, dark) {
-  const preset = getBackdropPreset(backdropId);
-  const stops = dark ? preset.dark : preset.light;
+function drawBackdrop(ctx, width, height, backdropId, dark, customColor) {
+  const isCustom = backdropId === 'custom';
+  const preset = isCustom ? { angle: 135 } : getBackdropPreset(backdropId);
+  const stops = isCustom
+    ? customBackdropStops(customColor, dark)
+    : dark
+      ? preset.dark
+      : preset.light;
   if (!stops) return;
   const rad = ((preset.angle - 90) * Math.PI) / 180;
   const dx = Math.cos(rad);
@@ -540,6 +568,7 @@ export async function renderCodeSnapshotCanvas({
   tokens,
   dark,
   backdrop = 'vitality',
+  customBackdropColor = '#4091ff',
   padding = 40,
   radius = 14,
   shadow = true,
@@ -596,7 +625,7 @@ export async function renderCodeSnapshotCanvas({
     });
     const { editor } = instance;
     return drawCodeSnapshotCard({
-      dark, backdrop, padding, radius, shadow, windowStyle, showFileName, showFileType, showWatermark,
+      dark, backdrop, customBackdropColor, padding, radius, shadow, windowStyle, showFileName, showFileType, showWatermark,
       appBackground, cardWidth, scale, title, language, palette, bgImage,
       headerHeight, bodyPadX, bodyPadTop, bodyPadBottom,
       codeHeight: editor.getContentHeight(),
@@ -612,7 +641,7 @@ export async function renderCodeSnapshotCanvas({
 }
 
 function drawCodeSnapshotCard({
-  dark, backdrop, padding, radius, shadow, windowStyle, showFileName, showFileType, showWatermark,
+  dark, backdrop, customBackdropColor, padding, radius, shadow, windowStyle, showFileName, showFileType, showWatermark,
   appBackground, cardWidth, scale, title, language, palette, bgImage,
   headerHeight, bodyPadX, bodyPadTop, bodyPadBottom, codeHeight, paintCode,
 }) {
@@ -629,7 +658,7 @@ function drawCodeSnapshotCard({
   ctx.scale(scale, scale);
 
   // 1. Backdrop
-  if (pad) drawBackdrop(ctx, totalWidth, totalHeight, backdrop, dark);
+  if (pad) drawBackdrop(ctx, totalWidth, totalHeight, backdrop, dark, customBackdropColor);
 
   const cardX = pad;
   const cardY = pad;
@@ -742,6 +771,7 @@ export async function renderMarkdownSnapshotCanvas(contentElement, options) {
   const {
     dark,
     backdrop = 'vitality',
+    customBackdropColor = '#4091ff',
     padding = 40,
     radius = 14,
     shadow = true,
@@ -819,7 +849,7 @@ export async function renderMarkdownSnapshotCanvas(contentElement, options) {
   ctx.scale(scale, scale);
 
   // Draw backdrop, shadow, card chrome, header & watermark natively in Canvas2D for crisp vectors.
-  if (pad) drawBackdrop(ctx, totalWidth, totalHeight, backdrop, dark);
+  if (pad) drawBackdrop(ctx, totalWidth, totalHeight, backdrop, dark, customBackdropColor);
 
   const cardX = pad;
   const cardY = pad;

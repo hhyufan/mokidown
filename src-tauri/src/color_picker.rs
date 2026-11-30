@@ -1,0 +1,1373 @@
+//! Live screen colour sampling and native floating magnifier loupe.
+
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+
+pub const COLOR_PICK_PREVIEW_EVENT: &str = "color-picker:preview";
+pub const COLOR_PICK_PICKED_EVENT: &str = "color-picker:picked";
+pub const COLOR_PICK_CANCELLED_EVENT: &str = "color-picker:cancelled";
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColorPick {
+    pub color: String,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+pub struct LoupePalette {
+    #[cfg_attr(not(windows), allow(dead_code))]
+    surface: [u8; 3],
+    #[cfg_attr(not(windows), allow(dead_code))]
+    border: [u8; 3],
+}
+
+impl Default for LoupePalette {
+    fn default() -> Self {
+        Self {
+            surface: [255, 255, 255],
+            border: [209, 229, 255],
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct LoupeWallpaper {
+    #[cfg_attr(not(windows), allow(dead_code))]
+    width: i32,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    height: i32,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pixels: String,
+}
+
+#[derive(Default)]
+pub struct ColorPickerState {
+    session: Mutex<Option<platform::Session>>,
+}
+
+impl Drop for ColorPickerState {
+    fn drop(&mut self) {
+        if let Ok(mut slot) = self.session.lock() {
+            if let Some(session) = slot.take() {
+                session.stop();
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn start_color_pick(
+    app: AppHandle,
+    window: WebviewWindow,
+    palette: Option<LoupePalette>,
+    wallpaper: Option<LoupeWallpaper>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        open_session(&app, &window, palette.unwrap_or_default(), wallpaper)
+    })
+    .await
+    .map_err(|error| format!("colour picker task failed: {error}"))?
+}
+
+#[tauri::command]
+pub async fn stop_color_pick(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || close_session(&app))
+        .await
+        .map_err(|error| format!("colour picker task failed: {error}"))?
+}
+
+fn open_session(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    palette: LoupePalette,
+    wallpaper: Option<LoupeWallpaper>,
+) -> Result<(), String> {
+    let state = app.state::<ColorPickerState>();
+    let mut slot = state
+        .session
+        .lock()
+        .map_err(|_| "the colour picker state is poisoned".to_string())?;
+
+    if let Some(session) = slot.take() {
+        if !session.is_finished() {
+            *slot = Some(session);
+            return Ok(());
+        }
+        session.stop();
+    }
+
+    *slot = Some(platform::start(app, window, palette, wallpaper)?);
+    Ok(())
+}
+
+fn close_session(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<ColorPickerState>();
+    let mut slot = state
+        .session
+        .lock()
+        .map_err(|_| "the colour picker state is poisoned".to_string())?;
+
+    let Some(session) = slot.take() else {
+        return Ok(());
+    };
+
+    let live = !session.is_finished();
+    session.stop();
+
+    if live {
+        emit(app, COLOR_PICK_CANCELLED_EVENT, ());
+    }
+
+    Ok(())
+}
+
+fn emit(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
+    if let Err(error) = app.emit(event, payload) {
+        log::warn!("Failed to emit the colour-picker event {event}: {error}");
+    }
+}
+
+#[cfg(windows)]
+mod platform {
+    use std::ffi::c_void;
+    use std::mem::size_of;
+    use std::ptr::null_mut;
+    use std::sync::mpsc::{self, Receiver, Sender};
+    use std::sync::{Arc, Mutex};
+    use std::thread::{self, JoinHandle};
+    use std::time::{Duration, Instant};
+
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    use tauri::{AppHandle, WebviewWindow};
+    use windows::core::w;
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+    use windows::Win32::Graphics::Gdi::{
+        BitBlt, ClientToScreen, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject,
+        GetDC, GetDeviceCaps, GetMonitorInfoW, GetPixel, MonitorFromPoint, ReleaseDC, SelectObject,
+        AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION,
+        CLR_INVALID, DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ, LOGPIXELSX, MONITORINFO,
+        MONITOR_DEFAULTTONEAREST, SRCCOPY,
+    };
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect,
+        GetCursorPos, GetMessageW, IsIconic, IsWindowVisible, KillTimer, PostThreadMessageW,
+        RegisterClassW, SetTimer, SetWindowDisplayAffinity, SetWindowsHookExW, ShowWindow,
+        UnhookWindowsHookEx, UnregisterClassW, UpdateLayeredWindow, CS_HREDRAW, CS_VREDRAW,
+        HTTRANSPARENT, MSG, MSLLHOOKSTRUCT, SW_SHOWNOACTIVATE, ULW_ALPHA, WDA_EXCLUDEFROMCAPTURE,
+        WH_MOUSE_LL, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCHITTEST, WM_QUIT, WM_RBUTTONDOWN, WM_TIMER,
+        WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+        WS_EX_TRANSPARENT, WS_POPUP,
+    };
+
+    use super::{
+        emit, ColorPick, LoupePalette, LoupeWallpaper, COLOR_PICK_CANCELLED_EVENT,
+        COLOR_PICK_PICKED_EVENT, COLOR_PICK_PREVIEW_EVENT,
+    };
+
+    const PREVIEW_INTERVAL: Duration = Duration::from_millis(16);
+    const MAGNIFIER_INTERVAL: Duration = Duration::from_millis(12);
+    const ESCAPE_TICK_MS: u32 = 33;
+
+    const GRID_CELLS: i32 = 13;
+    const GRID_HALF: i32 = GRID_CELLS / 2;
+
+    struct Wallpaper {
+        owner: isize,
+        width: i32,
+        height: i32,
+        pixels: Vec<u8>,
+    }
+
+    impl Wallpaper {
+        fn decode(owner: isize, payload: LoupeWallpaper) -> Option<Self> {
+            let LoupeWallpaper {
+                width,
+                height,
+                pixels,
+            } = payload;
+            if !(1..=1024).contains(&width) || !(1..=1024).contains(&height) {
+                return None;
+            }
+            let len = width as usize * height as usize * 3;
+            if pixels.len() != len.div_ceil(3) * 4 {
+                return None;
+            }
+            let pixels = STANDARD.decode(pixels).ok()?;
+            (pixels.len() == len).then_some(Self {
+                owner,
+                width,
+                height,
+                pixels,
+            })
+        }
+
+        fn viewport(&self) -> Option<WallpaperViewport<'_>> {
+            let owner = HWND(self.owner as *mut c_void);
+            let mut rect = RECT::default();
+            let mut origin = POINT::default();
+            unsafe {
+                if IsIconic(owner).as_bool() || !IsWindowVisible(owner).as_bool() {
+                    return None;
+                }
+                GetClientRect(owner, &mut rect).ok()?;
+                if !ClientToScreen(owner, &mut origin).as_bool() {
+                    return None;
+                }
+            }
+            if rect.right <= 0 || rect.bottom <= 0 {
+                return None;
+            }
+            Some(WallpaperViewport::new(
+                self,
+                RECT {
+                    left: origin.x,
+                    top: origin.y,
+                    right: origin.x + rect.right,
+                    bottom: origin.y + rect.bottom,
+                },
+            ))
+        }
+    }
+
+    struct WallpaperViewport<'a> {
+        wallpaper: &'a Wallpaper,
+        rect: RECT,
+        image_left: f64,
+        image_top: f64,
+        scale: f64,
+    }
+
+    impl<'a> WallpaperViewport<'a> {
+        fn new(wallpaper: &'a Wallpaper, rect: RECT) -> Self {
+            // Match CSS background-position:center and background-size:cover.
+            let width = f64::from(rect.right - rect.left);
+            let height = f64::from(rect.bottom - rect.top);
+            let source_w = f64::from(wallpaper.width);
+            let source_h = f64::from(wallpaper.height);
+            let scale = (width / source_w).max(height / source_h);
+            Self {
+                wallpaper,
+                rect,
+                image_left: f64::from(rect.left) + (width - source_w * scale) / 2.0,
+                image_top: f64::from(rect.top) + (height - source_h * scale) / 2.0,
+                scale,
+            }
+        }
+
+        fn pixel(&self, x: i32, y: i32) -> Option<u32> {
+            let rect = self.rect;
+            if x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom {
+                return None;
+            }
+            let wallpaper = self.wallpaper;
+            let sx = ((f64::from(x) + 0.5 - self.image_left) / self.scale) as i32;
+            let sy = ((f64::from(y) + 0.5 - self.image_top) / self.scale) as i32;
+            let index = (sy.clamp(0, wallpaper.height - 1) * wallpaper.width
+                + sx.clamp(0, wallpaper.width - 1)) as usize
+                * 3;
+            let rgb = &wallpaper.pixels[index..index + 3];
+            Some(premul(rgb[0], rgb[1], rgb[2], 255))
+        }
+    }
+
+    enum Outcome {
+        Preview(String),
+        Picked(String),
+        Cancelled,
+    }
+
+    pub struct Session {
+        thread: JoinHandle<()>,
+        thread_id: u32,
+    }
+
+    impl Session {
+        pub fn is_finished(&self) -> bool {
+            self.thread.is_finished()
+        }
+
+        pub fn stop(self) {
+            if let Err(error) =
+                unsafe { PostThreadMessageW(self.thread_id, WM_QUIT, WPARAM(0), LPARAM(0)) }
+            {
+                log::warn!("Failed to stop the colour-picker thread: {error}");
+            }
+            let _ = self.thread.join();
+        }
+    }
+
+    struct HookSession {
+        dc: isize,
+        outcomes: Sender<Outcome>,
+        thread_id: u32,
+    }
+
+    static ACTIVE: Mutex<Option<Arc<HookSession>>> = Mutex::new(None);
+    static LATEST_CURSOR: Mutex<Option<(i32, i32, Instant)>> = Mutex::new(None);
+
+    const WM_APP_UPDATE_LOUPE: u32 = 0x8001;
+
+    #[derive(Default)]
+    struct SampleGate {
+        last_color: Option<String>,
+        last_emit: Option<Instant>,
+    }
+
+    impl SampleGate {
+        fn accept(&mut self, color: &str, now: Instant) -> bool {
+            let same_color = self.last_color.as_deref() == Some(color);
+            let soon = self
+                .last_emit
+                .is_some_and(|last| now.duration_since(last) < PREVIEW_INTERVAL);
+
+            if same_color && soon {
+                return false;
+            }
+
+            self.last_color = Some(color.to_string());
+            self.last_emit = Some(now);
+            true
+        }
+    }
+
+    static GATE: Mutex<SampleGate> = Mutex::new(SampleGate {
+        last_color: None,
+        last_emit: None,
+    });
+
+    /// 32-bit BGRA surfaces for screen capture and layered loupe rendering.
+    struct MagnifierWindow {
+        hwnd: HWND,
+        screen_dc: HDC,
+        capture_dc: HDC,
+        capture_bitmap: HBITMAP,
+        capture_old: HGDIOBJ,
+        capture_pixels: *mut u32,
+        loupe_dc: HDC,
+        loupe_bitmap: HBITMAP,
+        loupe_old: HGDIOBJ,
+        loupe_pixels: *mut u32,
+        metrics: LoupeMetrics,
+        palette: LoupePalette,
+        wallpaper: Option<Wallpaper>,
+        width: i32,
+        height: i32,
+        last_render: Instant,
+    }
+
+    unsafe extern "system" fn loupe_wnd_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        if msg == WM_NCHITTEST {
+            return LRESULT(HTTRANSPARENT as isize);
+        }
+        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
+    }
+
+    fn create_dib(dc: HDC, width: i32, height: i32) -> Option<(HDC, HBITMAP, HGDIOBJ, *mut u32)> {
+        let mem_dc = unsafe { CreateCompatibleDC(Some(dc)) };
+        if mem_dc.is_invalid() {
+            return None;
+        }
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height, // top-down
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits: *mut c_void = null_mut();
+        let bitmap =
+            unsafe { CreateDIBSection(Some(mem_dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) }
+                .ok()?;
+        if bits.is_null() {
+            let _ = unsafe { DeleteObject(bitmap.into()) };
+            let _ = unsafe { DeleteDC(mem_dc) };
+            return None;
+        }
+        let old = unsafe { SelectObject(mem_dc, bitmap.into()) };
+        Some((mem_dc, bitmap, old, bits.cast::<u32>()))
+    }
+
+    impl MagnifierWindow {
+        fn create(
+            screen_dc: HDC,
+            palette: LoupePalette,
+            wallpaper: Option<Wallpaper>,
+        ) -> Option<Self> {
+            let dpi = unsafe { GetDeviceCaps(Some(screen_dc), LOGPIXELSX) };
+            let metrics = LoupeMetrics::new(dpi);
+            let (width, height) = metrics.dimensions();
+
+            let wc = WNDCLASSW {
+                style: CS_HREDRAW | CS_VREDRAW,
+                lpfnWndProc: Some(loupe_wnd_proc),
+                lpszClassName: w!("MokidownColorMagnifier"),
+                ..Default::default()
+            };
+            unsafe { RegisterClassW(&wc) };
+
+            let hwnd = unsafe {
+                CreateWindowExW(
+                    WS_EX_TOPMOST
+                        | WS_EX_TOOLWINDOW
+                        | WS_EX_TRANSPARENT
+                        | WS_EX_LAYERED
+                        | WS_EX_NOACTIVATE,
+                    w!("MokidownColorMagnifier"),
+                    w!(""),
+                    WS_POPUP,
+                    0,
+                    0,
+                    width,
+                    height,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            }
+            .ok()?;
+
+            // Best-effort exclusion from desktop capture so BitBlt never samples the loupe.
+            let _ = unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) };
+
+            let (capture_dc, capture_bitmap, capture_old, capture_pixels) =
+                create_dib(screen_dc, GRID_CELLS, GRID_CELLS)?;
+            let Some((loupe_dc, loupe_bitmap, loupe_old, loupe_pixels)) =
+                create_dib(screen_dc, width, height)
+            else {
+                unsafe {
+                    SelectObject(capture_dc, capture_old);
+                    let _ = DeleteObject(capture_bitmap.into());
+                    let _ = DeleteDC(capture_dc);
+                    let _ = DestroyWindow(hwnd);
+                }
+                return None;
+            };
+
+            let _ = unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
+
+            Some(Self {
+                hwnd,
+                screen_dc,
+                capture_dc,
+                capture_bitmap,
+                capture_old,
+                capture_pixels,
+                loupe_dc,
+                loupe_bitmap,
+                loupe_old,
+                loupe_pixels,
+                metrics,
+                palette,
+                wallpaper,
+                width,
+                height,
+                last_render: Instant::now() - MAGNIFIER_INTERVAL,
+            })
+        }
+
+        fn update(&mut self, x: i32, y: i32, force: bool) -> Option<String> {
+            let now = Instant::now();
+            if !force && now.duration_since(self.last_render) < MAGNIFIER_INTERVAL {
+                return None;
+            }
+            self.last_render = now;
+
+            // Capture the desktop patch centred on (x, y).
+            let ok = unsafe {
+                BitBlt(
+                    self.capture_dc,
+                    0,
+                    0,
+                    GRID_CELLS,
+                    GRID_CELLS,
+                    Some(self.screen_dc),
+                    x - GRID_HALF,
+                    y - GRID_HALF,
+                    SRCCOPY,
+                )
+            };
+            if ok.is_err() {
+                return None;
+            }
+
+            let src = unsafe {
+                std::slice::from_raw_parts(self.capture_pixels, (GRID_CELLS * GRID_CELLS) as usize)
+            };
+            let center_bgra = src[(GRID_HALF * GRID_CELLS + GRID_HALF) as usize];
+            let r = ((center_bgra >> 16) & 0xff) as u8;
+            let g = ((center_bgra >> 8) & 0xff) as u8;
+            let b = (center_bgra & 0xff) as u8;
+            let hex = format!("#{r:02x}{g:02x}{b:02x}");
+
+            let dst = unsafe {
+                std::slice::from_raw_parts_mut(
+                    self.loupe_pixels,
+                    (self.width * self.height) as usize,
+                )
+            };
+            let bounds = monitor_bounds(x, y);
+            let offset = self.metrics.pixels(18);
+            let (wx, wy) = place_loupe(x, y, self.width, self.height, offset, bounds);
+            let wallpaper = self.wallpaper.as_ref().and_then(Wallpaper::viewport);
+
+            render_loupe_frame(
+                &mut PixelCanvas {
+                    dst,
+                    w: self.width,
+                    h: self.height,
+                },
+                self.metrics,
+                self.palette,
+                src,
+                (r, g, b),
+                &hex,
+                |px, py| {
+                    wallpaper
+                        .as_ref()
+                        .and_then(|image| image.pixel(wx + px, wy + py))
+                },
+            );
+
+            let dst_pt = POINT { x: wx, y: wy };
+            let src_pt = POINT { x: 0, y: 0 };
+            let size = SIZE {
+                cx: self.width,
+                cy: self.height,
+            };
+            let blend = BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: 255,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            };
+
+            let _ = unsafe {
+                UpdateLayeredWindow(
+                    self.hwnd,
+                    None,
+                    Some(&dst_pt),
+                    Some(&size),
+                    Some(self.loupe_dc),
+                    Some(&src_pt),
+                    Default::default(),
+                    Some(&blend),
+                    ULW_ALPHA,
+                )
+            };
+
+            Some(hex)
+        }
+    }
+
+    impl Drop for MagnifierWindow {
+        fn drop(&mut self) {
+            unsafe {
+                SelectObject(self.capture_dc, self.capture_old);
+                let _ = DeleteObject(self.capture_bitmap.into());
+                let _ = DeleteDC(self.capture_dc);
+
+                SelectObject(self.loupe_dc, self.loupe_old);
+                let _ = DeleteObject(self.loupe_bitmap.into());
+                let _ = DeleteDC(self.loupe_dc);
+
+                let _ = DestroyWindow(self.hwnd);
+                let _ = UnregisterClassW(w!("MokidownColorMagnifier"), None);
+            }
+        }
+    }
+
+    fn monitor_bounds(x: i32, y: i32) -> RECT {
+        let monitor = unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) };
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+            info.rcMonitor
+        } else {
+            RECT {
+                left: 0,
+                top: 0,
+                right: 1920,
+                bottom: 1080,
+            }
+        }
+    }
+
+    fn place_loupe(
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        offset: i32,
+        bounds: RECT,
+    ) -> (i32, i32) {
+        let margin = 8;
+        let mut left = x + offset;
+        if left + width + margin > bounds.right {
+            left = x - offset - width;
+        }
+        left = left.clamp(
+            bounds.left + margin,
+            (bounds.right - width - margin).max(bounds.left + margin),
+        );
+
+        let mut top = y + offset;
+        if top + height + margin > bounds.bottom {
+            top = y - offset - height;
+        }
+        top = top.clamp(
+            bounds.top + margin,
+            (bounds.bottom - height - margin).max(bounds.top + margin),
+        );
+
+        (left, top)
+    }
+
+    #[inline]
+    fn premul(r: u8, g: u8, b: u8, a: u8) -> u32 {
+        let alpha = u32::from(a);
+        let pr = (u32::from(r) * alpha + 127) / 255;
+        let pg = (u32::from(g) * alpha + 127) / 255;
+        let pb = (u32::from(b) * alpha + 127) / 255;
+        (alpha << 24) | (pr << 16) | (pg << 8) | pb
+    }
+
+    struct PixelCanvas<'a> {
+        dst: &'a mut [u32],
+        w: i32,
+        h: i32,
+    }
+
+    #[derive(Clone, Copy)]
+    struct LoupeMetrics {
+        dpi: i32,
+        cell_px: i32,
+        footer_h: i32,
+    }
+
+    impl LoupeMetrics {
+        fn new(dpi: i32) -> Self {
+            let dpi = dpi.clamp(96, 288);
+            let pixels = |logical| (logical * dpi + 48) / 96;
+            Self {
+                dpi,
+                cell_px: pixels(6),
+                footer_h: pixels(20),
+            }
+        }
+
+        fn pixels(self, logical: i32) -> i32 {
+            (logical * self.dpi + 48) / 96
+        }
+
+        fn dimensions(self) -> (i32, i32) {
+            let edge = self.pixels(1);
+            let width = GRID_CELLS * self.cell_px + 2 * edge;
+            (width, width + self.footer_h + edge)
+        }
+    }
+
+    fn within_rounded_rect(x: i32, y: i32, w: i32, h: i32, radius: i32) -> bool {
+        let dx = (radius - x.min(w - 1 - x)).max(0);
+        let dy = (radius - y.min(h - 1 - y)).max(0);
+        dx * dx + dy * dy <= radius * radius
+    }
+
+    impl PixelCanvas<'_> {
+        fn fill_rounded_rect(
+            &mut self,
+            rx: i32,
+            ry: i32,
+            rw: i32,
+            rh: i32,
+            radius: i32,
+            color: (u8, u8, u8, u8),
+        ) {
+            let pixel = premul(color.0, color.1, color.2, color.3);
+            let r = radius.min(rw / 2).min(rh / 2).max(0);
+            for py in ry.max(0)..(ry + rh).min(self.h) {
+                for px in rx.max(0)..(rx + rw).min(self.w) {
+                    if within_rounded_rect(px - rx, py - ry, rw, rh, r) {
+                        self.dst[(py * self.w + px) as usize] = pixel;
+                    }
+                }
+            }
+        }
+
+        fn finish_frame(&mut self, radius: i32, stroke: i32, divider_y: i32, border: u32) {
+            let inner_w = self.w - 2 * stroke;
+            let inner_h = self.h - 2 * stroke;
+            for y in 0..self.h {
+                for x in 0..self.w {
+                    let pixel = &mut self.dst[(y * self.w + x) as usize];
+                    if !within_rounded_rect(x, y, self.w, self.h, radius) {
+                        *pixel = 0;
+                    } else if (divider_y..divider_y + stroke).contains(&y)
+                        || !within_rounded_rect(
+                            x - stroke,
+                            y - stroke,
+                            inner_w,
+                            inner_h,
+                            radius - stroke,
+                        )
+                    {
+                        *pixel = border;
+                    }
+                }
+            }
+        }
+
+        fn stroke_rect(&mut self, rx: i32, ry: i32, rw: i32, rh: i32, thickness: i32, pixel: u32) {
+            for py in ry.max(0)..(ry + rh).min(self.h) {
+                for px in rx.max(0)..(rx + rw).min(self.w) {
+                    let on_edge = px < rx + thickness
+                        || px >= rx + rw - thickness
+                        || py < ry + thickness
+                        || py >= ry + rh - thickness;
+                    if on_edge {
+                        self.dst[(py * self.w + px) as usize] = pixel;
+                    }
+                }
+            }
+        }
+
+        fn draw_text(&mut self, start_x: i32, start_y: i32, pixel_size: i32, text: &str) {
+            let step = 6 * pixel_size;
+            for (idx, ch) in text.chars().enumerate() {
+                let glyph = glyph_for_char(ch);
+                let gx = start_x + idx as i32 * step;
+                for (row, bits) in glyph.iter().enumerate() {
+                    for col in 0..5 {
+                        if (bits >> (4 - col)) & 1 == 1 {
+                            let bx = gx + col * pixel_size;
+                            let by = start_y + row as i32 * pixel_size;
+                            for sy in 0..pixel_size {
+                                for sx in 0..pixel_size {
+                                    let px = bx + sx;
+                                    let py = by + sy;
+                                    if px >= 0 && px < self.w && py >= 0 && py < self.h {
+                                        let pixel = &mut self.dst[(py * self.w + px) as usize];
+                                        *pixel = if is_light(*pixel) {
+                                            premul(35, 43, 54, 255)
+                                        } else {
+                                            premul(242, 244, 248, 255)
+                                        };
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn is_light(pixel: u32) -> bool {
+        let red = (pixel >> 16) & 0xff;
+        let green = (pixel >> 8) & 0xff;
+        let blue = pixel & 0xff;
+        299 * red + 587 * green + 114 * blue >= 150_000
+    }
+
+    fn glyph_for_char(ch: char) -> [u8; 7] {
+        match ch {
+            '#' => [
+                0b01010, 0b01010, 0b11111, 0b01010, 0b11111, 0b01010, 0b01010,
+            ],
+            '0' => [
+                0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110,
+            ],
+            '1' => [
+                0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110,
+            ],
+            '2' => [
+                0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111,
+            ],
+            '3' => [
+                0b01110, 0b10001, 0b00001, 0b00110, 0b00001, 0b10001, 0b01110,
+            ],
+            '4' => [
+                0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010,
+            ],
+            '5' => [
+                0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110,
+            ],
+            '6' => [
+                0b00110, 0b01000, 0b10000, 0b11110, 0b10001, 0b10001, 0b01110,
+            ],
+            '7' => [
+                0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000,
+            ],
+            '8' => [
+                0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110,
+            ],
+            '9' => [
+                0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00010, 0b01100,
+            ],
+            'a' | 'A' => [
+                0b00000, 0b00000, 0b01110, 0b00001, 0b01111, 0b10001, 0b01111,
+            ],
+            'b' | 'B' => [
+                0b10000, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b11110,
+            ],
+            'c' | 'C' => [
+                0b00000, 0b00000, 0b01110, 0b10001, 0b10000, 0b10001, 0b01110,
+            ],
+            'd' | 'D' => [
+                0b00001, 0b00001, 0b01111, 0b10001, 0b10001, 0b10001, 0b01111,
+            ],
+            'e' | 'E' => [
+                0b00000, 0b00000, 0b01110, 0b10001, 0b11111, 0b10000, 0b01110,
+            ],
+            'f' | 'F' => [
+                0b00110, 0b01001, 0b01000, 0b11110, 0b01000, 0b01000, 0b01000,
+            ],
+            _ => [0; 7],
+        }
+    }
+
+    fn render_loupe_frame(
+        canvas: &mut PixelCanvas<'_>,
+        metrics: LoupeMetrics,
+        palette: LoupePalette,
+        src: &[u32],
+        center_rgb: (u8, u8, u8),
+        hex: &str,
+        mut wallpaper_pixel: impl FnMut(i32, i32) -> Option<u32>,
+    ) {
+        let width = canvas.w;
+        let LoupeMetrics {
+            cell_px, footer_h, ..
+        } = metrics;
+        let stroke = metrics.pixels(1);
+        canvas.dst.fill(0);
+
+        let grid_px = GRID_CELLS * cell_px;
+        // Flush the grid against the inner frame so it visually fills the loupe.
+        let gx0 = stroke;
+        let gy0 = stroke;
+
+        // Paint each magnified pixel cell with a crisp 1px subtle pixel grid.
+        for cy in 0..GRID_CELLS {
+            for cx in 0..GRID_CELLS {
+                let raw = src[(cy * GRID_CELLS + cx) as usize];
+                let pr = ((raw >> 16) & 0xff) as u8;
+                let pg = ((raw >> 8) & 0xff) as u8;
+                let pb = (raw & 0xff) as u8;
+                let cell_color = premul(pr, pg, pb, 255);
+                let grid_line = premul(
+                    pr.saturating_sub(24),
+                    pg.saturating_sub(24),
+                    pb.saturating_sub(24),
+                    255,
+                );
+                let px_start = gx0 + cx * cell_px;
+                let py_start = gy0 + cy * cell_px;
+                for dy in 0..cell_px {
+                    for dx in 0..cell_px {
+                        let px = px_start + dx;
+                        let py = py_start + dy;
+                        let is_grid = (dx == 0 && cx > 0) || (dy == 0 && cy > 0);
+                        canvas.dst[(py * width + px) as usize] =
+                            if is_grid { grid_line } else { cell_color };
+                    }
+                }
+            }
+        }
+
+        // Highlighted centre reticle over pixel (GRID_HALF, GRID_HALF).
+        let cx0 = gx0 + GRID_HALF * cell_px;
+        let cy0 = gy0 + GRID_HALF * cell_px;
+        canvas.stroke_rect(
+            cx0 - stroke,
+            cy0 - stroke,
+            cell_px + 2 * stroke,
+            cell_px + 2 * stroke,
+            stroke,
+            premul(18, 20, 24, 255),
+        );
+        canvas.stroke_rect(
+            cx0,
+            cy0,
+            cell_px,
+            cell_px,
+            stroke,
+            premul(255, 255, 255, 255),
+        );
+
+        // Continue the same frame beneath the grid, with a single shared divider.
+        let divider_y = gy0 + grid_px;
+        let footer_y = divider_y + stroke;
+        let [r, g, b] = palette.surface;
+        let theme_bg = premul(r, g, b, 255);
+        for y in footer_y..footer_y + footer_h {
+            for x in stroke..width - stroke {
+                canvas.dst[(y * width + x) as usize] = wallpaper_pixel(x, y).unwrap_or(theme_bg);
+            }
+        }
+
+        let inset = metrics.pixels(4);
+        let gap = metrics.pixels(4);
+        let swatch_size = metrics.pixels(12);
+        let font_px = metrics
+            .pixels(2)
+            .min((width - 2 * inset - gap - swatch_size) / (6 * hex.len() as i32))
+            .max(1);
+        let text_w = (hex.len() as i32 * 6 - 1) * font_px;
+        let swatch_x = (width - swatch_size - gap - text_w) / 2;
+        let swatch_y = footer_y + (footer_h - swatch_size) / 2;
+        canvas.fill_rounded_rect(
+            swatch_x,
+            swatch_y,
+            swatch_size,
+            swatch_size,
+            metrics.pixels(3),
+            (center_rgb.0, center_rgb.1, center_rgb.2, 255),
+        );
+
+        let text_x = swatch_x + swatch_size + gap;
+        let text_y = footer_y + (footer_h - 7 * font_px) / 2;
+        canvas.draw_text(text_x, text_y, font_px, hex);
+        let [r, g, b] = palette.border;
+        canvas.finish_frame(metrics.pixels(5), stroke, divider_y, premul(r, g, b, 255));
+    }
+
+    pub fn start(
+        app: &AppHandle,
+        window: &WebviewWindow,
+        palette: LoupePalette,
+        wallpaper: Option<LoupeWallpaper>,
+    ) -> Result<Session, String> {
+        let (outcomes, receiver) = mpsc::channel::<Outcome>();
+        let (ready, readiness) = mpsc::channel::<Result<u32, String>>();
+        let wallpaper = wallpaper.and_then(|image| {
+            let owner = window.hwnd().ok()?.0 as isize;
+            Wallpaper::decode(owner, image)
+        });
+
+        let emitter_app = app.clone();
+        let emitter = thread::Builder::new()
+            .name("color-pick-emit".to_string())
+            .spawn(move || emit_loop(&emitter_app, receiver))
+            .map_err(|error| format!("could not start the colour-picker emitter: {error}"))?;
+
+        let hook_outcomes = outcomes.clone();
+        let thread = thread::Builder::new()
+            .name("color-pick-hook".to_string())
+            .spawn(move || run(hook_outcomes, ready, emitter, palette, wallpaper))
+            .map_err(|error| format!("could not start the mouse hook: {error}"))?;
+
+        match readiness.recv() {
+            Ok(Ok(thread_id)) => Ok(Session { thread, thread_id }),
+            Ok(Err(message)) => {
+                let _ = thread.join();
+                Err(message)
+            }
+            Err(error) => {
+                let _ = thread.join();
+                Err(format!(
+                    "the mouse hook thread stopped before it was ready: {error}"
+                ))
+            }
+        }
+    }
+
+    fn run(
+        outcomes: Sender<Outcome>,
+        ready: Sender<Result<u32, String>>,
+        emitter: JoinHandle<()>,
+        palette: LoupePalette,
+        wallpaper: Option<Wallpaper>,
+    ) {
+        let dc = unsafe { GetDC(None) };
+        if dc.is_invalid() {
+            let _ = ready.send(Err("could not open the screen device context".to_string()));
+            return;
+        }
+
+        let mut magnifier = MagnifierWindow::create(dc, palette, wallpaper);
+        let thread_id = unsafe { GetCurrentThreadId() };
+
+        if let Ok(mut slot) = ACTIVE.lock() {
+            *slot = Some(Arc::new(HookSession {
+                dc: dc.0 as isize,
+                outcomes: outcomes.clone(),
+                thread_id,
+            }));
+        }
+
+        let hook = match unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), None, 0) } {
+            Ok(hook) => hook,
+            Err(error) => {
+                if let Ok(mut slot) = ACTIVE.lock() {
+                    *slot = None;
+                }
+                drop(magnifier);
+                unsafe { ReleaseDC(None, dc) };
+                let _ = ready.send(Err(format!("could not install the mouse hook: {error}")));
+                return;
+            }
+        };
+
+        // Paint the magnifier immediately at the current pointer position.
+        let mut initial_pt = POINT::default();
+        if unsafe { GetCursorPos(&mut initial_pt) }.is_ok() {
+            if let Some(hex) = magnifier
+                .as_mut()
+                .and_then(|loupe| loupe.update(initial_pt.x, initial_pt.y, true))
+            {
+                let _ = outcomes.send(Outcome::Preview(hex));
+            }
+        }
+
+        let timer = unsafe { SetTimer(None, 0, ESCAPE_TICK_MS, None) };
+        let _ = ready.send(Ok(thread_id));
+
+        let mut message = MSG::default();
+        loop {
+            let result = unsafe { GetMessageW(&mut message, None, 0, 0) };
+            if result.0 <= 0 {
+                break;
+            }
+
+            if message.message == WM_APP_UPDATE_LOUPE {
+                if let Ok(latest) = LATEST_CURSOR.lock() {
+                    if let (Some(pos), Some(loupe)) = (*latest, magnifier.as_mut()) {
+                        loupe.update(pos.0, pos.1, false);
+                    }
+                }
+            } else if message.message == WM_TIMER && escape_pressed() {
+                if let Ok(slot) = ACTIVE.lock() {
+                    if let Some(session) = slot.as_ref() {
+                        let _ = session.outcomes.send(Outcome::Cancelled);
+                    }
+                }
+                break;
+            } else {
+                unsafe {
+                    DefWindowProcW(
+                        message.hwnd,
+                        message.message,
+                        message.wParam,
+                        message.lParam,
+                    )
+                };
+            }
+        }
+
+        let _ = unsafe { UnhookWindowsHookEx(hook) };
+        if timer != 0 {
+            let _ = unsafe { KillTimer(None, timer) };
+        }
+        drop(magnifier);
+        unsafe { ReleaseDC(None, dc) };
+
+        if let Ok(mut slot) = ACTIVE.lock() {
+            *slot = None;
+        }
+        drop(outcomes);
+
+        let _ = emitter.join();
+    }
+
+    fn emit_loop(app: &AppHandle, receiver: Receiver<Outcome>) {
+        while let Ok(outcome) = receiver.recv() {
+            match outcome {
+                Outcome::Preview(color) => {
+                    emit(app, COLOR_PICK_PREVIEW_EVENT, ColorPick { color });
+                }
+                Outcome::Picked(color) => {
+                    emit(app, COLOR_PICK_PICKED_EVENT, ColorPick { color });
+                    return;
+                }
+                Outcome::Cancelled => {
+                    emit(app, COLOR_PICK_CANCELLED_EVENT, ());
+                    return;
+                }
+            }
+        }
+    }
+
+    unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        if code < 0 {
+            return unsafe { CallNextHookEx(None, code, wparam, lparam) };
+        }
+
+        let session = ACTIVE
+            .lock()
+            .ok()
+            .and_then(|slot| slot.as_ref().map(Arc::clone));
+
+        let Some(session) = session else {
+            return unsafe { CallNextHookEx(None, code, wparam, lparam) };
+        };
+
+        let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
+        let point: POINT = info.pt;
+
+        match wparam.0 as u32 {
+            WM_MOUSEMOVE => {
+                let now = Instant::now();
+                let mut should_post = false;
+                if let Ok(mut latest) = LATEST_CURSOR.lock() {
+                    let moved = latest.is_none_or(|prev| {
+                        prev.0 != point.x
+                            || prev.1 != point.y
+                            || now.duration_since(prev.2) >= MAGNIFIER_INTERVAL
+                    });
+                    if moved {
+                        *latest = Some((point.x, point.y, now));
+                        should_post = true;
+                    }
+                }
+                if should_post {
+                    let _ = unsafe {
+                        PostThreadMessageW(
+                            session.thread_id,
+                            WM_APP_UPDATE_LOUPE,
+                            WPARAM(0),
+                            LPARAM(0),
+                        )
+                    };
+                }
+                if let Some(color) = read_color(session.dc, point.x, point.y) {
+                    let accepted = GATE
+                        .lock()
+                        .map(|mut gate| gate.accept(&color, now))
+                        .unwrap_or(true);
+
+                    if accepted {
+                        let _ = session.outcomes.send(Outcome::Preview(color));
+                    }
+                }
+            }
+            WM_LBUTTONDOWN => {
+                let verdict = match read_color(session.dc, point.x, point.y) {
+                    Some(color) => Outcome::Picked(color),
+                    None => Outcome::Cancelled,
+                };
+                let _ = session.outcomes.send(verdict);
+                request_exit(session.thread_id);
+                return LRESULT(1);
+            }
+            WM_RBUTTONDOWN => {
+                let _ = session.outcomes.send(Outcome::Cancelled);
+                request_exit(session.thread_id);
+                return LRESULT(1);
+            }
+            _ => {}
+        }
+
+        unsafe { CallNextHookEx(None, code, wparam, lparam) }
+    }
+
+    fn read_color(dc: isize, x: i32, y: i32) -> Option<String> {
+        let pixel = unsafe { GetPixel(HDC(dc as *mut _), x, y) };
+        if pixel.0 == CLR_INVALID {
+            None
+        } else {
+            Some(to_hex(pixel.0))
+        }
+    }
+
+    fn to_hex(pixel: u32) -> String {
+        format!(
+            "#{:02x}{:02x}{:02x}",
+            pixel & 0xff,
+            (pixel >> 8) & 0xff,
+            (pixel >> 16) & 0xff
+        )
+    }
+
+    fn escape_pressed() -> bool {
+        let state = unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) };
+        (state as u16 & 0x8000) != 0
+    }
+
+    fn request_exit(thread_id: u32) {
+        let _ = unsafe { PostThreadMessageW(thread_id, WM_QUIT, WPARAM(0), LPARAM(0)) };
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::{
+            glyph_for_char, place_loupe, premul, render_loupe_frame, to_hex, LoupeMetrics,
+            LoupePalette, PixelCanvas, SampleGate, Wallpaper, WallpaperViewport, GRID_CELLS,
+            GRID_HALF,
+        };
+        use std::time::{Duration, Instant};
+        use windows::Win32::Foundation::RECT;
+
+        #[test]
+        fn formats_colorrefs_in_rgb_order() {
+            assert_eq!(to_hex(0x0000ff), "#ff0000");
+            assert_eq!(to_hex(0x336699), "#996633");
+        }
+
+        #[test]
+        fn gate_reports_a_colour_once() {
+            let mut gate = SampleGate::default();
+            let now = Instant::now();
+            assert!(gate.accept("#102030", now));
+            assert!(!gate.accept("#102030", now + Duration::from_millis(1)));
+            assert!(gate.accept("#102030", now + Duration::from_millis(40)));
+        }
+
+        #[test]
+        fn gate_reports_a_colour_change_at_once() {
+            let mut gate = SampleGate::default();
+            let start = Instant::now();
+            assert!(gate.accept("#000000", start));
+            assert!(gate.accept("#ffffff", start + Duration::from_millis(5)));
+            assert!(!gate.accept("#ffffff", start + Duration::from_millis(8)));
+            assert!(gate.accept("#ffffff", start + Duration::from_millis(30)));
+        }
+
+        #[test]
+        fn flips_loupe_away_from_monitor_edges() {
+            let bounds = RECT {
+                left: 0,
+                top: 0,
+                right: 1920,
+                bottom: 1080,
+            };
+            assert_eq!(place_loupe(100, 100, 150, 180, 22, bounds), (122, 122));
+            assert_eq!(place_loupe(1880, 1040, 150, 180, 22, bounds), (1708, 838));
+        }
+
+        #[test]
+        fn renders_magnifier_pixels_and_hex_glyphs() {
+            let src = vec![0x004091ff_u32; (GRID_CELLS * GRID_CELLS) as usize];
+            let metrics = LoupeMetrics::new(96);
+            let (w, h) = metrics.dimensions();
+            let mut dst = vec![0; (w * h) as usize];
+            let wallpaper = Wallpaper {
+                owner: 0,
+                width: 1,
+                height: 1,
+                pixels: vec![200, 220, 240],
+            };
+            let viewport = WallpaperViewport::new(
+                &wallpaper,
+                RECT {
+                    left: 0,
+                    top: 0,
+                    right: 45,
+                    bottom: h,
+                },
+            );
+            assert_ne!(glyph_for_char('#'), [0; 7]);
+            assert_ne!(glyph_for_char('f'), [0; 7]);
+            let grid_start = metrics.pixels(1);
+            let center = grid_start + metrics.cell_px * GRID_HALF + metrics.cell_px / 2;
+            let divider = grid_start + GRID_CELLS * metrics.cell_px;
+            let dark = LoupePalette {
+                surface: [30, 30, 30],
+                border: [49, 71, 102],
+            };
+            for palette in [LoupePalette::default(), dark] {
+                render_loupe_frame(
+                    &mut PixelCanvas {
+                        dst: &mut dst,
+                        w,
+                        h,
+                    },
+                    metrics,
+                    palette,
+                    &src,
+                    (0x40, 0x91, 0xff),
+                    "#4091ff",
+                    |x, y| viewport.pixel(x, y),
+                );
+                let pixel = |x, y| dst[(y * w + x) as usize];
+                let [r, g, b] = palette.surface;
+                let surface = premul(r, g, b, 255);
+                let [r, g, b] = palette.border;
+                let border = premul(r, g, b, 255);
+                assert_eq!(pixel(center, center), premul(0x40, 0x91, 0xff, 255));
+                assert_eq!(pixel(grid_start, center), premul(0x40, 0x91, 0xff, 255));
+                assert_eq!(pixel(center, divider - 1), premul(0x40, 0x91, 0xff, 255));
+                assert_eq!(pixel(44, h - 5), premul(200, 220, 240, 255));
+                assert_eq!(pixel(45, h - 5), surface);
+                assert_eq!(pixel(center, divider + 1), premul(200, 220, 240, 255));
+                assert_eq!(pixel(0, 0), 0);
+                assert_eq!(pixel(center, 0), border);
+                assert_eq!(pixel(0, center), border);
+                assert_eq!(pixel(w - 1, divider + 5), border);
+                assert!((0..w).all(|x| pixel(x, divider) == border));
+                assert_eq!(pixel(center, h - 1), border);
+            }
+        }
+
+        #[test]
+        fn centers_and_crops_wallpaper_to_the_window() {
+            let wallpaper = Wallpaper {
+                owner: 0,
+                width: 4,
+                height: 1,
+                pixels: vec![255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255],
+            };
+            let viewport = WallpaperViewport::new(
+                &wallpaper,
+                RECT {
+                    left: -20,
+                    top: 10,
+                    right: -16,
+                    bottom: 12,
+                },
+            );
+            assert_eq!(viewport.pixel(-20, 10), Some(premul(0, 255, 0, 255)));
+            assert_eq!(viewport.pixel(-17, 11), Some(premul(0, 0, 255, 255)));
+            assert_eq!(viewport.pixel(-21, 10), None);
+            assert_eq!(viewport.pixel(-16, 10), None);
+        }
+
+        #[test]
+        fn keeps_the_loupe_compact_at_common_display_scales() {
+            assert_eq!(LoupeMetrics::new(96).dimensions(), (80, 101));
+            assert_eq!(LoupeMetrics::new(144).dimensions(), (121, 153));
+            assert_eq!(LoupeMetrics::new(192).dimensions(), (160, 202));
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod platform {
+    use super::{LoupePalette, LoupeWallpaper};
+    use tauri::{AppHandle, WebviewWindow};
+
+    pub struct Session;
+
+    impl Session {
+        pub fn is_finished(&self) -> bool {
+            true
+        }
+
+        pub fn stop(self) {}
+    }
+
+    pub fn start(
+        _app: &AppHandle,
+        _window: &WebviewWindow,
+        _palette: LoupePalette,
+        _wallpaper: Option<LoupeWallpaper>,
+    ) -> Result<Session, String> {
+        Err("Screen colour sampling is unavailable on this platform".to_string())
+    }
+}

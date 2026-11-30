@@ -224,7 +224,14 @@ const sanitizeSchema = {
       'dataFootnoteBackref',
     ],
     code: [...(defaultSchema.attributes?.code || []), 'className', 'class'],
-    span: [...(defaultSchema.attributes?.span || []), 'className', 'class', 'style', 'id'],
+    span: [
+      ...(defaultSchema.attributes?.span || []),
+      'className',
+      'class',
+      'style',
+      'id',
+      'dataMokiColor',
+    ],
     div: [...(defaultSchema.attributes?.div || []), 'className', 'class', 'style'],
     img: [
       ...(defaultSchema.attributes?.img || []),

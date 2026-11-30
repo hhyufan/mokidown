@@ -1,0 +1,227 @@
+@use '../../assets/styles/markdown-block-style' as markdown;
+@use '../../assets/styles/background-popup';
+
+.ft__color-wrap {
+  position: relative;
+}
+
+.ft__color-btn-a {
+  display: inline-block;
+  padding: 0 0.16em;
+  border-radius: 2px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  background: linear-gradient(
+    to bottom,
+    transparent 0% 44%,
+    color-mix(in srgb, var(--moki-dye, #ef4444) 34%, transparent) 44% 96%,
+    transparent 96% 100%
+  );
+  transition: background 0.16s ease;
+}
+
+html[data-theme='dark'] .ft__color-btn-a {
+  background: linear-gradient(
+    to bottom,
+    transparent 0% 44%,
+    color-mix(in srgb, var(--moki-dye, #ef4444) 48%, transparent) 44% 96%,
+    transparent 96% 100%
+  );
+}
+
+.ft__eraser-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: scale(0.65);
+  transform-origin: center;
+  flex-shrink: 0;
+  transition:
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  &--visible {
+    width: 36px;
+    opacity: 1;
+    pointer-events: auto;
+    transform: scale(1);
+  }
+}
+
+.ft__eraser-btn {
+  width: 36px;
+}
+
+@media (max-width: 768px) {
+  .ft__eraser-slot--visible,
+  .ft__eraser-btn {
+    width: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ft__color-btn-a,
+  .ft__eraser-slot {
+    transition: none;
+  }
+}
+
+.ft__color-panel {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 264px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  z-index: 510;
+  color: var(--text);
+  font: 12px/1.5 var(--font-app);
+  user-select: none;
+
+  @include markdown.text-color-brush;
+}
+
+html[data-theme='dark'] .ft__color-panel {
+  @include markdown.text-color-brush-dark;
+}
+
+.ft__color-panel--anchored {
+  position: fixed;
+  inset: auto;
+  transform: none;
+  overflow-y: auto;
+  visibility: hidden;
+}
+
+.ft__color-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ft__color-preview {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ft__color-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-sec);
+  font: 11.5px/1 var(--font-app);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+
+  &:hover {
+    background: var(--hover);
+    border-color: color-mix(in srgb, var(--text) 24%, var(--border));
+    color: var(--text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}
+
+.ft__color-presets {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ft__color-swatch {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  border-radius: 50%;
+  background: var(--swatch-color);
+  cursor: pointer;
+  transition:
+    transform 0.12s ease,
+    box-shadow 0.12s ease;
+
+  &:hover {
+    transform: scale(1.14);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  &.is-active {
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 3.5px var(--swatch-color);
+  }
+}
+
+.ft__color-divider {
+  height: 1px;
+  margin: 10px 0;
+  background: var(--border-light);
+}
+
+.ft__color-apply {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font: 12px/1 var(--font-app);
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+
+  &:hover {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    border-color: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}
+
+body.moki-has-background .ft__color-panel {
+  @include background-popup.image-surface;
+}

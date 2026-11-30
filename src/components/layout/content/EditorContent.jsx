@@ -371,6 +371,8 @@ function EditorContent({ onStartupReady }) {
   const [previewSyncHandle, setPreviewSyncHandle] = useState(null);
   const [splitEditor, setSplitEditor] = useState(null);
   const [foldedRanges, setFoldedRanges] = useState([]);
+  const [monacoTextColor, setMonacoTextColor] = useState(null);
+  const [milkdownTextColor, setMilkdownTextColor] = useState(null);
   const setConfig = useConfigStore((s) => s.setConfig);
   const { triggerAutoSave } = useFileManager();
   const { isMobileLayout } = useResponsiveLayout();
@@ -465,6 +467,11 @@ function EditorContent({ onStartupReady }) {
     (action) => {
       applyMarkdownToolbarAction(showMilkdown ? milkdownRef.current : monacoRef.current, action);
     },
+    [showMilkdown],
+  );
+
+  const getActiveToolbarColor = useCallback(
+    () => (showMilkdown ? milkdownRef.current : monacoRef.current)?.getActiveTextColor?.() ?? null,
     [showMilkdown],
   );
 
@@ -730,6 +737,11 @@ function EditorContent({ onStartupReady }) {
     activeTabMeta?.image || (isSvg && viewMode !== 'edit' && !isSettingsSplit &&
       !(isWebSplit && viewMode === 'split'))
   ));
+  const activeToolbarColor = showMilkdown
+    ? milkdownTextColor
+    : showMonaco
+      ? monacoTextColor
+      : null;
   const [monacoMounted, setMonacoMounted] = useState(false);
   useLayoutEffect(() => {
     if (showMonaco) setMonacoMounted(true);
@@ -936,6 +948,7 @@ function EditorContent({ onStartupReady }) {
               ref={monacoRef}
               className={`editor-content__editor${isSplit ? ' editor-content__editor--half' : ''}`}
               onEditorReady={setSplitEditor}
+              onActiveTextColorChange={setMonacoTextColor}
               onAutoSave={triggerAutoSave}
               appHotkeyHandlers={appHotkeyHandlers}
             />
@@ -973,6 +986,7 @@ function EditorContent({ onStartupReady }) {
                       className="editor-content__preview editor-content__editor--milkdown"
                       onAutoSave={triggerAutoSave}
                       onReady={markEditorReady}
+                      onActiveTextColorChange={setMilkdownTextColor}
                     />
                   )}
                 </Suspense>
@@ -1148,7 +1162,13 @@ function EditorContent({ onStartupReady }) {
       </div>
 
       {/* 浮动工具栏放在工作区外层，避免被内部 `overflow: hidden` 裁切。 */}
-      {!showHistoryDiff && isMarkdown && <FloatingToolbar onInsert={handleToolbarInsert} />}
+      {!showHistoryDiff && isMarkdown && (
+        <FloatingToolbar
+          onInsert={handleToolbarInsert}
+          getActiveColor={getActiveToolbarColor}
+          activeColor={activeToolbarColor}
+        />
+      )}
       {snapshotPayload && snapshotBelongsToTab && <SnapshotOverlay />}
     </main>
   );

@@ -28,6 +28,7 @@ export default function SnapshotModal() {
   const closeSnapshot = useSnapshotStore((s) => s.closeSnapshot);
 
   const backdrop = useSnapshotStore((s) => s.backdrop);
+  const customBackdropColor = useSnapshotStore((s) => s.customBackdropColor);
   const cardTheme = useSnapshotStore((s) => s.cardTheme);
   const padding = useSnapshotStore((s) => s.padding);
   const radius = useSnapshotStore((s) => s.radius);
@@ -93,6 +94,7 @@ export default function SnapshotModal() {
   const prefs = useMemo(
     () => ({
       backdrop,
+      customBackdropColor,
       cardTheme,
       padding,
       radius,
@@ -111,6 +113,7 @@ export default function SnapshotModal() {
     }),
     [
       backdrop,
+      customBackdropColor,
       cardTheme,
       padding,
       radius,
@@ -145,6 +148,7 @@ export default function SnapshotModal() {
     const commonOptions = {
       dark,
       backdrop,
+      customBackdropColor,
       padding,
       radius,
       shadow,
@@ -183,6 +187,7 @@ export default function SnapshotModal() {
     payload,
     dark,
     backdrop,
+    customBackdropColor,
     padding,
     radius,
     shadow,

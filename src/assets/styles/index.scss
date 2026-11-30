@@ -73,11 +73,12 @@
   --text-sec: #6d6d6f;
   --text-dim: #c4c4c6;
   --accent: #4091ff;
+  --moki-control-border-opacity: 24%;
   --code-caret: #526fff;
   --accent-light: #e8f0ff;
   --accent-bg: rgba(64, 145, 255, 0.08);
-  /* 与 Monaco 的 One Light 主题一致（editor.selectionBackground）。 */
-  --selection-bg: #e5e5e6;
+  /* 在白底上接近 One Light 的选中色，同时保留底层背景。 */
+  --selection-bg: #9090963c;
   --hover: #f0f0f2;
   --moki-segmented-rail: var(--hover);
   --moki-segmented-thumb: var(--surface);
@@ -107,6 +108,7 @@ html[data-theme='dark'] {
   --text-sec: rgb(152, 152, 157);
   --text-dim: rgb(99, 99, 102);
   --accent: #5a9fff;
+  --moki-control-border-opacity: 32%;
   --code-caret: #528bff;
   --accent-light: rgba(90, 159, 255, 0.15);
   --accent-bg: rgba(90, 159, 255, 0.08);
@@ -250,10 +252,7 @@ body {
   font-family: var(--font-app);
 }
 
-/*
- * 文本选中色跟随 Monaco 主题（One Light #E5E5E6 / One Dark Pro #67769660），
- * 否则 Markdown 正文、控制台等 DOM 文本会沿用浏览器默认的蓝色高亮。
- */
+/* DOM 文本和 Monaco 共用深浅主题的半透明选中色。 */
 ::selection {
   background: var(--selection-bg);
 }
