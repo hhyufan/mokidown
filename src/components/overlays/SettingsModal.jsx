@@ -707,17 +707,18 @@ function SettingsPage({ side = false }) {
               {activeNav === 'appearance' && (
                 <div className="settings-section">
                   <MokiSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
-                  <BackgroundSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
+                  <SettingGroup label={t('settings.group.display')} />
                   <SettingRow
                     label={t('settings.appearance.componentBorders')}
                     desc={t('settings.appearance.componentBordersDesc')}
                   >
                     <Switch
                       aria-label={t('settings.appearance.componentBorders')}
-                      checked={config.componentBorders !== false}
+                      checked={config.componentBorders === true}
                       onChange={(checked) => handleChange('componentBorders', checked)}
                     />
                   </SettingRow>
+                  <BackgroundSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
                   {/* 主题切换统一由上面的 Moki 卡片区承担；这里曾有一份 Light/Dark 单选，
                     两处改的是同一个 store，属于重复入口，已移除。 */}
                 </div>

@@ -103,7 +103,7 @@ const getViewportPopupContainer = () => document.body;
 export default function ThemedConfigProvider({ children }) {
   const theme = useThemeStore((s) => s.theme);
   const language = useConfigStore((s) => s.language);
-  const componentBorders = useConfigStore((s) => s.componentBorders !== false);
+  const componentBorders = useConfigStore((s) => s.componentBorders === true);
   // 背景模式：antd 组件不读应用的 CSS 变量，它们的底色是下面 buildTokens 读一次值后
   // 烘焙进 CSS-in-JS 的。所以要让它透，只能在这里改令牌，改 CSS 变量对它无效。
   const hasBackground = useConfigStore(hasWorkspaceBackground);

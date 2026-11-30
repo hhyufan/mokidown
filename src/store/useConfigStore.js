@@ -83,7 +83,7 @@ const useConfigStore = create(
       defaultBackgroundEnabled: false,
       defaultBackgroundTransparency: DEFAULT_BACKGROUND_TRANSPARENCY,
       backgroundTransparency: { dark: 80, light: 80 },
-      componentBorders: true,
+      componentBorders: false,
       mokiDisplay: 'welcome',
       // 是否用 Moki 形象徽章替换界面左上角的 M 图标。纯外观偏好，默认关闭。
       autoSave: true,

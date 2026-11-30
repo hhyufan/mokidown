@@ -265,13 +265,16 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     const borderSetting = page.getByRole('switch', { name: 'Show decorative borders' });
     const invisibleBorder = 'rgba(0, 0, 0, 0)';
-    await expect(borderSetting).toBeChecked();
+    await expect(borderSetting).not.toBeChecked();
     const backgroundPreview = page.locator('.setting-background__preview');
-    await expect(backgroundPreview).toHaveCSS('border-top-color', fieldBorder);
-    await borderSetting.click();
     await expect(nav).toHaveCSS('border-top-color', invisibleBorder);
     await expect(backgroundPreview).toHaveCSS('border-top-color', invisibleBorder);
     await expect(titleSearch).toHaveCSS('border-top-color', fieldBorder);
+    await borderSetting.click();
+    await expect(borderSetting).toBeChecked();
+    await expect(nav).toHaveCSS('border-top-color', fieldBorder);
+    await expect(backgroundPreview).toHaveCSS('border-top-color', fieldBorder);
+    await borderSetting.click();
     await expect(page.getByRole('button', { name: 'Choose image' })).toHaveCSS('border-top-color', fieldBorder);
 
     await page.getByRole('button', { name: 'Plugins', exact: true }).click();
