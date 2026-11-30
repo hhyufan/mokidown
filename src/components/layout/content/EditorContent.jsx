@@ -32,6 +32,7 @@ import { useResponsiveLayout } from '@hooks/useResponsiveLayout';
 import usePreviewFrame from '@hooks/usePreviewFrame';
 import { startContentTransition } from '@hooks/useContentTransition';
 import { lazyWithRetry } from '@utils/lazyWithRetry';
+import { hasWorkspaceBackground } from '@utils/workspaceBackground';
 import {
   HtmlFilePreview, MarkdownPreview, MediaFilePreview, MilkdownEditor, SettingsPage, TreeEditor, loadHistoryDiffView,
 } from '@utils/editorRendererBoot';
@@ -55,9 +56,7 @@ const loadSnapshotModal = () => import('@components/overlays/SnapshotModal');
 import WebPageView from '@components/editor/WebPageView';
 
 function PluginDocsPage({ title }) {
-  const backgroundOn = useConfigStore((state) =>
-    Boolean(state.backgroundEnabled && state.backgroundImage),
-  );
+  const backgroundOn = useConfigStore(hasWorkspaceBackground);
   const frameRef = useRef(null);
   const { syncFrameTheme, wallpaperProps } = usePreviewFrame(frameRef, { transparent: true });
   const url = new URL(`${import.meta.env.BASE_URL}docs/plugins/index.html`, document.baseURI);

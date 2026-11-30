@@ -2,6 +2,7 @@ import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
 import useEditorStore from '@store/useEditorStore';
 import { normalizeMarkdownPairSettings } from '@utils/markdownPairs';
+import { normalizeDefaultBackgroundTransparency } from '@utils/workspaceBackground';
 
 import i18n from '../i18n';
 
@@ -69,6 +70,8 @@ export function getLocalSettingsSnapshot({ includeDeviceLocal = false } = {}) {
     snapshot.backgroundImage = config.backgroundImage || '';
     snapshot.backgroundImageName = config.backgroundImageName || '';
     snapshot.backgroundEnabled = config.backgroundEnabled === true;
+    snapshot.defaultBackgroundEnabled = config.defaultBackgroundEnabled === true;
+    snapshot.defaultBackgroundTransparency = { ...config.defaultBackgroundTransparency };
     snapshot.backgroundTransparency = { ...config.backgroundTransparency };
     snapshot.hotkeys = { ...config.hotkeys };
     snapshot.restoreLastSession = config.restoreLastSession !== false;
@@ -182,6 +185,17 @@ export function applySettingsSnapshot(snapshot = {}, { includeDeviceLocal = true
               : {}),
             ...(typeof snapshot.backgroundEnabled === 'boolean'
               ? { backgroundEnabled: snapshot.backgroundEnabled }
+              : {}),
+            ...(typeof snapshot.defaultBackgroundEnabled === 'boolean' ||
+            typeof snapshot.backgroundImage === 'string'
+              ? { defaultBackgroundEnabled: snapshot.defaultBackgroundEnabled === true }
+              : {}),
+            ...(Object.hasOwn(snapshot, 'defaultBackgroundTransparency')
+              ? {
+                  defaultBackgroundTransparency: normalizeDefaultBackgroundTransparency(
+                    snapshot.defaultBackgroundTransparency,
+                  ),
+                }
               : {}),
             ...(snapshot.backgroundTransparency &&
             typeof snapshot.backgroundTransparency === 'object'

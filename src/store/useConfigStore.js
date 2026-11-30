@@ -9,6 +9,10 @@ import { readInitialLanguage } from '@/i18n/language';
 import { DEFAULT_HOTKEYS, HOTKEY_ACTION_MAP, conflictingHotkey, resolveHotkeys } from '@/configs/hotkeys';
 import { validateKeybinding } from '@utils/keybinding';
 import { normalizeMarkdownPairSettings } from '@utils/markdownPairs';
+import {
+  DEFAULT_BACKGROUND_TRANSPARENCY,
+  normalizeDefaultBackgroundTransparency,
+} from '@utils/workspaceBackground';
 
 const DEVICE_LOCAL_CONFIG_KEYS = new Set([
   'workspacePath',
@@ -22,7 +26,10 @@ const DEVICE_LOCAL_CONFIG_KEYS = new Set([
   'backgroundImage',
   'backgroundImageName',
   'backgroundEnabled',
+  'defaultBackgroundEnabled',
+  'defaultBackgroundTransparency',
   'backgroundTransparency',
+  'componentBorders',
   // 键位取决于本机键盘布局与外接键盘，跨设备同步会把别人机器上的手感带过来。
   'hotkeys',
   'restoreLastSession',
@@ -73,7 +80,10 @@ const useConfigStore = create(
       backgroundImage: '',
       backgroundImageName: '',
       backgroundEnabled: false,
+      defaultBackgroundEnabled: false,
+      defaultBackgroundTransparency: DEFAULT_BACKGROUND_TRANSPARENCY,
       backgroundTransparency: { dark: 80, light: 80 },
+      componentBorders: true,
       mokiDisplay: 'welcome',
       // 是否用 Moki 形象徽章替换界面左上角的 M 图标。纯外观偏好，默认关闭。
       autoSave: true,
@@ -199,6 +209,9 @@ const useConfigStore = create(
         // 键位表补齐缺失动作、剔除已下线的动作 id：旧版本遗留的数据不该让
         // “未绑定”或幽灵动作进入设置界面。
         merged.hotkeys = resolveHotkeys(persisted?.hotkeys);
+        merged.defaultBackgroundTransparency = normalizeDefaultBackgroundTransparency(
+          persisted?.defaultBackgroundTransparency,
+        );
         merged.associatedOpenMode = merged.associatedOpenMode === 'reader' ? 'reader' : 'editor';
         Object.assign(merged, normalizeMarkdownPairSettings(persisted || {}, current));
         return merged;

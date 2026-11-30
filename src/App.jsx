@@ -46,6 +46,7 @@ import { useViewportInsets } from '@hooks/useViewportInsets';
 import { useBackgroundImage } from '@hooks/useBackgroundImage';
 import { useBackgroundSurfaces } from '@hooks/useBackgroundSurfaces';
 import { getBackgroundTransparency } from '@utils/backgroundImage';
+import { hasWorkspaceBackground, selectBackgroundTransparency } from '@utils/workspaceBackground';
 import { disableNativeContextMenu } from '@utils/nativeContextMenu';
 import { createFullscreenController } from '@utils/windowFullscreen';
 
@@ -140,8 +141,8 @@ function App({ skipCliArgs = false, onStartupReady }) {
 
   const autoSave = useConfigStore((s) => s.autoSave);
 
-  const backgroundEnabled = useConfigStore((s) => s.backgroundEnabled);
-  const backgroundTransparency = useConfigStore((s) => s.backgroundTransparency);
+  const backgroundConfigured = useConfigStore(hasWorkspaceBackground);
+  const backgroundTransparency = useConfigStore(selectBackgroundTransparency);
   const theme = useThemeStore((s) => s.theme);
   const indentRainbowEnabled = useConfigStore((s) => s.indentRainbowEnabled);
   const indentRainbowStyle = useConfigStore((s) => s.indentRainbowStyle);
@@ -150,9 +151,8 @@ function App({ skipCliArgs = false, onStartupReady }) {
       ? indentRainbowStyle || 'surface'
       : 'off';
   }, [indentRainbowEnabled, indentRainbowStyle]);
-  const backgroundId = useConfigStore((s) => s.backgroundImage);
   const { url: backgroundUrl, error: backgroundError } = useBackgroundImage();
-  const hasBackground = backgroundEnabled && Boolean(backgroundUrl);
+  const hasBackground = Boolean(backgroundUrl);
   useBackgroundSurfaces({
     enabled: hasBackground,
     imageUrl: backgroundUrl,
@@ -464,7 +464,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
   const startupInputsReady =
     cliReady && recoveryReady && settingsReady && directoryReady &&
     (!recoveryDrafts.length || recoveryDialogReady) &&
-    (!backgroundEnabled || !backgroundId || backgroundUrl || backgroundError);
+    (!backgroundConfigured || backgroundUrl || backgroundError);
 
   useEffect(() => {
     if (!window.__TAURI_INTERNALS__ || isAndroid) return undefined;

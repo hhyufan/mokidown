@@ -5,6 +5,11 @@ import useNotificationStore from '@store/useNotificationStore';
 import useSnapshotStore from '@store/useSnapshotStore';
 import useThemeStore from '@store/useThemeStore';
 import { getBackgroundTransparency, readBackgroundImage } from '@utils/backgroundImage';
+import {
+  getDefaultBackgroundUrl,
+  hasWorkspaceBackground,
+  selectBackgroundTransparency,
+} from '@utils/workspaceBackground';
 import { getBuffer } from '@utils/editorBuffer';
 import { getFileLanguage } from '@utils/fileLanguage';
 import { selectedMarkdownHtml, selectedRange, selectionElement } from '@utils/markdownSelection';
@@ -317,21 +322,26 @@ export function captureActiveEditorSnapshot() {
 async function resolveActiveAppBackground(dark, enabled) {
   if (!enabled) return { option: null, cleanup: () => {} };
   const config = useConfigStore.getState();
-  if (!config.backgroundEnabled || !config.backgroundImage) {
+  if (!hasWorkspaceBackground(config)) {
     return { option: null, cleanup: () => {} };
   }
   let objectUrl = null;
+  const theme = dark ? 'dark' : 'light';
   try {
-    const blob = await readBackgroundImage(config.backgroundImage);
-    if (!blob) return { option: null, cleanup: () => {} };
-    objectUrl = URL.createObjectURL(blob);
+    let imageUrl = getDefaultBackgroundUrl(config, theme);
+    if (!imageUrl) {
+      const blob = await readBackgroundImage(config.backgroundImage);
+      if (!blob) return { option: null, cleanup: () => {} };
+      objectUrl = URL.createObjectURL(blob);
+      imageUrl = objectUrl;
+    }
     const transparency = getBackgroundTransparency(
-      config.backgroundTransparency,
-      dark ? 'dark' : 'light',
+      selectBackgroundTransparency(config),
+      theme,
     );
     return {
       option: {
-        imageUrl: objectUrl,
+        imageUrl,
         opacity: (100 - transparency) / 100,
         transparency,
       },

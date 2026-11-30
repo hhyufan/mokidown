@@ -20,6 +20,7 @@ import useThemeStore from '@store/useThemeStore';
 import { useBackgroundImage } from '@hooks/useBackgroundImage';
 import { useBackgroundSurfaces } from '@hooks/useBackgroundSurfaces';
 import { getBackgroundTransparency } from '@utils/backgroundImage';
+import { selectBackgroundTransparency } from '@utils/workspaceBackground';
 import { buildReaderZoomUpdate } from '@/services/readerZoom';
 import ReadOnlyMarkdown from '@components/editor/ReadOnlyMarkdown';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
@@ -131,10 +132,10 @@ export function ReaderWindow({
   const dark = theme === 'dark';
   const isMarkdown = /\.(md|markdown|mdown|mdwn|mkd|mkdn|mdx)$/i.test(documentInfo.name);
   const native = Boolean(window.__TAURI_INTERNALS__);
-  const { url: localBackgroundUrl } = useBackgroundImage();
+  const { url: localBackgroundUrl } = useBackgroundImage({ enabled: !backgroundManaged });
   const backgroundUrl = backgroundManaged ? sharedBackgroundUrl : localBackgroundUrl;
   const hasBackground =
-    (!opening || Boolean(prepared)) && config.backgroundEnabled && Boolean(backgroundUrl);
+    (!opening || Boolean(prepared)) && Boolean(backgroundUrl);
   const fontSize = config.previewZoomSync ? config.fontSize : config.previewFontSize;
   const lineHeight = config.previewZoomSync ? config.lineHeight : config.previewLineHeight;
 
@@ -446,7 +447,7 @@ export function ReaderWindow({
           ? {
               '--moki-background-image': `url(${JSON.stringify(backgroundUrl)})`,
               '--moki-background-opacity':
-                (100 - getBackgroundTransparency(config.backgroundTransparency, theme)) / 100,
+                (100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100,
             }
           : {}),
         ...(preview
@@ -465,7 +466,7 @@ export function ReaderWindow({
         <ReaderBackground
           enabled={hasBackground}
           imageUrl={backgroundUrl}
-          opacity={(100 - getBackgroundTransparency(config.backgroundTransparency, theme)) / 100}
+          opacity={(100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100}
         />
       )}
       <header className="reader__header">
@@ -649,9 +650,9 @@ export function ReaderHost({ document: initialDocument }) {
   return (
     <>
       <ReaderBackground
-        enabled={config.backgroundEnabled && Boolean(backgroundUrl)}
+        enabled={Boolean(backgroundUrl)}
         imageUrl={backgroundUrl}
-        opacity={(100 - getBackgroundTransparency(config.backgroundTransparency, theme)) / 100}
+        opacity={(100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100}
       />
       {[session, pending].filter(Boolean).map((item) => (
         <ReaderWindow

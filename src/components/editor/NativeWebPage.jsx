@@ -7,6 +7,11 @@ import useThemeStore from '@store/useThemeStore';
 import { invoke } from '@utils/tauriInvoke';
 import { openExternal } from '@utils/tauriApi';
 import { getBackgroundTransparency, readBackgroundImage } from '@utils/backgroundImage';
+import {
+  getCustomBackgroundId,
+  getDefaultBackgroundUrl,
+  selectBackgroundTransparency,
+} from '@utils/workspaceBackground';
 import { MONACO_POPUPS } from '@hooks/useBackgroundSurfaces';
 
 // A sibling HWND sits above DOM content. Hide it while an editor popup covers its area.
@@ -29,30 +34,42 @@ const OVERLAYS = [
 const LOAD_TIMEOUT_MS = 25000;
 let wallpaperCache;
 
-function previewWallpaper(id) {
-  if (wallpaperCache?.id === id) return wallpaperCache.image;
-  const image = readBackgroundImage(id).then(async (blob) => {
-    if (!blob) return null;
-    const bitmap = await createImageBitmap(blob);
-    try {
-      const scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const encoded = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9));
-      if (!encoded) return null;
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(',')[1]);
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(encoded);
-      });
-    } finally {
-      bitmap.close();
-    }
+function encodeWallpaper(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
   });
-  wallpaperCache = { id, image };
+}
+
+async function loadPreviewWallpaper(id, defaultUrl) {
+  if (defaultUrl) {
+    const response = await fetch(defaultUrl);
+    if (!response.ok) throw new Error(`Could not load wallpaper: ${response.status}`);
+    return encodeWallpaper(await response.blob());
+  }
+  const blob = await readBackgroundImage(id);
+  if (!blob) return null;
+  const bitmap = await createImageBitmap(blob);
+  try {
+    const scale = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const encoded = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9));
+    return encoded ? encodeWallpaper(encoded) : null;
+  } finally {
+    bitmap.close();
+  }
+}
+
+function previewWallpaper(id, defaultUrl) {
+  const key = defaultUrl ? `default:${defaultUrl}` : `custom:${id}`;
+  if (wallpaperCache?.key === key) return wallpaperCache.image;
+  const image = loadPreviewWallpaper(id, defaultUrl);
+  wallpaperCache = { key, image };
   void image.catch(() => {
     if (wallpaperCache?.image === image) wallpaperCache = null;
   });
@@ -130,12 +147,15 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
   const request = useRef(null);
   request.current = { url, revision, reload };
   const [attempt, setAttempt] = useState(0);
-  const wallpaperId = useConfigStore(
-    (state) => (state.backgroundEnabled && state.backgroundImage) || null,
-  );
-  const wallpaperEnabled = Boolean(wallpaperId);
-  const transparency = useConfigStore((state) => state.backgroundTransparency);
   const darkTheme = useThemeStore((state) => state.theme === 'dark');
+  const wallpaperId = useConfigStore((state) =>
+    state.backgroundEnabled ? getCustomBackgroundId(state) : '',
+  );
+  const defaultUrl = useConfigStore((state) =>
+    state.backgroundEnabled ? getDefaultBackgroundUrl(state, darkTheme ? 'dark' : 'light') : undefined,
+  );
+  const wallpaperEnabled = Boolean(wallpaperId || defaultUrl);
+  const transparency = useConfigStore(selectBackgroundTransparency);
   const appearance = useRef(null);
   appearance.current = {
     enabled: wallpaperEnabled,
@@ -335,10 +355,10 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
   useEffect(() => {
     const session = activeSession.current;
     if (!session) return undefined;
-    if (!wallpaperId && !session.wallpaperRequested) return undefined;
-    session.wallpaperRequested = Boolean(wallpaperId);
+    if (!wallpaperEnabled && !session.wallpaperRequested) return undefined;
+    session.wallpaperRequested = wallpaperEnabled;
     let cancelled = false;
-    const image = wallpaperId ? previewWallpaper(wallpaperId) : Promise.resolve(null);
+    const image = wallpaperEnabled ? previewWallpaper(wallpaperId, defaultUrl) : Promise.resolve(null);
     void Promise.all([session.opening, image])
       .then(([, data]) => {
         if (!cancelled)
@@ -351,7 +371,7 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
     return () => {
       cancelled = true;
     };
-  }, [attempt, wallpaperId]);
+  }, [attempt, defaultUrl, wallpaperEnabled, wallpaperId]);
 
   return (
     <div className="web-page__viewport web-page__native preview-wallpaper" ref={viewport}>

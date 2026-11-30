@@ -14,6 +14,7 @@ import {
   saveBackgroundImage,
   validateBackgroundImage,
 } from '@utils/backgroundImage';
+import { selectBackgroundTransparency } from '@utils/workspaceBackground';
 
 const IMAGE_TYPES = {
   png: 'image/png',
@@ -31,7 +32,7 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
   const config = useConfigStore();
   const theme = useThemeStore((state) => state.theme);
   const notify = useNotificationStore((state) => state.notify);
-  const { url, error } = useBackgroundImage();
+  const { url, error } = useBackgroundImage({ preview: true });
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
 
@@ -41,7 +42,12 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
     const previous = useConfigStore.getState().backgroundImage;
     try {
       config.loadConfig(
-        { backgroundImage: id, backgroundImageName: name, backgroundEnabled: true },
+        {
+          backgroundImage: id,
+          backgroundImageName: name,
+          backgroundEnabled: true,
+          defaultBackgroundEnabled: false,
+        },
         { updatedAt: Date.now() },
       );
     } catch (failure) {
@@ -91,7 +97,11 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
   async function removeImage() {
     const id = config.backgroundImage;
     config.loadConfig(
-      { backgroundImage: '', backgroundImageName: '', backgroundEnabled: false },
+      {
+        backgroundImage: '',
+        backgroundImageName: '',
+        backgroundEnabled: config.defaultBackgroundEnabled && config.backgroundEnabled,
+      },
       { updatedAt: Date.now() },
     );
     await deleteBackgroundImage(id).catch(() => {});
@@ -109,6 +119,20 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
           checked={config.backgroundEnabled}
           disabled={busy}
           onChange={(checked) => config.setConfig('backgroundEnabled', checked)}
+        />
+      </SettingRow>
+      <SettingRow
+        label={t('settings.background.default')}
+        desc={t('settings.background.defaultDesc')}
+      >
+        <Switch
+          aria-label={t('settings.background.default')}
+          checked={config.defaultBackgroundEnabled}
+          disabled={busy}
+          onChange={(checked) => config.loadConfig(
+            { defaultBackgroundEnabled: checked, ...(checked && { backgroundEnabled: true }) },
+            { updatedAt: Date.now() },
+          )}
         />
       </SettingRow>
       <SettingRow
@@ -139,7 +163,7 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
           {t('settings.background.error')}
         </div>
       )}
-      {config.backgroundEnabled && (
+      {config.backgroundEnabled && !config.defaultBackgroundEnabled && (
         <>
           {['light', 'dark'].map((mode) => (
             <SettingRow
@@ -175,7 +199,7 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
             alt={t('settings.background.preview')}
             style={{
               opacity: config.backgroundEnabled
-                ? (100 - getBackgroundTransparency(config.backgroundTransparency, theme)) / 100
+                ? (100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100
                 : 0,
             }}
           />

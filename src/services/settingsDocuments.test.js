@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import useConfigStore from '@store/useConfigStore';
 import useLspStore from '@store/useLspStore';
+import { getLocalSettingsSnapshot } from '@utils/settingsSnapshot';
 import {
   getImageHostRule,
   loadSettingsDocument,
@@ -64,4 +65,26 @@ it('recognizes settings documents by path after restore or folder open', () => {
     'localSettings',
   );
   expect(settingsDocumentKind('C:\\work\\notes\\image-host.jsonc')).toBeUndefined();
+});
+
+it('applies default wallpaper transparency from the local settings document', async () => {
+  vi.stubGlobal('__TAURI_INTERNALS__', {});
+  const path = 'C:\\settings\\local-settings.jsonc';
+  invoke.mockImplementation(async (_command, { seed }) => ({ path, content: seed }));
+  const file = await loadSettingsDocument('localSettings');
+  expect(JSON.parse(file.content).defaultBackgroundTransparency).toEqual({ light: 40, dark: 40 });
+
+  const publish = prepareSettingsDocumentSave(path, `{
+    "defaultBackgroundEnabled": true,
+    "defaultBackgroundTransparency": { "light": 0, "dark": 85 },
+    "backgroundTransparency": { "light": 22, "dark": 70 }
+  }`);
+  publish();
+  expect(getLocalSettingsSnapshot({ includeDeviceLocal: true })).toMatchObject({
+    defaultBackgroundEnabled: true,
+    defaultBackgroundTransparency: { light: 0, dark: 85 },
+    backgroundTransparency: { light: 22, dark: 70 },
+  });
+  expect(getLocalSettingsSnapshot()).not.toHaveProperty('defaultBackgroundTransparency');
+  expect(getLocalSettingsSnapshot()).not.toHaveProperty('defaultBackgroundEnabled');
 });

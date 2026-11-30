@@ -50,6 +50,8 @@ beforeEach(() => {
     backgroundImage: '',
     backgroundImageName: '',
     backgroundEnabled: false,
+    defaultBackgroundEnabled: false,
+    defaultBackgroundTransparency: { light: 40, dark: 40 },
     backgroundTransparency: { light: 80, dark: 80 },
   });
   vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() });
@@ -316,6 +318,45 @@ it('keeps the previous background if an image cannot be decoded', async () => {
   expect(useConfigStore.getState().backgroundImage).toBe('previous');
   expect(saveBackgroundImage).not.toHaveBeenCalled();
   expect(deleteBackgroundImage).not.toHaveBeenCalled();
+});
+
+it('uses one background source at a time and preserves the selection when hidden', async () => {
+  window.__TAURI_INTERNALS__ = {};
+  open.mockResolvedValue('C:\\replacement.png');
+  readFile.mockResolvedValue(new Uint8Array([1]));
+  useConfigStore.setState({ backgroundImage: 'saved-image', backgroundImageName: 'saved.png' });
+  await act(async () => render(<SettingsModal open onClose={vi.fn()} />));
+  fireEvent.click(screen.getByRole('button', { name: '外观' }));
+  const preset = screen.getByRole('switch', { name: '使用默认背景' });
+  const master = screen.getByRole('switch', { name: '启用背景图片' });
+  const image = () => screen.getByRole('img', { name: '背景预览' });
+
+  fireEvent.click(preset);
+  expect(preset).toBeChecked();
+  expect(master).toBeChecked();
+  expect(image()).toHaveAttribute('src', expect.stringContaining('mokidown-light.webp'));
+  expect(image()).toHaveStyle({ opacity: '0.6' });
+  expect(screen.queryByRole('slider', { name: '浅色主题背景透明度' })).toBeNull();
+  expect(useConfigStore.getState().backgroundImage).toBe('saved-image');
+  act(() => useThemeStore.getState().setTheme('dark'));
+  expect(image()).toHaveAttribute('src', expect.stringContaining('mokidown-dark.webp'));
+  expect(image()).toHaveStyle({ opacity: '0.6' });
+
+  fireEvent.click(master);
+  expect(preset).toBeChecked();
+  expect(image()).toHaveStyle({ opacity: '0' });
+  fireEvent.click(master);
+  expect(image()).toHaveStyle({ opacity: '0.6' });
+  fireEvent.click(preset);
+  await waitFor(() => expect(image()).toHaveAttribute('src', 'blob:preview'));
+  expect(image()).toHaveStyle({ opacity: '0.2' });
+  expect(screen.getByRole('slider', { name: '深色主题背景透明度' })).toBeVisible();
+
+  fireEvent.click(preset);
+  fireEvent.click(screen.getByRole('button', { name: '选择图片' }));
+  await waitFor(() => expect(preset).not.toBeChecked());
+  expect(useConfigStore.getState().backgroundImage).toBe('new-image');
+  await waitFor(() => expect(image()).toHaveAttribute('src', 'blob:preview'));
 });
 
 it('uses one switch to control whether the character shows', async () => {

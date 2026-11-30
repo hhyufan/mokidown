@@ -3,14 +3,15 @@ import useConfigStore from '@store/useConfigStore';
 import useEditorStore from '@store/useEditorStore';
 import useThemeStore from '@store/useThemeStore';
 import { getBackgroundTransparency } from '@utils/backgroundImage';
+import { hasWorkspaceBackground, selectBackgroundTransparency } from '@utils/workspaceBackground';
 import bridgeScript from '@utils/previewFrameBridge.js?raw';
 
 export { bridgeScript as previewFrameBridgeScript };
 
 /** Theme handshake works across origins; direct installation is a web fallback. */
 export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transparent = true } = {}) {
-  const enabled = useConfigStore((state) => transparent && Boolean(state.backgroundEnabled && state.backgroundImage));
-  const transparency = useConfigStore((state) => state.backgroundTransparency);
+  const enabled = useConfigStore((state) => transparent && hasWorkspaceBackground(state));
+  const transparency = useConfigStore(selectBackgroundTransparency);
   const captureLinks = useConfigStore((state) => state.openLinksInEditor === true);
   const editorTheme = useThemeStore((state) => state.theme);
   const callbacks = useRef(null);

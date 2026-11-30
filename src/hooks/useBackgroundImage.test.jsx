@@ -10,7 +10,7 @@ const revokeUrl = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('URL', { createObjectURL: createUrl, revokeObjectURL: revokeUrl });
-  useConfigStore.setState({ backgroundImage: '' });
+  useConfigStore.setState({ backgroundImage: '', backgroundEnabled: true, defaultBackgroundEnabled: false });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
