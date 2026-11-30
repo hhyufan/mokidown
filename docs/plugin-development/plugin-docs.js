@@ -1,7 +1,13 @@
 (function () {
   const root = document.documentElement;
+  if (new URLSearchParams(location.search).get('transparent') === '1') root.dataset.embedded = 'true';
   const themeButton = document.getElementById('theme-toggle');
-  const setTheme = (theme) => { root.dataset.theme = theme; themeButton.setAttribute('aria-pressed', String(theme === 'dark')); };
+  const reportScheme = () => {
+    if (window.parent === window) return;
+    const theme = root.dataset.theme === 'dark' ? 'dark' : 'light';
+    window.parent.postMessage({ type: 'mokidown:preview-scheme', theme, scheme: theme }, '*');
+  };
+  const setTheme = (theme) => { root.dataset.theme = theme; themeButton.setAttribute('aria-pressed', String(theme === 'dark')); reportScheme(); };
   let initialTheme = new URLSearchParams(location.search).get('theme');
   if (!initialTheme) {
     try { initialTheme = localStorage.getItem('mokidown-home-theme'); } catch { /* Storage is optional. */ }
