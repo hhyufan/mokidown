@@ -331,6 +331,7 @@ export function SnapshotControlsPanel({
               allowAlpha
               value={customBackdropColor}
               presets={TEXT_COLOR_PRESETS}
+              previewOnPick
               className={activeBackdrop === 'custom' ? 'is-active-backdrop' : undefined}
               onChange={(color) => {
                 onPrefChange('customBackdropColor', color);

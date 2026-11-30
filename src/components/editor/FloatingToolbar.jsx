@@ -189,6 +189,13 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
     [runAction],
   );
 
+  const previewTextColor = useCallback((rawColor) => {
+    const normalized = normalizeTextColor(rawColor, true);
+    if (!normalized) return;
+    setLastColor(normalized);
+    setPickerColor(normalized);
+  }, []);
+
   const clearTextColor = useCallback(() => {
     runAction({
       type: 'insert',
@@ -424,6 +431,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
               getBounds={bounds}
               initialColor={pickerColor}
               onApply={applyTextColor}
+              onPreview={previewTextColor}
               onClear={clearTextColor}
               onClose={() => setColorOpen(false)}
             />

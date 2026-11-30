@@ -13,6 +13,7 @@ describe('window drag exclusions', () => {
   it.each([
     'moki-color-picker__panel',
     'moki-color-picker__popover',
+    'monaco-color-popover',
     'ft__color-panel',
   ])('does not start a window drag from .%s', (className) => {
     expect(isWindowDragExcluded(nestedTarget(className))).toBe(true);

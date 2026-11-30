@@ -41,6 +41,8 @@ import MilkdownTooltips from '@components/editor/MilkdownTooltips';
 import MonacoContextMenu from '@components/editor/MonacoContextMenu';
 import { monacoEditingCommands, pasteMonacoClipboard } from '@components/editor/monacoImagePaste';
 import { bindMonacoBase64Folds } from '@components/editor/monacoBase64Folds';
+import { attachMonacoColorDecorations } from '@components/editor/monacoColorDecorations';
+import MonacoColorPopover from '@components/editor/MonacoColorPopover';
 import '@components/editor/monaco-editor.scss';
 import { handleEditingShortcut } from '@utils/basicEditingShortcuts';
 import { matchesHotkey, replacedHotkey } from '@hooks/useHotkeys';
@@ -126,6 +128,7 @@ function MonacoHistoryDiff({
   const diffRef = useRef(null);
   const contextEditorRef = useRef(null);
   const [contextMenu, setContextMenu] = useState(null);
+  const [colorPick, setColorPick] = useState(null);
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const originalModelRef = useRef(null);
   const modifiedModelRef = useRef(null);
@@ -233,6 +236,14 @@ function MonacoHistoryDiff({
         for (const editor of [originalEditor, modifiedEditor]) {
           listeners.push({ dispose: bindMonacoBase64Folds(editor, monaco) });
         }
+        listeners.push(
+          attachMonacoColorDecorations(monaco, originalEditor, null, { interactive: false }),
+        );
+        listeners.push(
+          attachMonacoColorDecorations(monaco, modifiedEditor, setColorPick, {
+            interactive: () => !latestRef.current.busy,
+          }),
+        );
         listeners.push({ dispose: watchMonacoFonts(monaco) });
         modifiedEditor.updateOptions?.({ contextmenu: false });
         const contextListener = modifiedEditor.onContextMenu?.((event) => {
@@ -603,6 +614,9 @@ function MonacoHistoryDiff({
         documentInfo={{ name: fileName, path: documentPath }}
         readOnly={busy}
       />
+      {colorPick && (
+        <MonacoColorPopover info={colorPick} onClose={() => setColorPick(null)} />
+      )}
     </>
   );
 }

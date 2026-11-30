@@ -33,6 +33,7 @@ export default function TextColorPicker({
   getBounds,
   initialColor = '#4091ff',
   onApply,
+  onPreview,
   onClear,
   onClose,
 }) {
@@ -170,7 +171,11 @@ export default function TextColorPicker({
         value={color}
         allowAlpha
         compact
-        onChange={setColor}
+        previewOnPick
+        onChange={(nextColor) => {
+          setColor(nextColor);
+          onPreview?.(nextColor);
+        }}
         onCommit={(nextHex, meta) => {
           setColor(nextHex);
           if (meta?.trigger === 'enter') onApply?.(nextHex);

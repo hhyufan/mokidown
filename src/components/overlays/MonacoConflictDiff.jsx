@@ -6,6 +6,7 @@ import { getMonacoThemeName } from '@utils/monacoShiki';
 import { prepareMonacoRuntime } from '@utils/monacoRuntimeBoot';
 import { buildMonacoFontFamily, watchMonacoFonts } from '@utils/monacoFonts';
 import { installIndentRainbow } from '@utils/monacoIndentRainbow';
+import { attachMonacoColorDecorations } from '@components/editor/monacoColorDecorations';
 import useComparisonTypography from '@hooks/useComparisonTypography';
 
 function countLines(content = '') {
@@ -144,10 +145,24 @@ export default function MonacoConflictDiff({
       });
 
       diffEditorRef.current = diffEditor;
+      const originalColorDecorations = attachMonacoColorDecorations(
+        monaco,
+        diffEditor.getOriginalEditor(),
+        null,
+        { interactive: false },
+      );
+      const modifiedColorDecorations = attachMonacoColorDecorations(
+        monaco,
+        diffEditor.getModifiedEditor(),
+        null,
+        { interactive: false },
+      );
       rainbowDisposersRef.current = [
         installIndentRainbow(diffEditor.getOriginalEditor(), monaco),
         installIndentRainbow(diffEditor.getModifiedEditor(), monaco),
         watchMonacoFonts(monaco),
+        () => originalColorDecorations.dispose(),
+        () => modifiedColorDecorations.dispose(),
       ];
       originalModelRef.current = originalModel;
       modifiedModelRef.current = modifiedModel;

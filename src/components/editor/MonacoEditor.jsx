@@ -64,6 +64,9 @@ import { bindMonacoFoldControls, restoreMonacoViewState } from './markdownSplitS
 import { readMonacoSnapshot, registerSnapshotSource } from '@utils/snapshotCapture';
 import { computeRanges } from 'monaco-editor/esm/vs/editor/contrib/folding/browser/indentRangeProvider.js';
 import { conf as markdownLanguage } from 'monaco-editor/esm/vs/basic-languages/markdown/markdown.js';
+import { attachMonacoColorDecorations } from './monacoColorDecorations';
+import MonacoColorPopover from './MonacoColorPopover';
+import './monaco-color-decorations.scss';
 
 const nativeUndoGroups = new WeakMap();
 const markdownFoldingCache = new WeakMap();
@@ -179,6 +182,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   // 由于 ref 对象本身稳定，工具栏监听可能永远挂在空实例上。
   const [editorInstance, setEditorInstance] = useState(null);
   const [codeLanguageMenu, setCodeLanguageMenu] = useState(null);
+  const [colorPick, setColorPick] = useState(null);
 
   const handleContainerPaste = useCallback((event) => {
     const files = Array.from(event.clipboardData?.files || []).filter((file) =>
@@ -436,6 +440,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       cursorSmoothCaretAnimation: 'on',
       padding: { top: 16, bottom: 16 },
       glyphMargin: false,
+      colorDecorators: false,
       folding: true,
       links: true,
       contextmenu: false,
@@ -1047,6 +1052,18 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   }, [pendingJump, activeTabId, editorInstance]);
 
   useEffect(() => {
+    if (!editorInstance) return undefined;
+    const binding = attachMonacoColorDecorations(monaco, editorInstance, (info) =>
+      setColorPick(info),
+    );
+    return () => binding.dispose();
+  }, [editorInstance]);
+
+  useEffect(() => {
+    setColorPick(null);
+  }, [activeTabId]);
+
+  useEffect(() => {
     if (!editorInstance) return;
     return bindMonacoMarkdownPairs(monaco, editorInstance, setCodeLanguageMenu);
   }, [editorInstance]);
@@ -1228,6 +1245,9 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         request={activeTabId == null ? null : codeLanguageMenu}
         onClose={closeCodeLanguageMenu}
       />
+      {colorPick && (
+        <MonacoColorPopover info={colorPick} onClose={() => setColorPick(null)} />
+      )}
     </>
   );
 });

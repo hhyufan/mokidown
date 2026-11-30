@@ -48,6 +48,7 @@ export function ColorPickerPanel({
   disabled = false,
   showInput = true,
   compact = false,
+  previewOnPick = false,
   action = null,
   className,
 }) {
@@ -107,6 +108,17 @@ export function ColorPickerPanel({
   );
 
   const { busy: picking, preview, pick } = usePickColor();
+  const lastPreviewRef = useRef(null);
+
+  useEffect(() => {
+    if (!previewOnPick || !picking || !preview) {
+      lastPreviewRef.current = null;
+      return;
+    }
+    if (lastPreviewRef.current === preview) return;
+    lastPreviewRef.current = preview;
+    onChange?.(preview);
+  }, [onChange, picking, preview, previewOnPick]);
 
   const pickFromScreen = useCallback(async () => {
     const outcome = await pick();
@@ -323,6 +335,7 @@ export default function ColorPicker({
   disabled = false,
   presets,
   placement = 'below',
+  previewOnPick = false,
   className,
   ...props
 }) {
@@ -495,6 +508,7 @@ export default function ColorPicker({
               allowAlpha={allowAlpha}
               disabled={disabled}
               showInput={false}
+              previewOnPick={previewOnPick}
               onChange={commitHex}
             />
           </div>,

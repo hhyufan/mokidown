@@ -1,0 +1,36 @@
+// An inline placeholder before the colour token: it participates in the text
+// flow, so it follows line wrapping and never collides with the line-number
+// gutter, regardless of how many digits the line number has.
+.moki-inline-color-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.35em;
+  box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
+  border-radius: 2px;
+  background: var(--moki-swatch-color, var(--accent));
+  // Inherit the editor line's actual computed font size. This avoids a stale
+  // JS-read value on first mount and still follows later font-size changes.
+  font-size: inherit !important;
+  vertical-align: middle;
+  cursor: pointer;
+
+  &--readonly {
+    cursor: default;
+  }
+}
+
+.monaco-color-popover {
+  position: fixed;
+  z-index: 2400;
+  width: 240px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--border-light, var(--moki-control-border));
+  border-radius: var(--radius, 10px);
+  background-color: var(--moki-control-surface, var(--surface));
+  box-shadow: var(--shadow-lg, 0 12px 36px color-mix(in srgb, var(--text) 18%, transparent));
+  color: var(--text);
+}
