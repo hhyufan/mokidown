@@ -80,3 +80,69 @@ it('loads per-file overrides with priority over global defaults', () => {
   expect(dots[0]).toHaveStyle({ background: '#22c55e' });
   expect(dots[1]).toHaveStyle({ background: '#f59e0b' });
 });
+
+it('synchronizes the legend shadow color with the covered background, theme and background opacity', async () => {
+  const originalElementsFromPoint = document.elementsFromPoint;
+  const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    left: 600,
+    top: 500,
+    right: 780,
+    bottom: 522,
+    width: 180,
+    height: 22,
+    x: 600,
+    y: 500,
+  });
+
+  try {
+    document.documentElement.dataset.theme = 'light';
+    document.documentElement.style.setProperty('--surface', '#ffffff');
+    const { container, unmount } = render(
+      <div className="editor-content">
+        <pre
+          data-testid="covered-block"
+          style={{ display: 'block', backgroundColor: 'rgba(64, 145, 255, 0.2)' }}
+        />
+        <NoteLegendBar open />
+      </div>,
+    );
+    const host = container.querySelector('.editor-content');
+    const block = container.querySelector('[data-testid="covered-block"]');
+    const legend = container.querySelector('.note-legend');
+    document.elementsFromPoint = () => [block, host, document.body, document.documentElement];
+
+    // Trigger sync via theme attribute update: light surface (#ffffff) + 20% blue block (#4091ff).
+    await act(async () => {
+      document.documentElement.setAttribute('data-theme', 'light');
+    });
+    expect(legend.style.getPropertyValue('--note-legend-shadow')).toBe('rgb(217, 233, 255)');
+    expect(legend.style.getPropertyValue('--note-legend-overlay')).toBe('rgba(64, 145, 255, 0.2)');
+
+    // Switching to dark theme updates the shadow color from the dark surface + covered block.
+    await act(async () => {
+      document.documentElement.style.setProperty('--surface', 'rgb(30, 30, 30)');
+      document.documentElement.setAttribute('data-theme', 'dark');
+    });
+    expect(legend.style.getPropertyValue('--note-legend-shadow')).toBe('rgb(37, 53, 75)');
+
+    // Enabling wallpaper mode updates popup coordinates and blends with the wallpaper base.
+    await act(async () => {
+      document.documentElement.style.setProperty('--moki-background-base', '#181818');
+      document.documentElement.style.setProperty('--moki-background-opacity', '0.35');
+      document.body.classList.add('moki-has-background');
+    });
+    expect(legend.style.getPropertyValue('--moki-popup-x')).toBe('600px');
+    expect(legend.style.getPropertyValue('--moki-popup-y')).toBe('500px');
+    expect(legend.style.getPropertyValue('--note-legend-shadow')).toBe('rgb(32, 48, 70)');
+
+    unmount();
+  } finally {
+    rectSpy.mockRestore();
+    document.elementsFromPoint = originalElementsFromPoint;
+    document.body.classList.remove('moki-has-background');
+    document.documentElement.removeAttribute('data-theme');
+    document.documentElement.style.removeProperty('--surface');
+    document.documentElement.style.removeProperty('--moki-background-base');
+    document.documentElement.style.removeProperty('--moki-background-opacity');
+  }
+});

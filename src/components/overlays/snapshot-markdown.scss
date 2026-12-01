@@ -124,9 +124,11 @@
   }
 
   code {
+    --moki-inline-code-margin-x: 0px;
+    --moki-inline-code-padding-x: 6px;
     font-family: var(--font-editor);
     font-size: 0.88em;
-    padding: 1.5px 6px;
+    padding: 1.5px var(--moki-inline-code-padding-x);
     border-radius: 4px;
     background: var(--snap-inline-code-bg);
     color: var(--snap-heading);

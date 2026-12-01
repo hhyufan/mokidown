@@ -29,7 +29,6 @@ import {
   StarFilled,
   GlobalOutlined,
   CameraOutlined,
-  HighlightOutlined,
 } from '@ant-design/icons';
 import AppMark from '@components/ui/AppMark';
 import SearchHighlight from '@components/ui/SearchHighlight';
@@ -78,6 +77,26 @@ function PaletteIcon() {
   );
 }
 
+/** 笔记分类图标。 */
+function BookCategoryIcon() {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      width="1em"
+      height="1em"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="4"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M8 40C8 36 8 10 8 10C8 6.68629 10.8654 4 14.4 4H40V36C40 36 19.9815 36 14.4 36C9.36225 36 8 36.6842 8 40Z" />
+      <path d="M12 44H40V36H12C9.79086 36 8 37.7909 8 40C8 42.2091 9.79086 44 12 44Z" />
+    </svg>
+  );
+}
+
 /** 源码（编辑器）图标。 */
 function CodeIcon() {
   return (
@@ -121,7 +140,7 @@ const NAV_ICONS = {
   appearance: <AppearanceIcon />,
   editor: <CodeIcon />,
   renderer: <PaletteIcon />,
-  noteMarks: <HighlightOutlined />,
+  notes: <BookCategoryIcon />,
   shortcuts: <ShortcutsIcon />,
   languages: <PluginsIcon />,
   quickSnapshot: <CameraOutlined />,
@@ -133,7 +152,7 @@ const NAV_KEYS = [
   'appearance',
   'editor',
   'renderer',
-  'noteMarks',
+  'notes',
   'shortcuts',
   'languages',
   'quickSnapshot',
@@ -167,7 +186,7 @@ const SEARCH_SECTIONS = [
   ['settings.appearance.componentBorders', 'appearance'],
   ['settings.appearance.', 'renderer'],
   ['settings.editor.', 'editor'],
-  ['settings.noteMarks.', 'noteMarks'],
+  ['settings.notes.', 'notes'],
   ['settings.documents.', 'languages'],
   ['settings.quickSnapshot.', 'quickSnapshot'],
   ['settings.about.', 'about'],
@@ -989,7 +1008,7 @@ function SettingsPage({ side = false }) {
                 </div>
               )}
 
-              {activeNav === 'noteMarks' && (
+              {activeNav === 'notes' && (
                 <NoteMarksSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
               )}
 

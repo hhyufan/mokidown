@@ -449,7 +449,14 @@ function deleteDelimiter(ctx, view, event) {
   return true;
 }
 
-function markerWidget(position, text, side, { heading = false, offset, start } = {}) {
+function colorMarkOn(state, node) {
+  const colorType = state.schema.marks.text_color;
+  if (!colorType || !node) return null;
+  return colorType.isInSet(node.marks) || null;
+}
+
+function markerWidget(position, text, side, { heading = false, offset, start, colorMark = null } = {}) {
+  const colorKey = colorMark?.attrs?.color || '';
   return Decoration.widget(
     position,
     (view) => {
@@ -469,26 +476,30 @@ function markerWidget(position, text, side, { heading = false, offset, start } =
     },
     {
       side,
-      marks: [],
+      marks: colorMark ? [colorMark] : [],
       ignoreForCoords: true,
-      key: `markdown-marker:${side}:${text}:${offset ?? ''}:${start ?? ''}:${heading}`,
+      key: `markdown-marker:${side}:${text}:${offset ?? ''}:${start ?? ''}:${heading}:${colorKey}`,
     },
   );
 }
 
-function boundaryMarkers(position, boundary, offset, revealMark) {
+function boundaryMarkers(state, $pos, boundary, offset, revealMark) {
+  const position = $pos.pos;
+  const beforeColor = colorMarkOn(state, $pos.nodeBefore);
+  const afterColor = colorMarkOn(state, $pos.nodeAfter);
   const markers = [];
   let end = 0;
   let widgetBeforeCaret = false;
-  for (const { mark, text } of boundary.parts) {
+  for (const { mark, text, opens } of boundary.parts) {
     const start = end;
     end += text.length;
     if (mark && !revealMark(mark)) continue;
     const inside = start < offset && offset < end;
     const side = end <= offset || inside ? -1 : 1;
     widgetBeforeCaret ||= side < 0;
+    const colorMark = !mark || opens ? afterColor : beforeColor;
     markers.push(markerWidget(position, text, side, {
-      heading: !mark, start, offset: inside ? offset - start : undefined,
+      heading: !mark, start, offset: inside ? offset - start : undefined, colorMark,
     }));
   }
   if (!widgetBeforeCaret && boundary.closingLength && offset >= boundary.closingLength) {
@@ -1494,10 +1505,16 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
       if (boundary) {
         opening.delete($from.pos);
         closing.delete($from.pos);
-        decorations.push(...boundaryMarkers($from.pos, boundary, offset, revealMark));
+        decorations.push(...boundaryMarkers(state, $from, boundary, offset, revealMark));
       }
-      for (const [pos, text] of opening) decorations.push(markerWidget(pos, text, -1));
-      for (const [pos, text] of closing) decorations.push(markerWidget(pos, text, 1));
+      for (const [pos, text] of opening) {
+        const colorMark = colorMarkOn(state, doc.resolve(pos).nodeAfter);
+        decorations.push(markerWidget(pos, text, -1, { colorMark }));
+      }
+      for (const [pos, text] of closing) {
+        const colorMark = colorMarkOn(state, doc.resolve(pos).nodeBefore);
+        decorations.push(markerWidget(pos, text, 1, { colorMark }));
+      }
       return decorations.length ? DecorationSet.create(doc, decorations) : null;
     },
   },

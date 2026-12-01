@@ -202,18 +202,94 @@
     border-radius: 2px;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+    // Override inline fallback gradient inside MokiDown so theme switches stay
+    // aligned between dyed text runs and inline-code dye bridges.
     background: linear-gradient(
       to bottom,
       transparent 0% 44%,
       color-mix(in srgb, var(--moki-dye) var(--moki-dye-alpha), transparent) 44% 96%,
       transparent 96% 100%
-    );
+    ) !important;
+  }
+
+  .moki-code-dye-bridge {
+    --moki-dye: var(--moki-color, var(--accent));
+    --moki-dye-alpha: 28%;
+
+    display: inline;
+    position: relative;
+    padding-block: 0.16em 0.08em;
+    pointer-events: none;
+    user-select: none;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      inline-size: calc(
+        var(--moki-inline-code-margin-x, 4px) + var(--moki-inline-code-padding-x, 4px)
+      );
+      pointer-events: none;
+      background: linear-gradient(
+        to bottom,
+        transparent 0% 44%,
+        color-mix(in srgb, var(--moki-dye) var(--moki-dye-alpha), transparent) 44% 96%,
+        transparent 96% 100%
+      );
+    }
+
+    &--start::before {
+      inset-inline-end: 0;
+    }
+
+    &--end::before {
+      inset-inline-start: 0;
+    }
+  }
+
+  // Keep inline code capsules intact while aligning inner dye runs with surrounding text.
+  :not(pre) > code {
+    > :is(.moki-text-color, span[data-moki-color]) {
+      padding-block: 0.16em 0.08em;
+    }
+
+    > .moki-code-dye-bridge--start + :is(.moki-text-color, span[data-moki-color]) {
+      border-start-start-radius: 0 !important;
+      border-end-start-radius: 0 !important;
+    }
+
+    > :is(.moki-text-color, span[data-moki-color]):has(+ .moki-code-dye-bridge--end) {
+      border-start-end-radius: 0 !important;
+      border-end-end-radius: 0 !important;
+    }
+  }
+
+  :is(.moki-text-color, span[data-moki-color]):has(+ code > .moki-code-dye-bridge--start) {
+    border-start-end-radius: 0 !important;
+    border-end-end-radius: 0 !important;
+  }
+
+  :not(pre) > code:has(> .moki-code-dye-bridge--end) + :is(.moki-text-color, span[data-moki-color]) {
+    border-start-start-radius: 0 !important;
+    border-end-start-radius: 0 !important;
+  }
+
+  :is(.moki-text-color, span[data-moki-color]) .moki-math-source {
+    background:
+      linear-gradient(
+        to bottom,
+        transparent 0% 44%,
+        color-mix(in srgb, var(--moki-dye) var(--moki-dye-alpha), transparent) 44% 96%,
+        transparent 96% 100%
+      ),
+      var(--hover);
   }
 }
 
 @mixin text-color-brush-dark {
   .moki-text-color,
-  span[data-moki-color] {
+  span[data-moki-color],
+  .moki-code-dye-bridge {
     --moki-dye-alpha: 42%;
   }
 }

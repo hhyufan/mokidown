@@ -204,7 +204,8 @@ export function captureRenderedSelection(root, tab, range = selectedRange(root))
   container.querySelectorAll([
     '[hidden]', '.md-preview__fold', '.md-preview__fold-ellipsis', '.md-preview__folded-code-summary',
     '.md-preview__html-edit', '.md-preview__html-panel', '.lang-tag', '.editor-context-menu',
-    '.md-code-execution-mount', '.moki-markdown-marker', '.md-preview__selection-markers',
+    '.md-code-execution-mount', '.moki-markdown-marker', '.moki-code-dye-bridge',
+    '.md-preview__selection-markers',
     '.md-preview__selection-cells',
     '.md-preview__task-checkbox',
     '.moki-code-fold', '.milkdown-code-block .language-picker',

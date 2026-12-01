@@ -1,9 +1,11 @@
 // Shared by Markdown/Milkdown and rendered tree titles, including editing.
 @mixin inline-code {
+  --moki-inline-code-margin-x: 4px;
+  --moki-inline-code-padding-x: 4px;
   font-family: var(--font-editor);
   font-size: 0.88em;
-  margin: 0 4px;
-  padding: 2px 4px;
+  margin: 0 var(--moki-inline-code-margin-x);
+  padding: 2px var(--moki-inline-code-padding-x);
   border-radius: var(--md-radius-sm, 4px);
   background: var(--md-tint-soft);
   color: inherit;

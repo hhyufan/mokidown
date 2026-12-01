@@ -116,7 +116,9 @@ import {
   applyMilkdownTextColor,
   clearMilkdownTextColor,
   getActiveMilkdownTextColor,
+  milkdownInlineCodeTextColorBridge,
   milkdownTextColorMark,
+  orderInlineCodeBeforeTextColor,
   updateMilkdownNoteMarkColor,
 } from './milkdownTextColorMark';
 import { milkdownRawText } from './milkdownRawText';
@@ -1893,6 +1895,8 @@ function MilkdownInner(
         )
         .use(milkdownTableKeys)
         .use(commonmark.filter((plugin) => plugin !== createCodeBlockInputRule))
+        .use(orderInlineCodeBeforeTextColor)
+        .use(milkdownInlineCodeTextColorBridge)
         .use(
           gfm.filter(
             (plugin) =>

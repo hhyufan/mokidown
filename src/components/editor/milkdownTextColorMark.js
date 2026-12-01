@@ -1,7 +1,12 @@
-import { $markSchema } from '@milkdown/kit/utils';
+import { marksCtx } from '@milkdown/kit/core';
+import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
+import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
+import { $markSchema, $prose } from '@milkdown/kit/utils';
 import { normalizeTextColor, textColorInlineStyle } from '@utils/color';
+import { liveSyntaxKey } from './milkdownLiveSyntax';
 
 export const textColorMarkName = 'text_color';
+const inlineCodeDyeBridgeKey = new PluginKey('moki-inline-code-dye-bridge');
 
 /**
  * Inline brush-dyed text mark for Milkdown.
@@ -259,3 +264,158 @@ export function clearMilkdownTextColor(view, markType) {
   view.dispatch(tr);
   return true;
 }
+
+/**
+ * Ensures inlineCode ranks outer to text_color in ProseMirror's DOM while
+ * keeping text_color outer to emphasis/strong/link/strikethrough.
+ */
+export const orderInlineCodeBeforeTextColor = (ctx) => async () => {
+  ctx.update(marksCtx, (marks) => {
+    const codeEntry = marks.find(([key]) => key === 'inlineCode');
+    const colorIndex = marks.findIndex(([key]) => key === textColorMarkName);
+    if (!codeEntry || colorIndex < 0) return marks;
+    const withoutCode = marks.filter(([key]) => key !== 'inlineCode');
+    const targetIndex = withoutCode.findIndex(([key]) => key === textColorMarkName);
+    withoutCode.splice(targetIndex, 0, codeEntry);
+    return withoutCode;
+  });
+};
+
+function createCodeDyeBridge(doc, edge, color) {
+  const bridge = doc.createElement('span');
+  bridge.className = `moki-code-dye-bridge moki-code-dye-bridge--${edge}`;
+  bridge.setAttribute('aria-hidden', 'true');
+  bridge.style.setProperty('--moki-color', color);
+  return bridge;
+}
+
+function isInlineCodeDelimiterExpanded(state, runStartPos, runEndPos, inlineCodeType) {
+  const syntax = liveSyntaxKey.getState(state);
+  if (syntax?.pointer && !syntax.pointer.focused) return false;
+  const selection = syntax?.pointer?.selection || state.selection;
+  if (!selection?.empty) return false;
+  const pos = selection.from;
+  if (runStartPos < pos && pos < runEndPos) return true;
+  if (pos !== runStartPos && pos !== runEndPos) return false;
+  const activeMarks = syntax?.pointer?.marks ?? state.storedMarks ?? selection.$from.marks();
+  if (inlineCodeType.isInSet(activeMarks)) return true;
+  const caret = syntax?.pointer ? syntax.pointer.caret : syntax?.caret;
+  return Boolean(caret?.offset);
+}
+
+function buildInlineCodeDyeBridges(state, inlineCodeType, colorType) {
+  const { doc } = state;
+  if (!inlineCodeType || !colorType) return DecorationSet.empty;
+  const decorations = [];
+  const colorOf = (node) => {
+    const mark = node && colorType.isInSet(node.marks);
+    return mark ? normalizeTextColor(mark.attrs.color, true) : null;
+  };
+
+  doc.descendants((node, pos) => {
+    if (!node.isTextblock || node.type.spec.code) return;
+    let offset = pos + 1;
+    for (let i = 0; i < node.childCount; ) {
+      const child = node.child(i);
+      if (!inlineCodeType.isInSet(child.marks)) {
+        offset += child.nodeSize;
+        i += 1;
+        continue;
+      }
+
+      const runStartPos = offset;
+      let runEndIndex = i;
+      let runEndPos = offset + child.nodeSize;
+      while (
+        runEndIndex + 1 < node.childCount &&
+        inlineCodeType.isInSet(node.child(runEndIndex + 1).marks)
+      ) {
+        runEndIndex += 1;
+        runEndPos += node.child(runEndIndex).nodeSize;
+      }
+
+      const firstChild = node.child(i);
+      const lastChild = node.child(runEndIndex);
+      const prevChild = i > 0 ? node.child(i - 1) : null;
+      const nextChild = runEndIndex + 1 < node.childCount ? node.child(runEndIndex + 1) : null;
+      const delimiterExpanded = isInlineCodeDelimiterExpanded(
+        state,
+        runStartPos,
+        runEndPos,
+        inlineCodeType,
+      );
+
+      const startColor = colorOf(firstChild);
+      if (startColor && (delimiterExpanded || startColor === colorOf(prevChild))) {
+        const marks = firstChild.marks.filter((mark) => mark.type.rank <= inlineCodeType.rank);
+        decorations.push(
+          Decoration.widget(
+            runStartPos,
+            (view) => createCodeDyeBridge(view.dom.ownerDocument, 'start', startColor),
+            {
+              side: 10,
+              marks,
+              relaxedSide: true,
+              ignoreSelection: true,
+              ignoreForCoords: true,
+              key: `code-dye-start:${startColor}`,
+            },
+          ),
+        );
+      }
+
+      const endColor = colorOf(lastChild);
+      if (endColor && (delimiterExpanded || endColor === colorOf(nextChild))) {
+        const marks = lastChild.marks.filter((mark) => mark.type.rank <= inlineCodeType.rank);
+        decorations.push(
+          Decoration.widget(
+            runEndPos,
+            (view) => createCodeDyeBridge(view.dom.ownerDocument, 'end', endColor),
+            {
+              side: -10,
+              marks,
+              relaxedSide: true,
+              ignoreSelection: true,
+              ignoreForCoords: true,
+              key: `code-dye-end:${endColor}`,
+            },
+          ),
+        );
+      }
+
+      offset = runEndPos;
+      i = runEndIndex + 1;
+    }
+    return false;
+  });
+
+  return decorations.length ? DecorationSet.create(doc, decorations) : DecorationSet.empty;
+}
+
+/**
+ * Bridges a continuous brush wash across inline code's horizontal margin and
+ * padding when both sides of the code boundary share the same text_color.
+ */
+export const milkdownInlineCodeTextColorBridge = $prose((ctx) => {
+  const build = (state) =>
+    buildInlineCodeDyeBridges(
+      state,
+      state.schema.marks.inlineCode,
+      milkdownTextColorMark.type(ctx),
+    );
+  return new Plugin({
+    key: inlineCodeDyeBridgeKey,
+    state: {
+      init: (_, state) => build(state),
+      apply: (tr, prev, _oldState, newState) =>
+        tr.docChanged || tr.selectionSet || Boolean(tr.getMeta(liveSyntaxKey))
+          ? build(newState)
+          : prev,
+    },
+    props: {
+      decorations(state) {
+        return inlineCodeDyeBridgeKey.getState(state);
+      },
+    },
+  });
+});

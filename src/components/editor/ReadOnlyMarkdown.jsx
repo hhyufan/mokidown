@@ -6,6 +6,7 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import rehypeKatex from 'rehype-katex';
 import rehypeHighlight from 'rehype-highlight';
+import rehypeInlineCodeTextColor from '@utils/rehypeInlineCodeTextColor';
 import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
 import {
   ALLOWED_IMAGE_PROTOCOLS,
@@ -47,6 +48,7 @@ const rehypePlugins = [
   rehypeRaw,
   rehypeNormalizeImageSrc,
   [rehypeSanitize, schema],
+  rehypeInlineCodeTextColor,
   rehypeKatex,
   [rehypeHighlight, { detect: false, ignoreMissing: true }],
 ];

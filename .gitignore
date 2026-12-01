@@ -133,3 +133,6 @@ coverage/
 image-host-uploads/
 
 editor-settings/
+
+# Local reference article, not part of the repository
+docs/叶嘉莹论秦观词.md

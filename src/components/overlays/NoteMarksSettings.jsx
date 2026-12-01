@@ -25,17 +25,17 @@ export default function NoteMarksSettings({ SettingGroup, SettingRow }) {
 
   return (
     <div className="settings-section">
-      <SettingGroup label={t('settings.noteMarks.group')} />
+      <SettingGroup label={t('settings.notes.group')} />
       {marks.map((mark, index) => (
         <SettingRow
           key={index}
-          label={t('settings.noteMarks.mark', { index: index + 1 })}
-          desc={t('settings.noteMarks.markDesc')}
+          label={t('settings.notes.mark', { index: index + 1 })}
+          desc={t('settings.notes.markDesc')}
         >
           <div className="note-mark-setting" style={{ '--note-mark-color': mark.color }}>
             <NoteMarkColor
               value={mark.color}
-              label={t('settings.noteMarks.color')}
+              label={t('settings.notes.color')}
               onPreview={(color) =>
                 window.dispatchEvent(
                   new CustomEvent('mokidown:note-mark-preview', {
@@ -54,7 +54,7 @@ export default function NoteMarksSettings({ SettingGroup, SettingRow }) {
                 '--note-label-width': `${noteLabelWidth(mark.label)}em`,
                 background: noteMarkBrush(mark.color),
               }}
-              aria-label={t('settings.noteMarks.label')}
+              aria-label={t('settings.notes.label')}
               onChange={(event) => update(index, { label: event.target.value })}
             />
             <ShortcutInput

@@ -8,6 +8,7 @@ import rehypeKatex from 'rehype-katex';
 import useConfigStore from '@store/useConfigStore';
 import Prism from '@utils/prismGlobal';
 import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
+import rehypeInlineCodeTextColor from '@utils/rehypeInlineCodeTextColor';
 import rehypeTaskListTree from '@utils/rehypeTaskListTree';
 import { normalizeTextColor } from '@utils/color';
 import 'katex/dist/katex.min.css';
@@ -135,6 +136,7 @@ const SNAPSHOT_REHYPE_PLUGINS = [
   rehypeNormalizeImageSrc,
   rehypeSnapshotStyles,
   [rehypeSanitize, SNAPSHOT_SANITIZE_SCHEMA],
+  rehypeInlineCodeTextColor,
   rehypeKatex,
 ];
 

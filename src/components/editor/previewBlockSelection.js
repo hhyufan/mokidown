@@ -7,6 +7,7 @@ const ignoredText = [
   '[hidden]',
   '[aria-hidden="true"]',
   '.moki-markdown-marker',
+  '.moki-code-dye-bridge',
   '.lang-tag',
 ].join(',');
 
@@ -111,7 +112,132 @@ function rangeCoversBlock(range, element) {
   );
 }
 
-function appendInlineCodeSelection(range, code, viewport, markers) {
+function adjacentLineTextRect(row, code, codeRect, preferBefore) {
+  const document = code.ownerDocument;
+  const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.data.length) return NodeFilter.FILTER_REJECT;
+      const parent = node.parentElement;
+      if (!parent || code.contains(node) || parent.closest(ignoredText) || parent.closest('code')) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+
+  let beforeNode = null;
+  let afterNode = null;
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const pos = code.compareDocumentPosition(node);
+    if (pos & Node.DOCUMENT_POSITION_PRECEDING) {
+      beforeNode = node;
+    } else if (pos & Node.DOCUMENT_POSITION_FOLLOWING) {
+      afterNode = node;
+      break;
+    }
+  }
+
+  const probe = document.createRange();
+  const candidates = preferBefore
+    ? [
+        beforeNode && [beforeNode, true],
+        afterNode && [afterNode, false],
+      ]
+    : [
+        afterNode && [afterNode, false],
+        beforeNode && [beforeNode, true],
+      ];
+
+  for (const entry of candidates) {
+    if (!entry) continue;
+    const [node, fromEnd] = entry;
+    probe.selectNodeContents(node);
+    const rects = [...probe.getClientRects()].filter((r) => r.height > 0);
+    const ordered = fromEnd ? [...rects].reverse() : rects;
+    const hit = ordered.find((r) => r.bottom > codeRect.top && r.top < codeRect.bottom);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function inlineCodeEdgeBand(code, rect, viewport, start) {
+  const document = code.ownerDocument;
+  const row =
+    code.closest('p, h1, h2, h3, h4, h5, h6, li, blockquote, td, th, figcaption, summary, div') ||
+    code.parentElement;
+  const rowStyle = document.defaultView.getComputedStyle(row);
+  const parsedLineHeight = parseFloat(rowStyle.lineHeight) || 0;
+  const rowRect = row.getBoundingClientRect();
+  const padTop = (parseFloat(rowStyle.paddingTop) || 0) + (parseFloat(rowStyle.borderTopWidth) || 0);
+  const padBottom =
+    (parseFloat(rowStyle.paddingBottom) || 0) + (parseFloat(rowStyle.borderBottomWidth) || 0);
+  const contentTop = (rowRect.top - viewport.top) / viewport.scaleY + padTop;
+  const contentHeight = rowRect.height / viewport.scaleY - padTop - padBottom;
+  const hasNestedBlock = Boolean(
+    row.querySelector('p, ul, ol, pre, blockquote, table, h1, h2, h3, h4, h5, h6, div'),
+  );
+  const singleLineLimit = (parsedLineHeight || rect.height / viewport.scaleY) * 1.35;
+
+  if (!hasNestedBlock && contentHeight > 0 && contentHeight <= singleLineLimit) {
+    return { top: contentTop, height: contentHeight };
+  }
+
+  const adjRect = adjacentLineTextRect(row, code, rect, start);
+  const anchor = adjRect || rect;
+  const center = (anchor.top + anchor.height / 2 - viewport.top) / viewport.scaleY;
+  let height = Math.max(parsedLineHeight, anchor.height / viewport.scaleY);
+  if (!hasNestedBlock && parsedLineHeight > 0 && contentHeight > 0) {
+    const lines = Math.max(1, Math.round(contentHeight / parsedLineHeight));
+    height = Math.max(height, contentHeight / lines);
+  }
+  let top = center - height / 2;
+  if (!hasNestedBlock && contentHeight > 0) {
+    top = Math.max(contentTop, Math.min(top, contentTop + contentHeight - height));
+  }
+  return { top, height };
+}
+
+function isMarkerCoveredByRange(range, marker) {
+  return (
+    range.comparePoint(marker, 0) === 0 &&
+    range.comparePoint(marker, marker.childNodes.length) === 0
+  );
+}
+
+function adjacentCodeMarkers(code, start, lineRect, range) {
+  const result = [];
+  const step = (node) => (start ? node?.previousSibling : node?.nextSibling);
+  const edgeChild = (node) => (start ? node?.lastChild : node?.firstChild);
+
+  let cursor = step(code);
+  while (cursor) {
+    if (cursor.nodeType === Node.ELEMENT_NODE) {
+      if (cursor.classList.contains('moki-markdown-native-edge')) {
+        cursor = step(cursor);
+        continue;
+      }
+      if (cursor.classList.contains('moki-markdown-marker')) {
+        if (!isMarkerCoveredByRange(range, cursor)) break;
+        const rect = cursor.getBoundingClientRect();
+        if (rect.width > 0 && rect.bottom > lineRect.top && rect.top < lineRect.bottom) {
+          result.push({ element: cursor, rect });
+        }
+        cursor = step(cursor);
+        continue;
+      }
+      const inner = edgeChild(cursor);
+      if (inner) {
+        cursor = inner;
+        continue;
+      }
+    }
+    break;
+  }
+  return result;
+}
+
+function appendInlineCodeSelection(range, code, viewport, markers, coveredMarkers) {
   if (code.closest('pre, .cm-editor') || !range.intersectsNode(code)) return;
   const document = code.ownerDocument;
   const text = document.createRange();
@@ -119,24 +245,49 @@ function appendInlineCodeSelection(range, code, viewport, markers) {
   const rects = [...text.getClientRects()].filter((rect) => rect.width > 0);
   if (!rects.length) return;
   const style = document.defaultView.getComputedStyle(code);
-  const rowStyle = document.defaultView.getComputedStyle(code.parentElement);
-  const height = parseFloat(rowStyle.lineHeight) || rects[0].height / viewport.scaleY;
   const rtl = style.direction === 'rtl';
   for (const start of [true, false]) {
     const offset = start ? 0 : code.childNodes.length;
     if (range.comparePoint(code, offset) !== 0) continue;
     const inlineStart = start === !rtl;
     const rect = start ? rects[0] : rects.at(-1);
-    const width = (parseFloat(start ? style.marginInlineStart : style.marginInlineEnd) || 0) +
+    const baseWidth =
+      (parseFloat(start ? style.marginInlineStart : style.marginInlineEnd) || 0) +
       (parseFloat(start ? style.paddingInlineStart : style.paddingInlineEnd) || 0);
+    const adjacent = adjacentCodeMarkers(code, start, rect, range);
+    for (const item of adjacent) coveredMarkers?.add(item.element);
+
+    let leftPx = inlineStart ? rect.left - baseWidth * viewport.scaleX : rect.right;
+    let rightPx = inlineStart ? rect.left : rect.right + baseWidth * viewport.scaleX;
+    for (const { rect: markerRect } of adjacent) {
+      leftPx = Math.min(leftPx, markerRect.left);
+      rightPx = Math.max(rightPx, markerRect.right);
+    }
+    const width = (rightPx - leftPx) / viewport.scaleX;
     if (width <= 0) continue;
-    const edge = ((inlineStart ? rect.left : rect.right) - viewport.left) / viewport.scaleX;
+    const band = inlineCodeEdgeBand(code, rect, viewport, start);
     const highlight = document.createElement('span');
     highlight.className = 'md-preview__selection-code-edge';
-    highlight.style.left = `${inlineStart ? edge - width : edge}px`;
-    highlight.style.top = `${(rect.top + rect.height / 2 - viewport.top) / viewport.scaleY - height / 2}px`;
+    highlight.style.left = `${(leftPx - viewport.left) / viewport.scaleX}px`;
+    highlight.style.top = `${band.top}px`;
     highlight.style.width = `${width}px`;
-    highlight.style.height = `${height}px`;
+    highlight.style.height = `${band.height}px`;
+    markers.append(highlight);
+  }
+}
+
+function appendSyntaxMarkerSelection(range, marker, viewport, markers, coveredMarkers) {
+  if (coveredMarkers?.has(marker) || !isMarkerCoveredByRange(range, marker)) return;
+  const rects = [...marker.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
+  if (!rects.length) return;
+  for (const rect of rects) {
+    const band = inlineCodeEdgeBand(marker, rect, viewport, true);
+    const highlight = marker.ownerDocument.createElement('span');
+    highlight.className = 'md-preview__selection-code-edge';
+    highlight.style.left = `${(rect.left - viewport.left) / viewport.scaleX}px`;
+    highlight.style.top = `${band.top}px`;
+    highlight.style.width = `${rect.width / viewport.scaleX}px`;
+    highlight.style.height = `${band.height}px`;
     markers.append(highlight);
   }
 }
@@ -195,8 +346,12 @@ export function observePreviewBlockSelection(root, { highlightBlocks = true } = 
           highlight.style.height = `${bounds.height}px`;
           markers.append(highlight);
         }
+        const coveredMarkers = new Set();
         for (const code of collectBlocks(scope, root, inlineCodeSelector)) {
-          appendInlineCodeSelection(range, code, viewport, markers);
+          appendInlineCodeSelection(range, code, viewport, markers, coveredMarkers);
+        }
+        for (const syntaxMarker of collectBlocks(scope, root, '.moki-markdown-marker')) {
+          appendSyntaxMarkerSelection(range, syntaxMarker, viewport, markers, coveredMarkers);
         }
         if (highlightBlocks) {
           for (const block of collectBlocks(scope, root, 'blockquote, pre')) {
@@ -225,12 +380,31 @@ export function observePreviewBlockSelection(root, { highlightBlocks = true } = 
   root.addEventListener('scroll', scheduleNestedScroll, true);
   const resize = new ResizeObserver(schedule);
   resize.observe(root);
+  const mutations = new MutationObserver((records) => {
+    if (
+      !records.some(
+        (record) => !markerLayer.contains(record.target) && !cellLayer.contains(record.target),
+      )
+    ) {
+      return;
+    }
+    const selection = document.getSelection();
+    if (
+      (selection?.rangeCount && !selection.isCollapsed) ||
+      markerLayer.childElementCount > 0 ||
+      cellLayer.childElementCount > 0
+    ) {
+      schedule();
+    }
+  });
+  mutations.observe(root, { childList: true, subtree: true, characterData: true });
   schedule();
   return () => {
     document.removeEventListener('selectionchange', schedule);
     root.removeEventListener('scroll', scheduleNestedScroll, true);
     restoreLinkClicks();
     resize.disconnect();
+    mutations.disconnect();
     if (frame != null) window.cancelAnimationFrame(frame);
     for (const block of active) block.classList.remove('moki-block-selected');
     markerLayer.remove();

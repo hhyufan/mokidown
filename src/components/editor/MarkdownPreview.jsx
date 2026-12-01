@@ -31,6 +31,7 @@ import { useMarkdownAnalysis } from '@hooks/useMarkdownAnalysis';
 import ReactMarkdown from 'react-markdown';
 import MilkdownTooltips from './MilkdownTooltips';
 import rehypeTooltipTitles from '@utils/rehypeTooltipTitles';
+import rehypeInlineCodeTextColor from '@utils/rehypeInlineCodeTextColor';
 import remarkGfm from 'remark-gfm';
 import remarkTaskListSpacing from '@utils/remarkTaskListSpacing';
 import rehypeTaskListTree from '@utils/rehypeTaskListTree';
@@ -283,6 +284,7 @@ const rehypePlugins = [
   rehypeRaw,
   rehypeNormalizeImageSrc,
   [rehypeSanitize, sanitizeSchema],
+  rehypeInlineCodeTextColor,
   rehypeKatex,
   rehypeCodeBlockIndexes,
   rehypeTooltipTitles,

@@ -25,7 +25,7 @@ export const MONACO_POPUPS = [
   '.quick-input-widget',
 ].join(', ');
 const MONACO_SURFACES = `${MONACO_POPUPS}, .monaco-editor .diff-hidden-lines > .center`;
-const POPUPS = `.editor-scroll-edges, .knowledge-tree__header, .footer__dropdown, .sort-dropdown, .search-dropdown__panel, .search-dropdown__scope-menu, .titlebar__search .ant-select-dropdown, .moki-tree-jump-popup .ant-popover-inner, .workspace-compare-popup .ant-popover-inner, .ant-select-dropdown, .ant-dropdown-menu, .ant-picker-panel-container, .ft, .ft__heading-panel, .ft__table-panel, .ft__color-panel, .monaco-color-popover, .moki-color-picker__popover, .moki-color-picker__hud, .ant-modal-content, .editor-content__run, .monaco-context-menu, .moki-tree__chevron, .task-panel, .milkdown-media-tools, .milkdown-media-preview-editor, .notif, .ant-tooltip-inner, .md-preview__task-checkbox, .preview-wallpaper, .moki-math-completion, .moki-math-preview--inline, .language-picker .list-wrapper, .snapshot-modal, ${MONACO_SURFACES}`;
+const POPUPS = `.editor-scroll-edges, .note-legend, .note-mark-color-panel, .knowledge-tree__header, .footer__dropdown, .sort-dropdown, .search-dropdown__panel, .search-dropdown__scope-menu, .titlebar__search .ant-select-dropdown, .moki-tree-jump-popup .ant-popover-inner, .workspace-compare-popup .ant-popover-inner, .ant-select-dropdown, .ant-dropdown-menu, .ant-picker-panel-container, .ft, .ft__heading-panel, .ft__table-panel, .ft__color-panel, .monaco-color-popover, .moki-color-picker__popover, .moki-color-picker__hud, .ant-modal-content, .editor-content__run, .monaco-context-menu, .moki-tree__chevron, .task-panel, .milkdown-media-tools, .milkdown-media-preview-editor, .notif, .ant-tooltip-inner, .md-preview__task-checkbox, .preview-wallpaper, .moki-math-completion, .moki-math-preview--inline, .language-picker .list-wrapper, .snapshot-modal, ${MONACO_SURFACES}`;
 const POSITIONERS =
   '.ant-dropdown, .ant-picker-dropdown, .moki-tree-jump-popup, .workspace-compare-popup, .ant-tooltip, .diff-hidden-lines-widget, .moki-math-completion-anchor, .language-picker';
 
@@ -128,7 +128,10 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
     const observePosition = (element) => {
       if (positions.has(element)) return;
       positions.add(element);
-      positionObserver.observe(element, { attributes: true, attributeFilter: ['style', 'class'] });
+      positionObserver.observe(element, {
+        attributes: true,
+        attributeFilter: ['style', 'class', 'hidden'],
+      });
     };
     const discover = (node) => {
       if (!(node instanceof Element)) return false;
@@ -139,6 +142,9 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
           popups.add(popup);
           if (popup.matches(MONACO_SURFACES)) popup.classList.add('moki-monaco-surface');
           resize.observe(popup);
+          if (popup.matches('.note-legend') && popup.parentElement) {
+            resize.observe(popup.parentElement);
+          }
           if (popup.matches('.md-preview__task-checkbox')) {
             const row = popup.closest('li');
             if (row) {
