@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
-import remarkMarkdownTextColor, { parseTextColorOpenTag } from './remarkMarkdownTextColor';
+import remarkMarkdownTextColor, {
+  parseTextColorMark,
+  parseTextColorOpenTag,
+} from './remarkMarkdownTextColor';
 
 describe('remarkMarkdownTextColor', () => {
   it('recognizes canonical moki-text-color spans and simple color-only spans', () => {
@@ -14,6 +17,11 @@ describe('remarkMarkdownTextColor', () => {
     expect(parseTextColorOpenTag('<span style="color: #4091ff80;">')).toBe('#4091ff80');
     expect(parseTextColorOpenTag('<span style="color: red; padding: 8px">')).toBeNull();
     expect(parseTextColorOpenTag('<div style="color: red">')).toBeNull();
+    expect(
+      parseTextColorMark(
+        '<span class="moki-text-color" data-moki-color="#ef4444" data-moki-mark-index="1">',
+      ),
+    ).toEqual({ color: '#ef4444', noteMarkIndex: '1' });
   });
 
   it('parses paired inline color spans with nested markdown formatting into mokiTextColor nodes', () => {

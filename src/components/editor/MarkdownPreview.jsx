@@ -231,6 +231,7 @@ const sanitizeSchema = {
       'style',
       'id',
       'dataMokiColor',
+      'dataMokiMarkIndex',
     ],
     div: [...(defaultSchema.attributes?.div || []), 'className', 'class', 'style'],
     img: [

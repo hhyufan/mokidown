@@ -29,6 +29,7 @@ import {
   StarFilled,
   GlobalOutlined,
   CameraOutlined,
+  HighlightOutlined,
 } from '@ant-design/icons';
 import AppMark from '@components/ui/AppMark';
 import SearchHighlight from '@components/ui/SearchHighlight';
@@ -60,6 +61,7 @@ import ShortcutsSettings from './ShortcutsSettings';
 import QuickSnapshotSettings from './QuickSnapshotSettings';
 import MokiSprite from '@components/moki/MokiSprite';
 import SettingsNavigation from './SettingsNavigation';
+import NoteMarksSettings from './NoteMarksSettings';
 
 /** 画盘（渲染器）图标。 */
 function PaletteIcon() {
@@ -119,6 +121,7 @@ const NAV_ICONS = {
   appearance: <AppearanceIcon />,
   editor: <CodeIcon />,
   renderer: <PaletteIcon />,
+  noteMarks: <HighlightOutlined />,
   shortcuts: <ShortcutsIcon />,
   languages: <PluginsIcon />,
   quickSnapshot: <CameraOutlined />,
@@ -130,6 +133,7 @@ const NAV_KEYS = [
   'appearance',
   'editor',
   'renderer',
+  'noteMarks',
   'shortcuts',
   'languages',
   'quickSnapshot',
@@ -163,6 +167,7 @@ const SEARCH_SECTIONS = [
   ['settings.appearance.componentBorders', 'appearance'],
   ['settings.appearance.', 'renderer'],
   ['settings.editor.', 'editor'],
+  ['settings.noteMarks.', 'noteMarks'],
   ['settings.documents.', 'languages'],
   ['settings.quickSnapshot.', 'quickSnapshot'],
   ['settings.about.', 'about'],
@@ -982,6 +987,10 @@ function SettingsPage({ side = false }) {
                     onChange={(value) => handleChange('markdownSmartPairs', value)}
                   />
                 </div>
+              )}
+
+              {activeNav === 'noteMarks' && (
+                <NoteMarksSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
               )}
 
               {activeNav === 'shortcuts' && (

@@ -75,3 +75,22 @@ it('默认显示第一个预设涂鸦色，选中彩色文本时切换颜色并�
     text: '',
   });
 });
+
+it('单击直接染色，双击才打开调色盘', async () => {
+  const onInsert = vi.fn();
+  render(<FloatingToolbar onInsert={onInsert} activeColor="#22c55e" />);
+  const button = screen.getByLabelText('toolbar.textColor');
+
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(onInsert).toHaveBeenCalledWith(
+      expect.objectContaining({ command: 'textColor', color: '#22c55e' }),
+    ),
+  );
+
+  onInsert.mockClear();
+  fireEvent.doubleClick(button);
+  await waitFor(() => expect(document.querySelector('.ft__color-panel')).toBeTruthy());
+  await new Promise((resolve) => setTimeout(resolve, 260));
+  expect(onInsert).not.toHaveBeenCalled();
+});

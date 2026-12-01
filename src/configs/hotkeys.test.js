@@ -23,7 +23,11 @@ it('keeps system warnings limited to the existing script and terminal bindings',
   // Ctrl+Shift+I 是开发者工具的常见组合，默认值必须避开它，
   // 否则用户一打开设置就会看到一条无法消除的警告。
   for (const action of HOTKEY_ACTIONS) {
-    const retained = { F5: 'browserReload', 'Ctrl+Shift+KeyC': 'browserDevtools' };
+    const retained = {
+      F5: 'browserReload',
+      'Ctrl+Shift+KeyC': 'browserDevtools',
+      'Ctrl+KeyW': 'browserWindow',
+    };
     expect({ id: action.id, warning: validateKeybinding(action.defaultKeybinding, action).warning })
       .toEqual({ id: action.id, warning: retained[action.defaultKeybinding] });
   }

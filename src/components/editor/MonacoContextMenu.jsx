@@ -7,6 +7,7 @@ import { monacoEditingCommands, pasteMonacoClipboard } from './monacoImagePaste'
 import { editingShortcutOf } from '@utils/basicEditingShortcuts';
 import { openSnapshotPayload, readMonacoSnapshot, runQuickSnapshot } from '@utils/snapshotCapture';
 import useEditorStore from '@store/useEditorStore';
+import { formatTextColorOpenTag, readLastTextColor, rememberTextColor } from '@utils/color';
 import { MONACO_ACTION_IDS } from '@/services/monacoHotkeys';
 import EditorContextMenu from './EditorContextMenu';
 import { sourceImageAt } from './markdownSections';
@@ -46,6 +47,26 @@ export default function MonacoContextMenu({
     if (!editor) return;
     editor.focus();
     await pasteMonacoClipboard(editor);
+  };
+
+  const applyTextColor = () => {
+    const editor = editorRef.current;
+    const model = editor?.getModel?.();
+    const selection = editor?.getSelection?.();
+    if (!editor || !model || !selection || selection.isEmpty()) return;
+    const color = readLastTextColor();
+    const selected = model.getValueInRange(selection);
+    editor.pushUndoStop();
+    editor.executeEdits('text-color', [
+      {
+        range: selection,
+        text: `${formatTextColorOpenTag(color)}${selected}</span>`,
+        forceMoveMarkers: true,
+      },
+    ]);
+    editor.pushUndoStop();
+    rememberTextColor(color);
+    editor.focus();
   };
 
   const json = editorRef.current?.getModel?.()?.getLanguageId?.() === 'json';
@@ -105,6 +126,8 @@ export default function MonacoContextMenu({
     { key: 'snapshot', label: t('editor.menu.snapshot'), ...binding('captureSnapshot'), runOnPress: true, run: () => openSnapshotPayload(buildSnapshotPayload()) },
     { key: 'quickSnapshot', label: t('editor.menu.quickSnapshot'), ...binding('quickSnapshot'), runOnPress: true, run: () => runQuickSnapshot(buildSnapshotPayload()) },
     { key: 's3', separator: true },
+    { key: 'textColor', label: t('toolbar.textColor'), run: applyTextColor, disabled: readOnly },
+    { key: 's3b', separator: true },
     command('find', 'findInEditor'),
     command('replace', 'replaceInEditor', { disabled: readOnly }),
     { key: 's4', separator: true },

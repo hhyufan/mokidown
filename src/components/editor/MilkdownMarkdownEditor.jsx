@@ -117,6 +117,7 @@ import {
   clearMilkdownTextColor,
   getActiveMilkdownTextColor,
   milkdownTextColorMark,
+  updateMilkdownNoteMarkColor,
 } from './milkdownTextColorMark';
 import { milkdownRawText } from './milkdownRawText';
 import { milkdownTaskListCheckboxes } from './milkdownTaskListCheckboxes';
@@ -1635,6 +1636,30 @@ function MilkdownInner(
     const open = (event) => setMathCompletion(event.detail);
     root.addEventListener(MATH_COMPLETION_EVENT, open);
     return () => root.removeEventListener(MATH_COMPLETION_EVENT, open);
+  }, [readOnly]);
+
+  useEffect(() => {
+    const recolour = (event) => {
+      if (!activeRef.current || readOnly) return;
+      const { index, color, fromColor } = event.detail || {};
+      const editor = editorRef.current;
+      if (!editor || index == null || !color) return;
+      try {
+        editor.action((ctx) =>
+          updateMilkdownNoteMarkColor(
+            ctx.get(editorViewCtx),
+            milkdownTextColorMark.type(ctx),
+            index,
+            color,
+            fromColor,
+          ),
+        );
+      } catch {
+        // The editor may be between teardown/build phases; the next change will sync.
+      }
+    };
+    window.addEventListener('mokidown:note-mark-color', recolour);
+    return () => window.removeEventListener('mokidown:note-mark-color', recolour);
   }, [readOnly]);
   const treePreviewId = useRef(0);
   const treePreviewSources = useRef(new Map());

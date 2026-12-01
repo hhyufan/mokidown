@@ -8,6 +8,30 @@
 
 export const DEFAULT_COLOR = Object.freeze({ h: 214, s: 0.75, v: 1, a: 1 });
 
+export const LAST_TEXT_COLOR_KEY = 'mokidown:last-text-color';
+export const DEFAULT_TEXT_COLOR = '#ef4444';
+
+export function readLastTextColor() {
+  try {
+    return (
+      normalizeTextColor(localStorage.getItem(LAST_TEXT_COLOR_KEY) || '', true) ||
+      DEFAULT_TEXT_COLOR
+    );
+  } catch {
+    return DEFAULT_TEXT_COLOR;
+  }
+}
+
+export function rememberTextColor(color) {
+  const normalized = normalizeTextColor(color, true);
+  if (!normalized) return;
+  try {
+    localStorage.setItem(LAST_TEXT_COLOR_KEY, normalized);
+  } catch {
+    // Storage may be unavailable; the in-memory picker still works.
+  }
+}
+
 export const TEXT_COLOR_PRESETS = Object.freeze([
   { id: 'coral', color: '#ef4444', labelKey: 'colorPicker.preset.coral' },
   { id: 'amber', color: '#f97316', labelKey: 'colorPicker.preset.amber' },
@@ -303,11 +327,13 @@ export function textColorInlineStyle(color, { dark } = {}) {
 /**
  * Formats an inline brush-dyed text span for Markdown serialization.
  */
-export function formatTextColorOpenTag(color, options) {
+export function formatTextColorOpenTag(color, options = {}) {
   const normalized = normalizeTextColor(color, true);
   const style = textColorInlineStyle(normalized, options);
   if (!normalized || !style) return '';
-  return `<span class="moki-text-color" data-moki-color="${normalized}" style="${style}">`;
+  const markIndex =
+    options.noteMarkIndex == null ? '' : ` data-moki-mark-index="${options.noteMarkIndex}"`;
+  return `<span class="moki-text-color" data-moki-color="${normalized}"${markIndex} style="${style}">`;
 }
 
 export function formatTextColorHtml(color, inner, options) {

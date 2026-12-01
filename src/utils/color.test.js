@@ -52,6 +52,9 @@ describe('color utils', () => {
     expect(html).toContain('rgba(239, 68, 68, 0.28)');
     expect(html).toContain('重点内容');
     expect(html.endsWith('</span>')).toBe(true);
+    expect(formatTextColorHtml('#ef4444', 'x', { noteMarkIndex: 2 })).toContain(
+      'data-moki-mark-index="2"',
+    );
     expect(formatTextColorHtml('invalid', 'text')).toBe('text');
   });
 });

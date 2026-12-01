@@ -33,8 +33,11 @@ const scopedActions = [
   ['editMarkdownLink', 'milkdown', 'markdown', `${primary}+KeyK`, 'media.editLink'],
   ['markdownBold', 'milkdown', 'markdown', mod('KeyB'), 'toolbar.bold'],
   ['markdownItalic', 'milkdown', 'markdown', mod('KeyI'), 'toolbar.italic'],
-  ['markdownInlineCode', 'milkdown', 'markdown', mod('KeyE')],
+  ['markdownInlineCode', 'milkdown', 'markdown', mod('Backquote'), undefined, [
+    mod('Backquote', 'Shift'),
+  ]],
   ['markdownStrikethrough', 'milkdown', 'markdown', mod('KeyX', 'Alt'), 'toolbar.strikethrough'],
+  ['markdownTextColor', 'milkdown', 'markdown', 'Ctrl+KeyW', 'toolbar.textColor'],
   ['markdownQuote', 'milkdown', 'markdown', mod('KeyB', 'Shift'), 'toolbar.blockquote'],
   ['markdownCodeBlock', 'milkdown', 'markdown', mod('KeyC', 'Alt'), 'toolbar.code'],
   ['markdownParagraph', 'milkdown', 'markdown', mod('Digit0', 'Alt')],
@@ -207,7 +210,7 @@ export const HOTKEY_ACTIONS = [
   ...scopedActions.map(([id, scope, group, defaultKeybinding, label, aliases]) => ({
     id, scope, group, defaultKeybinding, aliases, label: label ?? `settings.shortcuts.action.${id}`,
     allowPlain: /^(?:Shift\+)?(?:Arrow\w+|Tab|Enter|Home|End|Insert|Delete|Escape)$/.test(defaultKeybinding),
-    allowReserved: scope === 'basic',
+    allowReserved: scope === 'basic' || id === 'markdownTextColor',
   })),
 ];
 

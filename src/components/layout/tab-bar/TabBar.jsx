@@ -33,6 +33,7 @@ import {
 import { consoleAvailable, outputToolsAvailable, terminalSupported } from '@utils/consoleSupport';
 import { cn } from '@utils/classNames';
 import { isImeComposing } from '@utils/keyboard';
+import useActiveTabHasDye from '@hooks/useActiveTabHasDye';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
 import './tabbar.scss';
 import '@/assets/styles/rename-input.scss';
@@ -95,6 +96,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
   const toggleConsole = useScriptStore((s) => s.setOpen);
   const notify = useNotificationStore((s) => s.notify);
   const autoSave = useConfigStore((s) => s.autoSave);
+  const noteMarks = useConfigStore((s) => s.noteMarks);
 
   const currentDir = useFileStore((s) => s.currentDir);
   const { loadDirectory, createNewTab, openFileDialog } = useFileManager();
@@ -255,6 +257,9 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
     [tabs, activeTabId],
   );
   const isMarkdown = useMemo(() => /^(md|markdown|mdx)$/i.test(activeTab?.ext || ''), [activeTab]);
+  const noteLegendOpen = useEditorStore((state) => state.noteLegendOpen);
+  const toggleNoteLegend = useEditorStore((state) => state.toggleNoteLegend);
+  const hasNoteDye = useActiveTabHasDye();
   const canSplit =
     !activeTab?.builtin && !activeTab?.image && /^(md|markdown|mdx|mgtree|html?|xhtml|svg)$/i.test(activeTab?.ext || '');
   const canShowConsole = consoleAvailable(viewMode, activeTab);
@@ -574,6 +579,22 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
             </button>
           </Tooltip>
         )}
+        {hasNoteDye && (
+          <Tooltip title={t('tabbar.noteLegend')} placement="bottomRight" mouseEnterDelay={0.3}>
+            <button
+              className={cn(
+                'tabbar__action-btn',
+                noteLegendOpen && 'tabbar__action-btn--active',
+              )}
+              onClick={toggleNoteLegend}
+              aria-label={t('tabbar.noteLegend')}
+              aria-pressed={noteLegendOpen}
+              type="button"
+            >
+              <NoteLegendIcon marks={noteMarks} />
+            </button>
+          </Tooltip>
+        )}
         {canSplit && (
           <Tooltip title={t('tabbar.splitView')} placement="bottomRight" mouseEnterDelay={0.3}>
             <button
@@ -625,6 +646,17 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
 }
 
 // 网页标签优先显示站点 favicon，取不到时回退到 HTML 文件图标。
+function NoteLegendIcon({ marks = [] }) {
+  const colors = [0, 1, 2].map((index) => marks[index]?.color || '#8a8a8e');
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="7" cy="7" r="3.2" fill={colors[0]} />
+      <circle cx="17" cy="7" r="3.2" fill={colors[1]} />
+      <circle cx="12" cy="17" r="3.2" fill={colors[2]} />
+    </svg>
+  );
+}
+
 function WebTabIcon({ tab }) {
   const urls = tab.faviconUrls || (tab.favicon ? [tab.favicon] : []);
   return <WebTabFavicon key={JSON.stringify(urls)} urls={urls} name={tab.name} />;

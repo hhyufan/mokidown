@@ -1,0 +1,101 @@
+@use '../../../assets/styles/background-popup';
+
+.note-legend[hidden] {
+  display: none !important;
+}
+
+.note-legend {
+  position: absolute;
+  right: 12px;
+  bottom: 0;
+  z-index: 24;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  min-height: 0;
+  padding: 1px 4px 0;
+  background: transparent;
+
+  // Same surface-mask technique as the editor's scroll shadows: opaque in the
+  // middle, feathered at every edge, with no blur and no hard card outline.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -8px -12px;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--surface);
+    mask-image:
+      linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%),
+      linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+    mask-composite: intersect;
+    -webkit-mask-image:
+      linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%),
+      linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
+    -webkit-mask-composite: source-in;
+  }
+}
+
+body.moki-has-background .note-legend::before {
+  @include background-popup.image-surface;
+}
+
+.note-legend__marks {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.note-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  cursor: text;
+}
+
+.note-legend__label {
+  box-sizing: content-box;
+  width: var(--note-label-width, 1ch);
+  min-width: 1ch;
+  height: 20px;
+  padding: 0 1px;
+  border: 0;
+  border-radius: 0 !important;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+
+  @supports (field-sizing: content) {
+    field-sizing: content;
+    width: auto !important;
+  }
+
+  &::selection {
+    background: var(--selection-bg);
+  }
+}
+
+@media (max-width: 720px) {
+  .note-legend {
+    right: 8px;
+    bottom: 0;
+    max-width: calc(100% - 16px);
+    padding: 1px 3px 0;
+  }
+
+  .note-legend__marks {
+    gap: 6px;
+  }
+
+  .note-legend__label {
+    font-size: 11px;
+  }
+}

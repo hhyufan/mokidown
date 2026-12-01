@@ -32,7 +32,14 @@ const schema = {
   attributes: {
     ...defaultSchema.attributes,
     '*': [...(defaultSchema.attributes['*'] || []), 'className', 'id'],
-    span: [...(defaultSchema.attributes.span || []), 'className', 'class', 'style', 'dataMokiColor'],
+    span: [
+      ...(defaultSchema.attributes.span || []),
+      'className',
+      'class',
+      'style',
+      'dataMokiColor',
+      'dataMokiMarkIndex',
+    ],
     code: [...defaultSchema.attributes.code, 'className'],
   },
 };

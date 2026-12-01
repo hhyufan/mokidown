@@ -16,6 +16,13 @@ import { captureRenderedSelection, openSnapshotPayload, runQuickSnapshot } from 
 import { renderedMarkdownHtml, selectedMarkdownHtml, selectedRange } from '@utils/markdownSelection';
 import { persistentMilkdownDocument } from './milkdownEditingFlow';
 import useEditorStore from '@store/useEditorStore';
+import { readLastTextColor, rememberTextColor } from '@utils/color';
+import {
+  applyMilkdownTextColor,
+  clearMilkdownTextColor,
+  getActiveMilkdownTextColor,
+  milkdownTextColorMark,
+} from './milkdownTextColorMark';
 
 function codeBlockLanguageForCm(view, cmElement) {
   try {
@@ -227,6 +234,9 @@ export function milkdownContextItems({
     key, label: t(`editor.menu.${key}`), ...editingShortcutOf(key), run: action, disabled,
   });
   const inCode = Boolean(cm || view.state.selection.$from.parent.type.spec.code);
+  const activeTextColor = editor.action((ctx) =>
+    getActiveMilkdownTextColor(view.state, milkdownTextColorMark.type(ctx)),
+  );
   const hotkeys = getResolvedHotkeys();
   const binding = (id) => ({ keybinding: hotkeys[id], shortcut: formatKeybinding(hotkeys[id]) });
   return [
@@ -265,6 +275,27 @@ export function milkdownContextItems({
       editor.action((ctx) => toggleMark(emphasisSchema.type(ctx), { marker: '*' })(view.state, view.dispatch.bind(view)));
     } },
     { key: 'strikethrough', label: t('toolbar.strikethrough'), ...binding('markdownStrikethrough'), disabled: inCode, run: () => run(toggleStrikethroughCommand) },
+    {
+      key: 'textColor',
+      label: activeTextColor ? t('toolbar.clearTextColor') : t('toolbar.textColor'),
+      ...binding('markdownTextColor'),
+      disabled: inCode,
+      run: () => {
+        if (!restore()) return;
+        editor.action((ctx) => {
+          const markType = milkdownTextColorMark.type(ctx);
+          if (activeTextColor) {
+            if (clearMilkdownTextColor(view, markType)) view.focus();
+            return;
+          }
+          const color = readLastTextColor();
+          if (applyMilkdownTextColor(view, markType, color)) {
+            rememberTextColor(color);
+            view.focus();
+          }
+        });
+      },
+    },
     { key: 's4', separator: true },
     { key: 'heading', label: t('editor.menu.heading2'), ...binding('markdownHeading2'), disabled: inCode, run: () => run(wrapInHeadingCommand, 2) },
     { key: 'blockquote', label: t('toolbar.blockquote'), ...binding('markdownQuote'), disabled: inCode, run: () => run(wrapInBlockquoteCommand) },

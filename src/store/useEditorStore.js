@@ -65,6 +65,7 @@ const useEditorStore = create(
       activeTabId: null,
       // 右侧分屏打开的网页地址；null 表示没有网页分屏。
       webSplitUrl: null,
+      noteLegendOpen: false,
       settingsSplit: false,
       settingsReturnTabId: null,
       // 每当代码层主动替换标签内容时递增。
@@ -812,6 +813,8 @@ const useEditorStore = create(
           toolbarVisible: !s.toolbarVisible,
           uiStateUpdatedAt: Date.now(),
         })),
+      setNoteLegendOpen: (open) => set({ noteLegendOpen: Boolean(open) }),
+      toggleNoteLegend: () => set((s) => ({ noteLegendOpen: !s.noteLegendOpen })),
       setSplitRatio: (value) => set({ splitRatio: Math.max(0.15, Math.min(0.85, value)) }),
       setToolbarVisible: (v, meta = {}) =>
         set({

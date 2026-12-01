@@ -50,7 +50,7 @@ function extractColorFromStyle(styleText = '') {
  * simple colour-only `<span style="color: ...">` tags, returning a canonical hex
  * colour or `null`.
  */
-export function parseTextColorOpenTag(html) {
+export function parseTextColorMark(html) {
   if (typeof html !== 'string') return null;
   const trimmed = html.trim();
   const match = OPEN_SPAN_RE.exec(trimmed);
@@ -59,18 +59,24 @@ export function parseTextColorOpenTag(html) {
   const dataColor = attrs.get('data-moki-color');
   const classNames = (attrs.get('class') || '').split(/\s+/).filter(Boolean);
   const styleInfo = extractColorFromStyle(attrs.get('style') || '');
+  const noteMarkIndex = attrs.get('data-moki-mark-index') || null;
 
   if (dataColor || classNames.includes('moki-text-color')) {
-    return normalizeTextColor(dataColor || '', true) || styleInfo.color;
+    const color = normalizeTextColor(dataColor || '', true) || styleInfo.color;
+    return color ? { color, noteMarkIndex } : null;
   }
 
   // Allow simple colour-only spans (`<span style="color: red">`) to upgrade
   // cleanly into editable colour marks, without swallowing complex custom HTML.
   const allowedAttrs = [...attrs.keys()].every((key) => key === 'style');
   if (allowedAttrs && styleInfo.colorOnly && styleInfo.color) {
-    return styleInfo.color;
+    return { color: styleInfo.color, noteMarkIndex: null };
   }
   return null;
+}
+
+export function parseTextColorOpenTag(html) {
+  return parseTextColorMark(html)?.color ?? null;
 }
 
 export function isSpanOpenTag(html) {
@@ -124,8 +130,8 @@ function transformChildren(children) {
   for (let i = 0; i < children.length; i += 1) {
     const node = children[i];
     if (node.type === 'html') {
-      const color = parseTextColorOpenTag(node.value);
-      if (color) {
+      const mark = parseTextColorMark(node.value);
+      if (mark) {
         let depth = 1;
         let closeIndex = -1;
         for (let j = i + 1; j < children.length; j += 1) {
@@ -145,7 +151,8 @@ function transformChildren(children) {
           const inner = transformChildren(children.slice(i + 1, closeIndex));
           result.push({
             type: 'mokiTextColor',
-            color,
+            color: mark.color,
+            noteMarkIndex: mark.noteMarkIndex,
             children: inner,
           });
           i = closeIndex;
@@ -173,7 +180,9 @@ export default function remarkMarkdownTextColor() {
           after: '<',
         });
         if (!value) return '';
-        return formatTextColorHtml(node.color, value);
+        return formatTextColorHtml(node.color, value, {
+          noteMarkIndex: node.noteMarkIndex,
+        });
       },
     },
   });

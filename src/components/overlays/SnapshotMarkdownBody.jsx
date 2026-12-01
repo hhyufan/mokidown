@@ -52,6 +52,7 @@ const SNAPSHOT_SANITIZE_SCHEMA = {
       'style',
       'id',
       'dataMokiColor',
+      'dataMokiMarkIndex',
     ],
     code: [...(defaultSchema.attributes?.code || []), 'className', 'class'],
     img: [...(defaultSchema.attributes?.img || []), 'src', 'alt', 'title', 'width', 'height'],

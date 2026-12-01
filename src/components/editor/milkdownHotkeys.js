@@ -14,7 +14,18 @@ import {
 import { $prose } from '@milkdown/kit/utils';
 import { Plugin } from '@milkdown/kit/prose/state';
 import { matchesHotkey } from '@hooks/useHotkeys';
+import { matchesKeybinding } from '@utils/keybinding';
 import { isImeComposing } from '@utils/keyboard';
+import { readLastTextColor, rememberTextColor } from '@utils/color';
+import useConfigStore from '@store/useConfigStore';
+import useEditorStore from '@store/useEditorStore';
+import { resolveNoteMarks } from '@utils/noteMarkOverrides';
+import {
+  applyMilkdownTextColor,
+  clearMilkdownTextColor,
+  getActiveMilkdownTextColor,
+  milkdownTextColorMark,
+} from './milkdownTextColorMark';
 import { editingTableContext, handleTableKeyDown } from './milkdownTables';
 
 const commands = {
@@ -51,15 +62,55 @@ export function disablePresetMarkdownShortcuts(ctx) {
 }
 
 const navigation = ['markdownNextCellOrIndent', 'markdownPrevCellOrOutdent'];
-const commandIds = [...Object.keys(commands), ...navigation];
+const commandIds = [...Object.keys(commands), ...navigation, 'markdownTextColor'];
 export const milkdownHotkeys = $prose((ctx) => new Plugin({
   props: {
     handleKeyDown(view, event) {
       if (!view.editable || isImeComposing(event) ||
         event.target.closest?.('.cm-editor, input, textarea, select, button')) return false;
+
+      const noteMarks = resolveNoteMarks(
+        useEditorStore.getState().getActiveTab(),
+        useConfigStore.getState().noteMarks,
+      );
+      const noteMarkIndex = noteMarks.findIndex(
+        (mark) => mark.shortcut && matchesKeybinding(event, mark.shortcut),
+      );
+      if (noteMarkIndex >= 0) {
+        const noteMark = noteMarks[noteMarkIndex];
+        const markType = milkdownTextColorMark.type(ctx);
+        const changed = applyMilkdownTextColor(
+          view,
+          markType,
+          noteMark.color,
+          noteMarkIndex,
+        );
+        if (changed) {
+          rememberTextColor(noteMark.color);
+          view.focus();
+        }
+        return changed;
+      }
+
       const id = matchesHotkey(event, ...commandIds);
       if (!id) return false;
       const execute = ctx.get(commandsCtx);
+      if (id === 'markdownTextColor') {
+        const markType = milkdownTextColorMark.type(ctx);
+        const active = getActiveMilkdownTextColor(view.state, markType);
+        if (active) {
+          const changed = clearMilkdownTextColor(view, markType);
+          if (changed) view.focus();
+          return changed;
+        }
+        const color = readLastTextColor();
+        const changed = applyMilkdownTextColor(view, markType, color);
+        if (changed) {
+          rememberTextColor(color);
+          view.focus();
+        }
+        return changed;
+      }
       if (navigation.includes(id)) {
         const forward = id === navigation[0];
         const inTable = editingTableContext(view.state);

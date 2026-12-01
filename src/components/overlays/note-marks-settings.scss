@@ -1,0 +1,30 @@
+.note-mark-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+// The settings row has a generic `input[type=text]` rule (border, padding,
+// min-width). A rename-style field must opt out of that chrome explicitly.
+.setting-row__control .note-mark-setting__label {
+  box-sizing: content-box;
+  width: var(--note-label-width, 1ch);
+  min-width: 1ch !important;
+  height: 20px;
+  padding: 0 1px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  box-shadow: none !important;
+
+  @supports (field-sizing: content) {
+    field-sizing: content;
+    width: auto !important;
+  }
+}

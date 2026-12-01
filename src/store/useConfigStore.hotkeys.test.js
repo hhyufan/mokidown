@@ -27,6 +27,16 @@ it('normalizes imported hotkeys instead of spreading them raw', () => {
   expect(stored.togglePreview).toBe(DEFAULT_HOTKEYS.togglePreview);
 });
 
+it('migrates the old inline-code default to the new backtick binding', () => {
+  useConfigStore.getState().loadConfig({
+    hotkeys: { markdownInlineCode: 'Ctrl+KeyE' },
+  });
+
+  expect(useConfigStore.getState().hotkeys.markdownInlineCode).toBe(
+    DEFAULT_HOTKEYS.markdownInlineCode,
+  );
+});
+
 it('leaves other config keys untouched when importing', () => {
   useConfigStore.getState().loadConfig({ fontSize: 18, hotkeys: { save: 'Ctrl+Alt+KeyS' } });
   expect(useConfigStore.getState().fontSize).toBe(18);

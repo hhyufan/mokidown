@@ -38,6 +38,7 @@ const INTERACTIVE_SELECTOR = [
   '.moki-color-picker',
   '.moki-color-picker__panel',
   '.moki-color-picker__popover',
+  '.note-mark-color-panel',
   '.monaco-color-popover',
   '.ft__color-panel',
 ].join(', ');

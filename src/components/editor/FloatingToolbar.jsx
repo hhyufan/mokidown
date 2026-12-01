@@ -12,11 +12,15 @@ import { cn } from '@utils/classNames';
 import TablePicker from './TablePicker';
 import TextColorPicker from './TextColorPicker';
 import { tableMarkdown } from './tableDimensions';
-import { formatTextColorOpenTag, normalizeTextColor, TEXT_COLOR_PRESETS } from '@utils/color';
+import {
+  formatTextColorOpenTag,
+  normalizeTextColor,
+  readLastTextColor,
+  rememberTextColor,
+} from '@utils/color';
 import './floating-toolbar.scss';
 
 const TOOLBAR_POSITION_KEY = 'mokidown:floating-toolbar-position';
-const DEFAULT_TEXT_COLOR = TEXT_COLOR_PRESETS[0].color;
 
 function EraserIcon() {
   return (
@@ -58,7 +62,17 @@ const HEADING_OPTIONS = [
  * }} props 按钮属性
  * @returns {JSX.Element} 带提示的按钮组件
  */
-function FtBtn({ title, className, onClick, tabIndex, ariaHidden, disabled, children }) {
+function FtBtn({
+  title,
+  className,
+  onClick,
+  onDoubleClick,
+  onContextMenu,
+  tabIndex,
+  ariaHidden,
+  disabled,
+  children,
+}) {
   return (
     <Tooltip title={title} placement="top" mouseEnterDelay={0.3}>
       <button
@@ -69,6 +83,8 @@ function FtBtn({ title, className, onClick, tabIndex, ariaHidden, disabled, chil
         disabled={disabled}
         onMouseDown={(event) => event.preventDefault()}
         onClick={onClick}
+        onDoubleClick={onDoubleClick}
+        onContextMenu={onContextMenu}
         type="button"
       >
         {children}
@@ -147,8 +163,8 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
   const [headingOpen, setHeadingOpen] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
   const [colorOpen, setColorOpen] = useState(false);
-  const [lastColor, setLastColor] = useState(DEFAULT_TEXT_COLOR);
-  const [pickerColor, setPickerColor] = useState(DEFAULT_TEXT_COLOR);
+  const [lastColor, setLastColor] = useState(readLastTextColor);
+  const [pickerColor, setPickerColor] = useState(readLastTextColor);
   const normalizedActiveColor = normalizeTextColor(activeColor || '', true);
   const hasActiveColor = Boolean(normalizedActiveColor);
   const displayColor = normalizedActiveColor || lastColor;
@@ -178,6 +194,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
       if (!normalized) return;
       setLastColor(normalized);
       setPickerColor(normalized);
+      rememberTextColor(normalized);
       runAction({
         type: 'wrap',
         command: 'textColor',
@@ -204,6 +221,61 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
       text: '',
     });
   }, [runAction]);
+
+  const colorClickTimerRef = useRef(0);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(colorClickTimerRef.current);
+    },
+    [],
+  );
+
+  const openColorPicker = useCallback(
+    (anchor) => {
+      colorAnchorRef.current = anchor;
+      setHeadingOpen(false);
+      setTableOpen(false);
+      const active = normalizeTextColor(
+        activeColor || getActiveColor?.() || '',
+        true,
+      );
+      setPickerColor(active || lastColor);
+      setColorOpen(true);
+    },
+    [activeColor, getActiveColor, lastColor],
+  );
+
+  const handleColorClick = useCallback(
+    (event) => {
+      colorAnchorRef.current = event.currentTarget;
+      window.clearTimeout(colorClickTimerRef.current);
+      colorClickTimerRef.current = window.setTimeout(() => {
+        colorClickTimerRef.current = 0;
+        applyTextColor(displayColor);
+      }, 220);
+    },
+    [applyTextColor, displayColor],
+  );
+
+  const handleColorDoubleClick = useCallback(
+    (event) => {
+      window.clearTimeout(colorClickTimerRef.current);
+      colorClickTimerRef.current = 0;
+      openColorPicker(event.currentTarget);
+    },
+    [openColorPicker],
+  );
+
+  const handleColorContextMenu = useCallback(
+    (event) => {
+      event.preventDefault();
+      window.clearTimeout(colorClickTimerRef.current);
+      colorClickTimerRef.current = 0;
+      openColorPicker(event.currentTarget);
+    },
+    [openColorPicker],
+  );
 
   /**
    * 对当前选区包裹前后缀，适用于粗体、斜体、链接等行内语法。
@@ -401,28 +473,16 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
           <FtBtn
             title={t('toolbar.textColor')}
             className={cn('ft__btn', colorOpen && 'ft__btn--active')}
-            onClick={(event) => {
-              colorAnchorRef.current = event.currentTarget;
-              setHeadingOpen(false);
-              setTableOpen(false);
-              setColorOpen((open) => {
-                if (!open) {
-                  const active = normalizeTextColor(
-                    activeColor || getActiveColor?.() || '',
-                    true,
-                  );
-                  setPickerColor(active || lastColor);
-                }
-                return !open;
-              });
-            }}
+            onClick={handleColorClick}
+            onDoubleClick={handleColorDoubleClick}
+            onContextMenu={handleColorContextMenu}
           >
             <span
               className="ft__color-btn-a"
               style={{ '--moki-dye': displayColor }}
               aria-hidden="true"
             >
-              A
+              W
             </span>
           </FtBtn>
           {visible && colorOpen && (

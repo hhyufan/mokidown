@@ -1,0 +1,46 @@
+@use '../../assets/styles/background-popup';
+
+.note-mark-color-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 20%);
+  cursor: pointer;
+
+  &--small {
+    width: 9px;
+    height: 9px;
+  }
+
+  &:hover,
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.note-mark-color-panel {
+  position: fixed;
+  z-index: 1060;
+  visibility: hidden;
+  box-sizing: border-box;
+  width: 248px;
+  max-width: calc(100vw - 16px);
+  padding: 10px;
+  overflow: auto;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--text);
+
+  .moki-color-picker__panel {
+    width: 100%;
+  }
+}
+
+body.moki-has-background .note-mark-color-panel {
+  @include background-popup.image-surface;
+}

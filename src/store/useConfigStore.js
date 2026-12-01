@@ -9,6 +9,7 @@ import { readInitialLanguage } from '@/i18n/language';
 import { DEFAULT_HOTKEYS, HOTKEY_ACTION_MAP, conflictingHotkey, resolveHotkeys } from '@/configs/hotkeys';
 import { validateKeybinding } from '@utils/keybinding';
 import { normalizeMarkdownPairSettings } from '@utils/markdownPairs';
+import { DEFAULT_NOTE_MARKS, normalizeNoteMarks } from '@utils/noteMarks';
 import {
   DEFAULT_BACKGROUND_TRANSPARENCY,
   normalizeDefaultBackgroundTransparency,
@@ -37,6 +38,18 @@ const DEVICE_LOCAL_CONFIG_KEYS = new Set([
   // 品牌标识属于本机外观偏好，不必跟着账号同步到其它设备。
 ]);
 const initialLanguage = readInitialLanguage();
+
+// Older builds inherited Milkdown's Mod-E binding for inline code. Move that
+// old default to the new backtick binding without touching custom bindings.
+const LEGACY_INLINE_CODE_SHORTCUTS = new Set(['Ctrl+KeyE', 'Meta+KeyE']);
+
+function migrateLegacyHotkeys(hotkeys) {
+  const next = { ...hotkeys };
+  if (LEGACY_INLINE_CODE_SHORTCUTS.has(next.markdownInlineCode)) {
+    next.markdownInlineCode = DEFAULT_HOTKEYS.markdownInlineCode;
+  }
+  return next;
+}
 
 async function invalidateHotkeyProbeCache() {
   try {
@@ -99,6 +112,7 @@ const useConfigStore = create(
       gitChangesMarkdownOnly: true,
       associatedOpenMode: 'editor',
       externalFileDrag: 'explorer',
+      noteMarks: DEFAULT_NOTE_MARKS.map((mark) => ({ ...mark })),
 
       hotkeys: { ...DEFAULT_HOTKEYS },
       configUpdatedAt: 0,
@@ -182,7 +196,12 @@ const useConfigStore = create(
         set((state) => ({
           ...state,
           ...config,
-          ...(hasHotkeys ? { hotkeys: resolveHotkeys(config.hotkeys) } : {}),
+          ...(config && 'noteMarks' in config
+            ? { noteMarks: normalizeNoteMarks(config.noteMarks) }
+            : {}),
+          ...(hasHotkeys
+            ? { hotkeys: migrateLegacyHotkeys(resolveHotkeys(config.hotkeys)) }
+            : {}),
           configUpdatedAt: meta.updatedAt ?? state.configUpdatedAt ?? Date.now(),
           settingsUpdatedAt: Object.keys(config || {}).some(
             (key) => !DEVICE_LOCAL_CONFIG_KEYS.has(key),

@@ -14,6 +14,7 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
   priority: 40,
   attrs: {
     color: { default: '#4091ff', validate: 'string' },
+    noteMarkIndex: { default: null },
   },
   parseDOM: [
     {
@@ -25,7 +26,12 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
           dom.style?.color ||
           '';
         const color = normalizeTextColor(raw, true);
-        return color ? { color } : false;
+        return color
+          ? {
+              color,
+              noteMarkIndex: dom.getAttribute('data-moki-mark-index') || null,
+            }
+          : false;
       },
     },
     {
@@ -37,17 +43,26 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
           dom.style?.color ||
           '';
         const color = normalizeTextColor(raw, true);
-        return color ? { color } : false;
+        return color
+          ? {
+              color,
+              noteMarkIndex: dom.getAttribute('data-moki-mark-index') || null,
+            }
+          : false;
       },
     },
   ],
   toDOM: (mark) => {
     const color = normalizeTextColor(mark.attrs.color, true) || '#4091ff';
+    const noteMarkIndex = mark.attrs.noteMarkIndex;
     return [
       'span',
       {
         class: 'moki-text-color',
         'data-moki-color': color,
+        ...(noteMarkIndex != null
+          ? { 'data-moki-mark-index': String(noteMarkIndex) }
+          : {}),
         style: textColorInlineStyle(color),
       },
       0,
@@ -61,7 +76,10 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
         state.next(node.children);
         return;
       }
-      state.openMark(markType, { color });
+      state.openMark(markType, {
+        color,
+        noteMarkIndex: node.noteMarkIndex ?? null,
+      });
       state.next(node.children);
       state.closeMark(markType);
     },
@@ -71,6 +89,7 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
     runner: (state, mark) => {
       state.withMark(mark, 'mokiTextColor', undefined, {
         color: mark.attrs.color,
+        noteMarkIndex: mark.attrs.noteMarkIndex,
       });
     },
   },
@@ -140,12 +159,15 @@ export function getActiveMilkdownTextColor(state, markType) {
   return findColorMarkRange(state, markType, selection.$from)?.mark?.attrs?.color ?? null;
 }
 
-export function applyMilkdownTextColor(view, markType, rawColor) {
+export function applyMilkdownTextColor(view, markType, rawColor, noteMarkIndex = null) {
   const color = normalizeTextColor(rawColor, true);
   if (!view || !markType || !color) return false;
   const { state } = view;
   const { selection } = state;
-  const mark = markType.create({ color });
+  const mark = markType.create({
+    color,
+    noteMarkIndex: noteMarkIndex == null ? null : String(noteMarkIndex),
+  });
   const tr = state.tr;
 
   if (!selection.empty) {
@@ -167,6 +189,53 @@ export function applyMilkdownTextColor(view, markType, rawColor) {
   tr.addStoredMark(mark);
   view.dispatch(tr);
   return true;
+}
+
+/**
+ * Recolour every text run carrying one note-mark index. Used while dragging in
+ * a legend colour picker, so the document updates before the picker commits.
+ */
+export function updateMilkdownNoteMarkColor(
+  view,
+  markType,
+  noteMarkIndex,
+  rawColor,
+  rawFromColor = null,
+) {
+  const color = normalizeTextColor(rawColor, true);
+  const fromColor = normalizeTextColor(rawFromColor, true);
+  const index = noteMarkIndex == null ? null : String(noteMarkIndex);
+  if (!view || !markType || !color || index == null) return false;
+
+  const { state } = view;
+  const tr = state.tr;
+  let changed = false;
+  state.doc.descendants((node, pos) => {
+    if (!node.isText) return;
+    const mark = markType.isInSet(node.marks);
+    if (!mark) return;
+    const sameLevel =
+      mark.attrs.noteMarkIndex != null &&
+      String(mark.attrs.noteMarkIndex) === index;
+    // Spans created before note marks stored their level only carry a colour.
+    // Match the old level colour once, then tag them with the level below.
+    const legacyLevel =
+      mark.attrs.noteMarkIndex == null &&
+      fromColor &&
+      normalizeTextColor(mark.attrs.color, true) === fromColor;
+    if (!sameLevel && !legacyLevel) return;
+    const next = markType.create({
+      ...mark.attrs,
+      color,
+      noteMarkIndex: index,
+    });
+    tr.removeMark(pos, pos + node.nodeSize, markType);
+    tr.addMark(pos, pos + node.nodeSize, next);
+    changed = true;
+  });
+
+  if (changed) view.dispatch(tr);
+  return changed;
 }
 
 export function clearMilkdownTextColor(view, markType) {

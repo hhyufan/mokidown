@@ -33,6 +33,7 @@ import usePreviewFrame from '@hooks/usePreviewFrame';
 import { startContentTransition } from '@hooks/useContentTransition';
 import { lazyWithRetry } from '@utils/lazyWithRetry';
 import { hasWorkspaceBackground } from '@utils/workspaceBackground';
+import useActiveTabHasDye from '@hooks/useActiveTabHasDye';
 import {
   HtmlFilePreview, MarkdownPreview, MediaFilePreview, MilkdownEditor, SettingsPage, TreeEditor, loadHistoryDiffView,
 } from '@utils/editorRendererBoot';
@@ -47,6 +48,7 @@ import {
   prepareMonacoViewport,
 } from '@components/editor/markdownSplitSync';
 import './editor-content.scss';
+import NoteLegendBar from './NoteLegendBar';
 import WelcomeScreen from '@components/moki/WelcomeScreen';
 
 // Markdown 相关渲染器保持在懒加载边界之后，确保非 Markdown 文件仍然走
@@ -339,6 +341,9 @@ function EditorContent({ onStartupReady }) {
     if (snapshotPayload && !snapshotBelongsToTab) useSnapshotStore.getState().closeSnapshot();
   }, [snapshotPayload, snapshotBelongsToTab]);
   const viewMode = useEditorStore((s) => s.viewMode);
+  const noteLegendOpen = useEditorStore((s) => s.noteLegendOpen);
+  const setNoteLegendOpen = useEditorStore((s) => s.setNoteLegendOpen);
+  const hasNoteDye = useActiveTabHasDye();
   const toggleSidebar = useEditorStore((s) => s.toggleSidebar);
   const toggleEditPreview = useEditorStore((s) => s.toggleEditPreview);
   // Monaco 会吞掉按键，应用级快捷键需要在编辑器内再注册一次；回调表只依赖
@@ -444,6 +449,15 @@ function EditorContent({ onStartupReady }) {
     if (isHtml && viewMode !== 'edit') setHtmlPreviewMounted(true);
     if (!isHtml) setHtmlPreviewMounted(false);
   }, [isHtml, viewMode]);
+
+  // The legend is a per-document temporary state; switching tabs resets it.
+  useEffect(() => {
+    setNoteLegendOpen(false);
+  }, [activeTabId, setNoteLegendOpen]);
+
+  useEffect(() => {
+    if (!hasNoteDye) setNoteLegendOpen(false);
+  }, [hasNoteDye, setNoteLegendOpen]);
   const handleTreeSourceChange = useCallback((content) => {
     const editor = monacoRef.current?.getEditor?.();
     const model = editor?.getModel();
@@ -1162,6 +1176,9 @@ function EditorContent({ onStartupReady }) {
       </div>
 
       {/* 浮动工具栏放在工作区外层，避免被内部 `overflow: hidden` 裁切。 */}
+      {hasNoteDye && isMarkdown && !showHistoryDiff && (
+        <NoteLegendBar key={activeTabId} open={noteLegendOpen} />
+      )}
       {!showHistoryDiff && isMarkdown && (
         <FloatingToolbar
           onInsert={handleToolbarInsert}
