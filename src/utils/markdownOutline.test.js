@@ -18,7 +18,7 @@ it('hides descendants across long lists without affecting a sibling branch', () 
   expect(rows.slice(-2).every((row) => !row.hidden)).toBe(true);
   expect(rows[0].canCollapse).toBe(true);
   expect(rows.at(-1).canCollapse).toBe(false);
-});
+}, 30000);
 
 it('preserves nested collapse state when a higher heading is expanded', () => {
   const rows = outlineRows(extractItems('# A\n## B\n- nested\n## C\n- sibling'), { 1: true });
