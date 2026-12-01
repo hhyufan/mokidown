@@ -272,16 +272,46 @@ export function alphaPosition(color) {
 }
 
 /**
- * Formats an inline brush-dyed text span for Markdown serialization.
+ * Inline CSS for a dyed span.
+ *
+ * Everything needed for the brush look is written inline so the span keeps its
+ * appearance when copied into another HTML renderer. The class is retained for
+ * MokiDown-side animation and theming selectors.
  */
-export function formatTextColorOpenTag(color) {
+export function textColorInlineStyle(color, { dark } = {}) {
   const normalized = normalizeTextColor(color, true);
   if (!normalized) return '';
-  return `<span class="moki-text-color" data-moki-color="${normalized}" style="--moki-color:${normalized}">`;
+  const parsed = parseColor(normalized, true);
+  if (!parsed) return '';
+  const rgb = hsvToRgb(parsed);
+  const isDark =
+    dark ??
+    (typeof document !== 'undefined' &&
+      document.documentElement?.dataset?.theme === 'dark');
+  const alpha = isDark ? 0.42 : 0.28;
+  const rgba = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+  return [
+    'display:inline',
+    'border-radius:2px',
+    '-webkit-box-decoration-break:clone',
+    'box-decoration-break:clone',
+    `--moki-color:${normalized}`,
+    `background-image:linear-gradient(to bottom, transparent 0%, transparent 44%, ${rgba} 44%, ${rgba} 96%, transparent 96%, transparent 100%)`,
+  ].join(';');
 }
 
-export function formatTextColorHtml(color, inner) {
-  const open = formatTextColorOpenTag(color);
+/**
+ * Formats an inline brush-dyed text span for Markdown serialization.
+ */
+export function formatTextColorOpenTag(color, options) {
+  const normalized = normalizeTextColor(color, true);
+  const style = textColorInlineStyle(normalized, options);
+  if (!normalized || !style) return '';
+  return `<span class="moki-text-color" data-moki-color="${normalized}" style="${style}">`;
+}
+
+export function formatTextColorHtml(color, inner, options) {
+  const open = formatTextColorOpenTag(color, options);
   if (!open) return inner;
   return `${open}${inner}</span>`;
 }

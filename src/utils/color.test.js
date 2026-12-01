@@ -45,9 +45,13 @@ describe('color utils', () => {
 
   it('formats brush-dyed span html safely', () => {
     expect(normalizeTextColor('rgb(239, 68, 68)')).toBe('#ef4444');
-    expect(formatTextColorHtml('#ef4444', '重点内容')).toBe(
-      '<span class="moki-text-color" data-moki-color="#ef4444" style="--moki-color:#ef4444">重点内容</span>',
-    );
+    const html = formatTextColorHtml('#ef4444', '重点内容');
+    expect(html).toContain('class="moki-text-color"');
+    expect(html).toContain('data-moki-color="#ef4444"');
+    expect(html).toContain('background-image:linear-gradient(');
+    expect(html).toContain('rgba(239, 68, 68, 0.28)');
+    expect(html).toContain('重点内容');
+    expect(html.endsWith('</span>')).toBe(true);
     expect(formatTextColorHtml('invalid', 'text')).toBe('text');
   });
 });

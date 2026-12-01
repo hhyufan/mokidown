@@ -62,7 +62,11 @@ const SNAPSHOT_SANITIZE_SCHEMA = {
 
 const SNAPSHOT_REMARK_PLUGINS = [remarkGfm, remarkMath, remarkMarkdownHtml];
 const snapshotStyleProperties = [
+  'background',
+  'background-image',
   'background-color',
+  'box-decoration-break',
+  '-webkit-box-decoration-break',
   'color',
   'font-family',
   'font-size',

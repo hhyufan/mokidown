@@ -1,5 +1,5 @@
 import { $markSchema } from '@milkdown/kit/utils';
-import { normalizeTextColor } from '@utils/color';
+import { normalizeTextColor, textColorInlineStyle } from '@utils/color';
 
 export const textColorMarkName = 'text_color';
 
@@ -48,7 +48,7 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
       {
         class: 'moki-text-color',
         'data-moki-color': color,
-        style: `--moki-color:${color}`,
+        style: textColorInlineStyle(color),
       },
       0,
     ];
