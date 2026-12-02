@@ -11,6 +11,7 @@ import {
   StopOutlined,
   DeleteOutlined,
   FileTextOutlined,
+  ImportOutlined,
   LinkOutlined,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
@@ -411,6 +412,28 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
               <Button icon={<FileTextOutlined />} aria-label={t('settings.documents.servicePlugins')}
                 onClick={() => onOpenConfig('servicePlugins')} />
             </Tooltip>}
+            <Tooltip title={t('extensions.import')} placement="top" mouseEnterDelay={0.3}>
+              <Button
+                icon={<ImportOutlined />}
+                aria-label={t('extensions.import')}
+                disabled={!desktop}
+                onClick={() =>
+                  act(async () => {
+                    const [{ open }, { readTextFile }] = await Promise.all([
+                      import('@tauri-apps/plugin-dialog'),
+                      import('@tauri-apps/plugin-fs'),
+                    ]);
+                    const path = await open({
+                      multiple: false,
+                      filters: [{ name: 'MokiDown plugin', extensions: ['json'] }],
+                    });
+                    if (typeof path === 'string') {
+                      await extState.installPackage(await readTextFile(path));
+                    }
+                  })
+                }
+              />
+            </Tooltip>
             <Tooltip title={t('languageServices.refresh')} placement="top" mouseEnterDelay={0.3}>
               <Button
                 icon={<ReloadOutlined />}
