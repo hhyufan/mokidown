@@ -36,7 +36,8 @@ function buildViewDocument(html, theme) {
   return `<!doctype html><html data-theme="${theme}"><head>${injection}</head><body>${source}</body></html>`;
 }
 
-function NativeUiCustomEditor({ tab, customEditor, className = '', onReady }) {
+function NativeUiCustomEditor({ tab, customEditor, className = '', onReady, previewBoundsRef }) {
+  const rootRef = useRef(null);
   const viewModel = usePluginContributions(
     (state) => state.customEditorModels[`${customEditor.pluginId}:${customEditor.id}:${tab.id}`] || null,
   );
@@ -76,6 +77,7 @@ function NativeUiCustomEditor({ tab, customEditor, className = '', onReady }) {
 
   return (
     <section
+      ref={rootRef}
       className={`plugin-custom-editor preview-wallpaper editor-scroll-frame ${className}`}
       aria-label={customEditor.title || tab.name}
       {...wallpaperProps}
@@ -84,6 +86,7 @@ function NativeUiCustomEditor({ tab, customEditor, className = '', onReady }) {
         viewModel={viewModel}
         documentPath={tab.path}
         onAction={handleAction}
+        previewBoundsRef={previewBoundsRef || rootRef}
       />
       <ScrollEdgeShadows selector=".plugin-ui-view" />
     </section>

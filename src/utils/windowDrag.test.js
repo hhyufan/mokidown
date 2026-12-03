@@ -18,7 +18,7 @@ describe('window drag exclusions', () => {
     'ft__color-panel',
     'ant-image-preview-root',
     'ant-image-preview-wrap',
-    'milkdown-media-preview-host',
+    'editor-image-preview-host',
   ])('does not start a window drag from .%s', (className) => {
     expect(isWindowDragExcluded(nestedTarget(className))).toBe(true);
   });

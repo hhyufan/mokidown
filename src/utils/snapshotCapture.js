@@ -12,6 +12,7 @@ import {
 } from '@utils/workspaceBackground';
 import { getBuffer } from '@utils/editorBuffer';
 import { getFileLanguage } from '@utils/fileLanguage';
+import { sourceModelRange, sourceModelValue } from '@/components/editor/monacoBase64Projection';
 import { selectedMarkdownHtml, selectedRange, selectionElement } from '@utils/markdownSelection';
 import {
   copySnapshotCanvas,
@@ -41,7 +42,7 @@ export function readMonacoSnapshot(editor, tab) {
   if (!model) return null;
   const selection = editor.getSelection();
   const hasSelection = Boolean(selection && !selection.isEmpty());
-  const content = hasSelection ? model.getValueInRange(selection) : model.getValue();
+  const content = hasSelection ? sourceModelRange(model, selection) : sourceModelValue(model);
   return {
     ...markdownPayload(tab, content, hasSelection),
     mode: 'code',

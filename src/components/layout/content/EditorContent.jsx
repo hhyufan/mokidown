@@ -331,7 +331,7 @@ function resolveZoomTarget(target, { viewMode, isMarkdown }) {
  * 根据当前文件类型与视图模式渲染编辑区、预览区或分栏布局，并监听缩放、
  * 触控手势和分栏拖拽等主工作区行为。
  */
-function EditorContent({ onStartupReady }) {
+function EditorContent({ onStartupReady, recoveryReview }) {
   const { t } = useTranslation();
   const tabs = useEditorStore((s) => s.tabRenderList);
   const activeTabId = useEditorStore((s) => s.activeTabId);
@@ -398,6 +398,7 @@ function EditorContent({ onStartupReady }) {
   const isSvg = !activeTabMeta?.builtin && !activeTabMeta?.image && /^svg$/i.test(activeTabMeta?.ext || '');
   const isWebPage = activeTabMeta?.builtin === 'web';
   const isPluginDocs = activeTabMeta?.builtin === 'pluginDocs';
+  const isRecovery = activeTabMeta?.builtin === 'recovery';
   const isSettings = activeTabMeta?.builtin === 'settings';
   const settingsSplit = useEditorStore((state) => state.settingsSplit);
   const isSettingsSplit = Boolean(settingsSplit && activeTabMeta && !activeTabMeta.builtin);
@@ -727,6 +728,7 @@ function EditorContent({ onStartupReady }) {
     !showHistoryDiff &&
     !missingComparison &&
     !isSettings &&
+    !isRecovery &&
     (isWebSplit || (activeTabMeta && !isPluginDocs));
   useEffect(() => {
     if (missingComparison)
@@ -944,6 +946,8 @@ function EditorContent({ onStartupReady }) {
           </Suspense>
         ) : isPluginDocs ? (
           <PluginDocsPage title={activeTabMeta.name} />
+        ) : isRecovery ? (
+          recoveryReview
         ) : (
           <div className="editor-content__welcome">
             <WelcomeScreen />
@@ -1144,6 +1148,7 @@ function EditorContent({ onStartupReady }) {
                         customEditor={activeCustomEditor}
                         className="editor-content__preview editor-content__preview--half"
                         onReady={markCustomPreviewReady}
+                        previewBoundsRef={containerRef}
                       />
                     ) : (
                       <div className="editor-content__preview-frame editor-content__preview--half editor-scroll-frame">
@@ -1151,6 +1156,7 @@ function EditorContent({ onStartupReady }) {
                           ref={attachPreview}
                           visible={isSplit}
                           onReady={markMarkdownPreviewReady}
+                          previewBoundsRef={containerRef}
                           foldedRanges={foldedRanges}
                           onToggleFold={togglePreviewFold}
                           className="editor-content__preview"

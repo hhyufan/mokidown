@@ -11,6 +11,7 @@ import { formatTextColorOpenTag, readLastTextColor, rememberTextColor } from '@u
 import { MONACO_ACTION_IDS } from '@/services/monacoHotkeys';
 import EditorContextMenu from './EditorContextMenu';
 import { sourceImageAt } from './markdownSections';
+import { sourceModelRange } from './monacoBase64Projection';
 import { useOpenImageTab } from '@hooks/useOpenImageTab';
 
 /**
@@ -55,7 +56,7 @@ export default function MonacoContextMenu({
     const selection = editor?.getSelection?.();
     if (!editor || !model || !selection || selection.isEmpty()) return;
     const color = readLastTextColor();
-    const selected = model.getValueInRange(selection);
+    const selected = sourceModelRange(model, selection);
     editor.pushUndoStop();
     editor.executeEdits('text-color', [
       {

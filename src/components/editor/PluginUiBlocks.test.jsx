@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PluginUiBlocks from './PluginUiBlocks';
 import useConfigStore from '@store/useConfigStore';
 
@@ -17,6 +17,19 @@ afterEach(() => {
 });
 
 describe('PluginUiBlocks', () => {
+  it('mounts the gallery lightbox inside the editor bounds', async () => {
+    const bounds = document.createElement('div');
+    bounds.getBoundingClientRect = () => ({ left: 174, top: 62, width: 720, height: 460 });
+    const blocks = [{ type: 'imageGallery', items: [{
+      id: 'one', src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB', caption: 'Example image',
+    }] }];
+    render(<PluginUiBlocks viewModel={{ blocks }} previewBoundsRef={{ current: bounds }} />);
+    const host = document.querySelector('.editor-image-preview-host');
+    expect(host).toHaveStyle({ left: '174px', top: '62px', width: '720px', height: '460px' });
+    fireEvent.click(screen.getByRole('img', { name: 'Example image' }));
+    await waitFor(() => expect(host.querySelector('.ant-image-preview-wrap')).toBeInTheDocument());
+  });
+
   it('keeps rating and delete actions available on an image placeholder without mounting the image', async () => {
     const onAction = vi.fn();
     const { container } = render(<PluginUiBlocks onAction={onAction} viewModel={{ blocks: [{

@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { sourceModelRange } from './monacoBase64Projection';
 import './mobile-selection-bar.scss';
 
 // 悬浮在当前 Monaco 选区上方、适合触屏操作的动作条。
@@ -230,7 +231,7 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
     const selection = editor.getSelection();
     const model = editor.getModel();
     if (!selection || !model || selection.isEmpty()) return '';
-    return model.getValueInRange(selection);
+    return sourceModelRange(model, selection);
   };
 
   /**

@@ -5,7 +5,6 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
-  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -40,6 +39,7 @@ import {
   mediaEditorKey,
 } from './milkdownMedia';
 import './milkdown-media.scss';
+import EditorImagePreviewHost from './EditorImagePreviewHost';
 
 const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
   { rootRef, previewBoundsRef = rootRef, documentPath, getView, ready, readOnly },
@@ -74,29 +74,6 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
     document.addEventListener('keydown', copy, true);
     return () => document.removeEventListener('keydown', copy, true);
   }, [previewSource, documentPath]);
-  useLayoutEffect(() => {
-    const bounds = previewBoundsRef.current;
-    if (!previewHost || !bounds) return;
-    const fit = () => {
-      const { left, top, width, height } = bounds.getBoundingClientRect();
-      Object.assign(previewHost.style, {
-        left: `${left}px`,
-        top: `${top}px`,
-        width: `${width}px`,
-        height: `${height}px`,
-      });
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(bounds);
-    window.addEventListener('resize', fit);
-    document.addEventListener('scroll', fit, true);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', fit);
-      document.removeEventListener('scroll', fit, true);
-    };
-  }, [previewHost, previewBoundsRef]);
   const current = useRef(null);
   const inputRef = useRef(null);
   const pickerOpen = useRef(false);
@@ -629,11 +606,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
           surface.dom,
         )}
       <EditorContextMenu menu={imageMenu} onClose={closeImageMenu} />
-      {preview &&
-        createPortal(
-          <div className="milkdown-media-preview-host" data-no-drag ref={setPreviewHost} />,
-          document.body,
-        )}
+      {preview && <EditorImagePreviewHost boundsRef={previewBoundsRef} onHost={setPreviewHost} />}
       {preview && previewHost && (
         <Image
           style={{ display: 'none' }}

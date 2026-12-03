@@ -30,6 +30,7 @@ import { useDocumentScrollState } from '@hooks/useDocumentScrollState';
 import { useMarkdownAnalysis } from '@hooks/useMarkdownAnalysis';
 import ReactMarkdown from 'react-markdown';
 import MilkdownTooltips from './MilkdownTooltips';
+import EditorImagePreviewHost from './EditorImagePreviewHost';
 import rehypeTooltipTitles from '@utils/rehypeTooltipTitles';
 import rehypeInlineCodeTextColor from '@utils/rehypeInlineCodeTextColor';
 import remarkGfm from 'remark-gfm';
@@ -446,7 +447,7 @@ const cancelIdle =
  * @returns {JSX.Element} Markdown 预览面板。
  */
 const MarkdownPreview = forwardRef(function MarkdownPreview(
-  { className, foldedRanges = noFolds, onToggleFold, visible = true, onReady },
+  { className, foldedRanges = noFolds, onToggleFold, visible = true, onReady, previewBoundsRef },
   ref,
 ) {
   const { t } = useTranslation();
@@ -460,6 +461,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   const { openFileFromPath } = useFileManager();
   const openImageTab = useOpenImageTab();
   const [imagePreview, setImagePreview] = useState(null);
+  const [imagePreviewHost, setImagePreviewHost] = useState(null);
   useEffect(() => setImagePreview(null), [activeTabId]);
   const activeTab = useMemo(() => {
     return useEditorStore.getState().tabs.find((t) => t.id === activeTabId) || null;
@@ -1029,12 +1031,16 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
       <MilkdownTooltips rootRef={containerRef} readOnly />
       <EditorContextMenu menu={menu} onClose={closeMenu} />
       {visible && imagePreview && (
+        <EditorImagePreviewHost boundsRef={previewBoundsRef || containerRef} onHost={setImagePreviewHost} />
+      )}
+      {visible && imagePreview && imagePreviewHost && (
         <Image
           style={{ display: 'none' }}
           src={imagePreview.src}
           alt={imagePreview.alt || ''}
           preview={{
             visible: true,
+            getContainer: () => imagePreviewHost,
             onVisibleChange: (open) => { if (!open) setImagePreview(null); },
             toolbarRender: (original) => cloneElement(original, undefined, original.props.children,
               <Tooltip title={t('media.openImageTab')}>

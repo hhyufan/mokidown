@@ -33,7 +33,7 @@ const INTERACTIVE_SELECTOR = [
   '.ant-modal-root',
   '.ant-image-preview-root',
   '.ant-image-preview-wrap',
-  '.milkdown-media-preview-host',
+  '.editor-image-preview-host',
   '.monaco-editor',
   '.md-preview',
   // 取色器面板通过 portal 挂在 body 上，React 事件仍会冒泡到 App 根节点；

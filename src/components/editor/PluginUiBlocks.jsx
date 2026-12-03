@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Dropdown, Empty, Image, Input, Select, Space, Tooltip } from 'antd';
+import { Button, Empty, Image, Input, Select, Space, Tooltip } from 'antd';
 import { CheckOutlined, DeleteOutlined, EyeInvisibleOutlined, PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import useConfigStore from '@store/useConfigStore';
 import ImageCopyIcon from '@components/ui/ImageCopyIcon';
 import PluginBadge from '@components/ui/PluginBadge';
+import RatingDropdown from '@components/ui/RatingDropdown';
+import EditorImagePreviewHost from './EditorImagePreviewHost';
 import { loadMarkdownImageSrc } from '@utils/markdownAssets';
 import { normalizeTextColor } from '@utils/color';
 import { noteMarkBrush } from '@utils/noteMarks';
@@ -19,10 +21,6 @@ const BUTTON_ICONS = {
   delete: DeleteOutlined,
   check: CheckOutlined,
 };
-
-function optionDotColor(options, value) {
-  return normalizeTextColor(options.find((option) => option.value === value)?.color, true) || 'var(--accent)';
-}
 
 function ResolvedImage({ src, alt, documentPath }) {
   const direct = /^(?:data:image\/|https?:\/\/|blob:)/i.test(src || '');
@@ -226,18 +224,6 @@ function ImageGalleryCard({ item, block, documentPath, onAction }) {
     if (width > 0 && height > 0) setMeasurement({ source, documentPath, width, height });
   }, [source, documentPath]);
   const options = Array.isArray(item.ratingOptions) ? item.ratingOptions : [];
-  const menuItems = options.map((opt) => ({
-    key: String(opt.value),
-    label: (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-        <span
-          className="plugin-ui-view__rating-dot"
-          style={{ background: optionDotColor(options, opt.value) }}
-        />
-        <span>{opt.value}</span>
-      </span>
-    ),
-  }));
 
   return (
     <table className="plugin-ui-view__image-table" style={dimensions ? {
@@ -248,42 +234,19 @@ function ImageGalleryCard({ item, block, documentPath, onAction }) {
         <tr>
           <th>
             <div className="plugin-ui-view__table-head-bar">
-              {menuItems.length > 0 && block.ratingActionId ? (
-                <Dropdown
-                  trigger={['click']}
-                  menu={{
-                    items: menuItems,
-                    onClick: ({ key }) =>
-                      onAction({
-                        type: 'uiAction',
-                        actionId: block.ratingActionId,
-                        itemId: item.id,
-                        meta: item.meta,
-                        value: key,
-                      }),
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="plugin-ui-view__rating-trigger"
-                    aria-label={`rating-${item.rating}`}
-                  >
-                    <span
-                      className="plugin-ui-view__rating-dot"
-                      style={{ background: optionDotColor(options, item.rating) }}
-                    />
-                    <span>{item.rating}</span>
-                  </button>
-                </Dropdown>
-              ) : (
-                <span className="plugin-ui-view__rating-trigger">
-                  <span
-                    className="plugin-ui-view__rating-dot"
-                    style={{ background: optionDotColor(options, item.rating) }}
-                  />
-                  <span>{item.rating}</span>
-                </span>
-              )}
+              <RatingDropdown
+                compact
+                value={item.rating}
+                options={options}
+                label={`rating-${item.rating}`}
+                onChange={block.ratingActionId ? (value) => onAction({
+                  type: 'uiAction',
+                  actionId: block.ratingActionId,
+                  itemId: item.id,
+                  meta: item.meta,
+                  value: String(value),
+                }) : undefined}
+              />
 
               <span className="plugin-ui-view__table-title">
                 {item.caption || ''}
@@ -333,8 +296,9 @@ function ImageGalleryCard({ item, block, documentPath, onAction }) {
   );
 }
 
-function ImageGalleryBlock({ block, documentPath, onAction }) {
+function ImageGalleryBlock({ block, documentPath, onAction, previewBoundsRef }) {
   const items = Array.isArray(block.items) ? block.items : [];
+  const [previewHost, setPreviewHost] = useState(null);
 
   const handleFiles = (fileList) => {
     if (!block.dropActionId) return;
@@ -369,7 +333,8 @@ function ImageGalleryBlock({ block, documentPath, onAction }) {
       }}
       onPaste={(event) => handleFiles(event.clipboardData?.files)}
     >
-      <Image.PreviewGroup>
+      {previewBoundsRef && <EditorImagePreviewHost boundsRef={previewBoundsRef} onHost={setPreviewHost} />}
+      <Image.PreviewGroup preview={previewHost ? { getContainer: () => previewHost } : undefined}>
         <div className="plugin-ui-view__table-grid">
           {items.map((item) => (
             <ImageGalleryCard key={item.id} item={item} block={block} documentPath={documentPath} onAction={onAction} />
@@ -409,8 +374,9 @@ function PluginDyeLegend({ legend }) {
   );
 }
 
-function renderBlock(block, index, { documentPath, onAction }) {
+function renderBlock(block, index, context) {
   if (!block || typeof block !== 'object') return null;
+  const { documentPath, onAction, previewBoundsRef } = context;
   const key = block.id || `${block.type}-${index}`;
 
   if (block.type === 'heading') {
@@ -430,7 +396,7 @@ function renderBlock(block, index, { documentPath, onAction }) {
         {Array.isArray(block.controls) && block.controls.length > 0 && (
           <div className="plugin-ui-view__controls">
             {block.controls.map((ctrl, idx) =>
-              renderBlock(ctrl, idx, { documentPath, onAction }),
+              renderBlock(ctrl, idx, context),
             )}
           </div>
         )}
@@ -454,13 +420,13 @@ function renderBlock(block, index, { documentPath, onAction }) {
             <h2>{block.title}</h2>
             {Array.isArray(block.extra) && block.extra.length > 0 && (
               <div className="plugin-ui-view__controls">
-                {block.extra.map((ctrl, idx) => renderBlock(ctrl, idx, { documentPath, onAction }))}
+                {block.extra.map((ctrl, idx) => renderBlock(ctrl, idx, context))}
               </div>
             )}
           </div>
         )}
         {(block.children || []).map((child, idx) =>
-          renderBlock(child, idx, { documentPath, onAction }),
+          renderBlock(child, idx, context),
         )}
       </section>
     );
@@ -524,6 +490,7 @@ function renderBlock(block, index, { documentPath, onAction }) {
         block={block}
         documentPath={documentPath}
         onAction={onAction}
+        previewBoundsRef={previewBoundsRef}
       />
     );
   }
@@ -533,7 +500,7 @@ function renderBlock(block, index, { documentPath, onAction }) {
       <Empty key={key} description={block.description}>
         {Array.isArray(block.actions) && block.actions.length > 0 && (
           <Space wrap>
-            {block.actions.map((act, idx) => renderBlock(act, idx, { documentPath, onAction }))}
+            {block.actions.map((act, idx) => renderBlock(act, idx, context))}
           </Space>
         )}
       </Empty>
@@ -543,7 +510,7 @@ function renderBlock(block, index, { documentPath, onAction }) {
   return null;
 }
 
-export default function PluginUiBlocks({ viewModel, documentPath, onAction }) {
+export default function PluginUiBlocks({ viewModel, documentPath, onAction, previewBoundsRef }) {
   const previewFontSize = useConfigStore((state) =>
     (state.previewZoomSync ? state.fontSize : state.previewFontSize || state.fontSize) || 15);
   const previewLineHeight = useConfigStore((state) =>
@@ -557,7 +524,7 @@ export default function PluginUiBlocks({ viewModel, documentPath, onAction }) {
         className="plugin-ui-view md-preview"
         style={{ fontSize: `${previewFontSize}px`, lineHeight }}
       >
-        {blocks.map((block, index) => renderBlock(block, index, { documentPath, onAction }))}
+        {blocks.map((block, index) => renderBlock(block, index, { documentPath, onAction, previewBoundsRef }))}
       </div>
       <PluginDyeLegend legend={viewModel?.legend} />
     </>
