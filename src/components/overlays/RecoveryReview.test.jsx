@@ -1,13 +1,14 @@
 import * as React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import RecoveryModal from './RecoveryModal';
+import RecoveryReview from './RecoveryReview';
 
 globalThis.React = React;
-vi.mock('@/i18n', () => ({ default: { t: (key, options) => options?.name || key } }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }));
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...await importOriginal(),
+  useTranslation: () => ({ t: (key, options) => options?.name || key }),
+}));
 vi.mock('./MonacoConflictDiff', () => ({ default: ({ original, modified, localLabel, remoteLabel }) => <div data-testid="monaco-diff"><span>{localLabel}</span><span>{remoteLabel}</span><div data-testid="disk">{original}</div><div data-testid="draft">{modified}</div></div> }));
-vi.mock('./AppDialog', () => ({ default: ({ children, footer, open }) => open ? <div>{children}{footer}</div> : null }));
 const drafts = [
   { recoveryId: 'one', name: 'first.md', path: '/docs/first.md', diskContent: 'disk version', content: `${'draft line\n'.repeat(70)}draft ending`, diskState: 'changed' },
   { recoveryId: 'two', name: 'new.md', path: '', content: 'unsaved new file' },
@@ -16,7 +17,7 @@ afterEach(cleanup);
 
 it('compares complete versions and switches preview independently from the restore checkboxes', async () => {
   const restore = vi.fn(), discard = vi.fn();
-  render(<RecoveryModal open drafts={drafts} onRestore={restore} onDiscard={discard} />);
+  render(<RecoveryReview drafts={drafts} onRestore={restore} onDiscard={discard} />);
   await screen.findByTestId('monaco-diff');
   expect(screen.getByTestId('disk')).toHaveTextContent('disk version');
   expect(screen.getByTestId('draft')).toHaveTextContent('draft ending');
@@ -29,4 +30,14 @@ it('compares complete versions and switches preview independently from the resto
   expect(restore).toHaveBeenCalledWith([drafts[1]]);
   fireEvent.click(screen.getByRole('button', { name: 'unsaved.discardAll' }));
   expect(discard).toHaveBeenCalledOnce();
+});
+
+it('shows a single draft directly under the notice without a list or dialog', async () => {
+  render(<RecoveryReview drafts={[drafts[0]]} onRestore={vi.fn()} onDiscard={vi.fn()} />);
+  await screen.findByTestId('monaco-diff');
+
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('group', { name: 'unsaved.draftList' })).toBeNull();
+  expect(screen.getByRole('status').closest('.external-file-notice')).toHaveTextContent('unsaved.recoveryMessage');
+  expect(screen.getByTestId('disk')).toHaveTextContent('disk version');
 });

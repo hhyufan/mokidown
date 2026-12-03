@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import useEditorStore from '@store/useEditorStore';
 import { clearBuffer, registerEditorBufferFlusher, setBuffer } from '@utils/editorBuffer';
 import { clearRecoverySnapshot, readFileContent, readRecoverySnapshot, writeRecoverySnapshot } from '@utils/tauriApi';
-import { finishRecoveryReview, flushRecoverySnapshot, loadRecoveryCandidates } from './recoveryService';
+import { discardRecoverySnapshot, finishRecoveryReview, flushRecoverySnapshot, loadRecoveryCandidates } from './recoveryService';
 
 vi.mock('@utils/tauriApi', () => ({
   clearRecoverySnapshot: vi.fn(), readFileContent: vi.fn(), readRecoverySnapshot: vi.fn(), writeRecoverySnapshot: vi.fn(),
@@ -72,4 +72,21 @@ it('keeps a draft without reading binary disk content into its comparison', asyn
   const candidates = await loadRecoveryCandidates();
   expect(candidates[0]).toMatchObject({ content: 'draft', diskState: 'blocked' });
   expect(candidates[0]).not.toHaveProperty('diskContent');
+});
+
+it('keeps drafts awaiting review alongside new edits and when new edits are discarded', async () => {
+  await flushRecoverySnapshot();
+  readRecoverySnapshot.mockResolvedValue(writeRecoverySnapshot.mock.calls.at(-1)[0]);
+  readFileContent.mockResolvedValue({ success: true, content: 'base' });
+  await loadRecoveryCandidates();
+
+  setBuffer('/recovery.md', 'new edit while reviewing drafts');
+  await flushRecoverySnapshot();
+  const snapshot = writeRecoverySnapshot.mock.calls.at(-1)[0];
+  expect(snapshot.tabs.map(({ content }) => content)).toEqual(['draft', 'new edit while reviewing drafts']);
+  expect(new Set(snapshot.tabs.map(({ recoveryId }) => recoveryId)).size).toBe(2);
+  expect(snapshot.tabs[0]).not.toHaveProperty('diskContent');
+
+  await discardRecoverySnapshot();
+  expect(writeRecoverySnapshot.mock.calls.at(-1)[0].tabs.map(({ content }) => content)).toEqual(['draft']);
 });

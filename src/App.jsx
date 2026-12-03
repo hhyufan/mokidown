@@ -30,7 +30,7 @@ import {
   setLocalFileComposing,
 } from '@/services/localFileOperations';
 import useThemeStore from '@store/useThemeStore';
-import useEditorStore from '@store/useEditorStore';
+import useEditorStore, { RECOVERY_TAB_ID } from '@store/useEditorStore';
 import useHistoryStore from '@store/useHistoryStore';
 import { flushEditorBuffer, getBuffer } from '@utils/editorBuffer';
 
@@ -97,7 +97,7 @@ import '@styles/App.scss';
 // conflict cannot race localization, token providers or theme registration.
 
 const UnsavedChangesModal = lazy(() => import('@components/overlays/UnsavedChangesModal'));
-const RecoveryModal = lazy(() => import('@components/overlays/RecoveryModal'));
+const RecoveryReview = lazy(() => import('@components/overlays/RecoveryReview'));
 const FileDropConflict = lazy(() => import('@components/overlays/FileDropConflict'));
 
 const ASSOCIATED_MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdown', 'mdwn', 'mkd', 'mkdn']);
@@ -169,8 +169,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
   const savedCloseTabIds = useRef(new Map());
   const [recoveryDrafts, setRecoveryDrafts] = useState([]);
   const [recoveryReady, setRecoveryReady] = useState(false);
-  const [recoveryDialogReady, setRecoveryDialogReady] = useState(false);
-  const markRecoveryDialogReady = useCallback(() => setRecoveryDialogReady(true), []);
+  const openedRecoveryOnStartup = useRef(false);
   const [settingsReady, setSettingsReady] = useState(false);
   const [directoryReady, setDirectoryReady] = useState(false);
   const [cliReady, setCliReady] = useState(skipCliArgs || !window.__TAURI_INTERNALS__);
@@ -460,10 +459,15 @@ function App({ skipCliArgs = false, onStartupReady }) {
     };
   }, [isAndroid, openFileFromPath, skipCliArgs]);
 
-  const finishStartup = useCallback(() => onStartupReady?.(backgroundUrl), [backgroundUrl, onStartupReady]);
+  const finishStartup = useCallback(() => {
+    if (recoveryDrafts.length && !openedRecoveryOnStartup.current) {
+      openedRecoveryOnStartup.current = true;
+      useEditorStore.getState().openRecoveryTab(t('unsaved.recoveryTitle'));
+    }
+    onStartupReady?.(backgroundUrl);
+  }, [backgroundUrl, onStartupReady, recoveryDrafts.length, t]);
   const startupInputsReady =
     cliReady && recoveryReady && settingsReady && directoryReady &&
-    (!recoveryDrafts.length || recoveryDialogReady) &&
     (!backgroundConfigured || backgroundUrl || backgroundError);
 
   useEffect(() => {
@@ -493,7 +497,12 @@ function App({ skipCliArgs = false, onStartupReady }) {
 
   useEffect(() => {
     if (!window.__TAURI_INTERNALS__ || isAndroid) return undefined;
-    const previews = ['reader:native-drag-end', 'reader:native-preview-failed'].map((name) =>
+    const previews = [
+      'reader:native-drag-end',
+      'reader:native-preview-failed',
+      'reader:native-preview-shown',
+      'reader:native-preview-hidden',
+    ].map((name) =>
       listen(name, (event) =>
         window.dispatchEvent(new CustomEvent(name, { detail: event.payload })),
       ),
@@ -754,20 +763,22 @@ function App({ skipCliArgs = false, onStartupReady }) {
         if (!isAndroid && !isSafUri(tab.path))
           void startFileWatching(tab.path).catch(console.error);
       }
+      closeTabs([RECOVERY_TAB_ID]);
       setRecoveryDrafts([]);
       await finishRecoveryReview().catch((error) => {
         useNotificationStore.getState().notify('error', t('notification.error'), String(error));
       });
     },
-    [isAndroid, t],
+    [closeTabs, isAndroid, t],
   );
 
   const handleDiscardRecovery = useCallback(async () => {
+    closeTabs([RECOVERY_TAB_ID]);
     setRecoveryDrafts([]);
     await finishRecoveryReview().catch((error) => {
       useNotificationStore.getState().notify('error', t('notification.error'), String(error));
     });
-  }, [t]);
+  }, [closeTabs, t]);
 
   const handleKeepExternalEdit = useCallback(() => {
     const store = useEditorStore.getState();
@@ -945,20 +956,29 @@ function App({ skipCliArgs = false, onStartupReady }) {
 
   useEffect(() => {
     if (isAndroid) return;
+    let internalDrag = false;
     const stopInternal = installReaderFileDrag(document.body, {
-      onMove: (gesture) => showDropRegion(getDropRegion(gesture)),
+      onMove: (gesture) => {
+        if (!internalDrag) lastDragPositionRef.current = null;
+        internalDrag = true;
+        showDropRegion(getDropRegion(gesture));
+      },
       onRelease: (gesture) =>
         handleFileDrop([gesture.id], getDropRegion(gesture), gesture.ctrlKey ? 'copy' : null),
-      onEnd: () => showDropRegion(null),
+      onEnd: () => {
+        internalDrag = false;
+        showDropRegion(null);
+      },
       onError: (error) =>
         useNotificationStore.getState().notify('error', t('drag.failed'), String(error)),
     });
     const clear = () => {
       lastDragPositionRef.current = null;
-      showDropRegion(null);
+      if (!internalDrag) showDropRegion(null);
     };
     if (window.__TAURI_INTERNALS__) {
       const update = ({ payload }) => {
+        if (internalDrag) return;
         lastDragPositionRef.current = payload.position;
         showDropRegion(getDropRegion(payload.position, true));
       };
@@ -967,6 +987,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
         listen('tauri://drag-over', update),
         listen('tauri://drag-leave', clear),
         listen('tauri://drag-drop', ({ payload }) => {
+          if (internalDrag) return;
           const region = getDropRegion(payload.position || lastDragPositionRef.current, true);
           clear();
           handleFileDrop(payload.paths || [], region);
@@ -1061,7 +1082,18 @@ function App({ skipCliArgs = false, onStartupReady }) {
             />
           )}
           <RuntimeErrorBoundary onFailure={finishStartup}>
-            <EditorContent onStartupReady={startupInputsReady ? finishStartup : undefined} />
+            <EditorContent
+              onStartupReady={startupInputsReady ? finishStartup : undefined}
+              recoveryReview={recoveryDrafts.length > 0 && (
+                <Suspense fallback={null}>
+                  <RecoveryReview
+                    drafts={recoveryDrafts}
+                    onRestore={handleRestoreRecovery}
+                    onDiscard={handleDiscardRecovery}
+                  />
+                </Suspense>
+              )}
+            />
           </RuntimeErrorBoundary>
           <OutputConsole />
           <Footer />
@@ -1099,15 +1131,6 @@ function App({ skipCliArgs = false, onStartupReady }) {
             onDiscard={handleDiscardAndContinueClose}
             onCancel={handleCancelUnsavedClose}
             loading={unsavedPromptSaving}
-          />
-        )}
-        {recoveryDrafts.length > 0 && (
-          <RecoveryModal
-            open
-            drafts={recoveryDrafts}
-            onRestore={handleRestoreRecovery}
-            onDiscard={handleDiscardRecovery}
-            onReady={markRecoveryDialogReady}
           />
         )}
       </Suspense>

@@ -15,7 +15,8 @@ let unsubscribeBuffer = null;
 let unsubscribeStore = null;
 let writeChain = Promise.resolve();
 let snapshotRequest = 0;
-let reviewPending = false;
+let reviewLoading = false;
+let pendingDrafts = [];
 
 function isTauriRuntime() {
   return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__);
@@ -67,8 +68,29 @@ async function buildSnapshot() {
   };
 }
 
+function mergePendingDrafts(liveDrafts) {
+  const merged = new Map(pendingDrafts.map((draft) => [draft.recoveryId, draft]));
+  for (const draft of liveDrafts) {
+    const pending = merged.get(draft.recoveryId);
+    if (pending?.recoveryHash === draft.recoveryHash) continue;
+    // Keep both versions if a file already awaiting review is edited again.
+    const recoveryId = pending ? `${draft.recoveryId}:${draft.recoveryHash}` : draft.recoveryId;
+    if (!merged.has(recoveryId)) merged.set(recoveryId, { ...draft, recoveryId });
+  }
+  return [...merged.values()];
+}
+
+function queueSnapshot(request, snapshot) {
+  writeChain = writeChain.catch(() => {}).then(() => request !== snapshotRequest ? undefined : (
+    snapshot.tabs.length > 0
+      ? writeNativeRecoverySnapshot(snapshot)
+      : clearNativeRecoverySnapshot()
+  ));
+  return writeChain;
+}
+
 export async function flushRecoverySnapshot() {
-  if (!isTauriRuntime() || reviewPending) return;
+  if (!isTauriRuntime() || reviewLoading) return;
   flushEditorBuffers();
   if (timer) {
     clearTimeout(timer);
@@ -82,12 +104,7 @@ export async function flushRecoverySnapshot() {
     scheduleRecoverySnapshot();
     return;
   }
-  writeChain = writeChain.catch(() => {}).then(() => request !== snapshotRequest ? undefined : (
-    snapshot.tabs.length > 0
-      ? writeNativeRecoverySnapshot(snapshot)
-      : clearNativeRecoverySnapshot()
-  ));
-  return writeChain;
+  return queueSnapshot(request, { ...snapshot, tabs: mergePendingDrafts(snapshot.tabs) });
 }
 
 function scheduleRecoverySnapshot() {
@@ -122,7 +139,7 @@ export function startRecoveryTracking() {
 export async function loadRecoveryCandidates() {
   if (!isTauriRuntime()) return [];
   const candidates = [];
-  reviewPending = true;
+  reviewLoading = true;
   snapshotRequest++;
   try {
     const snapshot = await readNativeRecoverySnapshot();
@@ -146,21 +163,26 @@ export async function loadRecoveryCandidates() {
       }
     }
   } finally {
-    reviewPending = candidates.length > 0;
+    pendingDrafts = candidates.map(({ diskContent: _diskContent, diskState: _diskState, ...draft }) => draft);
+    reviewLoading = false;
   }
   return candidates;
 }
 
 export async function finishRecoveryReview() {
-  reviewPending = false;
+  pendingDrafts = [];
   // Replace the previous snapshot atomically with the current unsaved tabs.
   await flushRecoverySnapshot();
 }
 
 export async function discardRecoverySnapshot() {
-  if (!isTauriRuntime() || reviewPending) return;
-  snapshotRequest++;
+  if (!isTauriRuntime() || reviewLoading) return;
+  const request = ++snapshotRequest;
   if (timer) { clearTimeout(timer); timer = null; }
-  writeChain = writeChain.catch(() => {}).then(() => clearNativeRecoverySnapshot());
-  await writeChain;
+  await queueSnapshot(request, {
+    schemaVersion: RECOVERY_SCHEMA_VERSION,
+    updatedAt: Date.now(),
+    activeTabId: null,
+    tabs: pendingDrafts,
+  });
 }

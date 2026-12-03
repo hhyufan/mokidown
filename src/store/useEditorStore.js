@@ -26,6 +26,7 @@ let untitledCounter = 1;
 let imageTabCounter = 1;
 const pluginDocsTabId = 'mokidown:plugin-docs';
 export const SETTINGS_TAB_ID = 'mokidown:settings';
+export const RECOVERY_TAB_ID = 'mokidown:recovery';
 
 /**
  * 编辑器主 store。
@@ -257,6 +258,22 @@ const useEditorStore = create(
         });
       },
       closeSettingsSplit: () => set({ settingsSplit: false }),
+
+      openRecoveryTab: (name) => {
+        const { tabs, tabRenderList, activeTabId } = get();
+        if (activeTabId === RECOVERY_TAB_ID) return;
+        flushEditorBuffer(activeTabId);
+        if (tabs.some((tab) => tab.id === RECOVERY_TAB_ID)) {
+          set({ activeTabId: RECOVERY_TAB_ID });
+          return;
+        }
+        const tab = { id: RECOVERY_TAB_ID, name, builtin: 'recovery', modified: false };
+        set({
+          tabs: [...tabs, tab],
+          tabRenderList: [...tabRenderList, toTabMeta(tab)],
+          activeTabId: tab.id,
+        });
+      },
 
       openPluginDocs: (name) => {
         const { tabs, tabRenderList, activeTabId } = get();

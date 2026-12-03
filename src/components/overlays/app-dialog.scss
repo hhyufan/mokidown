@@ -37,13 +37,3 @@
   }
   .ant-alert-message, .ant-alert-description { color: var(--text); }
 }
-
-.recovery-modal__list { margin-top: 16px; }
-.recovery-modal__draft {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-  &:last-child { border-bottom: 0; padding-bottom: 0; }
-  .ant-checkbox-wrapper { max-width: 100%; align-items: flex-start; font-weight: 600; }
-  .ant-checkbox + span { min-width: 0; overflow-wrap: anywhere; }
-}
-.moki-dialog-root .recovery-modal__path { margin: 6px 0; font-size: 12px; color: var(--text-sec); }

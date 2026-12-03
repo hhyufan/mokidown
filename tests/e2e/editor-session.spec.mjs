@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
-async function installDesktopMocks(page, readerDenied = false) {
-  await page.addInitScript((readerDenied) => {
+async function installDesktopMocks(page, readerDenied = false, recoverySnapshot = null) {
+  await page.addInitScript(({ readerDenied, recoverySnapshot }) => {
     let next = 0;
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
     window.__TAURI_INTERNALS__ = {
@@ -16,12 +16,13 @@ async function installDesktopMocks(page, readerDenied = false) {
         if (command.startsWith('plugin:event|')) return ++next;
         if (command.startsWith('is_')) return false;
         if (readerDenied && command === 'reader_bootstrap') throw 'Access is denied. (os error 5)';
-        if (['reader_bootstrap', 'read_recovery_snapshot'].includes(command)) return null;
+        if (command === 'read_recovery_snapshot') return recoverySnapshot;
+        if (command === 'reader_bootstrap') return null;
         if (['get_cli_args', 'list_language_plugins', 'history_list', 'read_runtime_logs'].includes(command)) return [];
         return true;
       },
     };
-  }, readerDenied);
+  }, { readerDenied, recoverySnapshot });
 }
 
 async function prepare(page, mode = 'edit') {
@@ -53,6 +54,35 @@ test('startup opens the editor when the reader preference cannot be read or writ
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 45000 });
   await expect(page.locator('#moki-startup-recovery')).toHaveCount(0);
+});
+
+test('startup opens draft recovery as a comparison tab with an inline notice', async ({ page }) => {
+  test.setTimeout(60000);
+  const draft = {
+    recoveryId: 'draft-at-startup', tabId: '/draft.md', name: 'draft.md', path: '/draft.md',
+    content: 'unsaved draft content', encoding: 'UTF-8', lineEnding: 'LF',
+  };
+  await installDesktopMocks(page, false, { schemaVersion: 1, tabs: [draft] });
+  await page.addInitScript(() => localStorage.setItem('session-file:/draft.md', 'disk version'));
+  await page.goto('/');
+
+  const reviewTab = page.locator('[data-tab-id="mokidown:recovery"]');
+  const review = page.locator('.editor-content .recovery-review');
+  await expect(reviewTab).toBeVisible({ timeout: 45000 });
+  await expect(review.locator('.external-file-notice')).toBeVisible();
+  await expect(review.locator('.monaco-diff-editor')).toBeVisible();
+  await expect(review.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await review.locator('.recovery-review__actions button').last().click();
+  await expect(reviewTab).toHaveCount(0);
+  const restored = await page.evaluate(async () => {
+    const { default: store } = await import('/src/store/useEditorStore.js');
+    const { activeTabId, tabs, getTabContent } = store.getState();
+    const tab = tabs.find(({ id }) => id === activeTabId);
+    return { content: getTabContent(activeTabId), path: tab.path, modified: tab.modified };
+  });
+  expect(restored).toEqual({ content: draft.content, path: draft.path, modified: true });
 });
 
 test('reload restores ordered tabs, active document, layout and Monaco cursor/scroll', async ({ page }) => {

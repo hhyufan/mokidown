@@ -7,7 +7,7 @@
 import { useRef, useCallback, useMemo, useState, useLayoutEffect, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from 'antd';
-import { SettingOutlined } from '@ant-design/icons';
+import { DiffOutlined, SettingOutlined } from '@ant-design/icons';
 import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 
@@ -451,6 +451,8 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
                     <WebTabIcon tab={tab} />
                   ) : tab.builtin === 'settings' ? (
                     <SettingOutlined aria-hidden="true" />
+                  ) : tab.builtin === 'recovery' ? (
+                    <DiffOutlined aria-hidden="true" />
                   ) : (
                     <FileTypeIcon extension={tab.ext} fileName={tab.name} filePath={tab.path} size={16} />
                   )}
@@ -462,7 +464,8 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
                     style={isRenaming ? { visibility: 'hidden' } : undefined}
                     onDoubleClick={(e) => startRename(tab, e)}
                   >
-                    {tab.builtin === 'settings' ? t('settings.title') : tab.name}
+                    {tab.builtin === 'settings' ? t('settings.title')
+                      : tab.builtin === 'recovery' ? t('unsaved.recoveryTitle') : tab.name}
                   </span>
                   {isRenaming && (
                     <input
