@@ -5,8 +5,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  createContext,
-  useContext,
 } from 'react';
 import {
   Switch,
@@ -31,7 +29,6 @@ import {
   CameraOutlined,
 } from '@ant-design/icons';
 import AppMark from '@components/ui/AppMark';
-import SearchHighlight from '@components/ui/SearchHighlight';
 import { REPO_URL, INSTALLER_URL } from '@/configs/repository';
 import { resolveInstallerUrl } from '@utils/installerDownload';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -60,6 +57,7 @@ import ShortcutsSettings from './ShortcutsSettings';
 import QuickSnapshotSettings from './QuickSnapshotSettings';
 import MokiSprite from '@components/moki/MokiSprite';
 import SettingsNavigation from './SettingsNavigation';
+import { SettingGroup, SettingRow, SettingsSearchProvider } from './SettingsFields';
 import NoteMarksSettings from './NoteMarksSettings';
 
 /** 画盘（渲染器）图标。 */
@@ -132,8 +130,6 @@ function PluginsIcon() {
     </svg>
   );
 }
-
-const SettingsSearchContext = createContext('');
 
 const NAV_ICONS = {
   general: <SettingOutlined />,
@@ -509,7 +505,7 @@ function SettingsPage({ side = false }) {
   };
 
   return (
-    <SettingsSearchContext.Provider value={searching ? query : ''}>
+    <SettingsSearchProvider query={searching ? query : ''}>
       <section
         className={`settings-modal settings-page${compact ? ' settings-page--compact' : ''}`}
         aria-label={t('settings.title')}
@@ -1114,7 +1110,7 @@ function SettingsPage({ side = false }) {
           </div>
         </div>
       </section>
-    </SettingsSearchContext.Provider>
+    </SettingsSearchProvider>
   );
 }
 
@@ -1172,15 +1168,6 @@ function FontSizeControl({ label, value, onChange, disabled = false }) {
   );
 }
 
-/** 设置分组标题。 */
-function SettingGroup({ label }) {
-  return (
-    <div className="settings-group">
-      <span className="settings-group__label">{label}</span>
-    </div>
-  );
-}
-
 function MarkdownPairSettings({ enabled, value, onToggle, onChange }) {
   const { t } = useTranslation();
   const selected = normalizeMarkdownPairs(value);
@@ -1222,33 +1209,6 @@ function MarkdownPairSettings({ enabled, value, onToggle, onChange }) {
         })}
       </ul>
     </>
-  );
-}
-
-/**
- * 单条设置项行布局。
- *
- * @param {object} props 组件属性。
- * @param {React.ReactNode} props.label 设置项名称。
- * @param {React.ReactNode} props.desc 设置项说明文本。
- * @param {React.ReactNode} props.children 设置控件内容。
- */
-function SettingRow({ label, desc, children }) {
-  const searchQuery = useContext(SettingsSearchContext);
-  const highlight = (text) =>
-    searchQuery && typeof text === 'string' ? (
-      <SearchHighlight text={text} query={searchQuery} />
-    ) : (
-      text
-    );
-  return (
-    <div className="setting-row">
-      <div className="setting-row__info">
-        <span className="setting-row__label">{highlight(label)}</span>
-        {desc && <span className="setting-row__desc">{highlight(desc)}</span>}
-      </div>
-      <div className="setting-row__control">{children}</div>
-    </div>
   );
 }
 

@@ -3,6 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ExtensionSettings from './ExtensionSettings';
 import useExtensionStore from '@store/useExtensionStore';
+import { registerPluginSender, unregisterPluginSender } from '@utils/pluginBus';
+import novelaiManifest from '../../../plugins/examples/novelaiv5-prompt/manifest.json';
 globalThis.React=React;
 vi.mock('@tauri-apps/api/core',()=>({invoke:vi.fn()}));
 vi.mock('react-i18next', async (importOriginal) => ({ ...(await importOriginal()), useTranslation: () => ({ t: (key) => key }) }));
@@ -15,4 +17,36 @@ it('saves typed configuration fields independently and preserves the enabled plu
  fireEvent.click(screen.getByRole('button',{name:'extensions.saveConfiguration'}));
  await waitFor(()=>expect(useExtensionStore.getState().installed[0].settings).toEqual({label:'Custom',fontSize:24,showCount:false,density:'compact'}));
  expect(useExtensionStore.getState().installed[0].enabled).toBe(true);expect(screen.getByRole('status')).toHaveTextContent('extensions.configurationSaved');
+});
+
+it('groups the rating setting, quotes its help, and persists selections immediately', async () => {
+  const pkg = { ...novelaiManifest, apiVersion: 1, assets: { script: '' } };
+  const { groupLabel, help, fields: [rating] } = pkg.configuration;
+  const store = useExtensionStore.getState();
+  store.install(pkg);
+  store.toggle(pkg.id, true);
+  const send = vi.fn();
+  registerPluginSender(pkg.id, send);
+  try {
+    render(<ExtensionSettings entry={useExtensionStore.getState().installed[0]} act={(action) => action()} />);
+    expect(screen.getByText(groupLabel)).toHaveClass('settings-group__label');
+    expect(screen.getByText(rating.label)).toHaveClass('setting-row__label');
+    expect(screen.getByText(rating.description)).toHaveClass('setting-row__desc');
+    expect(screen.getByText(help, { selector: 'blockquote' })).toHaveClass('extension-settings__help');
+    expect(screen.queryByRole('button', { name: 'extensions.saveConfiguration' })).toBeNull();
+    const select = screen.getByRole('combobox', { name: rating.label });
+    expect(select).toHaveAccessibleDescription(rating.description);
+    fireEvent.mouseDown(select);
+    fireEvent.click(await screen.findByTitle(rating.options.find(({ value }) => value === 'R-18').label));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('extensions.configurationSaved');
+    expect(useExtensionStore.getState().installed[0].settings).toEqual({ maxRatingLevel: 'R-18' });
+    const persisted = JSON.parse(localStorage.getItem('mokidown-service-extensions'));
+    expect(persisted.state.installed[0].settings.maxRatingLevel).toBe('R-18');
+    expect(send).toHaveBeenCalledWith({
+      type: 'event', name: 'configurationChanged', payload: { maxRatingLevel: 'R-18' },
+    });
+  } finally {
+    unregisterPluginSender(pkg.id);
+  }
 });

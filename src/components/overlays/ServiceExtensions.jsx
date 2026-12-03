@@ -3,6 +3,7 @@ import { Button, Input, Space, Switch } from 'antd';
 import { open } from '@tauri-apps/plugin-dialog';
 import { readTextFile } from '@tauri-apps/plugin-fs';
 import { useTranslation } from 'react-i18next';
+import ExtensionIcon from './ExtensionIcon';
 import ExtensionSettings from './ExtensionSettings';
 import PluginDeveloperTools from './PluginDeveloperTools';
 import useExtensionStore, { OFFICIAL_EXTENSIONS } from '@store/useExtensionStore';
@@ -28,6 +29,7 @@ export default function ServiceExtensions() {
     {cards.map(({ descriptor, entry, official }) => <article key={descriptor.id} className="service-extensions__card">
       <div className="service-extensions__row">
         <div className="service-extensions__identity">
+          <ExtensionIcon svg={entry.package.iconSvg ?? descriptor.iconSvg} size={20} />
           <strong>{descriptor.name}</strong>
           {official && <span className="service-extensions__badge">{t('extensions.builtin')}</span>}
           <span className="service-extensions__version">v{entry.package.version}</span>

@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Tooltip, Button, Input, InputNumber, Select, Space, Switch } from 'antd';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@utils/tauriInvoke';
 import useExtensionStore from '@store/useExtensionStore';
+import { SettingGroup, SettingRow } from './SettingsFields';
+import './service-extensions.scss';
 
 /**
  * Plugin settings form.
@@ -16,12 +18,14 @@ import useExtensionStore from '@store/useExtensionStore';
  */
 export default function ExtensionSettings({ entry, act }) {
   const { t } = useTranslation();
+  const formId = useId();
   const config =
     entry.package.configuration && Array.isArray(entry.package.configuration.fields)
       ? entry.package.configuration
       : null;
   const fields = config ? config.fields : [];
   const labels = config?.actions || {};
+  const autoSaveSelects = fields.length > 0 && fields.every((field) => field.type === 'select');
   const [values, setValues] = useState(() => ({
     ...Object.fromEntries(
       fields
@@ -45,12 +49,19 @@ export default function ExtensionSettings({ entry, act }) {
     setValues((current) => ({ ...current, credential: '' }));
   };
 
+  const showSaved = () => {
+    setDiagnosticTone('success');
+    setDiagnostic(t('extensions.configurationSaved'));
+  };
+
   // No configuration declared by the plugin: nothing to render here.
   if (!config) return <p>{t('extensions.noConfiguration')}</p>;
 
   return (
     <Space direction="vertical" style={{ width: '100%' }}>
-      {config.help && <p>{config.help}</p>}
+      {typeof config.groupLabel === 'string' && config.groupLabel.trim() && (
+        <SettingGroup label={config.groupLabel} />
+      )}
       {typeof config.html === 'string' && config.html.trim() && (
         // Plugins may embed their own styled HTML. It runs inside a sandboxed
         // frame without scripts, so it can style/describe but not touch the app.
@@ -126,40 +137,59 @@ export default function ExtensionSettings({ entry, act }) {
               />
             </label>
           );
-        if (field.type === 'select')
+        if (field.type === 'select') {
+          const description = typeof field.description === 'string' ? field.description.trim() : '';
+          const descriptionId = description ? `${formId}-${field.key}-description` : undefined;
           return (
-            <label key={field.key} className="extension-settings__field">
-              {field.label}
+            <SettingRow key={field.key} label={field.label} desc={description} descriptionId={descriptionId}>
               <Select
+                className="extension-settings__select"
                 aria-label={field.label}
+                aria-describedby={descriptionId}
                 value={values[field.key]}
                 options={field.options}
-                onChange={(value) => setValues((current) => ({ ...current, [field.key]: value }))}
+                optionRender={({ data }) => data.color && /^#[\da-f]{6}$/i.test(data.color)
+                  ? <Space size={6}><span aria-hidden style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: data.color }} />{data.label}</Space>
+                  : data.label}
+                onChange={(value) => {
+                  if (!autoSaveSelects) {
+                    setValues((current) => ({ ...current, [field.key]: value }));
+                    return;
+                  }
+                  void act(async () => {
+                    setDiagnostic('');
+                    const change = { [field.key]: value };
+                    await useExtensionStore.getState().configure(entry.package.id, change, undefined, { merge: true });
+                    setValues((current) => ({ ...current, ...change }));
+                    showSaved();
+                  });
+                }}
               />
-            </label>
+            </SettingRow>
           );
+        }
         return (
-          <Input
-            key={field.key}
-            aria-label={field.label}
-            placeholder={field.placeholder || field.label}
-            value={values[field.key]}
-            onChange={(event) =>
-              setValues((current) => ({ ...current, [field.key]: event.target.value }))
-            }
-          />
+          <label key={field.key} className="extension-settings__field extension-settings__field--stacked">
+            <span>{field.label}</span>
+            <Input
+              aria-label={field.label}
+              placeholder={field.placeholder || field.label}
+              value={values[field.key]}
+              onChange={(event) =>
+                setValues((current) => ({ ...current, [field.key]: event.target.value }))
+              }
+            />
+          </label>
         );
       })}
-      <Space wrap>
-        <Button
-          onClick={() =>
-            act(async () => {
-              await save();
-              setDiagnosticTone('success');
-              setDiagnostic(t('extensions.configurationSaved'));
-            })
-          }
-        >
+      {typeof config.help === 'string' && config.help.trim() && (
+        <blockquote className="extension-settings__help">{config.help}</blockquote>
+      )}
+      {!autoSaveSelects && <Space wrap>
+        <Button onClick={() => act(async () => {
+          await save();
+          showSaved();
+        })}>
           {labels.save || t('extensions.saveConfiguration')}
         </Button>
         {has('url') && config.test && (
@@ -205,7 +235,7 @@ export default function ExtensionSettings({ entry, act }) {
             {labels.test}
           </Button>
         )}
-      </Space>
+      </Space>}
       {diagnostic && (
         <p className={`extension-settings__diagnostic is-${diagnosticTone}`} role="status">
           {diagnostic}

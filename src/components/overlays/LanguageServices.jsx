@@ -20,6 +20,7 @@ import useExtensionStore, { OFFICIAL_EXTENSIONS } from '@store/useExtensionStore
 import { openEditorLink } from '@utils/editorLinks';
 import { getMaterialIcons, loadMaterialIcons } from '@utils/materialIcons';
 import TaskRing from '@components/ui/TaskRing';
+import ExtensionIcon from './ExtensionIcon';
 import ExtensionSettings from './ExtensionSettings';
 import PluginDeveloperTools from './PluginDeveloperTools';
 // JavaScript / TypeScript 使用网上获取的官方品牌图标（devicon，MIT License）：
@@ -320,7 +321,11 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
               className="language-services__icon language-services__icon--large"
               aria-hidden="true"
             >
-              {(selectedExt.descriptor.name || '?').slice(0, 2)}
+              <ExtensionIcon
+                svg={selectedExt.entry?.package?.iconSvg ?? selectedExt.descriptor.iconSvg}
+                size={32}
+                fallback={(selectedExt.descriptor.name || '?').slice(0, 2)}
+              />
             </span>
             <div>
               <h4>{selectedExt.descriptor.name}</h4>
@@ -529,7 +534,10 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                   onClick={() => setSelectedExtId(descriptor.id)}
                 >
                   <span className="language-services__icon" aria-hidden="true">
-                    {(descriptor.name || '?').slice(0, 2)}
+                    <ExtensionIcon
+                      svg={entry?.package?.iconSvg ?? descriptor.iconSvg}
+                      fallback={(descriptor.name || '?').slice(0, 2)}
+                    />
                   </span>
                   <span className="language-services__summary-content">
                     <strong>{descriptor.name}</strong>

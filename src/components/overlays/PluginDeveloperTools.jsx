@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { Button, Input, Space } from 'antd';
+import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
+import { readTextFile } from '@tauri-apps/plugin-fs';
 import { useTranslation } from 'react-i18next';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import useExtensionStore from '@store/useExtensionStore';
 import useEditorStore from '@store/useEditorStore';
+import useNotificationStore from '@store/useNotificationStore';
 import './service-extensions.scss';
 
 export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
@@ -13,6 +16,28 @@ export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
   const [url, setUrl] = useState('http://127.0.0.1:3141/package');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
+
+  const importLocalPackage = async () => {
+    setImporting(true);
+    setError('');
+    try {
+      const path = await openFileDialog({
+        multiple: false,
+        filters: [{ name: 'MokiDown plugin', extensions: ['json'] }],
+      });
+      if (typeof path === 'string' && path) {
+        const content = await readTextFile(path);
+        await useExtensionStore.getState().installPackage(content);
+        useNotificationStore.getState().notify('success', t('extensions.import'), t('extensions.installed'));
+      }
+    } catch (err) {
+      setError(String(err?.message || err));
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <section className={`service-extensions__developer${open ? ' is-open' : ''}`}>
       <button
@@ -41,10 +66,13 @@ export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
             <span><strong>{source.id}</strong><small>{source.url}</small>{source.error && <small role="alert">{source.error}</small>}</span>
             <Button onClick={() => useExtensionStore.getState().disconnectDevelopment(source.id)}>{t('extensions.disconnectDevelopment')}</Button>
           </div>)}
-          <Button type="link" onClick={() => {
-            useEditorStore.getState().openPluginDocs(t('extensions.developerDocs'));
-            onOpenDocs?.();
-          }}>{t('extensions.developerDocs')}</Button>
+          <Space wrap style={{ marginTop: 8 }}>
+            <Button disabled={!desktop} loading={importing} onClick={importLocalPackage}>{t('extensions.import')}</Button>
+            <Button type="link" onClick={() => {
+              useEditorStore.getState().openPluginDocs(t('extensions.developerDocs'));
+              onOpenDocs?.();
+            }}>{t('extensions.developerDocs')}</Button>
+          </Space>
         </div>
       </div>
     </section>
