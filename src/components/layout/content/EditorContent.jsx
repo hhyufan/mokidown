@@ -22,6 +22,7 @@ import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 import useHistoryStore from '@store/useHistoryStore';
 import useSnapshotStore from '@store/useSnapshotStore';
+import usePluginContributions, { findCustomEditorForTab } from '@store/usePluginContributions';
 import MonacoEditor from '@components/editor/LazyMonacoEditor';
 import FloatingToolbar from '@components/editor/FloatingToolbar';
 import { applyMarkdownToolbarAction } from '@components/editor/applyMarkdownToolbarAction';
@@ -35,7 +36,7 @@ import { lazyWithRetry } from '@utils/lazyWithRetry';
 import { hasWorkspaceBackground } from '@utils/workspaceBackground';
 import useActiveTabHasDye from '@hooks/useActiveTabHasDye';
 import {
-  HtmlFilePreview, MarkdownPreview, MediaFilePreview, MilkdownEditor, SettingsPage, TreeEditor, loadHistoryDiffView,
+  HtmlFilePreview, MarkdownPreview, MediaFilePreview, MilkdownEditor, PluginCustomEditorView, SettingsPage, TreeEditor, loadHistoryDiffView,
 } from '@utils/editorRendererBoot';
 import { registerEditorPaneTransition } from '@utils/editorPaneTransition';
 import { externalLink, openEditorLink } from '@utils/editorLinks';
@@ -385,6 +386,12 @@ function EditorContent({ onStartupReady }) {
     () => tabs.find((item) => item.id === activeTabId) || null,
     [tabs, activeTabId],
   );
+  const pluginCustomEditors = usePluginContributions((s) => s.customEditors);
+  const activeCustomEditor = useMemo(
+    () => findCustomEditorForTab(activeTabMeta, pluginCustomEditors),
+    [activeTabMeta, pluginCustomEditors],
+  );
+  const isCustomEditor = Boolean(activeCustomEditor);
   const isMarkdown = !activeTabMeta?.image && /\.(md|markdown|mdx)$/i.test(activeTabMeta?.name || '');
   const isTree = !activeTabMeta?.image && activeTabMeta?.ext?.toLowerCase() === 'mgtree';
   const isHtml = !activeTabMeta?.builtin && !activeTabMeta?.image && /^(html?|xhtml)$/i.test(activeTabMeta?.ext || '');
@@ -405,12 +412,13 @@ function EditorContent({ onStartupReady }) {
     }
     if (isWebPage) visitedWebTabs.current.add(activeTabId);
   }, [webTabs, activeTabId, isWebPage]);
-  const hasPreview = isMarkdown || isTree || isHtml || isSvg;
+  const hasPreview = isMarkdown || isTree || isHtml || isSvg || isCustomEditor;
   const splitRequested = viewMode === 'split' && hasPreview && !isSettingsSplit;
   const [splitPreviewMounted, setSplitPreviewMounted] = useState(false);
   const [htmlPreviewMounted, setHtmlPreviewMounted] = useState(false);
   const [htmlPreviewTab, setHtmlPreviewTab] = useState(null);
   const [mediaPreviewTab, setMediaPreviewTab] = useState(null);
+  const [customPreviewTab, setCustomPreviewTab] = useState(null);
   const [markdownPreviewReady, setMarkdownPreviewReady] = useState(false);
   const [markdownPreviewTab, setMarkdownPreviewTab] = useState(null);
   const [readyEditors, setReadyEditors] = useState(() => new Set());
@@ -434,6 +442,7 @@ function EditorContent({ onStartupReady }) {
   }, [activeTabId]);
   const markHtmlPreviewReady = useCallback(() => setHtmlPreviewTab(activeTabId), [activeTabId]);
   const markMediaPreviewReady = useCallback(() => setMediaPreviewTab(activeTabId), [activeTabId]);
+  const markCustomPreviewReady = useCallback(() => setCustomPreviewTab(activeTabId), [activeTabId]);
   const markEditorReady = useCallback((id) => {
     setReadyEditors((previous) => (previous.has(id) ? previous : new Set(previous).add(id)));
   }, []);
@@ -747,6 +756,16 @@ function EditorContent({ onStartupReady }) {
     !isSettingsSplit,
   );
   const showSplitTree = Boolean(showWorkspace && splitRequested && isTree && !isWebSplit);
+  const showCustomPreview = Boolean(
+    showWorkspace &&
+    isCustomEditor &&
+    viewMode === 'preview' &&
+    !isWebSplit &&
+    !isSettingsSplit,
+  );
+  const showSplitCustomEditor = Boolean(
+    showWorkspace && splitRequested && isCustomEditor && !isWebSplit,
+  );
   const showMediaPreview = Boolean(showWorkspace && (
     activeTabMeta?.image || (isSvg && viewMode !== 'edit' && !isSettingsSplit &&
       !(isWebSplit && viewMode === 'split'))
@@ -852,6 +871,7 @@ function EditorContent({ onStartupReady }) {
     (!(showEditablePreview || showSplitTree) || readyEditors.has(activeTabId)) &&
     (!showHtmlPreview || htmlPreviewTab === activeTabId) &&
     (!showMediaPreview || mediaPreviewTab === activeTabId) &&
+    (!(showCustomPreview || showSplitCustomEditor) || customPreviewTab === activeTabId) &&
     (!showWorkspace || !splitRequested || !isMarkdown || isWebSplit ||
       (isSplit && markdownPreviewTab === activeTabId));
   const monacoStartup = useRef(null);
@@ -1017,6 +1037,21 @@ function EditorContent({ onStartupReady }) {
               </div>
             )}
             {isPluginDocs && <PluginDocsPage title={activeTabMeta.name} />}
+            {showCustomPreview && activeCustomEditor && (
+              <div className="editor-content__html-surface editor-content__primary-surface">
+                <RendererErrorBoundary key={`${activeTabId}:${activeCustomEditor.id}`}
+                  fallback={<RendererLoadError onReady={markCustomPreviewReady} />}>
+                  <Suspense fallback={<PreviewFallback />}>
+                    <PluginCustomEditorView
+                      tab={activeTabMeta}
+                      customEditor={activeCustomEditor}
+                      className="editor-content__preview"
+                      onReady={markCustomPreviewReady}
+                    />
+                  </Suspense>
+                </RendererErrorBoundary>
+              </div>
+            )}
             {showMediaPreview && (
               <div className={isSvg && isSplit && !isWebSplit
                 ? 'editor-content__html-surface editor-content__html-surface--half'
@@ -1102,6 +1137,14 @@ function EditorContent({ onStartupReady }) {
                         />
                         <RendererReady tabId={activeTabId} onReady={markEditorReady} />
                       </>
+                    ) : isCustomEditor && activeCustomEditor ? (
+                      <PluginCustomEditorView
+                        key={`${activeTabId}:${activeCustomEditor.id}`}
+                        tab={activeTabMeta}
+                        customEditor={activeCustomEditor}
+                        className="editor-content__preview editor-content__preview--half"
+                        onReady={markCustomPreviewReady}
+                      />
                     ) : (
                       <div className="editor-content__preview-frame editor-content__preview--half editor-scroll-frame">
                         <MarkdownPreview

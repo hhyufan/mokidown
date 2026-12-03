@@ -5,6 +5,7 @@
  */
 import extensionMap from '@/configs/file-extensions.json';
 import useLspStore from '@store/useLspStore';
+import usePluginContributions from '@store/usePluginContributions';
 
 /**
  * 根据文件名推断 Monaco 语言标识。
@@ -21,5 +22,9 @@ export function getFileLanguage(fileName) {
   const ext = fileName.split('.').pop()?.toLowerCase() || '';
   const contributed = useLspStore.getState().installed.find((plugin) => plugin.manifest.extensions?.[ext]);
   if (contributed) return contributed.manifest.extensions[ext];
+  const pluginLanguage = (usePluginContributions.getState().languages || []).find((lang) =>
+    lang.extensions?.includes(ext),
+  );
+  if (pluginLanguage) return pluginLanguage.id;
   return extensionMap[ext] || 'plaintext';
 }

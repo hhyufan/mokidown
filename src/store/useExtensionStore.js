@@ -3,6 +3,8 @@ import { persist } from 'zustand/middleware';
 import { invoke } from '@utils/tauriInvoke';
 import officialCatalog from '@/configs/service-plugins.json';
 import { validatePluginPackage, verifyPluginPackage } from '../../shared/plugin-package.mjs';
+import { publicPluginConfiguration } from '../../shared/plugin-api.mjs';
+import { sendToPlugin } from '@utils/pluginBus';
 import { developmentPackageUrl, readDevelopmentPackage } from '@/services/pluginDevelopment';
 
 export const OFFICIAL_EXTENSIONS = officialCatalog;
@@ -139,20 +141,56 @@ const useExtensionStore = create(persist((set, get) => ({
     const normalized = validateExtensionPackage(pkg);
     set((state) => ({ installed: [...state.installed.filter((item) => item.package.id !== pkg.id), { package: normalized, packageDigest: digest || null, enabled: false, settings: state.installed.find((item) => item.package.id === pkg.id)?.settings || {} }] }));
   },
-  configure: async (id, settings, credential) => {
+  configure: async (id, settings, credential, { merge = false } = {}) => {
     await get().ensureInstalled(id);
-    const wasEnabled = Boolean(get().installed.find((item) => item.package.id === id)?.enabled);
-    // Restart the running realm for the new settings, then restore its state:
-    // saving a key must not silently disable the plugin.
+    const current = get().installed.find((item) => item.package.id === id);
+    if (merge) settings = { ...current?.settings, ...settings };
+    const wasEnabled = Boolean(current?.enabled);
     if (settings.endpoint) {
       const url = new URL(settings.endpoint);
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Invalid service URL');
       settings = { ...settings, endpoint: url.toString().replace(/\/+$/, '') };
     }
+    const connectionChanged = Boolean(credential)
+      || (current?.settings?.endpoint || '') !== (settings.endpoint || '')
+      || (current?.settings?.workspace || '') !== (settings.workspace || '');
     if (credential) await invoke('extension_set_credential', { id, value: credential });
-    if (wasEnabled) get().toggle(id, false);
-    set((state) => ({ runtimeErrors: { ...state.runtimeErrors, [id]: '' }, installed: state.installed.map((item) => item.package.id === id ? { ...item, settings } : item) }));
-    if (wasEnabled) get().toggle(id, true);
+    if (wasEnabled && connectionChanged) get().toggle(id, false);
+    set((state) => ({ runtimeErrors: { ...state.runtimeErrors, [id]: '' }, installed: state.installed.map((item) => item.package.id === id ? { ...item, settings, ...(credential ? { credentialRevision: (item.credentialRevision || 0) + 1 } : {}) } : item) }));
+    if (wasEnabled && connectionChanged) {
+      get().toggle(id, true);
+    } else if (wasEnabled && current) {
+      sendToPlugin(id, {
+        type: 'event',
+        name: 'configurationChanged',
+        payload: publicPluginConfiguration(current.package, settings),
+      });
+    }
+  },
+  updatePublicSettings: (id, patch) => {
+    const current = get().installed.find((item) => item.package.id === id);
+    if (!current || !patch || typeof patch !== 'object') return {};
+    const fields = current.package.configuration?.fields || [];
+    const allowed = new Map(
+      fields
+        .filter((f) => !['secret', 'directory', 'url'].includes(f.type) && !/credential|password|secret|token/i.test(f.key))
+        .map((f) => [f.key, f]),
+    );
+    const nextSettings = { ...current.settings };
+    for (const [key, value] of Object.entries(patch)) {
+      const field = allowed.get(key);
+      if (!field) continue;
+      if (field.type === 'select' && Array.isArray(field.options) && !field.options.some((opt) => opt.value === value)) continue;
+      if (field.type === 'boolean' && typeof value !== 'boolean') continue;
+      if (field.type === 'number' && !Number.isFinite(value)) continue;
+      nextSettings[key] = value;
+    }
+    set((state) => ({
+      installed: state.installed.map((item) =>
+        item.package.id === id ? { ...item, settings: nextSettings } : item,
+      ),
+    }));
+    return publicPluginConfiguration(current.package, nextSettings);
   },
   toggle: (id, enabled) => set((state) => ({ installed: state.installed.map((item) => item.package.id === id ? { ...item, enabled } : item) })),
   uninstall: async (id) => {

@@ -1,6 +1,7 @@
 import i18n from '@/i18n';
 import useEditorStore from '@store/useEditorStore';
-import { getBuffer, flushEditorBuffer } from '@utils/editorBuffer';
+import usePluginContributions, { findCustomEditorForTab } from '@store/usePluginContributions';
+import { getBuffer, setBuffer, flushEditorBuffer } from '@utils/editorBuffer';
 import { sha256 } from '../../shared/plugin-package.mjs';
 
 const handlers = new Set();
@@ -54,9 +55,15 @@ export async function applyPluginEdits({ documentId, expectedChecksum, edits }) 
     end = edit.to;
   }
   const handler = [...handlers].reverse().find((handler) => handler.getDocumentId() === documentId);
-  if (!handler) throw new Error(i18n.t('pluginErrors.richTextEdits'));
   const result = sorted.reduceRight((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), content);
   if (result.length > 32 * 1024 * 1024) throw new Error('Editor edit exceeds the document size limit');
+  if (!handler) {
+    const custom = findCustomEditorForTab(current, usePluginContributions.getState().customEditors);
+    if (!custom) throw new Error(i18n.t('pluginErrors.richTextEdits'));
+    setBuffer(documentId, result);
+    useEditorStore.getState().replaceTabContent(documentId, { content: result }, { modified: result !== current.content });
+    return { documentId, checksum: await sha256(result) };
+  }
   handler.applyEdits(sorted);
   return { documentId, checksum: await sha256(result) };
 }

@@ -243,12 +243,12 @@ export async function writeBinaryFile(path, contentBase64) {
   return invoke('write_binary_file', { path, contentBase64 });
 }
 
-export async function writeFileContent(path, content) {
+export async function writeFileContent(path, content, { createOnly = false } = {}) {
   if (isSafUri(path)) {
     await safWriteFileText(path, content);
     return;
   }
-  return invoke('write_file_content', { path, content });
+  return invoke('write_file_content', { path, content, ...(createOnly && { createOnly }) });
 }
 
 /**

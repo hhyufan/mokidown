@@ -1,0 +1,82 @@
+import { executePluginCommand } from '@utils/pluginBus';
+import { readFileHead } from '@utils/tauriApi';
+import { getBuffer } from '@utils/editorBuffer';
+import { normalizePluginBadge } from '@utils/pluginBadge';
+import useEditorStore from '@store/useEditorStore';
+
+const HEADER_BYTES = 4096;
+const BATCH_SIZE = 48;
+const headers = new Map();
+const decodeUtf8 = new TextDecoder();
+const encodeUtf8 = new TextEncoder();
+
+async function readHeader(file, tabs) {
+  const tab = tabs.get(file.path);
+  if (tab) {
+    const target = new Uint8Array(HEADER_BYTES);
+    const { written } = encodeUtf8.encodeInto(getBuffer(tab.id, tab.content || '').slice(0, HEADER_BYTES), target);
+    return decodeUtf8.decode(target.subarray(0, written));
+  }
+  const modified = file.modified_ms;
+  const cached = headers.get(file.path);
+  if (modified && cached?.modified === modified && cached.size === file.size) return cached.header;
+  const bytes = await readFileHead(file.path, HEADER_BYTES);
+  const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le'
+    : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+  const header = new TextDecoder(encoding).decode(bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes));
+  if (modified) {
+    headers.set(file.path, { modified, size: file.size, header });
+    if (headers.size > 1024) headers.delete(headers.keys().next().value);
+  }
+  return header;
+}
+
+export async function presentPluginFiles(files, providers, isCurrent = () => true) {
+  if (!providers.length) return files;
+  const results = [...files];
+  const tabs = new Map(useEditorStore.getState().tabs.map((tab) => [tab.path, tab]));
+  const providerByExtension = new Map();
+  const groups = new Map();
+  for (const provider of providers) {
+    for (const ext of provider.extensions) {
+      if (!providerByExtension.has(ext)) providerByExtension.set(ext, provider);
+    }
+  }
+  files.forEach((file, index) => {
+    if (file.is_dir || file.is_file === false || typeof file.name !== 'string' || !file.name.includes('.')) return;
+    const provider = providerByExtension.get(file.name.split('.').at(-1).toLowerCase());
+    if (!provider) return;
+    if (!groups.has(provider)) groups.set(provider, []);
+    groups.get(provider).push({ file, index });
+  });
+  if (!groups.size) return files;
+  for (const [provider, entries] of groups) {
+    for (let start = 0; start < entries.length && isCurrent(); start += BATCH_SIZE) {
+      const batch = entries.slice(start, start + BATCH_SIZE);
+      const queries = [];
+      // Keep filesystem concurrency bounded independently of the message batch size.
+      for (let i = 0; i < batch.length && isCurrent(); i += 6) {
+        queries.push(...await Promise.all(batch.slice(i, i + 6).map(async ({ file }) => ({
+          name: file.name,
+          header: await readHeader(file, tabs).catch(() => ''),
+        }))));
+      }
+      if (!isCurrent()) return files;
+      const decisions = await executePluginCommand(provider.pluginId, `filePresentation:${provider.id}`, queries, 5000)
+        .catch(() => null);
+      if (!Array.isArray(decisions) || decisions.length !== batch.length) {
+        for (const { index } of entries.slice(start)) results[index] = null;
+        break;
+      }
+      for (const [i, { index, file }] of batch.entries()) {
+        const decision = decisions[i];
+        if (decision?.hidden === true) results[index] = null;
+        else {
+          const badge = normalizePluginBadge(decision?.badge);
+          if (badge) results[index] = { ...file, pluginBadge: badge };
+        }
+      }
+    }
+  }
+  return results.filter(Boolean);
+}

@@ -411,17 +411,21 @@ async fn open_settings_document(
 /// 读取文本文件，并返回解码后的内容与基础编辑器元数据。
 #[tauri::command]
 async fn read_file_content(path: String) -> Result<FileOperationResult, text_file::TextFileError> {
-    let text = text_file::read(Path::new(&path))?;
-    let line_ending = detect_line_ending(&text.content);
-    Ok(FileOperationResult {
-        success: true,
-        message: "File read successfully".to_string(),
-        content: Some(text.content),
-        file_path: Some(path),
-        file_name: None,
-        encoding: Some(text.encoding),
-        line_ending: Some(line_ending),
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = text_file::read(Path::new(&path))?;
+        let line_ending = detect_line_ending(&text.content);
+        Ok(FileOperationResult {
+            success: true,
+            message: "File read successfully".to_string(),
+            content: Some(text.content),
+            file_path: Some(path),
+            file_name: None,
+            encoding: Some(text.encoding),
+            line_ending: Some(line_ending),
+        })
     })
+    .await
+    .map_err(|_| text_file::TextFileError::new("unreadable"))?
 }
 
 /// 读取文件开头的若干字节，用于二进制嗅探，避免把整文件读进内存。
@@ -684,7 +688,23 @@ async fn write_binary_file(path: String, content_base64: String) -> Result<(), S
 /// 将原始文本内容写入目标路径，
 /// 如果父目录不存在则自动创建。
 #[tauri::command]
-async fn write_file_content(path: String, content: String) -> Result<(), String> {
+async fn write_file_content(
+    path: String,
+    content: String,
+    create_only: Option<bool>,
+) -> Result<(), String> {
+    if create_only == Some(true) {
+        // A new, empty file needs no temporary file or replacement rename.
+        if !content.is_empty() {
+            return Err("Expected an empty file".to_string());
+        }
+        return OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map(|_| ())
+            .map_err(|error| error.to_string());
+    }
     atomic_write(Path::new(&path), content.as_bytes())
 }
 
@@ -1014,6 +1034,8 @@ struct HistoryChangeEvent {
 #[derive(Serialize, Clone)]
 struct DirectoryChangeEvent {
     dir: String,
+    paths: Vec<String>,
+    created: bool,
 }
 
 /// 目录监听表：目录路径 → 该目录的 watcher。
@@ -1047,6 +1069,12 @@ async fn start_directory_watching(app: AppHandle, dir_path: String) -> Result<bo
                     "directory-changed",
                     &DirectoryChangeEvent {
                         dir: dir_clone.clone(),
+                        paths: event
+                            .paths
+                            .iter()
+                            .map(|path| path.to_string_lossy().into_owned())
+                            .collect(),
+                        created: matches!(event.kind, EventKind::Create(_)),
                     },
                 );
             }

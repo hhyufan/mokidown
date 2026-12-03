@@ -27,6 +27,8 @@ import {
   setPluginSelection,
 } from './pluginEditor';
 import { setPluginStyle, removePluginStyle, clearPluginStyles } from './pluginStyles';
+import { readPluginImageAsset, pickPluginImages } from './pluginAssets';
+import { sendToCustomEditorViews } from '@utils/pluginCustomEditorBus';
 
 export function createExtensionBridge(entry, port) {
   const { package: pkg, settings } = entry;
@@ -65,7 +67,15 @@ export function createExtensionBridge(entry, port) {
         permissions: pkg.permissions,
       };
     }
-    if (method === 'configuration.get') return publicPluginConfiguration(pkg, settings);
+    if (method === 'configuration.get') {
+      const liveSettings = useExtensionStore.getState().installed.find((item) => item.package.id === pkg.id)?.settings || settings;
+      return publicPluginConfiguration(pkg, liveSettings);
+    }
+    if (method === 'configuration.update') {
+      const next = useExtensionStore.getState().updatePublicSettings(pkg.id, args.patch);
+      if (active) port.postMessage({ type: 'event', name: 'configurationChanged', payload: next });
+      return next;
+    }
     if (method === 'theme.get') return useThemeStore.getState().theme;
     if (method === 'host.reportError') {
       useExtensionStore
@@ -133,6 +143,27 @@ export function createExtensionBridge(entry, port) {
       });
       return true;
     }
+    if (method.startsWith('filePresentation.')) {
+      permit('ui.filePresentation');
+      const id = String(args.id || '');
+      if (!/^[a-z0-9][a-z0-9.-]{1,80}$/i.test(id)) throw new Error('Invalid file presentation id');
+      const contributions = usePluginContributions.getState();
+      if (method === 'filePresentation.register') {
+        const requested = Array.isArray(args.extensions) ? args.extensions : [];
+        const extensions = (pkg.fileExtensions || []).filter((ext) => requested.includes(ext));
+        if (!extensions.length) throw new Error('File presentation must match declared file extensions');
+        contributions.registerFilePresentation(pkg.id, { id, extensions });
+        return true;
+      }
+      if (method === 'filePresentation.refresh') {
+        contributions.refreshFilePresentation(pkg.id, id);
+        return true;
+      }
+      if (method === 'filePresentation.unregister') {
+        contributions.removeContribution(pkg.id, 'filePresentations', id);
+        return true;
+      }
+    }
     if (method === 'editor.getActiveDocument') {
       if (pkg.format === 'mokidown-extension-v2') permit('editor.read');
       return getPluginDocument();
@@ -199,6 +230,116 @@ export function createExtensionBridge(entry, port) {
     if (method === 'editor.applyEdits') {
       permit('editor.write');
       return applyPluginEdits(args);
+    }
+    if (method === 'editor.readImageAsset') {
+      permit('editor.read');
+      return readPluginImageAsset(args.documentId, args.src, settings.workspace);
+    }
+    if (method === 'editor.pickImages') {
+      if (!pkg.permissions.includes('editor.write') && !pkg.permissions.includes('ui.customEditors')) {
+        throw new Error('PERMISSION_DENIED: editor.write');
+      }
+      return pickPluginImages(args);
+    }
+    if (method === 'clipboard.writeText') {
+      permit('clipboard.write');
+      const text = String(args.text ?? '');
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+      throw new Error('Clipboard is unavailable');
+    }
+    if (method === 'language.register') {
+      permit('languages');
+      if (!args.id || !/^[a-z0-9][a-z0-9.-]{1,60}$/i.test(args.id))
+        throw new Error('Invalid language id');
+      const extensions = Array.isArray(args.extensions)
+        ? args.extensions
+            .map((ext) => String(ext).replace(/^\./, '').toLowerCase())
+            .filter((ext) => /^[a-z0-9]{1,16}$/.test(ext))
+            .slice(0, 32)
+        : [];
+      if (!extensions.length) throw new Error('Language must declare at least one extension');
+      const features = {
+        markdownImages: Boolean(args.features?.markdownImages),
+        base64Fold: Boolean(args.features?.base64Fold),
+        imagePasteAlt: typeof args.features?.imagePasteAlt === 'string'
+          ? args.features.imagePasteAlt.slice(0, 80)
+          : '',
+      };
+      const signature = JSON.stringify({
+        id: args.id,
+        extensions,
+        aliases: args.aliases || [],
+        features,
+        configuration: args.configuration || null,
+        monarch: args.monarch || null,
+        tokenRules: args.tokenRules || [],
+      });
+      if (signature.length > 256 * 1024) throw new Error('Language definition exceeds 256 KiB');
+      usePluginContributions.getState().registerLanguage(pkg.id, {
+        id: args.id,
+        extensions,
+        aliases: Array.isArray(args.aliases) ? args.aliases.map((item) => String(item).slice(0, 40)).slice(0, 16) : [args.id],
+        features,
+        configuration: args.configuration || null,
+        monarch: args.monarch || null,
+        tokenRules: Array.isArray(args.tokenRules) ? args.tokenRules.slice(0, 200) : [],
+        signature,
+      });
+      return true;
+    }
+    if (method === 'language.unregister') {
+      usePluginContributions.getState().removeLanguage(pkg.id, String(args.id || ''));
+      return true;
+    }
+    if (method === 'customEditor.register') {
+      permit('ui.customEditors');
+      if (!args.id || !/^[a-z0-9][a-z0-9.-]{1,80}$/i.test(args.id))
+        throw new Error('Invalid custom editor id');
+      const extensions = Array.isArray(args.extensions)
+        ? args.extensions
+            .map((ext) => String(ext).replace(/^\./, '').toLowerCase())
+            .filter((ext) => /^[a-z0-9]{1,16}$/.test(ext))
+            .slice(0, 32)
+        : [];
+      if (!extensions.length) throw new Error('Custom editor must declare at least one extension');
+      const kind = args.kind === 'ui' || (!args.html && args.kind !== 'html') ? 'ui' : 'html';
+      if (kind === 'html' && (typeof args.html !== 'string' || !args.html.trim() || args.html.length > 2 * 1024 * 1024))
+        throw new Error('Invalid custom editor HTML template');
+      usePluginContributions.getState().registerCustomEditor(pkg.id, {
+        id: args.id,
+        title: String(args.title || args.id).slice(0, 80),
+        extensions,
+        kind,
+        defaultMode: ['edit', 'preview', 'split'].includes(args.defaultMode) ? args.defaultMode : null,
+        html: kind === 'html' ? args.html : '',
+      });
+      return true;
+    }
+    if (method === 'customEditor.setViewModel') {
+      permit('ui.customEditors');
+      if (!args.viewId || typeof args.documentId !== 'string' || !args.viewModel || typeof args.viewModel !== 'object') {
+        throw new Error('Invalid custom editor view model');
+      }
+      usePluginContributions
+        .getState()
+        .setCustomEditorModel(pkg.id, String(args.viewId), args.documentId, args.viewModel);
+      return true;
+    }
+    if (method === 'customEditor.unregister') {
+      usePluginContributions.getState().removeCustomEditor(pkg.id, String(args.id || ''));
+      return true;
+    }
+    if (method === 'customEditor.postMessage') {
+      permit('ui.customEditors');
+      return sendToCustomEditorViews(
+        pkg.id,
+        String(args.viewId || ''),
+        typeof args.documentId === 'string' ? args.documentId : null,
+        args.payload,
+      );
     }
     if (method === 'styles.set') {
       permit('styles.markdown');

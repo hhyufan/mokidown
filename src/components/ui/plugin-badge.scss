@@ -1,0 +1,22 @@
+.plugin-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0.13em 0.48em;
+  border-radius: 0.4em;
+  background: color-mix(in srgb, var(--plugin-badge-color) 20%, transparent);
+  color: color-mix(in srgb, var(--plugin-badge-color) 60%, var(--text));
+  font-size: 0.82em;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.plugin-badge--file {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+  color: color-mix(in srgb, var(--plugin-badge-color) 82%, var(--text));
+
+  svg { width: 15px; height: 15px; font-weight: 700; }
+}

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 import useHistoryStore from '@store/useHistoryStore';
+import usePluginContributions from '@store/usePluginContributions';
 import useComparisonTypography from '@hooks/useComparisonTypography';
 import { openExternal } from '@utils/tauriApi';
 import EditorContent from './EditorContent';
@@ -51,6 +52,12 @@ vi.mock('@components/editor/MilkdownMarkdownEditor', () => ({
 }));
 vi.mock('@components/editor/FloatingToolbar', () => ({ default: () => null }));
 vi.mock('@components/editor/FloatingRunButton', () => ({ default: () => null }));
+vi.mock('@components/editor/PluginCustomEditorView', () => ({
+  default: function CustomPreview({ className, onReady }) {
+    React.useLayoutEffect(() => { onReady?.(); }, [onReady]);
+    return <div className={className}>plugin preview</div>;
+  },
+}));
 vi.mock('@components/history/HistoryDiffView', () => ({
   default: function HistoryDiffViewMock() {
     const mode = useHistoryStore((state) => state.viewMode);
@@ -67,6 +74,7 @@ vi.mock('@components/history/HistoryDiffView', () => ({
 }));
 vi.mock('@components/ui/Toast', () => ({ default: () => null }));
 beforeEach(() => {
+  usePluginContributions.setState({ customEditors: [] });
   useHistoryStore.getState().clearDiff();
   useEditorStore.setState({ tabs: [], tabRenderList: [], activeTabId: null, viewMode: 'edit' });
   useConfigStore.setState({
@@ -129,6 +137,17 @@ it('binds Ctrl+wheel after an empty workspace opens its first source file', asyn
   expect(useConfigStore.getState().fontSize).toBe(15);
   fireEvent.wheel(source, { deltaY: -120 });
   expect(useConfigStore.getState().fontSize).toBe(15);
+});
+it('routes Ctrl+wheel zoom in both directions from a split plugin preview', async () => {
+  usePluginContributions.getState().registerCustomEditor('test.plugin', { id: 'view', extensions: ['custom'], kind: 'ui' });
+  useConfigStore.setState({ previewZoomSync: false });
+  render(<EditorContent />);
+  open('example.custom', 'split');
+  const preview = await screen.findByText('plugin preview');
+  fireEvent.wheel(preview, { ctrlKey: true, deltaY: -120 });
+  expect(useConfigStore.getState()).toMatchObject({ fontSize: 14, previewFontSize: 15 });
+  fireEvent.wheel(preview, { ctrlKey: true, deltaY: 120 });
+  expect(useConfigStore.getState()).toMatchObject({ fontSize: 14, previewFontSize: 14 });
 });
 it('updates the visible synced font in WYSIWYG and opens nested Ctrl+click links', async () => {
   render(<EditorContent />);

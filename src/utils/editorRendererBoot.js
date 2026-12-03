@@ -2,6 +2,7 @@ import { createElement, forwardRef, lazy, useRef } from 'react';
 import { importWithRetry } from './lazyWithRetry';
 import { preloadMonacoEditor } from './monacoRuntimeBoot';
 import { getFileLanguage } from './fileLanguage';
+import usePluginContributions, { findCustomEditorForTab } from '@store/usePluginContributions';
 
 let milkdownRequest;
 let loadedMilkdown;
@@ -15,12 +16,14 @@ const loadMarkdownPreview = () => importWithRetry(() => import('../components/ed
 const loadTreeEditor = () => importWithRetry(() => import('../components/editor/TreeEditor'));
 const loadHtmlPreview = () => importWithRetry(() => import('../components/editor/HtmlFilePreview'));
 const loadMediaPreview = () => importWithRetry(() => import('../components/editor/MediaFilePreview'));
+const loadPluginCustomEditor = () => importWithRetry(() => import('../components/editor/PluginCustomEditorView'));
 const loadSettingsPage = () => importWithRetry(() => import('../components/overlays/SettingsModal'));
 
 export const MarkdownPreview = lazy(loadMarkdownPreview);
 export const TreeEditor = lazy(loadTreeEditor);
 export const HtmlFilePreview = lazy(loadHtmlPreview);
 export const MediaFilePreview = lazy(loadMediaPreview);
+export const PluginCustomEditorView = lazy(loadPluginCustomEditor);
 export const SettingsPage = lazy(loadSettingsPage);
 
 export function prepareWorkspaceRenderer(tab, mode, settingsActive) {
@@ -31,8 +34,9 @@ export function prepareWorkspaceRenderer(tab, mode, settingsActive) {
   const tree = tab.ext?.toLowerCase() === 'mgtree';
   const html = /^(html?|xhtml)$/i.test(tab.ext || '');
   const svg = /^svg$/i.test(tab.ext || '');
+  const customEditor = Boolean(findCustomEditorForTab(tab, usePluginContributions.getState().customEditors));
   const loads = [];
-  if (mode !== 'preview' || !(markdown || tree || html || svg)) {
+  if (mode !== 'preview' || !(markdown || tree || html || svg || customEditor)) {
     loads.push(preloadMonacoEditor(getFileLanguage(tab.name)));
   }
   if (markdown && mode === 'preview') loads.push(loadMilkdownEditor());
@@ -40,6 +44,7 @@ export function prepareWorkspaceRenderer(tab, mode, settingsActive) {
   if (tree && mode !== 'edit') loads.push(loadTreeEditor());
   if (html && mode !== 'edit') loads.push(loadHtmlPreview());
   if (svg && mode !== 'edit') loads.push(loadMediaPreview());
+  if (customEditor && mode !== 'edit') loads.push(loadPluginCustomEditor());
   return Promise.all(loads);
 }
 
