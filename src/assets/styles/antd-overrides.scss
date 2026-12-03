@@ -1,3 +1,5 @@
+@use './tooltip-arrow';
+
 /**
  * @file antd-overrides.scss
  * @description 统一定义 Ant Design v5 组件在应用中的视觉覆盖，使其继承当前主题变量、
@@ -507,19 +509,41 @@ html .ant-tooltip .ant-tooltip-inner {
   border-radius: var(--radius-sm);
   color: var(--text);
   background-color: var(--moki-tooltip-surface);
-  border: 1px solid var(--border-light);
+  border: var(--moki-tooltip-border-width) solid var(--moki-tooltip-border-color);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
-html .ant-tooltip {
-  --moki-tooltip-surface: var(--surface, #fff);
-  .ant-tooltip-arrow::before,
-  .ant-tooltip-arrow::after { background: var(--moki-tooltip-surface) !important; }
+html .ant-tooltip.ant-tooltip {
+  @include tooltip-arrow.tokens;
+
+  .ant-tooltip-arrow {
+    @include tooltip-arrow.shape;
+    translate: var(--moki-tooltip-arrow-offset, 0 0);
+  }
+
+  &[class*='ant-tooltip-placement-bottom'] {
+    --moki-tooltip-arrow-offset: 0 var(--moki-tooltip-arrow-overlap);
+  }
+
+  &[class*='ant-tooltip-placement-top'] {
+    --moki-tooltip-arrow-offset: 0 calc(-1 * var(--moki-tooltip-arrow-overlap));
+  }
+
+  &[class*='ant-tooltip-placement-left'] {
+    --moki-tooltip-arrow-offset: calc(-1 * var(--moki-tooltip-arrow-overlap)) 0;
+  }
+
+  &[class*='ant-tooltip-placement-right'] {
+    --moki-tooltip-arrow-offset: var(--moki-tooltip-arrow-overlap) 0;
+  }
 }
 
 html[data-theme='dark'] {
+  :is(.ant-tooltip, .moki-math-preview--inline) {
+    --moki-tooltip-border-color: var(--border);
+  }
+
   .ant-tooltip .ant-tooltip-inner {
-    border-color: var(--border);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
   }
 }

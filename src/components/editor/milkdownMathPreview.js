@@ -102,7 +102,9 @@ function renderPreview(value, spec) {
     const content = document.createElement('span');
     content.className = 'moki-math-preview__content';
     content.innerHTML = html;
-    bubble.append(content);
+    const arrow = document.createElement('span');
+    arrow.className = 'moki-math-preview__arrow';
+    bubble.append(content, arrow);
   } else {
     bubble.innerHTML = html;
   }

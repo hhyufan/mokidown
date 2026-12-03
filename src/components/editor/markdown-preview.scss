@@ -4,6 +4,7 @@
 @use '../../assets/styles/inline-code' as inline;
 @use '../../assets/styles/fold-control' as fold;
 @use '../../assets/styles/markdown-block-style' as markdown;
+@use '../../assets/styles/tooltip-arrow';
 
 // Resolve the gutter against the preview font size before headings inherit it.
 @property --md-fold-gutter {
@@ -1048,11 +1049,12 @@
   }
 
   .moki-math-preview--inline {
+    @include tooltip-arrow.tokens;
     // 行内公式夹在正文中间，预览只能浮起来，浮起来就得有自己的轮廓：和纸面同色
     // 又没描边，整块就融进背景里了。描边用 --border 而不是 --border-light：
     // 压在白纸上时后者浅到看不出画了线。
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: var(--moki-tooltip-surface);
+    border: var(--moki-tooltip-border-width) solid var(--moki-tooltip-border-color);
     // 比 --radius-sm 更圆一档，读起来才像对话框而不像一块贴上去的补丁。
     border-radius: 10px;
     // 用 filter 而不是 box-shadow：尾巴跟着整圈轮廓一起投影，接缝看不出来。
@@ -1087,34 +1089,19 @@
       margin-block-start: 6px;
       margin-block-end: 0;
       transform-origin: 50% 0%;
-      --moki-tail-top: -6px;
-      --moki-tail-bottom: auto;
-      --moki-tail-up: 1px;
-      --moki-tail-down: 0px;
+      > .moki-math-preview__arrow {
+        inset-block-start: calc(-16px + var(--moki-tooltip-arrow-overlap));
+        inset-block-end: auto;
+        transform: translateX(-50%);
+      }
     }
 
-    &::after {
-      content: '';
-      position: absolute;
-      // 尾巴在气泡正中：气泡既然按正文中线居中，尾巴就该正对着公式。
-      // 横向收回来时气泡自己挪了位，尾巴按同样的量反向挪回去，依旧指着公式。
-      left: clamp(10px, 50% - var(--moki-preview-tail-shift, 0px), 100% - 10px);
-      margin-left: -5px;
-      // 方块中心压在描边那条线上，旋转后朝外的两条边正好接住气泡描边。
-      inset-block-start: var(--moki-tail-top, auto);
-      inset-block-end: var(--moki-tail-bottom, -6px);
-      width: 10px;
-      height: 10px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      // 只描朝外那两条边，朝内的两条压在气泡内部，描了反而露出对角接缝。
-      // 45° 旋转后朝下的是右、下两条，朝上的是左、上两条，所以翻面只需换这两组宽度。
-      border-inline-start-width: var(--moki-tail-up, 0px);
-      border-block-start-width: var(--moki-tail-up, 0px);
-      border-inline-end-width: var(--moki-tail-down, 1px);
-      border-block-end-width: var(--moki-tail-down, 1px);
-      border-radius: 2px;
-      transform: rotate(45deg);
+    > .moki-math-preview__arrow {
+      @include tooltip-arrow.shape;
+
+      left: clamp(8px, 50% - var(--moki-preview-tail-shift, 0px), 100% - 8px);
+      inset-block-end: calc(-16px + var(--moki-tooltip-arrow-overlap));
+      transform: translateX(-50%) rotate(180deg);
     }
   }
 

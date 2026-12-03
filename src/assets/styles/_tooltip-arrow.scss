@@ -1,0 +1,48 @@
+@mixin tokens {
+  --moki-tooltip-surface: var(--surface, #fff);
+  --moki-tooltip-border-color: var(--border-light);
+  --moki-tooltip-border-width: 1px;
+  --moki-tooltip-arrow-overlap: calc(var(--moki-tooltip-border-width) + 0.5px);
+}
+
+// The unrotated arrow points up. Each popup positions and rotates it as needed.
+@mixin shape {
+  --moki-tooltip-arrow-stroke-inset: calc(var(--moki-tooltip-border-width) * 1.414);
+
+  position: absolute;
+  display: block;
+  width: 16px;
+  height: 16px;
+  z-index: 1;
+  pointer-events: none;
+  background: transparent;
+  clip-path: polygon(4% 100%, 50% 54%, 96% 100%);
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  &::before {
+    background: var(--moki-tooltip-surface);
+    clip-path: none;
+  }
+
+  &::after {
+    background: var(--moki-tooltip-border-color);
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+    // Leave the base open so it joins the popup without a seam.
+    clip-path: polygon(
+      4% 100%, 50% 54%, 96% 100%,
+      calc(96% - var(--moki-tooltip-arrow-stroke-inset)) 100%,
+      50% calc(54% + var(--moki-tooltip-arrow-stroke-inset)),
+      calc(4% + var(--moki-tooltip-arrow-stroke-inset)) 100%
+    );
+  }
+}

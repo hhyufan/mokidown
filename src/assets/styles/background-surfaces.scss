@@ -322,13 +322,11 @@ body.moki-has-background {
   .monaco-context-menu,
   .task-panel,
   .md-preview .md-preview__task-checkbox,
-  .notif,
   .md-preview--milkdown .milkdown-media-tools,
   .milkdown-media-preview-editor,
   .ant-dropdown .ant-dropdown-menu,
   .ant-picker-dropdown .ant-picker-panel-container,
   .moki-math-completion.moki-math-completion,
-  .moki-math-preview--inline.moki-math-preview--inline,
   .language-picker .list-wrapper.list-wrapper {
     @include background-popup.image-surface;
   }
@@ -399,7 +397,6 @@ body.moki-has-background {
   // background-image / background-size / background-position 必须**同层数**：
   // 只加图层不同步后两项，壁纸那层就会去用属于白雾那一层的位置与尺寸，整块铺歪。
   // 因此这里三处都写全，依序是：白雾、mixin 原本的 wash、壁纸。
-  .notif,
   .editor-content__run {
     @include background-popup.image-surface;
 
@@ -496,18 +493,42 @@ html[data-theme='dark'] .app--background {
 // 这样只透出"背景"，不会把下层组件的内容透进来；backdrop-filter 做不到这点，
 // 它会把下面的文字一起采样。权重与按主题写死的那两条相同，故用 html 抬高一档。
 html body.moki-has-background {
-  .ant-tooltip .ant-tooltip-inner {
+  :is(.ant-tooltip, .moki-math-preview--inline) {
+    --moki-tooltip-border-color: color-mix(in srgb, var(--border) 55%, transparent);
+  }
+
+  .ant-tooltip .ant-tooltip-inner,
+  .ant-tooltip.ant-tooltip .ant-tooltip-arrow::before {
     @include background-popup.image-surface;
-    border-color: color-mix(in srgb, var(--border) 55%, transparent);
   }
-  // 箭头上重绘壁纸不现实（它是个 8px 的三角），取底色近似。
-  .ant-tooltip .ant-tooltip-arrow::before,
-  .ant-tooltip .ant-tooltip-arrow::after {
-    background: var(--moki-background-base) !important;
+
+  .ant-tooltip.ant-tooltip .ant-tooltip-arrow::before {
+    // The native arrow stays rotated. Its wallpaper is painted in viewport orientation.
+    transform: rotate(var(--moki-tooltip-arrow-counter-rotation, 0deg));
   }
-  // 行内公式气泡的尾巴同理：10px 的旋转方块，重绘壁纸坐标算不过来，取底色近似。
-  .moki-math-preview--inline::after {
-    background: var(--moki-background-base) !important;
+
+  .ant-tooltip[class*='ant-tooltip-placement-top'] {
+    --moki-tooltip-arrow-counter-rotation: -180deg;
+  }
+
+  .ant-tooltip[class*='ant-tooltip-placement-left'] {
+    --moki-tooltip-arrow-counter-rotation: -90deg;
+  }
+
+  .ant-tooltip[class*='ant-tooltip-placement-right'] {
+    --moki-tooltip-arrow-counter-rotation: 90deg;
+  }
+  .moki-math-preview--inline.moki-math-preview--inline,
+  .moki-math-preview__arrow::before {
+    @include background-popup.image-surface(var(--moki-preview-scale, 1));
+  }
+
+  .moki-math-preview__arrow::before {
+    transform: rotate(180deg);
+  }
+
+  [data-moki-math-preview-side='below'] > .moki-math-preview__arrow::before {
+    transform: none;
   }
 }
 
@@ -515,7 +536,6 @@ html body.moki-has-background {
 // 透明度给一点点，压不住它，于是深色模式下看着还是白的。这里补一层黑，把它压下去。
 // 只重声明 background-image（层数不变，尺寸与落点沿用上面那条），并把权重抬高一档。
 html[data-theme='dark'] body.moki-has-background {
-  .notif,
   .editor-content__run {
     background-image:
       linear-gradient(
