@@ -74,7 +74,7 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
     onMove?.(gesture);
     if (gesture?.dragging) frame = requestAnimationFrame(tick);
   };
-  const finish = (commit, forceDetach = false, nativeDone = false) => {
+  const finish = (commit, forceDetach = false, skipNativeCancel = false) => {
     if (!gesture) return;
     const current = gesture;
     gesture = null;
@@ -83,7 +83,7 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
     if (container.hasPointerCapture?.(current.pointerId)) container.releasePointerCapture(current.pointerId);
     if (!current.dragging) return;
     suppressClick = true;
-    if (!commit && !nativeDone) onDragCancel?.(current.id);
+    if (!commit && !skipNativeCancel) onDragCancel?.(current.id);
     if (commit && onRelease?.(current)) { /* handled by the file drop target */ }
     else if (commit && !forceDetach && current.target) onReorder(current.id, current.target.id, current.target.after);
     else if (commit && onDetach) onDetach(current.id, { screenX: current.screenX, screenY: current.screenY });
@@ -137,12 +137,24 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
       gesture.screenX = event.screenX;
       gesture.screenY = event.screenY;
       gesture.ctrlKey = event.ctrlKey;
-      gesture.target = locate();
       event.preventDefault();
+      if (nativeTracking && (
+        gesture.x < 0 || gesture.y < 0 || gesture.x >= innerWidth || gesture.y >= innerHeight
+      )) {
+        finish(false, false, true);
+        return;
+      }
+      gesture.target = locate();
     }
     finish(true);
   };
   const cancel = () => finish(false);
+  const pointerCancel = (event) => {
+    if (!gesture || event.pointerId !== gesture.pointerId) return;
+    // Windows may cancel WebView pointer delivery as the cursor leaves the
+    // window. Finish the local gesture without cancelling the native drag.
+    finish(false, false, nativeTracking && gesture.dragging);
+  };
   const lostCapture = () => {
     if (gesture?.dragging && nativeTracking) return;
     if (gesture?.dragging && onDetach) finish(true, true);
@@ -175,7 +187,7 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
   const nativeDrag = (event) => {
     if (eventElement(event)?.closest(selector)) event.preventDefault();
   };
-  const listeners = { pointerdown: down, pointercancel: cancel, lostpointercapture: lostCapture, dragstart: nativeDrag };
+  const listeners = { pointerdown: down, pointercancel: pointerCancel, lostpointercapture: lostCapture, dragstart: nativeDrag };
   for (const [type, handler] of Object.entries(listeners)) container.addEventListener(type, handler);
   container.addEventListener('click', click, true);
   window.addEventListener('keydown', key);

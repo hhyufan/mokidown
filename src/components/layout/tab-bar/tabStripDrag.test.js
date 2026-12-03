@@ -118,6 +118,32 @@ it('uses only the native surface across the edge and keeps tracking across blur 
   expect(onDetach).not.toHaveBeenCalled();
 });
 
+it('keeps the Windows drag active when the WebView cancels its pointer sequence', () => {
+  const onDragCancel = vi.fn();
+  const { pointer, container, onDetach, onDragChange } = fixture(true, { nativeTracking: true, onDragCancel });
+  pointer('pointerdown', 30);
+  pointer('pointermove', 130, window);
+  pointer('pointercancel', 130, container);
+
+  expect(document.querySelector('.tabbar__tab-ghost')).toBeNull();
+  expect(onDragChange).toHaveBeenLastCalledWith(null);
+  expect(onDragCancel).not.toHaveBeenCalled();
+  expect(onDetach).not.toHaveBeenCalled();
+});
+
+it('leaves an outside release to Windows even within the tab strip reorder margin', () => {
+  const onDragCancel = vi.fn();
+  const { pointer, onDetach, onReorder } = fixture(true, { nativeTracking: true, onDragCancel });
+  pointer('pointerdown', 130, undefined, 20);
+  pointer('pointermove', 10, window, 20);
+  pointer('pointerup', -2, window, 20);
+
+  expect(document.querySelector('.tabbar__tab-ghost')).toBeNull();
+  expect(onDragCancel).not.toHaveBeenCalled();
+  expect(onDetach).not.toHaveBeenCalled();
+  expect(onReorder).not.toHaveBeenCalled();
+});
+
 it('restores a visible fallback if native initialization fails, ignoring stale failures', () => {
   const { pointer } = fixture(true, { nativeTracking: true });
   pointer('pointerdown', 30);

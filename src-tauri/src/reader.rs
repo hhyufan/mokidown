@@ -657,8 +657,10 @@ pub async fn begin_reader_tab_detach_watch(
             GetCursorPos, SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
         };
 
-        let origin = window.outer_position().map_err(|error| error.to_string())?;
-        let size = window.outer_size().map_err(|error| error.to_string())?;
+        // The invisible resize borders of a frameless window aren't part of
+        // its draggable WebView. Use the same boundary the editor uses.
+        let origin = window.inner_position().map_err(|error| error.to_string())?;
+        let size = window.inner_size().map_err(|error| error.to_string())?;
         let scale = window.scale_factor().map_err(|error| error.to_string())?;
         let shell_handle = if shell_drop.unwrap_or_default() {
             Some(window.hwnd().map_err(|error| error.to_string())?.0 as isize)
@@ -782,25 +784,22 @@ pub async fn begin_reader_tab_detach_watch(
                         || i64::from(cursor.x) >= right
                         || i64::from(cursor.y) < top
                         || i64::from(cursor.y) >= bottom;
-                    if let Some(preview_window) = &preview_window {
+                    let has_current_preview = preview_window.is_some() && {
                         let state = monitor_app.state::<ReaderState>();
                         let previews = state.previews.lock().unwrap();
-                        if !previews.get(&preview_label).is_some_and(|(_, flag)| Arc::ptr_eq(flag, &ready)) {
-                            break;
-                        }
-                        drop(previews);
-                        if !ready.load(Ordering::Acquire) && !preview_failed
-                            && started.elapsed() > Duration::from_millis(750) {
-                            preview_failed = true;
-                            log::warn!("[reader] Drag preview did not become ready; restoring the in-window preview");
-                            let _ = monitor_app.emit_to("main", "reader:native-preview-failed", &token);
-                        }
+                        previews.get(&preview_label).is_some_and(|(_, flag)| Arc::ptr_eq(flag, &ready))
+                    };
+                    if let Some(preview_window) = preview_window.as_ref().filter(|_| has_current_preview) {
+                        // Inside the editor the in-window preview stays above the drop target.
+                        // A slow hidden WebView can still become ready after crossing the edge.
+                        let should_show = (outside || shell_started) && !preview_failed
+                            && (!shell_started || visible) && ready.load(Ordering::Acquire);
                         // Keep the grabbed point fixed; the 24px inset leaves room for the shadow.
                         let position = (
                             (f64::from(cursor.x) - offset_x - 24.0 * scale).round() as i32,
                             (f64::from(cursor.y) - offset_y - 24.0 * scale).round() as i32,
                         );
-                        if previous_position != Some(position) {
+                        if should_show && previous_position != Some(position) {
                             if let Some(hwnd) = preview_hwnd {
                                 // SAFETY: the monitor owns this live window until the loop ends.
                                 // Moving the HWND directly avoids a queued WebView/main-thread hop.
@@ -818,9 +817,6 @@ pub async fn begin_reader_tab_detach_watch(
                             }
                             previous_position = Some(position);
                         }
-                        // Inside the editor the in-window preview stays above the drop target.
-                        let should_show = (outside || shell_started) && !preview_failed
-                            && (!shell_started || visible) && ready.load(Ordering::Acquire);
                         if should_show != visible {
                             if should_show {
                                 match preview_window.show() {
@@ -839,6 +835,9 @@ pub async fn begin_reader_tab_detach_watch(
                             }
                             visible = should_show && !preview_failed;
                         }
+                    } else {
+                        // The preview is optional. A closed preview must not end the drag.
+                        visible = false;
                     }
                     if button_down && outside && !shell_started {
                         if let Some(handle) = shell_handle {
