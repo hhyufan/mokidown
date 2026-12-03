@@ -26,7 +26,7 @@ let untitledCounter = 1;
 let imageTabCounter = 1;
 const pluginDocsTabId = 'mokidown:plugin-docs';
 export const SETTINGS_TAB_ID = 'mokidown:settings';
-export const RECOVERY_TAB_ID = 'mokidown:recovery';
+export const RECOVERY_TAB_PREFIX = 'mokidown:recovery:';
 
 /**
  * 编辑器主 store。
@@ -64,6 +64,7 @@ const useEditorStore = create(
       tabs: [],
       tabRenderList: [],
       activeTabId: null,
+      newlyCreatedTabId: null,
       // 右侧分屏打开的网页地址；null 表示没有网页分屏。
       webSplitUrl: null,
       noteLegendOpen: false,
@@ -135,13 +136,13 @@ const useEditorStore = create(
        * `tabs` 保留持久化内容快照，`tabRenderList` 只保留渲染所需轻量元数据；
        * 真正的实时编辑内容交给 `editorBuffer` 托管。
        */
-      openFile: (file, { replaceComparisonId } = {}) => {
+      openFile: (file, { replaceComparisonId, activate, newlyCreated = false } = {}) => {
         const { activeTabId } = get();
-        if (activeTabId !== file.path) flushEditorBuffer(activeTabId);
+        const active = activate?.() !== false && (!replaceComparisonId || activeTabId === replaceComparisonId);
+        if (active && activeTabId !== file.path) flushEditorBuffer(activeTabId);
         const { tabs, tabRenderList } = get();
         const replacement = tabs.find((tab) => tab.id === replaceComparisonId && tab.builtin === 'diff');
         if (replaceComparisonId && !replacement) return false;
-        const active = !replaceComparisonId || activeTabId === replaceComparisonId;
         const existing = tabs.find((t) => t.path === file.path);
         if (existing) {
           set({
@@ -149,7 +150,7 @@ const useEditorStore = create(
               tabs: tabs.filter((tab) => tab.id !== replaceComparisonId),
               tabRenderList: tabRenderList.filter((tab) => tab.id !== replaceComparisonId),
             } : {}),
-            ...(active ? { activeTabId: existing.id } : {}),
+            ...(active ? { activeTabId: existing.id, newlyCreatedTabId: newlyCreated ? existing.id : null } : {}),
           });
           return true;
         }
@@ -172,7 +173,7 @@ const useEditorStore = create(
           tabRenderList: replacement
             ? tabRenderList.map((tab) => tab.id === replaceComparisonId ? toTabMeta(newTab) : tab)
             : [...tabRenderList, toTabMeta(newTab)],
-          ...(active ? { activeTabId: newTab.id } : {}),
+          ...(active ? { activeTabId: newTab.id, newlyCreatedTabId: newlyCreated ? newTab.id : null } : {}),
         });
         return true;
       },
@@ -258,22 +259,6 @@ const useEditorStore = create(
         });
       },
       closeSettingsSplit: () => set({ settingsSplit: false }),
-
-      openRecoveryTab: (name) => {
-        const { tabs, tabRenderList, activeTabId } = get();
-        if (activeTabId === RECOVERY_TAB_ID) return;
-        flushEditorBuffer(activeTabId);
-        if (tabs.some((tab) => tab.id === RECOVERY_TAB_ID)) {
-          set({ activeTabId: RECOVERY_TAB_ID });
-          return;
-        }
-        const tab = { id: RECOVERY_TAB_ID, name, builtin: 'recovery', modified: false };
-        set({
-          tabs: [...tabs, tab],
-          tabRenderList: [...tabRenderList, toTabMeta(tab)],
-          activeTabId: tab.id,
-        });
-      },
 
       openPluginDocs: (name) => {
         const { tabs, tabRenderList, activeTabId } = get();
@@ -640,7 +625,7 @@ const useEditorStore = create(
           if (animate && (activeTabId !== from || !tabRenderList.some((tab) => tab.id === tabId)))
             return false;
           flushEditorBuffer(activeTabId);
-          set({ activeTabId: tabId });
+          set({ activeTabId: tabId, newlyCreatedTabId: null });
           return true;
         };
         // Comparisons fade in once Monaco or Milkdown is ready. They can need live

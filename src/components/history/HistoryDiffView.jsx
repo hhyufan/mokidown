@@ -626,7 +626,7 @@ function MonacoHistoryDiff({
  *
  * 左侧 = 历史版本，右侧 = 当前内容；顶部横栏提供「关闭对比」与「恢复此版本」。
  */
-export default function HistoryDiffView({ active = true, comparison }) {
+export default function HistoryDiffView({ active = true, comparison, onResolveRecovery }) {
   const { t } = useTranslation();
   const revertLabel = t('history.revertChange');
   const removeLabel = t('history.revertAddition');
@@ -673,12 +673,13 @@ export default function HistoryDiffView({ active = true, comparison }) {
 
   const tab = tabs.find((item) => item.id === (diff?.sourceTabId ?? diff?.tabId)) || null;
   const external = diff?.external;
+  const recoveryId = external?.recoveryId;
   const rendered = mode === 'preview' && isMarkdownComparison(tab, diff);
   const comparisonKey = tab || external ? `${diff.tabId}:${diff.timestamp}` : null;
   const typography = useComparisonTypography(comparisonBoundsRef, comparisonKey, rendered);
   const bufferContent = useEditorBufferContent(tab?.id, tab?.content || '');
   const gitEdit = external?.gitEdit;
-  const editable = !external || Boolean(gitEdit) || !external.repository;
+  const editable = !recoveryId && (!external || Boolean(gitEdit) || !external.repository);
   const comparisonId = external ? `external:${diff.timestamp}` : tab?.id;
   const pluginActions = diff?.pluginId && diff.actions?.length ? diff.actions : null;
   useEffect(() => {
@@ -709,7 +710,7 @@ export default function HistoryDiffView({ active = true, comparison }) {
     };
   }, [historyContent, external]);
   const externalModifiedPath =
-    external && (!external.repository || gitEdit?.layer === 'worktree')
+    external && !recoveryId && (!external.repository || gitEdit?.layer === 'worktree')
       ? external.modifiedPath
       : null;
   useEffect(() => {
@@ -926,6 +927,9 @@ export default function HistoryDiffView({ active = true, comparison }) {
   const hasDraft = draft != null && modifiedText !== normalizeLines(current);
   const applySelection = !hasDraft && !rendered && !noChanges && selectionReady;
   const applyLabel = t(applySelection ? 'history.applySelectedChanges' : 'history.applyChanges');
+  const discardRecovery = recoveryId && onResolveRecovery;
+  const closeLabel = t(discardRecovery ? 'unsaved.discardDraft' : 'history.closeDiff');
+  const applyExternalLabel = t(discardRecovery ? 'unsaved.restoreDraft' : 'history.applyChanges');
   const canExpand =
     !showEmpty &&
     currentDiff &&
@@ -1171,52 +1175,53 @@ export default function HistoryDiffView({ active = true, comparison }) {
               </Tooltip>
             );
           })}
-          <Tooltip title={t('history.closeDiff')} placement="top" mouseEnterDelay={0.3}>
+          <Tooltip title={closeLabel} placement="top" mouseEnterDelay={0.3}>
             <span className="history-diff__action">
               <Button
                 size="small"
-                aria-label={t('history.closeDiff')}
+                aria-label={closeLabel}
                 icon={<CloseOutlined aria-hidden="true" />}
                 disabled={busy}
-                onClick={dismiss}
+                onClick={discardRecovery ? () => onResolveRecovery(recoveryId, false) : dismiss}
               />
             </span>
           </Tooltip>
+          {external && (editable || discardRecovery) && (
+            <Tooltip title={applyExternalLabel} placement="top" mouseEnterDelay={0.3}>
+              <span className="history-diff__action">
+                <Button
+                  type="primary"
+                  size="small"
+                  aria-label={applyExternalLabel}
+                  icon={<CheckOutlined aria-hidden="true" />}
+                  loading={busy}
+                  disabled={busy || (!discardRecovery && !hasDraft)}
+                  onClick={() => {
+                    if (discardRecovery) void onResolveRecovery(recoveryId, true);
+                    else if (draft != null && draft !== current) void saveExternal(draft);
+                  }}
+                />
+              </span>
+            </Tooltip>
+          )}
           {external && editable && (
-            <>
-              <Tooltip title={t('history.applyChanges')} placement="top" mouseEnterDelay={0.3}>
-                <span className="history-diff__action">
-                  <Button
-                    type="primary"
-                    size="small"
-                    aria-label={t('history.applyChanges')}
-                    icon={<CheckOutlined aria-hidden="true" />}
-                    loading={busy}
-                    disabled={busy || !hasDraft}
-                    onClick={() => {
-                      if (draft != null && draft !== current) void saveExternal(draft);
-                    }}
-                  />
-                </span>
-              </Tooltip>
-              <Tooltip
-                title={t('workspaceDiff.revertChanges')}
-                placement="top"
-                mouseEnterDelay={0.3}
-              >
-                <span className="history-diff__action">
-                  <Button
-                    size="small"
-                    aria-label={t('workspaceDiff.revertChanges')}
-                    icon={<HistoryOutlined aria-hidden="true" />}
-                    disabled={busy}
-                    onClick={() =>
-                      gitEdit ? updateDraft(diff.content) : void saveExternal(diff.content)
-                    }
-                  />
-                </span>
-              </Tooltip>
-            </>
+            <Tooltip
+              title={t('workspaceDiff.revertChanges')}
+              placement="top"
+              mouseEnterDelay={0.3}
+            >
+              <span className="history-diff__action">
+                <Button
+                  size="small"
+                  aria-label={t('workspaceDiff.revertChanges')}
+                  icon={<HistoryOutlined aria-hidden="true" />}
+                  disabled={busy}
+                  onClick={() =>
+                    gitEdit ? updateDraft(diff.content) : void saveExternal(diff.content)
+                  }
+                />
+              </span>
+            </Tooltip>
           )}
           {!external &&
             (pluginActions ? (

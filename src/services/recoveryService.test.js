@@ -90,3 +90,18 @@ it('keeps drafts awaiting review alongside new edits and when new edits are disc
   await discardRecoverySnapshot();
   expect(writeRecoverySnapshot.mock.calls.at(-1)[0].tabs.map(({ content }) => content)).toEqual(['draft']);
 });
+
+it('persists unresolved drafts when a single recovery comparison is resolved', async () => {
+  useEditorStore.getState().markTabSaved('/recovery.md');
+  const first = { recoveryId: 'first', name: 'one.md', content: 'one' };
+  const second = { recoveryId: 'second', name: 'two.txt', content: 'two' };
+  readRecoverySnapshot.mockResolvedValue({ tabs: [first, second] });
+  await loadRecoveryCandidates();
+
+  await finishRecoveryReview('first');
+  expect(writeRecoverySnapshot.mock.calls.at(-1)[0].tabs).toEqual([second]);
+  expect(clearRecoverySnapshot).not.toHaveBeenCalled();
+
+  await finishRecoveryReview('second');
+  expect(clearRecoverySnapshot).toHaveBeenCalledOnce();
+});

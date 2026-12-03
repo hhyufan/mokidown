@@ -116,7 +116,7 @@ body.moki-has-background .moki-external-file-conflict-root .ant-modal {
   }
 }
 
-body.moki-has-background :is(.moki-external-file-conflict-root .ant-modal, .recovery-review) {
+body.moki-has-background .moki-external-file-conflict-root .ant-modal {
   .conflict-dialog__pane-labels {
     background: var(--moki-glass-surface);
   }

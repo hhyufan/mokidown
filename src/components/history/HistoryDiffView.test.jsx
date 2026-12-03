@@ -124,6 +124,35 @@ it('opens a standalone comparison without an editor tab or history restore actio
   expect(mock.save).not.toHaveBeenCalled();
 });
 
+it('opens independent recovery tabs and uses the comparison actions for the active draft', () => {
+  const history = useHistoryStore.getState();
+  const first = history.openFileComparison('source', 'disk', {
+    recoveryId: 'first', originalPath: '/draft.md', modifiedPath: '/draft.md',
+    modifiedName: 'draft.md', modified: 'draft',
+  }, 'Recovery');
+  const second = history.openFileComparison('source', 'disk', {
+    recoveryId: 'second', originalPath: '/draft.md', modifiedPath: '/draft.md',
+    modifiedName: 'draft.md', modified: 'other draft',
+  }, 'Recovery');
+
+  expect(useEditorStore.getState().tabs.map(({ id, name }) => [id, name])).toEqual([
+    [first, 'draft.md'], [second, 'draft.md'],
+  ]);
+  expect(first).not.toBe(second);
+  expect(useHistoryStore.getState().comparisonModes[first]).toBe('preview');
+
+  const resolve = vi.fn();
+  render(<HistoryDiffView onResolveRecovery={resolve} />);
+  const close = screen.getByRole('button', { name: 'unsaved.discardDraft' });
+  const check = screen.getByRole('button', { name: 'unsaved.restoreDraft' });
+  expect(close.closest('header')).toBe(check.closest('header'));
+  fireEvent.click(close);
+  fireEvent.click(check);
+  expect(resolve.mock.calls).toEqual([['second', false], ['second', true]]);
+  expect(mock.save).not.toHaveBeenCalled();
+  history.discardComparisons([first, second]);
+});
+
 it('closing a comparison activates the existing tab for its target without rereading the file', () => {
   vi.stubGlobal('crypto', webcrypto);
   const source = 'C:/notes/other.md';

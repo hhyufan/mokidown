@@ -56,26 +56,30 @@ test('startup opens the editor when the reader preference cannot be read or writ
   await expect(page.locator('#moki-startup-recovery')).toHaveCount(0);
 });
 
-test('startup opens draft recovery as a comparison tab with an inline notice', async ({ page }) => {
+test('startup opens every draft as a comparison and resolves them independently', async ({ page }) => {
   test.setTimeout(60000);
   const draft = {
     recoveryId: 'draft-at-startup', tabId: '/draft.md', name: 'draft.md', path: '/draft.md',
     content: 'unsaved draft content', encoding: 'UTF-8', lineEnding: 'LF',
   };
-  await installDesktopMocks(page, false, { schemaVersion: 1, tabs: [draft] });
+  const second = { recoveryId: 'second-draft', tabId: '/other.txt', name: 'other.txt', content: 'second draft' };
+  await installDesktopMocks(page, false, { schemaVersion: 1, tabs: [draft, second] });
   await page.addInitScript(() => localStorage.setItem('session-file:/draft.md', 'disk version'));
   await page.goto('/');
 
-  const reviewTab = page.locator('[data-tab-id="mokidown:recovery"]');
-  const review = page.locator('.editor-content .recovery-review');
-  await expect(reviewTab).toBeVisible({ timeout: 45000 });
-  await expect(review.locator('.external-file-notice')).toBeVisible();
-  await expect(review.locator('.monaco-diff-editor')).toBeVisible();
-  await expect(review.getByRole('checkbox')).toHaveCount(0);
+  const recoveryTabs = page.locator('[data-recovery-tab]');
+  const reviewTab = recoveryTabs.filter({ hasText: draft.name });
+  const secondTab = recoveryTabs.filter({ hasText: second.name });
+  const review = page.locator('.editor-content__history-diff');
+  await expect(recoveryTabs).toHaveCount(2, { timeout: 45000 });
+  await expect(reviewTab).toHaveClass(/tabbar__tab--active/);
+  await expect(review.locator('.history-diff__bar')).toHaveCount(1);
+  await expect(page.locator('.editor-content__history-diff .history-diff__files--preview')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await review.locator('.recovery-review__actions button').last().click();
+  await review.getByRole('button', { name: /Restore draft|恢复草稿/ }).click();
   await expect(reviewTab).toHaveCount(0);
+  await expect(secondTab).toBeVisible();
   const restored = await page.evaluate(async () => {
     const { default: store } = await import('/src/store/useEditorStore.js');
     const { activeTabId, tabs, getTabContent } = store.getState();
@@ -83,6 +87,10 @@ test('startup opens draft recovery as a comparison tab with an inline notice', a
     return { content: getTabContent(activeTabId), path: tab.path, modified: tab.modified };
   });
   expect(restored).toEqual({ content: draft.content, path: draft.path, modified: true });
+
+  await secondTab.click();
+  await review.getByRole('button', { name: /Discard draft|丢弃草稿/ }).click();
+  await expect(recoveryTabs).toHaveCount(0);
 });
 
 test('reload restores ordered tabs, active document, layout and Monaco cursor/scroll', async ({ page }) => {

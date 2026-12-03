@@ -169,8 +169,10 @@ export async function loadRecoveryCandidates() {
   return candidates;
 }
 
-export async function finishRecoveryReview() {
-  pendingDrafts = [];
+export async function finishRecoveryReview(recoveryId) {
+  pendingDrafts = recoveryId == null
+    ? []
+    : pendingDrafts.filter((draft) => draft.recoveryId !== recoveryId);
   // Replace the previous snapshot atomically with the current unsaved tabs.
   await flushRecoverySnapshot();
 }

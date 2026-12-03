@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import useEditorStore from '@store/useEditorStore';
+import useEditorStore, { RECOVERY_TAB_PREFIX } from '@store/useEditorStore';
 import { isMarkdownPath, prepareComparisonRenderer } from '@utils/editorRendererBoot';
 import { explorerPathKey } from '@utils/explorerPaths';
 
@@ -66,12 +66,16 @@ const useHistoryStore = create((set, get) => ({
     // 当前激活的是对比标签时，真正要对比的是它记录的原文件标签。
     const sourceTabId = requested?.builtin === 'diff' ? (previous?.sourceTabId ?? tabId) : tabId;
     const source = editor.tabs.find((tab) => tab.id === sourceTabId);
+    const recoveryId = external?.recoveryId;
     const name = external?.modifiedName || label || source?.name || 'diff';
     const identity = comparisonIdentity(sourceTabId, external);
-    const existing = Object.values(get().comparisons).find(
-      (item) => item.identity === identity && editor.tabs.some((tab) => tab.id === item.tabId),
+    const existing = !recoveryId && Object.values(get().comparisons).find(
+      (item) => !item.external?.recoveryId && item.identity === identity &&
+        editor.tabs.some((tab) => tab.id === item.tabId),
     );
-    const id = existing?.tabId ?? `diff:${crypto.randomUUID()}`;
+    const id = recoveryId
+      ? `${RECOVERY_TAB_PREFIX}${recoveryId}`
+      : existing?.tabId ?? `diff:${crypto.randomUUID()}`;
     const viewMode = get().comparisonModes[id] ?? viewModeFor(external);
     prepareComparisonRenderer(viewMode === 'preview');
     const comparison = {
@@ -90,6 +94,7 @@ const useHistoryStore = create((set, get) => ({
       viewMode,
     }));
     editor.openComparisonTab({ id, name, sourceTabId });
+    return id;
   },
 
   /** 切换标签时恢复该对比标签自己的数据。 */
@@ -164,6 +169,10 @@ const useHistoryStore = create((set, get) => ({
   closeComparison: (comparison, openFile) => {
     const editor = useEditorStore.getState();
     const external = comparison.external;
+    if (external?.recoveryId) {
+      get().clearDiff(comparison);
+      return;
+    }
     const path = external?.modifiedPath;
     const target = path && explorerPathKey(path);
     const file = editor.tabs.find((tab) => !tab.builtin && (target

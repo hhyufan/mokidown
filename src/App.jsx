@@ -30,7 +30,7 @@ import {
   setLocalFileComposing,
 } from '@/services/localFileOperations';
 import useThemeStore from '@store/useThemeStore';
-import useEditorStore, { RECOVERY_TAB_ID } from '@store/useEditorStore';
+import useEditorStore, { RECOVERY_TAB_PREFIX } from '@store/useEditorStore';
 import useHistoryStore from '@store/useHistoryStore';
 import { flushEditorBuffer, getBuffer } from '@utils/editorBuffer';
 
@@ -97,7 +97,6 @@ import '@styles/App.scss';
 // conflict cannot race localization, token providers or theme registration.
 
 const UnsavedChangesModal = lazy(() => import('@components/overlays/UnsavedChangesModal'));
-const RecoveryReview = lazy(() => import('@components/overlays/RecoveryReview'));
 const FileDropConflict = lazy(() => import('@components/overlays/FileDropConflict'));
 
 const ASSOCIATED_MARKDOWN_EXTENSIONS = new Set(['md', 'markdown', 'mdown', 'mdwn', 'mkd', 'mkdn']);
@@ -459,13 +458,28 @@ function App({ skipCliArgs = false, onStartupReady }) {
     };
   }, [isAndroid, openFileFromPath, skipCliArgs]);
 
+  const openRecoveryComparison = useCallback((draft) => {
+    const path = draft.path || draft.name;
+    return useHistoryStore.getState().openFileComparison(draft.tabId || path, draft.diskContent || '', {
+      recoveryId: draft.recoveryId,
+      originalPath: path,
+      modifiedPath: path,
+      originalName: draft.name,
+      modifiedName: draft.name,
+      originalLabel: t(typeof draft.diskContent === 'string' ? 'sync.conflict.remote' : 'unsaved.noDiskContent'),
+      modifiedLabel: t('unsaved.recoveredContent'),
+      modified: draft.content || '',
+    }, t('unsaved.recoveryTitle'));
+  }, [t]);
   const finishStartup = useCallback(() => {
     if (recoveryDrafts.length && !openedRecoveryOnStartup.current) {
       openedRecoveryOnStartup.current = true;
-      useEditorStore.getState().openRecoveryTab(t('unsaved.recoveryTitle'));
+      const [firstTab] = recoveryDrafts.map(openRecoveryComparison);
+      useEditorStore.getState().setActiveTab(firstTab);
+      useHistoryStore.getState().activateComparison(firstTab);
     }
     onStartupReady?.(backgroundUrl);
-  }, [backgroundUrl, onStartupReady, recoveryDrafts.length, t]);
+  }, [backgroundUrl, onStartupReady, openRecoveryComparison, recoveryDrafts]);
   const startupInputsReady =
     cliReady && recoveryReady && settingsReady && directoryReady &&
     (!backgroundConfigured || backgroundUrl || backgroundError);
@@ -752,33 +766,28 @@ function App({ skipCliArgs = false, onStartupReady }) {
     };
   }, [isDesktopWindow, openUnsavedClosePrompt]);
 
-  const handleRestoreRecovery = useCallback(
-    async (drafts) => {
-      for (const draft of drafts) {
+  const handleResolveRecovery = useCallback(
+    async (recoveryId, restore) => {
+      const draft = recoveryDrafts.find((item) => item.recoveryId === recoveryId);
+      if (!draft) return;
+      if (restore) {
         const id = useEditorStore.getState().restoreRecoveredTab(draft);
         const tab = useEditorStore.getState().tabs.find((item) => item.id === id);
-        if (!tab?.path) continue;
-        if (typeof draft.diskContent === 'string')
-          rememberDiskBaseline(tab.path, draft.diskContent);
-        if (!isAndroid && !isSafUri(tab.path))
-          void startFileWatching(tab.path).catch(console.error);
+        if (tab?.path) {
+          if (typeof draft.diskContent === 'string')
+            rememberDiskBaseline(tab.path, draft.diskContent);
+          if (!isAndroid && !isSafUri(tab.path))
+            void startFileWatching(tab.path).catch(console.error);
+        }
       }
-      closeTabs([RECOVERY_TAB_ID]);
-      setRecoveryDrafts([]);
-      await finishRecoveryReview().catch((error) => {
+      closeTabs([`${RECOVERY_TAB_PREFIX}${recoveryId}`]);
+      setRecoveryDrafts((drafts) => drafts.filter((item) => item.recoveryId !== recoveryId));
+      await finishRecoveryReview(recoveryId).catch((error) => {
         useNotificationStore.getState().notify('error', t('notification.error'), String(error));
       });
     },
-    [closeTabs, isAndroid, t],
+    [closeTabs, isAndroid, recoveryDrafts, t],
   );
-
-  const handleDiscardRecovery = useCallback(async () => {
-    closeTabs([RECOVERY_TAB_ID]);
-    setRecoveryDrafts([]);
-    await finishRecoveryReview().catch((error) => {
-      useNotificationStore.getState().notify('error', t('notification.error'), String(error));
-    });
-  }, [closeTabs, t]);
 
   const handleKeepExternalEdit = useCallback(() => {
     const store = useEditorStore.getState();
@@ -1084,15 +1093,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
           <RuntimeErrorBoundary onFailure={finishStartup}>
             <EditorContent
               onStartupReady={startupInputsReady ? finishStartup : undefined}
-              recoveryReview={recoveryDrafts.length > 0 && (
-                <Suspense fallback={null}>
-                  <RecoveryReview
-                    drafts={recoveryDrafts}
-                    onRestore={handleRestoreRecovery}
-                    onDiscard={handleDiscardRecovery}
-                  />
-                </Suspense>
-              )}
+              onResolveRecovery={handleResolveRecovery}
             />
           </RuntimeErrorBoundary>
           <OutputConsole />
