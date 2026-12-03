@@ -32,6 +32,8 @@ export interface PluginLanguageDefinition {
   tokenRules?: LanguageTokenRule[];
 }
 export interface PluginDyeLegendItem { color: string; label: string }
+/** Theme-specific, bundled raster image data URLs. */
+export interface PluginThemedArt { light: string; dark: string }
 export type PluginUiBlock =
   | { type: 'heading'; level?: 1 | 2 | 3; text: string; align?: 'center'; badge?: PluginBadge }
   | { type: 'header'; title: string; tags?: Array<{ text: string; color?: string }>; controls?: PluginUiBlock[] }
@@ -46,7 +48,7 @@ export type PluginUiBlock =
   | { type: 'button'; id: string; label: string; variant?: 'primary' | 'default' | 'text' | 'danger'; icon?: string; payload?: unknown }
   | { type: 'input' | 'textarea'; id: string; label?: string; value: string; placeholder?: string; rows?: number }
   | { type: 'imageGallery'; id: string; items: Array<{ id: string; src: string; caption?: string; redactedLabel?: string; redactedColorSource?: string; rating?: string; ratingOptions?: Array<{ label: string; value: string; color?: string }>; tags?: string[]; meta?: unknown }>; emptyText?: string; captionPlaceholder?: string; ratingActionId?: string; captionActionId?: string; tagAddActionId?: string; tagRemoveActionId?: string; deleteActionId?: string; dropActionId?: string }
-  | { type: 'empty'; description: string; actions?: PluginUiBlock[] };
+  | { type: 'empty'; title?: string; description: string; art?: PluginThemedArt; actions?: PluginUiBlock[] };
 export interface PluginUiViewModel { blocks: PluginUiBlock[]; legend?: PluginDyeLegendItem[] }
 export interface CustomEditorDefinition {
   id: string;
