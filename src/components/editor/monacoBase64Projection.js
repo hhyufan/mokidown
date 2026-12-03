@@ -13,7 +13,8 @@ export function createBase64Projection() {
     compact(text) {
       return text.replace(imagePattern, (uri) => {
         if (uri.length < 256 || entries.has(uri)) return uri;
-        if (images.has(uri)) return images.get(uri);
+        const existing = images.get(uri);
+        if (existing) return existing;
         const token = `${uri.slice(0, uri.indexOf(',') + 1)}${prefix}${entries.size}X`;
         entries.set(token, uri);
         images.set(uri, token);
@@ -29,16 +30,27 @@ export function createBase64Projection() {
   };
 }
 
-export function projectedModelValue(model) {
-  return projections.get(model)?.read() ?? model.getValue();
+export function hasBase64Projection(model) {
+  return projections.has(model);
+}
+
+export function sourceModelValue(model) {
+  return model ? projections.get(model)?.readSource() ?? model.getValue() : '';
+}
+
+export function sourceModelRange(model, range) {
+  return restoreBase64ModelText(model, model.getValueInRange(range));
 }
 
 export function createBase64Model(monaco, value, language, uri, enabled = language === 'markdown') {
   if (!enabled) return monaco.editor.createModel(value, language, uri);
   const projection = createBase64Projection();
-  const model = monaco.editor.createModel(projection.compact(value), language, uri);
+  const compact = projection.compact(value);
+  const model = monaco.editor.createModel(compact, language, uri);
   const readRange = model.getValueInRange.bind(model);
   const read = (...args) => readRange(model.getFullModelRange(), ...args);
+  let sourceVersion = read() === compact ? model.getVersionId() : -1;
+  let sourceValue = sourceVersion === -1 ? '' : value;
   const write = model.setValue.bind(model);
   const push = model.pushEditOperations.bind(model);
   const apply = model.applyEdits.bind(model);
@@ -66,14 +78,20 @@ export function createBase64Model(monaco, value, language, uri, enabled = langua
       };
     });
   };
-  model.getValueInRange = (...args) => projection.restore(readRange(...args));
   model.setValue = (text) => write(projection.compact(text));
   model.pushEditOperations = (selections, operations, cursor, ...rest) =>
     push(selections, edits(operations), cursor, ...rest);
   model.applyEdits = (operations, ...rest) => apply(edits(operations), ...rest);
   projections.set(model, {
-    read,
     projection,
+    readSource() {
+      const version = model.getVersionId();
+      if (version !== sourceVersion) {
+        sourceValue = projection.restore(read());
+        sourceVersion = version;
+      }
+      return sourceValue;
+    },
     replace(range, open) {
       const text = readRange(range);
       revealing = true;

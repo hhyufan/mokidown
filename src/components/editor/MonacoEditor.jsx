@@ -1,4 +1,5 @@
 import i18n from '@/i18n';
+import './editor-first-line-placeholder.scss';
 /**
  * @file Monaco 编辑器封装模块。
  *
@@ -60,7 +61,7 @@ import MarkdownCodeLanguageMenu from './MarkdownCodeLanguageMenu';
 import './monaco-editor.scss';
 import { markdownFoldingRanges, sourceImageAt } from './markdownSections';
 import { bindMonacoBase64Folds } from './monacoBase64Folds';
-import { createBase64Model, projectedModelValue } from './monacoBase64Projection';
+import { createBase64Model, sourceModelRange, sourceModelValue } from './monacoBase64Projection';
 import { monacoEditingCommands, pasteMonacoClipboard, pasteMonacoImages } from './monacoImagePaste';
 import { readImagePasteEvent } from '@utils/clipboardImages';
 import { handleEditingShortcut } from '@utils/basicEditingShortcuts';
@@ -79,7 +80,7 @@ const markdownFoldingProvider = monaco.languages.registerFoldingRangeProvider('m
     const version = model.getVersionId();
     const cached = markdownFoldingCache.get(model);
     if (cached?.version === version) return cached.ranges;
-    const ranges = markdownFoldingRanges(projectedModelValue(model));
+    const ranges = markdownFoldingRanges(model.getValue());
     const existing = computeRanges(model, false, markdownLanguage.folding.markers);
     for (let index = 0; index < existing.length; index++) {
       ranges.push({
@@ -107,6 +108,13 @@ function documentModelInfo(tab) {
             `inmemory://mokidown/${encodeURIComponent(tab.id)}/${encodeURIComponent(tab.name)}`,
           ),
   };
+}
+
+function createDocumentModel(value, language, uri) {
+  // A contributed language may register just after the tab starts opening.
+  const compactImages = language === 'markdown' || getPluginLanguageFeatures(language).base64Fold ||
+    (language === 'plaintext' && value.length > 256 && /data:image\/[\w.+-]+;base64,/i.test(value));
+  return createBase64Model(monaco, value, language, uri, compactImages);
 }
 
 function disposeDocumentModel(model) {
@@ -225,7 +233,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     ref,
     () => ({
       getEditor: () => editorRef.current,
-      getCurrentValue: () => editorRef.current?.getValue() ?? '',
+      getCurrentValue: () => sourceModelValue(editorRef.current?.getModel()),
       getActiveTextColor() {
         const editor = editorRef.current;
         const model = editor?.getModel();
@@ -306,7 +314,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
           return true;
         }
 
-        const selectedText = model.getValueInRange(selection);
+        const selectedText = sourceModelRange(model, selection);
         const closeTag = '</span>';
         editor.executeEdits('toolbar', [
           {
@@ -351,7 +359,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         const editor = editorRef.current;
         if (!editor) return;
         const selection = editor.getSelection();
-        const selectedText = editor.getModel().getValueInRange(selection);
+        const selectedText = sourceModelRange(editor.getModel(), selection);
         editor.executeEdits('toolbar', [
           {
             range: selection,
@@ -410,8 +418,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     const tab = useEditorStore.getState().tabs.find((item) => item.id === currentTabIdRef.current);
     const initial = tab ? documentModelInfo(tab) : null;
     const initialModel = initial
-      ? createBase64Model(monaco, initial.value, initial.language, initial.uri,
-        initial.language === 'markdown' || getPluginLanguageFeatures(initial.language).base64Fold)
+      ? createDocumentModel(initial.value, initial.language, initial.uri)
       : null;
     const initialView = tab ? getDocumentViewState(tab.id, 'monaco') : null;
     if (tab)
@@ -426,6 +433,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       // Create the real document once, instead of constructing and immediately
       // disposing a blank Markdown model before attaching the active file.
       model: initialModel,
+      placeholder: i18n.t('editor.firstLinePlaceholder'),
       theme: initialTheme,
       minimap,
       fontSize,
@@ -463,6 +471,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     });
 
     editorRef.current = editor;
+    const updatePlaceholder = () => editor.updateOptions({ placeholder: i18n.t('editor.firstLinePlaceholder') });
+    i18n.on('languageChanged', updatePlaceholder);
     const stopIndentRainbow = installIndentRainbow(editor, monaco);
     const stopBase64Folds = bindMonacoBase64Folds(editor, monaco);
     const stopFoldControls = bindMonacoFoldControls(editor, () => currentTabIdRef.current);
@@ -542,7 +552,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         charCountTimer = null;
         charCountScheduled = false;
         if (editorRef.current) {
-          setCharacterCount(editorRef.current.getValue().length);
+          setCharacterCount(sourceModelValue(editorRef.current.getModel()).length);
         }
       }, 250);
     };
@@ -591,7 +601,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       const revision = models.get(tabId)?.contentRevision ?? 0;
       const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
       if (!tab || (tab.contentRevision ?? 0) !== revision) return;
-      const value = editor.getValue();
+      const value = sourceModelValue(editor.getModel());
       // Expanding/collapsing the projection changes only Monaco's view text.
       if (value === getBuffer(tabId)) return;
       const model = editor.getModel();
@@ -631,7 +641,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
         if (!tab || modelsRef.current.get(tabId)?.contentRevision !== (tab.contentRevision ?? 0))
           return;
-        const value = editor.getValue();
+        const value = sourceModelValue(editor.getModel());
         if (tabId && value !== getBuffer(tabId)) {
           setBuffer(tabId, value);
           markTabDirty(tabId, true);
@@ -888,6 +898,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     const stopFontWatch = watchMonacoFonts(monaco, layout);
     layout();
     return () => {
+      i18n.off('languageChanged', updatePlaceholder);
       stopFontWatch();
       resize?.disconnect();
       if (!resize) window.removeEventListener('resize', layout);
@@ -957,8 +968,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     if (!entry || entry.model.uri.toString() !== uri.toString()) {
       const replaced = entry;
       entry = {
-        model: createBase64Model(monaco, newValue, lang, uri,
-          lang === 'markdown' || getPluginLanguageFeatures(lang).base64Fold),
+        model: createDocumentModel(newValue, lang, uri),
         viewState: getDocumentViewState(activeTabId, 'monaco'),
       };
       modelsRef.current.set(activeTabId, entry);
@@ -981,7 +991,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     }
 
     if (
-      editor.getValue() !== newValue ||
+      sourceModelValue(entry.model) !== newValue ||
       (entry.contentRevision !== undefined && entry.contentRevision !== (tab.contentRevision ?? 0))
     ) {
       const pos = editor.getPosition();

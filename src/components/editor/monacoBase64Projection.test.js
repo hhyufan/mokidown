@@ -1,9 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { createBase64Projection } from './monacoBase64Projection';
+import { createBase64Model, createBase64Projection, sourceModelRange, sourceModelValue } from './monacoBase64Projection';
 
 const image = `data:image/png;base64,${'ABCD'.repeat(300000)}`;
 
 describe('Base64 model projection', () => {
+  it('leaves Monaco full-model and range reads compact while the application can read the original', () => {
+    const createModel = (initial) => {
+      let value = initial;
+      let version = 1;
+      return {
+        getFullModelRange: () => [],
+        getValueInRange: () => value,
+        getValue() { return this.getValueInRange(this.getFullModelRange()); },
+        getVersionId: () => version,
+        setValue(text) { value = text; version++; },
+        pushEditOperations() {},
+        applyEdits() {},
+      };
+    };
+    const source = `![first](${image})\n# Next`;
+    const model = createBase64Model({ editor: { createModel } }, source, 'markdown');
+    expect(model.getValue().length).toBeLessThan(128);
+    expect(model.getValueInRange(model.getFullModelRange())).not.toContain(image);
+    expect(sourceModelValue(model)).toBe(source);
+    expect(sourceModelRange(model, model.getFullModelRange())).toBe(source);
+    model.setValue(`${source}\nUpdated`);
+    expect(model.getValue().length).toBeLessThan(128);
+    expect(sourceModelValue(model)).toBe(`${source}\nUpdated`);
+  });
+
   it('keeps several large images out of the editable text and restores exact source', () => {
     const projection = createBase64Projection();
     const first = `data:image/png;base64,${'ABCD'.repeat(2 * 1024 * 1024)}`;

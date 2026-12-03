@@ -1,7 +1,7 @@
 import i18n from '@/i18n';
 import { getPluginLanguageFeatures } from '@store/usePluginContributions';
 import { markdownBase64Ranges } from './markdownSections';
-import { projectedBase64Ranges, projectedModelValue, toggleBase64Projection } from './monacoBase64Projection';
+import { hasBase64Projection, projectedBase64Ranges, restoreBase64ModelText, toggleBase64Projection } from './monacoBase64Projection';
 
 const toggleClass = 'moki-base64-toggle';
 const toggleIdPrefix = 'moki-base64-toggle-at-';
@@ -57,7 +57,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
       const id = key(range);
       const open = expanded.has(id);
       const label = range.longLine ? 'editor.longLine' : 'editor.base64';
-      if (!open && limit >= 0) limit = Math.max(limit, model.getLineLength(range.line) + 128);
+      if (!open && !range.longLine && limit >= 0) limit = Math.max(limit, model.getLineLength(range.line) + 128);
       const classes = [toggleClass, `${toggleIdPrefix}${id}`, !open && collapsedClass, id === animating && 'moki-base64-rotating']
         .filter(Boolean).join(' ');
       const fold = {
@@ -103,13 +103,10 @@ export function bindMonacoBase64Folds(editor, monaco) {
 
   const refresh = () => {
     ranges = [];
-    if (supportsBase64Fold(model?.getLanguageId())) {
-      const text = projectedModelValue(model);
-      ranges = markdownBase64Ranges(text);
-      const covered = new Set(ranges.map(key));
-      for (const range of projectedBase64Ranges(model, text)) {
-        if (!covered.has(key(range))) ranges.push(range);
-      }
+    if (hasBase64Projection(model)) {
+      ranges = projectedBase64Ranges(model, model.getValue());
+    } else if (supportsBase64Fold(model?.getLanguageId())) {
+      ranges = markdownBase64Ranges(model.getValue());
     }
     if (model && defaultRenderLimit > 56) {
       const imageLines = new Set(ranges.map(({ line }) => line));
@@ -133,7 +130,16 @@ export function bindMonacoBase64Folds(editor, monaco) {
     expanded.clear();
     // Monaco wraps before rendering inline decorations. Give collapsed lines
     // an unwrapped projection so the hidden bytes contribute no visual rows.
-    const lines = editor._getViewModel()?._lines;
+    const view = editor._getViewModel();
+    if (view?.getPlainTextToCopy) {
+      const copy = view.getPlainTextToCopy.bind(view);
+      view.getPlainTextToCopy = (...args) => {
+        const result = copy(...args);
+        if (Array.isArray(result)) return result.map((text) => restoreBase64ModelText(view.model, text));
+        return restoreBase64ModelText(view.model, result);
+      };
+    }
+    const lines = view?._lines;
     if (lines) {
       const create = lines.createLineBreaksComputer.bind(lines);
       lines.createLineBreaksComputer = () => {
@@ -206,7 +212,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
     editor.onDidChangeModelContent((event) => {
       clearTimeout(pending);
       if (!model) return;
-      const changedImage = supportsBase64Fold(model.getLanguageId()) && event.changes.some(({ text, range }) =>
+      const changedImage = (hasBase64Projection(model) || supportsBase64Fold(model.getLanguageId())) && event.changes.some(({ text, range }) =>
         /data:image\//i.test(text) ||
         /data:image\//i.test(model.getLineContent(Math.min(range.startLineNumber, model.getLineCount()))),
       );

@@ -5,7 +5,7 @@ import remarkMath from 'remark-math';
 import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
 import remarkTaskListSpacing from '@utils/remarkTaskListSpacing';
 import { isImageAddress } from '@utils/imageFileTypes';
-import { projectedModelValue, restoreBase64ModelText } from './monacoBase64Projection';
+import { restoreBase64ModelText } from './monacoBase64Projection';
 
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkTaskListSpacing).use(remarkMath);
 const previewParser = parser().use(remarkMarkdownHtml);
@@ -52,7 +52,7 @@ export function markdownImageAt(source, offset) {
 export function sourceImageAt(model, position) {
   if (!model?.getLineContent || !position) return null;
   if (model.getLanguageId?.() === 'markdown' && model.getOffsetAt) {
-    const image = markdownImageAt(projectedModelValue(model), model.getOffsetAt(position));
+    const image = markdownImageAt(model.getValue(), model.getOffsetAt(position));
     if (image) return { ...image, address: restoreBase64ModelText(model, image.address) };
   }
   const line = model.getLineContent(position.lineNumber);
