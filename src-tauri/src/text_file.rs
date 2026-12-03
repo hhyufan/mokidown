@@ -230,7 +230,11 @@ pub(crate) fn decode(bytes: &[u8], partial: bool) -> Result<TextDocument, TextFi
     Ok(TextDocument { content, encoding })
 }
 
-fn read_bounded(path: &Path, limit: u64, file_limit: u64) -> Result<(Vec<u8>, bool), TextFileError> {
+fn read_bounded(
+    path: &Path,
+    limit: u64,
+    file_limit: u64,
+) -> Result<(Vec<u8>, bool), TextFileError> {
     // Reject directories/special files before opening (e.g. a FIFO must not hang).
     let metadata = std::fs::metadata(path).map_err(io_error)?;
     if !metadata.is_file() {
@@ -362,7 +366,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let markdown = root.path().join("images.MD");
         let plain = root.path().join("images.txt");
-        let image = format!("![image](data:image/png;base64,{})\n", "A".repeat(8 * 1024 * 1024));
+        let image = format!(
+            "![image](data:image/png;base64,{})\n",
+            "A".repeat(8 * 1024 * 1024)
+        );
         let source = image.repeat(3);
         std::fs::write(&markdown, &source).unwrap();
         check_head(&markdown).unwrap();

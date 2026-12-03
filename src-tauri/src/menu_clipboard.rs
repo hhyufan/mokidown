@@ -193,12 +193,12 @@ mod windows_clipboard {
             } else {
                 String::new()
             };
-            let image = if include_image && paths.is_empty() && (text.is_empty() || !html.is_empty())
-            {
-                read_image()
-            } else {
-                None
-            };
+            let image =
+                if include_image && paths.is_empty() && (text.is_empty() || !html.is_empty()) {
+                    read_image()
+                } else {
+                    None
+                };
             (text, paths, html, image)
         };
         Ok(ClipboardContents {
@@ -238,7 +238,14 @@ mod windows_clipboard {
         with_format(format, |bytes| {
             let header = String::from_utf8_lossy(bytes.get(..bytes.len().min(1024))?);
             let offset = |key| -> Option<usize> {
-                header.split_once(key)?.1.lines().next()?.trim().parse().ok()
+                header
+                    .split_once(key)?
+                    .1
+                    .lines()
+                    .next()?
+                    .trim()
+                    .parse()
+                    .ok()
             };
             let start = offset("StartFragment:")?;
             let end = offset("EndFragment:")?;
