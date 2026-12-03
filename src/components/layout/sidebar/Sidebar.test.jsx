@@ -11,9 +11,13 @@ import Sidebar from './Sidebar';
 
 globalThis.React = React;
 const openFile = vi.hoisted(() => vi.fn());
+const createNewTab = vi.hoisted(() => vi.fn());
+const createFileWithDialog = vi.hoisted(() => vi.fn());
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/api/core', async (original) => ({ ...await original(), invoke }));
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({ openFileFromPath: openFile }) }));
+vi.mock('@hooks/useFileManager', () => ({
+  useFileManager: () => ({ openFileFromPath: openFile, createNewTab, createFileWithDialog }),
+}));
 vi.mock('./explorer/FileTree', () => ({ default: () => null }));
 vi.mock('./outline/OutlineView', () => ({ default: () => null }));
 
@@ -64,4 +68,20 @@ it('shows Changes only for the currently opened Git folder', async () => {
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('git_workspace_available',
     expect.objectContaining({ directory: '/plain' })));
   expect(screen.queryByRole('tab', { name: 'Changes' })).not.toBeInTheDocument();
+});
+
+it('uses immediate creation for a configured name and a naming field when the name is empty', async () => {
+  await i18n.changeLanguage('en');
+  useEditorStore.setState({ sidebarView: 'explorer', sidebarVisible: true });
+  useFileStore.setState({ currentDir: '/docs', explorerMode: 'files', folderFileDefaults: {} });
+  render(<Sidebar />);
+  const create = screen.getByRole('button', { name: i18n.t('sidebar.explorer.newFile') });
+  fireEvent.click(create);
+  expect(createFileWithDialog).toHaveBeenCalledOnce();
+  expect(createNewTab).not.toHaveBeenCalled();
+
+  act(() => useFileStore.getState().setFolderFileDefaults('/docs', { stem: '12', extension: '.md' }));
+  fireEvent.click(create);
+  expect(createNewTab).toHaveBeenCalledOnce();
+  expect(createFileWithDialog).toHaveBeenCalledOnce();
 });

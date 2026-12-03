@@ -11,7 +11,7 @@ import { Dropdown, Tooltip, Button, Tag } from 'antd';
 import useEditorStore from '@store/useEditorStore';
 
 import useThemeStore from '@store/useThemeStore';
-import useFileStore, { getScopedRecentFiles } from '@store/useFileStore';
+import useFileStore, { getScopedRecentFiles, selectNewFileDirectory } from '@store/useFileStore';
 
 import { GUEST_USER_SCOPE } from '@store/userScope';
 import { useFileManager } from '@hooks/useFileManager';
@@ -31,6 +31,7 @@ import WorkspaceChanges from './WorkspaceChanges';
 import ManualFileCompare from './ManualFileCompare';
 
 import FileTypeIcon from '@components/ui/FileTypeIcon';
+import FolderFileDefaultsPopover from '@components/ui/FolderFileDefaultsPopover';
 import PluginBadge from '@components/ui/PluginBadge';
 import usePluginPresentedFiles from '@hooks/usePluginPresentedFiles';
 import TreeExpansionIcon from '@components/ui/TreeExpansionIcon';
@@ -177,7 +178,14 @@ function ExplorerToolbar() {
   const explorerMode = useFileStore((state) => state.explorerMode);
   const setExplorerMode = useFileStore((state) => state.setExplorerMode);
   const projectRootCollapsed = useFileStore((state) => state.projectRootCollapsed);
-  const { saveCurrentFile, openFolderDialog, createFileWithDialog } = useFileManager();
+  const newFileDirectory = useFileStore(selectNewFileDirectory);
+  const newFileDisabled = explorerMode === 'project' && projectRootCollapsed;
+  const { saveCurrentFile, openFolderDialog, createFileWithDialog, createNewTab } = useFileManager();
+  const createFile = () => {
+    const state = useFileStore.getState();
+    const { stem } = state.getFolderFileDefaults(selectNewFileDirectory(state));
+    return stem ? createNewTab() : createFileWithDialog();
+  };
 
   const [sortOpen, setSortOpen] = useState(false);
   const closeSort = useCallback(() => setSortOpen(false), []);
@@ -246,15 +254,17 @@ function ExplorerToolbar() {
           </span>
         </Dropdown>
       </div>
-      <ToolbarButton
-        title={t('sidebar.explorer.newFile')}
-        onClick={createFileWithDialog}
-        disabled={explorerMode === 'project' && projectRootCollapsed}
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M12 5v14M5 12h14" />
-        </svg>
-      </ToolbarButton>
+      <FolderFileDefaultsPopover key={newFileDirectory} directory={newFileDisabled ? '' : newFileDirectory}>
+        <ToolbarButton
+          title={t('sidebar.explorer.newFile')}
+          onClick={createFile}
+          disabled={newFileDisabled}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </ToolbarButton>
+      </FolderFileDefaultsPopover>
       <ToolbarButton title={t('sidebar.explorer.save')} onClick={saveCurrentFile}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />

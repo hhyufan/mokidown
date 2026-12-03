@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import useEditorStore from '@store/useEditorStore';
 import { explorerPathKey, parentDirectory } from '@utils/explorerPaths';
 
 const transformAt = (point, scale = 1) => `translate3d(${point.x}px, ${point.y}px, 0) scaleY(${scale})`;
@@ -6,6 +7,7 @@ const transformAt = (point, scale = 1) => `translate3d(${point.x}px, ${point.y}p
 // One marker survives virtual row replacement and remains independent of search
 // selection. Browser-composited transforms handle the entire transition.
 export default function CurrentFileIndicator({ currentPath, layerRef }) {
+  const newlyCreated = useEditorStore((state) => Boolean(currentPath) && state.newlyCreatedTabId === currentPath);
   const element = useRef(null);
   const animation = useRef(null);
   const previous = useRef(null);
@@ -53,7 +55,7 @@ export default function CurrentFileIndicator({ currentPath, layerRef }) {
       run([{ transform: transformAt(point, 0), opacity: 0 }, { transform: transformAt(point), opacity: 1 }], 190, 'enter', () => { marker.dataset.motion = 'idle'; });
     };
 
-    if (reduced) { snap(next); return; }
+    if (reduced || newlyCreated) { snap(next); return; }
     if (!pathChanged) {
       // Layout and scrolling follow the row without replaying file-switch motion.
       if (marker.dataset.motion === 'exit') return;

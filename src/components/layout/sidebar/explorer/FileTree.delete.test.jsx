@@ -16,14 +16,18 @@ globalThis.React = React;
 const mock = vi.hoisted(() => ({
   loadDirectory: vi.fn(async () => {}),
   create: vi.fn(async () => ({ ok: true })),
+  createNext: vi.fn(),
+  nextName: vi.fn(),
   openFileFromPath: vi.fn(),
   notify: vi.fn(),
 }));
 vi.mock('@hooks/useFileManager', () => ({
+  getNextNewFileName: mock.nextName,
   useFileManager: () => ({
     loadDirectory: mock.loadDirectory,
     openFileFromPath: mock.openFileFromPath,
     createFileInCurrentDir: mock.create,
+    createNextFileInDirectory: mock.createNext,
   }),
 }));
 vi.mock('@components/ui/FileTypeIcon', () => ({ default: () => <span data-rich-icon="true" /> }));
@@ -63,6 +67,7 @@ beforeEach(() => {
     directoryIndex: null,
     directoryLoading: false,
     directoryError: '',
+    folderFileDefaults: {},
     files: [{ path: '/notes/test.md', name: 'test.md', is_dir: false }],
     dirHistory: ['/notes'],
     historyIndex: 0,
@@ -128,14 +133,61 @@ it.each([['file list', FileTree], ['project tree', ProjectExplorer]])('never pai
 });
 
 it('opens the new file draft without reloading or changing the current file rows', () => {
+  useEditorStore.setState({ activeTabId: '/notes/test.md' });
   const { container } = render(<FileTree />);
   const existing = container.querySelector('[data-path="/notes/test.md"]');
   act(() => window.dispatchEvent(new Event('explorer:newFileRequest')));
   expect(container.querySelector('.file-tree__footer input')).toBeInTheDocument();
   expect(container.querySelector('[data-path="/notes/test.md"]')).toBe(existing);
+  expect(existing).toHaveAttribute('aria-current', 'true');
+  expect(container.querySelector('.file-tree__current-indicator')).toHaveStyle({ opacity: '1' });
   expect(mock.create).not.toHaveBeenCalled();
   expect(mock.loadDirectory).not.toHaveBeenCalled();
 });
+
+it('commits each draft once and waits for its write before choosing the next number on a rapid click', async () => {
+  useFileStore.getState().setFolderFileDefaults('/notes', { stem: '12', extension: '.md' });
+  mock.nextName.mockResolvedValueOnce({ stem: '12 (2)', name: '12 (2).md', index: 2 })
+    .mockResolvedValueOnce({ stem: '12 (3)', name: '12 (3).md', index: 3 });
+  let finish;
+  mock.createNext.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  render(<FileTree />);
+  const request = () => window.dispatchEvent(new Event('explorer:newFileRequest'));
+  act(request);
+  const previous = await screen.findByDisplayValue('12 (2)');
+  fireEvent.blur(previous);
+  act(request);
+
+  expect(mock.createNext).toHaveBeenCalledExactlyOnceWith('/notes',
+    { name: '12 (2).md', stem: '12', extension: '.md', startIndex: 2 }, { reveal: undefined });
+  expect(mock.nextName).toHaveBeenCalledTimes(1);
+  await act(async () => finish({ ok: true, path: '/notes/12 (2).md' }));
+  const next = await screen.findByDisplayValue('12 (3)');
+  expect(next).not.toBe(previous);
+  expect(mock.createNext).toHaveBeenCalledTimes(1);
+});
+
+it.each([['file list', FileTree], ['project tree', ProjectExplorer]])(
+  'scrolls the %s to the newly created file outside the rendered rows',
+  async (_mode, Explorer) => {
+    useFileStore.setState({ files: Array.from({ length: 100 }, (_, index) => ({
+      path: `/notes/old-${index}.md`, name: `old-${index}.md`, is_file: true, is_dir: false,
+    })) });
+    const { container } = render(<Explorer />);
+    const list = await screen.findByRole(_mode === 'project tree' ? 'tree' : 'list');
+    expect(list.scrollTop).toBe(0);
+    const entry = {
+      name: 'New (2).md', path: '/notes/New (2).md', is_file: true, is_dir: false,
+      presentationProviders: usePluginContributions.getState().filePresentations,
+    };
+    act(() => useFileStore.setState({
+      createdFiles: [entry], createdFileReveal: { directory: '/notes', entry },
+    }));
+    await waitFor(() => expect(container.querySelector('[data-path="/notes/New (2).md"]')).toBeInTheDocument());
+    expect(list.scrollTop).toBeGreaterThan(0);
+    expect(mock.loadDirectory).not.toHaveBeenCalled();
+  },
+);
 afterEach(() => {
   cleanup();
   useEditorStore.setState({ tabs: [], tabRenderList: [], activeTabId: null });
