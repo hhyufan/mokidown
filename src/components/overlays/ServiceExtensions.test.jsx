@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import useExtensionStore, { OFFICIAL_EXTENSIONS } from '@store/useExtensionStore';
 import ServiceExtensions from './ServiceExtensions';
 import i18n from '@/i18n';
-import novelaiManifest from '../../../plugins/examples/novelaiv5-prompt/manifest.json';
+import novelaiManifest from '../../../tests/fixtures/novelaiv5-prompt/manifest.json';
 
 globalThis.React = React;
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));

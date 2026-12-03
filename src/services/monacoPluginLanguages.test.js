@@ -3,7 +3,7 @@ import { compile } from 'monaco-editor/esm/vs/editor/standalone/common/monarch/m
 import usePluginContributions from '@store/usePluginContributions';
 import { getFileLanguage } from '@utils/fileLanguage';
 import { pluginTokenRules, syncPluginLanguagesToMonaco } from './monacoPluginLanguages';
-import { naiv5LanguageDefinition } from '../../plugins/examples/novelaiv5-prompt/src/language.mjs';
+import { naiv5LanguageDefinition } from '../../tests/fixtures/novelaiv5-prompt/src/language.mjs';
 
 afterEach(() => {
   usePluginContributions.setState({ languages: [], languageRevision: 0 });

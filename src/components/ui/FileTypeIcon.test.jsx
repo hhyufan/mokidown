@@ -5,8 +5,8 @@ import { getFolderIconUrl } from '@utils/folderIcons';
 import { loadMaterialIcons } from '@utils/materialIcons';
 import usePluginContributions from '@store/usePluginContributions';
 import { sanitizePluginSvg } from '@/services/pluginSvg';
-import { NAIV5_FILE_ICON_SVG } from '../../../plugins/examples/novelaiv5-prompt/src/icon.mjs';
-import novelaiManifest from '../../../plugins/examples/novelaiv5-prompt/manifest.json';
+import { NAIV5_FILE_ICON_SVG } from '../../../tests/fixtures/novelaiv5-prompt/src/icon.mjs';
+import novelaiManifest from '../../../tests/fixtures/novelaiv5-prompt/manifest.json';
 import FileTypeIcon from './FileTypeIcon';
 
 globalThis.React = React;

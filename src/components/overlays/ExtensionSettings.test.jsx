@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import ExtensionSettings from './ExtensionSettings';
 import useExtensionStore from '@store/useExtensionStore';
 import { registerPluginSender, unregisterPluginSender } from '@utils/pluginBus';
-import novelaiManifest from '../../../plugins/examples/novelaiv5-prompt/manifest.json';
+import novelaiManifest from '../../../tests/fixtures/novelaiv5-prompt/manifest.json';
 globalThis.React=React;
 vi.mock('@tauri-apps/api/core',()=>({invoke:vi.fn()}));
 vi.mock('react-i18next', async (importOriginal) => ({ ...(await importOriginal()), useTranslation: () => ({ t: (key) => key }) }));
