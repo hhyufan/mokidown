@@ -14,7 +14,7 @@ export async function packagePlugin(projectDirectory, { outDirectory, minify = t
     return absolute;
   };
   const input = !manifest.entry && manifest.styles?.length ? { stdin: { contents: "import { definePlugin } from '@mokidown/sdk'; definePlugin(() => {});", resolveDir: project, sourcefile: 'style-only.mjs' } } : { entryPoints: [inside(manifest.entry || 'src/index.mjs')] };
-  const bundle = await build({ ...input, outfile: 'plugin.js', bundle: true, format: 'iife', platform: 'browser', target: 'es2022', write: false, minify, legalComments: 'none', metafile: true, alias: { '@mokidown/sdk': resolve(import.meta.dirname, '../../plugins/sdk/index.mjs') } });
+  const bundle = await build({ ...input, outfile: 'plugin.js', bundle: true, format: 'iife', platform: 'browser', target: 'es2022', write: false, minify, legalComments: 'none', metafile: true, loader: { '.webp': 'dataurl' }, alias: { '@mokidown/sdk': resolve(import.meta.dirname, '../../plugins/sdk/index.mjs') } });
   if (Object.values(bundle.metafile.outputs).some((output) => output.imports.length)) throw new Error('Plugin must bundle all JavaScript dependencies');
   const stylesheet = bundle.outputFiles.find((file) => file.path.endsWith('.css'));
   if (stylesheet) throw new Error('Declare CSS in manifest.styles instead of importing it as JavaScript');

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PluginUiBlocks from './PluginUiBlocks';
 import useConfigStore from '@store/useConfigStore';
+import useThemeStore from '@store/useThemeStore';
 
 globalThis.React = React;
 
@@ -17,6 +18,34 @@ afterEach(() => {
 });
 
 describe('PluginUiBlocks', () => {
+  it('centers the empty state under a file heading and switches bundled artwork with the theme', () => {
+    const { theme } = useThemeStore.getState();
+    const { mokiDisplay } = useConfigStore.getState();
+    const art = { light: 'data:image/webp;base64,bGlnaHQ=', dark: 'data:image/webp;base64,ZGFyaw==' };
+    try {
+      useThemeStore.setState({ theme: 'light' });
+      useConfigStore.setState({ mokiDisplay: 'visible' });
+      const { container, rerender } = render(<PluginUiBlocks viewModel={{ blocks: [
+        { type: 'heading', text: 'Example' },
+        { type: 'empty', title: 'Document hidden', description: 'Exceeds the rating limit.', art },
+      ] }} />);
+      expect(container.querySelector('.plugin-ui-view--empty')).toBeInTheDocument();
+      expect(container.querySelector('.plugin-ui-view__empty--illustrated')).toBeInTheDocument();
+      expect(screen.getByText('Document hidden')).toHaveClass('moki-status-empty__title');
+      expect(screen.getByText('Exceeds the rating limit.')).toHaveClass('moki-status-empty__hint');
+      expect(container.querySelector('.moki-status-empty__image')).toHaveAttribute('src', art.light);
+      act(() => useThemeStore.setState({ theme: 'dark' }));
+      expect(container.querySelector('.moki-status-empty__image')).toHaveAttribute('src', art.dark);
+      rerender(<PluginUiBlocks viewModel={{ blocks: [{ type: 'empty', description: 'Paste a prompt to preview it.' }] }} />);
+      expect(container.querySelector('.moki-sprite--status')).toBeInTheDocument();
+      expect(container.querySelector('.moki-status-empty__image')).toBeNull();
+      expect(container.querySelector('.plugin-ui-view__empty--illustrated')).toBeNull();
+    } finally {
+      act(() => useThemeStore.setState({ theme }));
+      act(() => useConfigStore.setState({ mokiDisplay }));
+    }
+  });
+
   it('mounts the gallery lightbox inside the editor bounds', async () => {
     const bounds = document.createElement('div');
     bounds.getBoundingClientRect = () => ({ left: 174, top: 62, width: 720, height: 460 });

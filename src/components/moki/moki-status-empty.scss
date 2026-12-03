@@ -33,6 +33,14 @@
     color: var(--text-sec);
   }
 
+  &__art > &__image {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    margin: 0;
+  }
+
   // 底部说明：与主句拉开层级，讲“怎么做才能不空”
   &__hint {
     margin: 0;

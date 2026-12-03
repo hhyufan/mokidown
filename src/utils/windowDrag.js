@@ -30,6 +30,7 @@ const INTERACTIVE_SELECTOR = [
   '.moki-context-menu',
   '.ant-dropdown',
   '.ant-select-dropdown',
+  '.folder-file-defaults-popup',
   '.ant-modal-root',
   '.ant-image-preview-root',
   '.ant-image-preview-wrap',

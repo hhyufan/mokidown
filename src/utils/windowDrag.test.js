@@ -19,6 +19,7 @@ describe('window drag exclusions', () => {
     'ant-image-preview-root',
     'ant-image-preview-wrap',
     'editor-image-preview-host',
+    'folder-file-defaults-popup',
   ])('does not start a window drag from .%s', (className) => {
     expect(isWindowDragExcluded(nestedTarget(className))).toBe(true);
   });

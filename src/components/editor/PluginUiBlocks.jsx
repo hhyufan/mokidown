@@ -3,7 +3,9 @@ import { Button, Empty, Image, Input, Select, Space, Tooltip } from 'antd';
 import { CheckOutlined, DeleteOutlined, EyeInvisibleOutlined, PlusOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import useConfigStore from '@store/useConfigStore';
+import useThemeStore from '@store/useThemeStore';
 import ImageCopyIcon from '@components/ui/ImageCopyIcon';
+import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import PluginBadge from '@components/ui/PluginBadge';
 import RatingDropdown from '@components/ui/RatingDropdown';
 import EditorImagePreviewHost from './EditorImagePreviewHost';
@@ -50,6 +52,12 @@ function ResolvedImage({ src, alt, documentPath }) {
   if (!src) return null;
   if (!resolved) return <div className="plugin-ui-view__pending-media" aria-hidden="true" />;
   return <Image src={resolved} alt={alt || ''} />;
+}
+
+function themedArt(art, theme) {
+  const src = art?.[theme === 'dark' ? 'dark' : 'light'];
+  return typeof src === 'string' && /^data:image\/(?:png|webp|avif|jpeg);base64,/i.test(src)
+    ? src : undefined;
 }
 
 function RedactedImage({ source, label, documentPath, onDimensions }) {
@@ -376,7 +384,7 @@ function PluginDyeLegend({ legend }) {
 
 function renderBlock(block, index, context) {
   if (!block || typeof block !== 'object') return null;
-  const { documentPath, onAction, previewBoundsRef } = context;
+  const { documentPath, onAction, previewBoundsRef, emptyTitle, theme } = context;
   const key = block.id || `${block.type}-${index}`;
 
   if (block.type === 'heading') {
@@ -496,14 +504,17 @@ function renderBlock(block, index, context) {
   }
 
   if (block.type === 'empty') {
+    const illustration = themedArt(block.art, theme);
     return (
-      <Empty key={key} description={block.description}>
+      <div key={key} className={`plugin-ui-view__empty${illustration ? ' plugin-ui-view__empty--illustrated' : ''}`}>
+        <MokiStatusEmpty title={block.title || emptyTitle} hint={block.description}
+          illustration={illustration} />
         {Array.isArray(block.actions) && block.actions.length > 0 && (
           <Space wrap>
             {block.actions.map((act, idx) => renderBlock(act, idx, context))}
           </Space>
         )}
-      </Empty>
+      </div>
     );
   }
 
@@ -511,20 +522,24 @@ function renderBlock(block, index, context) {
 }
 
 export default function PluginUiBlocks({ viewModel, documentPath, onAction, previewBoundsRef }) {
+  const { t } = useTranslation();
+  const theme = useThemeStore((state) => state.theme);
   const previewFontSize = useConfigStore((state) =>
     (state.previewZoomSync ? state.fontSize : state.previewFontSize || state.fontSize) || 15);
   const previewLineHeight = useConfigStore((state) =>
     (state.previewZoomSync ? state.lineHeight : state.previewLineHeight || state.lineHeight) || 1.75);
   const blocks = Array.isArray(viewModel?.blocks) ? viewModel.blocks : [];
+  const empty = blocks.at(-1)?.type === 'empty' && blocks.slice(0, -1).every((block) => block?.type === 'heading');
   const lineHeight = previewLineHeight > 4 ? `${previewLineHeight}px` : previewLineHeight;
+  const context = { documentPath, onAction, previewBoundsRef, emptyTitle: t('empty.pluginPreview.title'), theme };
 
   return (
     <>
       <div
-        className="plugin-ui-view md-preview"
+        className={`plugin-ui-view md-preview${empty ? ' plugin-ui-view--empty' : ''}`}
         style={{ fontSize: `${previewFontSize}px`, lineHeight }}
       >
-        {blocks.map((block, index) => renderBlock(block, index, { documentPath, onAction, previewBoundsRef }))}
+        {blocks.map((block, index) => renderBlock(block, index, context))}
       </div>
       <PluginDyeLegend legend={viewModel?.legend} />
     </>

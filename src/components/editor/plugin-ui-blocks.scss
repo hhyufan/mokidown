@@ -5,6 +5,22 @@
   overflow-x: hidden;
   overflow-y: auto;
 
+  &.plugin-ui-view--empty {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-height: 0;
+    padding-block: 24px;
+
+    > .plugin-ui-view__empty {
+      margin: auto;
+    }
+  }
+
+  .moki-status-empty > p {
+    margin: 0;
+  }
+
   > h1:first-child {
     margin-top: 0;
   }
@@ -17,6 +33,36 @@
     align-items: center;
     gap: 0.3em;
     text-align: center;
+  }
+}
+
+.plugin-ui-view__empty {
+  text-align: center;
+}
+
+.plugin-ui-view__empty--illustrated {
+  width: min(100%, 440px);
+
+  .moki-status-empty {
+    gap: 6px;
+  }
+
+  .moki-status-empty__art {
+    width: min(100%, 288px);
+    margin-bottom: 12px;
+  }
+
+  .moki-status-empty__title {
+    color: var(--text);
+    font-size: max(20px, 1.2em);
+    line-height: 1.4;
+  }
+
+  .moki-status-empty__hint {
+    max-width: none;
+    color: var(--text-sec);
+    font-size: max(16px, 1em);
+    line-height: 1.5;
   }
 }
 

@@ -17,10 +17,10 @@ import './moki-status-empty.scss';
  * @param {'bust'|'themes'|'status'|'history'|null} [props.art] 使用哪套立绘；传 null 表示这一处不出人物。
  * @param {boolean} [props.compact] 紧凑模式：用于搜索下拉这类高度受限的容器。
  */
-export default function MokiStatusEmpty({ title, hint, art = 'status', compact = false }) {
+export default function MokiStatusEmpty({ title, hint, art = 'status', illustration, compact = false }) {
   // 直接订阅布尔值，避免空状态因为无关配置变化而重渲染。
   const showCharacter = useConfigStore((state) => state.mokiDisplay !== 'hidden');
-  const withArt = showCharacter && Boolean(art);
+  const withArt = showCharacter && Boolean(illustration || art);
   return (
     <div
       className={`moki-status-empty${compact ? ' moki-status-empty--compact' : ''}${
@@ -29,7 +29,9 @@ export default function MokiStatusEmpty({ title, hint, art = 'status', compact =
     >
       {withArt && (
         <div className="moki-status-empty__art" aria-hidden="true">
-          <MokiSprite art={art} />
+          {illustration
+            ? <img className="moki-status-empty__image" src={illustration} alt="" draggable={false} />
+            : <MokiSprite art={art} />}
         </div>
       )}
       <p className="moki-status-empty__title">{title}</p>

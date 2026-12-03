@@ -162,7 +162,7 @@ function SnapshotOverlay() {
   );
 }
 
-function ComparisonRenderer({ comparison, active }) {
+function ComparisonRenderer({ comparison, active, onResolveRecovery }) {
   const [{ attempt, View }, setRenderer] = useState(() => ({ attempt: 0, View: HistoryDiffView }));
   const retry = () =>
     setRenderer(({ attempt }) => ({ attempt: attempt + 1, View: lazy(loadHistoryDiffView) }));
@@ -174,7 +174,7 @@ function ComparisonRenderer({ comparison, active }) {
       }
     >
       <Suspense fallback={null}>
-        <View comparison={comparison} active={active} />
+        <View comparison={comparison} active={active} onResolveRecovery={onResolveRecovery} />
       </Suspense>
     </RendererErrorBoundary>
   );
@@ -331,7 +331,7 @@ function resolveZoomTarget(target, { viewMode, isMarkdown }) {
  * 根据当前文件类型与视图模式渲染编辑区、预览区或分栏布局，并监听缩放、
  * 触控手势和分栏拖拽等主工作区行为。
  */
-function EditorContent({ onStartupReady, recoveryReview }) {
+function EditorContent({ onStartupReady, onResolveRecovery }) {
   const { t } = useTranslation();
   const tabs = useEditorStore((s) => s.tabRenderList);
   const activeTabId = useEditorStore((s) => s.activeTabId);
@@ -398,7 +398,6 @@ function EditorContent({ onStartupReady, recoveryReview }) {
   const isSvg = !activeTabMeta?.builtin && !activeTabMeta?.image && /^svg$/i.test(activeTabMeta?.ext || '');
   const isWebPage = activeTabMeta?.builtin === 'web';
   const isPluginDocs = activeTabMeta?.builtin === 'pluginDocs';
-  const isRecovery = activeTabMeta?.builtin === 'recovery';
   const isSettings = activeTabMeta?.builtin === 'settings';
   const settingsSplit = useEditorStore((state) => state.settingsSplit);
   const isSettingsSplit = Boolean(settingsSplit && activeTabMeta && !activeTabMeta.builtin);
@@ -728,7 +727,6 @@ function EditorContent({ onStartupReady, recoveryReview }) {
     !showHistoryDiff &&
     !missingComparison &&
     !isSettings &&
-    !isRecovery &&
     (isWebSplit || (activeTabMeta && !isPluginDocs));
   useEffect(() => {
     if (missingComparison)
@@ -926,6 +924,7 @@ function EditorContent({ onStartupReady, recoveryReview }) {
             key={historyDiff.tabId}
             comparison={historyDiff}
             active={showHistoryDiff}
+            onResolveRecovery={onResolveRecovery}
           />
         </div>
       )}
@@ -946,8 +945,6 @@ function EditorContent({ onStartupReady, recoveryReview }) {
           </Suspense>
         ) : isPluginDocs ? (
           <PluginDocsPage title={activeTabMeta.name} />
-        ) : isRecovery ? (
-          recoveryReview
         ) : (
           <div className="editor-content__welcome">
             <WelcomeScreen />
