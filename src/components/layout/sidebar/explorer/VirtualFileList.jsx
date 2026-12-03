@@ -23,6 +23,7 @@ export default function VirtualFileList({ count, renderRow, onRangeChange, isRow
   const expectedScroll = useRef(null);
   const previousReset = useRef(resetKey);
   const resident = useRef(null);
+  const positioned = useRef(null);
   const revealed = useRef(null);
   const widthScope = useRef({ count, resetKey, dataVersion, viewportWidth: 0 });
 
@@ -37,17 +38,28 @@ export default function VirtualFileList({ count, renderRow, onRangeChange, isRow
     element.current.scrollTop = 0;
     lastPaint.current = { offset: 0, time: performance.now() };
     resident.current = null;
+    positioned.current = null;
     revealed.current = null;
     element.current.scrollLeft = 0;
     setContentWidth(0);
     setMotion({ offset: 0, velocity: 0 });
   }, [resetKey]);
 
-  const moveTo = useCallback((requestedOffset, syncScroll = true) => {
+  const moveTo = useCallback((requestedOffset, syncScroll = true, immediate = false) => {
     const current = latest.current;
     const next = Math.max(0, Math.min(requestedOffset, current.logicalMax));
-    if (next === logicalOffset.current) return;
+    if (next === logicalOffset.current && !immediate) return;
     logicalOffset.current = next;
+    if (immediate) {
+      // Commit the destination rows and scrollbar before paint for explicit reveals.
+      if (frame.current != null) cancelAnimationFrame(frame.current);
+      frame.current = null;
+      clearTimeout(idleTimer.current);
+      lastPaint.current = { offset: next, time: performance.now() };
+      setMotion((previous) => previous.offset === next && previous.velocity === 0
+        ? previous : { offset: next, velocity: 0 });
+      return;
+    }
     // Move resident rows immediately and let the next frame fill the rest;
     // no loading surface (skeleton) is shown for jumps or fast wheel input.
     const painted = resident.current?.geometry || current;
@@ -80,16 +92,17 @@ export default function VirtualFileList({ count, renderRow, onRangeChange, isRow
   }, []);
 
   useLayoutEffect(() => {
-    if (!scrollTarget) return;
+    if (revealFooter && footerHeight) {
+      moveTo(windowState.logicalMax, true, true);
+      return;
+    }
+    if (!scrollTarget || positioned.current === scrollTarget) return;
+    positioned.current = scrollTarget;
     let offset = scrollTarget.index * FILE_ROW_HEIGHT;
     if (scrollTarget.align === 'center') offset -= (viewport - FILE_ROW_HEIGHT) / 2;
     if (scrollTarget.align === 'end') offset -= viewport - FILE_ROW_HEIGHT;
-    moveTo(offset);
-  }, [scrollTarget, moveTo, viewport]);
-
-  useLayoutEffect(() => {
-    if (revealFooter && footerHeight) moveTo(windowState.logicalMax);
-  }, [revealFooter, footerHeight, windowState.logicalMax, moveTo]);
+    moveTo(offset, true, true);
+  }, [scrollTarget, moveTo, viewport, revealFooter, footerHeight, windowState.logicalMax]);
 
   useLayoutEffect(() => {
     const node = element.current;
@@ -112,7 +125,7 @@ export default function VirtualFileList({ count, renderRow, onRangeChange, isRow
   }, [contentWidth, count, dataVersion, renderRow, motion, viewport, resetKey, role]);
 
   useLayoutEffect(() => {
-    if (!scrollTarget || revealed.current === scrollTarget || frame.current != null || element.current.getAttribute('aria-busy') === 'true') return;
+    if (revealFooter || !scrollTarget || revealed.current === scrollTarget || frame.current != null || element.current.getAttribute('aria-busy') === 'true') return;
     if (Number.isFinite(scrollTarget.horizontalOffset)) {
       element.current.scrollLeft = scrollTarget.horizontalOffset;
       revealed.current = scrollTarget;
@@ -130,7 +143,7 @@ export default function VirtualFileList({ count, renderRow, onRangeChange, isRow
     if (left > element.current.scrollWidth - element.current.clientWidth + 1) return;
     element.current.scrollLeft = left;
     revealed.current = scrollTarget;
-  }, [scrollTarget, motion, dataVersion, contentWidth]);
+  }, [scrollTarget, motion, dataVersion, contentWidth, revealFooter]);
 
   useEffect(() => () => {
     if (frame.current != null) cancelAnimationFrame(frame.current);

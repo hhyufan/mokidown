@@ -7,11 +7,11 @@
 import { useRef, useCallback, useMemo, useState, useLayoutEffect, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from 'antd';
-import { DiffOutlined, SettingOutlined } from '@ant-design/icons';
-import useEditorStore from '@store/useEditorStore';
+import { SettingOutlined } from '@ant-design/icons';
+import useEditorStore, { RECOVERY_TAB_PREFIX } from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 
-import useFileStore from '@store/useFileStore';
+import useFileStore, { selectNewFileDirectory } from '@store/useFileStore';
 
 import useNotificationStore from '@store/useNotificationStore';
 import useScriptStore from '@store/useScriptStore';
@@ -36,6 +36,7 @@ import { isImeComposing } from '@utils/keyboard';
 import useActiveTabHasDye from '@hooks/useActiveTabHasDye';
 import usePluginContributions, { findCustomEditorForTab } from '@store/usePluginContributions';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
+import FolderFileDefaultsPopover from '@components/ui/FolderFileDefaultsPopover';
 import './tabbar.scss';
 import '@/assets/styles/rename-input.scss';
 import { installTabStripWheel } from './tabStripWheel';
@@ -100,6 +101,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
   const noteMarks = useConfigStore((s) => s.noteMarks);
 
   const currentDir = useFileStore((s) => s.currentDir);
+  const newFileDirectory = useFileStore(selectNewFileDirectory);
   const { loadDirectory, createNewTab, openFileDialog } = useFileManager();
   const { menu, openMenu, closeMenu } = useEditorContextMenu(tabs);
   const scrollRef = useRef(null);
@@ -224,9 +226,12 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
       const active = positions.get(activeTabId);
       if (active) {
         const right = active.left + active.width;
-        if (active.left < scrollLeft) container.scrollTo({ left: active.left, behavior });
-        else if (right > scrollLeft + container.clientWidth)
-          container.scrollTo({ left: right - container.clientWidth, behavior });
+        const left = active.left < scrollLeft ? active.left
+          : right > scrollLeft + container.clientWidth ? right - container.clientWidth : scrollLeft;
+        if (left !== scrollLeft) {
+          if (added && activeChanged && !previous.has(activeTabId)) container.scrollLeft = left;
+          else container.scrollTo({ left, behavior });
+        }
       }
     }
   }, [tabs, activeTabId]);
@@ -430,6 +435,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
                 data-tab-id={tab.id}
                 data-web-tab={tab.builtin === 'web' || undefined}
                 data-diff-tab={tab.builtin === 'diff' || undefined}
+                data-recovery-tab={tab.id.startsWith(RECOVERY_TAB_PREFIX) || undefined}
                 data-settings-tab={tab.builtin === 'settings' || undefined}
                 data-settings-document={settingsDocumentKind(tab.path) || undefined}
                 draggable={false}
@@ -451,8 +457,6 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
                     <WebTabIcon tab={tab} />
                   ) : tab.builtin === 'settings' ? (
                     <SettingOutlined aria-hidden="true" />
-                  ) : tab.builtin === 'recovery' ? (
-                    <DiffOutlined aria-hidden="true" />
                   ) : (
                     <FileTypeIcon extension={tab.ext} fileName={tab.name} filePath={tab.path} size={16} />
                   )}
@@ -464,8 +468,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
                     style={isRenaming ? { visibility: 'hidden' } : undefined}
                     onDoubleClick={(e) => startRename(tab, e)}
                   >
-                    {tab.builtin === 'settings' ? t('settings.title')
-                      : tab.builtin === 'recovery' ? t('unsaved.recoveryTitle') : tab.name}
+                    {tab.builtin === 'settings' ? t('settings.title') : tab.name}
                   </span>
                   {isRenaming && (
                     <input
@@ -518,29 +521,31 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
             );
           })}
           {tabs.length > 0 && (
-            <Tooltip title={t('tabbar.newTab')} placement="bottom" mouseEnterDelay={0.3}>
-              <button
-                className="tabbar__new-tab"
-                aria-label={t('tabbar.newTab')}
-                onClick={createNewTab}
-                type="button"
-                onContextMenu={(event) => {
-                  if (activeTab) openTabMenu(event, activeTab, true);
-                }}
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+            <FolderFileDefaultsPopover key={newFileDirectory} directory={newFileDirectory}>
+              <Tooltip title={t('tabbar.newTab')} placement="bottom" mouseEnterDelay={0.3}>
+                <button
+                  className="tabbar__new-tab"
+                  aria-label={t('tabbar.newTab')}
+                  onClick={createNewTab}
+                  type="button"
+                  onContextMenu={(event) => {
+                    if (!currentDir && activeTab) openTabMenu(event, activeTab, true);
+                  }}
                 >
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
-              </button>
-            </Tooltip>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                </button>
+              </Tooltip>
+            </FolderFileDefaultsPopover>
           )}
         </div>
         <div className="tabbar__exits" ref={exitLayerRef} aria-hidden="true" inert="" />

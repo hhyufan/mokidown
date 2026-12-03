@@ -10,7 +10,7 @@ import { Tooltip } from 'antd';
 import DeleteFileModal from '@components/overlays/DeleteFileModal';
 import useFileStore from '@store/useFileStore';
 import useEditorStore from '@store/useEditorStore';
-import { useFileManager } from '@hooks/useFileManager';
+import { getNextNewFileName, useFileManager } from '@hooks/useFileManager';
 import { useHorizontalDragScroll } from '@hooks/useHorizontalDragScroll';
 import EditorContextMenu from '@components/editor/EditorContextMenu';
 import usePathContextMenu from '@hooks/usePathContextMenu';
@@ -23,7 +23,8 @@ import FileTypeIcon from '@components/ui/FileTypeIcon';
 import usePluginContributions from '@store/usePluginContributions';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import { isSafUri, safDisplayName } from '@utils/tauriApi';
-import FileNameField, { splitFileName, DEFAULT_FILE_EXTENSION } from './FileNameField';
+import FileNameField, { splitFileName } from './FileNameField';
+import { DEFAULT_FILE_EXTENSION } from '@utils/newFileDefaults';
 import VirtualFileList from './VirtualFileList';
 import { sortDirectoryContents } from '@utils/directoryContents';
 import ExplorerEntryIcon from './ExplorerEntryIcon';
@@ -74,6 +75,7 @@ function FileTree() {
   const { t } = useTranslation();
   const files = useFileStore((s) => s.files);
   const createdFiles = useFileStore((s) => s.createdFiles);
+  const createdFileReveal = useFileStore((s) => s.createdFileReveal);
   const rawDirectoryIndex = useFileStore((s) => s.directoryIndex);
   const directoryLoading = useFileStore((s) => s.directoryLoading);
   const directoryError = useFileStore((s) => s.directoryError);
@@ -89,13 +91,19 @@ function FileTree() {
     loadDirectory,
     openFileFromPath,
     createFileInCurrentDir,
+    createNextFileInDirectory,
     renameEntry,
   } = useFileManager();
 
   const [creatingFileName, setCreatingFileName] = useState('');
   const [creatingFileExt, setCreatingFileExt] = useState(DEFAULT_FILE_EXTENSION);
   const [isCreatingFile, setIsCreatingFile] = useState(false);
-  const creatingRequest = useRef(false);
+  const [creationKey, setCreationKey] = useState(0);
+  const [scrollTarget, setScrollTarget] = useState(null);
+  const creatingRequest = useRef(null);
+  const creationLookup = useRef(0);
+  const creationSuggestion = useRef(null);
+  const creationActivation = useRef(null);
   // 行内重命名：记录正在改的那一项，以及拆开的主名与后缀
   // （拆开是为了复用与新建完全相同的输入行——那里主名与后缀是两个控件）。
   const [renamingPath, setRenamingPath] = useState(null);
@@ -174,13 +182,12 @@ function FileTree() {
    *
    * @returns {void}
    */
-  const startCreatingFile = useCallback(() => {
-    if (!currentDir) return;
+  const clearCreatingFile = useCallback(() => {
+    creationSuggestion.current = null;
+    creationActivation.current = null;
     setCreatingFileName('');
-    // 每次新建都回到默认后缀，免得上一次的 .json 之类残留下来让人意外。
-    setCreatingFileExt(DEFAULT_FILE_EXTENSION);
-    setIsCreatingFile(true);
-  }, [currentDir]);
+    setIsCreatingFile(false);
+  }, []);
 
   /**
    * 取消行内新建文件流程并恢复初始状态。
@@ -188,9 +195,9 @@ function FileTree() {
    * @returns {void}
    */
   const cancelCreatingFile = useCallback(() => {
-    setCreatingFileName('');
-    setIsCreatingFile(false);
-  }, []);
+    creationLookup.current++;
+    clearCreatingFile();
+  }, [clearCreatingFile]);
 
   /**
    * 把输入的名字与后缀拼成完整文件名。
@@ -204,7 +211,8 @@ function FileTree() {
     if (!stem) return '';
     const rawExt = creatingFileExt.trim();
     if (!rawExt) return stem;
-    return `${stem}${rawExt.startsWith('.') ? rawExt : `.${rawExt}`}`;
+    const extension = rawExt.startsWith('.') ? rawExt : `.${rawExt}`;
+    return stem.endsWith(extension) ? stem : `${stem}${extension}`;
   }, [creatingFileName, creatingFileExt]);
 
   /**
@@ -213,20 +221,48 @@ function FileTree() {
    * @returns {Promise<void>}
    */
   const commitCreatingFile = useCallback(async () => {
-    if (creatingRequest.current) return;
+    if (creatingRequest.current) return creatingRequest.current;
     const fileName = composeFileName();
     if (!fileName) {
-      cancelCreatingFile();
-      return;
+      clearCreatingFile();
+      return { ok: true };
     }
-    creatingRequest.current = true;
+    const suggestion = creationSuggestion.current;
+    const reveal = creationActivation.current;
+    const operation = suggestion?.name === fileName
+      ? createNextFileInDirectory(currentDir, suggestion, { reveal })
+      : createFileInCurrentDir(fileName, currentDir, { reveal });
+    creatingRequest.current = operation;
     try {
-      const result = await createFileInCurrentDir(fileName);
-      if (result?.ok) cancelCreatingFile();
+      const result = await operation;
+      if (result?.ok) clearCreatingFile();
+      return result;
     } finally {
-      creatingRequest.current = false;
+      creatingRequest.current = null;
     }
-  }, [cancelCreatingFile, composeFileName, createFileInCurrentDir]);
+  }, [clearCreatingFile, composeFileName, createFileInCurrentDir, createNextFileInDirectory, currentDir]);
+
+  const startCreatingFile = useCallback(async (event) => {
+    if (!currentDir) return;
+    const lookup = ++creationLookup.current;
+    setScrollTarget(null);
+    const previous = creatingRequest.current || (isCreatingFile && commitCreatingFile());
+    if (previous && (await previous)?.ok === false) return;
+    const isCurrent = () => lookup === creationLookup.current && useFileStore.getState().currentDir === currentDir;
+    if (!isCurrent()) return;
+    const defaults = useFileStore.getState().getFolderFileDefaults(currentDir);
+    const extension = defaults.extension || DEFAULT_FILE_EXTENSION;
+    const next = defaults.stem || defaults.extension
+      ? await getNextNewFileName(currentDir, { stem: defaults.stem, extension }).catch(() => null)
+      : null;
+    if (!isCurrent()) return;
+    creationSuggestion.current = next && { name: next.name, stem: defaults.stem, extension, startIndex: next.index };
+    creationActivation.current = event.detail;
+    setCreatingFileName(next?.stem ?? defaults.stem);
+    setCreatingFileExt(extension);
+    setCreationKey(lookup);
+    setIsCreatingFile(true);
+  }, [commitCreatingFile, currentDir, isCreatingFile]);
 
   /**
    * 进入行内重命名态。
@@ -271,9 +307,8 @@ function FileTree() {
   }, [cancelRenaming, renameEntry, renamingExt, renamingPath, renamingStem]);
 
   useEffect(() => {
-    const handler = () => startCreatingFile();
-    window.addEventListener('explorer:newFileRequest', handler);
-    return () => window.removeEventListener('explorer:newFileRequest', handler);
+    window.addEventListener('explorer:newFileRequest', startCreatingFile);
+    return () => window.removeEventListener('explorer:newFileRequest', startCreatingFile);
   }, [startCreatingFile]);
 
   // 切换目录时重置新建文件状态，并恢复面包屑折叠态。
@@ -289,7 +324,7 @@ function FileTree() {
     [snapshotId, presentation.pending, presentation.entries, files, sortBy, sortOrder]);
   const appended = useMemo(() => {
     if (presentation.pending) return [];
-    const localFiles = createdFiles.filter((file) => file.presentationProviders === presentation.providers);
+    const localFiles = createdFiles.filter((file) => !file.projectParent && file.presentationProviders === presentation.providers);
     if (directoryIndex || !localFiles.length) return localFiles;
     const paths = new Set(sortedFiles.map((file) => explorerPathKey(file.path)));
     return localFiles.filter((file) => !paths.has(explorerPathKey(file.path)));
@@ -299,16 +334,33 @@ function FileTree() {
   const fileAt = (index) => index >= baseCount ? appended[index - baseCount]
     : directoryIndex ? getIndexedFile(directoryIndex, index) : sortedFiles[index];
 
-  const [scrollTarget, setScrollTarget] = useState(null);
+  const findFileIndex = useCallback(async (path) => {
+    const key = explorerPathKey(path);
+    const added = appended.findIndex((file) => explorerPathKey(file.path) === key);
+    if (added >= 0) return baseCount + added;
+    return directoryIndex
+      ? locateDirectoryEntry(directoryIndex.id, path)
+      : sortedFiles.findIndex((file) => explorerPathKey(file.path) === key);
+  }, [appended, baseCount, directoryIndex, sortedFiles]);
+
+  useEffect(() => {
+    if (presentation.pending || createdFileReveal?.directory !== currentDir || createdFileReveal.parent) return undefined;
+    const { path } = createdFileReveal.entry;
+    let current = true;
+    void findFileIndex(path).then((index) => {
+      if (!current || index == null || index < 0 ||
+          useFileStore.getState().createdFileReveal !== createdFileReveal) return;
+      setScrollTarget({ index, path, align: 'end', directory: currentDir });
+      useFileStore.setState({ createdFileReveal: null });
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [createdFileReveal, currentDir, findFileIndex, presentation.pending]);
 
   const [searchPath, setSearchPath] = useState('');
   const search = useExplorerSearch({ root: directoryLoading || presentation.pending ? '' : currentDir, recursive: false, version: snapshotId || files,
     providers: presentation.providers,
     onMatch: async (file, isCurrent) => {
-      const appendedIndex = appended.findIndex((entry) => entry.path === file.path);
-      const index = appendedIndex >= 0 ? baseCount + appendedIndex : directoryIndex
-        ? await locateDirectoryEntry(directoryIndex.id, file.path)
-        : sortedFiles.findIndex((entry) => entry.path === file.path);
+      const index = await findFileIndex(file.path);
       if (index == null || index < 0 || !isCurrent()) return;
       setSearchPath(file.path); setScrollTarget({ index });
     },
@@ -331,6 +383,7 @@ function FileTree() {
         />
       </span>
       <FileNameField
+        key={creationKey}
         stem={creatingFileName}
         extension={creatingFileExt}
         onStemChange={setCreatingFileName}
@@ -457,7 +510,7 @@ function FileTree() {
       {/* Only visible rows exist in the DOM; native directories retain a bounded page cache. */}
       <VirtualFileList
         footer={creatingRow}
-        scrollTarget={scrollTarget}
+        scrollTarget={scrollTarget?.directory && scrollTarget.directory !== currentDir ? null : scrollTarget}
         revealFooter={isCreatingFile && !presentation.pending}
         key={`${currentDir}:${directoryIndex?.sortBy ?? sortBy}:${directoryIndex?.sortOrder ?? sortOrder}`}
         count={fileCount}

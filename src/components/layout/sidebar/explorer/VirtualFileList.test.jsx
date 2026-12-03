@@ -29,10 +29,33 @@ it('scrolls to the new-file field even when the directory uses a compressed scro
   const count = 10_000_000;
   const { container, getByRole, rerender } = render(<VirtualFileList count={count} renderRow={row} />);
   rerender(<VirtualFileList count={count} renderRow={row} footer={<input aria-label="New file" />} revealFooter />);
-  paint();
   expect(getByRole('list').scrollTop).toBe(MAX_SCROLL_HEIGHT + FILE_ROW_HEIGHT - 320);
   expect(container.querySelector('[data-index="9999999"]')).toBeInTheDocument();
   expect(getByRole('textbox', { name: 'New file' }).parentElement.style.bottom).toBe('0px');
+});
+
+it('does not replay the previous file reveal when the list is measured again', () => {
+  let measureList;
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback) { this.callback = callback; }
+    observe(element) {
+      if (element.classList.contains('file-tree__list')) measureList = this.callback;
+    }
+    disconnect() {}
+  });
+  const scrollTarget = { index: 99, align: 'end' };
+  const { getByRole } = render(<VirtualFileList count={100} renderRow={row} scrollTarget={scrollTarget} />);
+  const list = getByRole('list');
+  paint();
+  expect(list.scrollTop).toBeGreaterThan(0);
+
+  fireEvent.keyDown(list, { key: 'Home' });
+  paint();
+  Object.defineProperty(list, 'clientHeight', { value: 240 });
+  act(measureList);
+  paint();
+
+  expect(list.scrollTop).toBe(0);
 });
 
 it('renders ten million logical files with bounded DOM and reaches the exact last row', () => {

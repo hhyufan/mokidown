@@ -28,7 +28,7 @@ import {
   createFileUnder as safCreateFileUnder,
 } from '@utils/androidSaf';
 import useEditorStore from '@store/useEditorStore';
-import useFileStore from '@store/useFileStore';
+import useFileStore, { selectNewFileDirectory } from '@store/useFileStore';
 import useConfigStore from '@store/useConfigStore';
 import useNotificationStore from '@store/useNotificationStore';
 import usePluginContributions from '@store/usePluginContributions';
@@ -43,6 +43,7 @@ import { invoke } from '@utils/tauriInvoke';
 import { saveExistingFile } from '@/services/localFileOperations';
 import i18n from '@/i18n';
 import { untitledFileName } from '@utils/untitledFileName';
+import { DEFAULT_FILE_EXTENSION } from '@utils/newFileDefaults';
 import { isMarkdownPath, loadMilkdownEditor } from '@utils/editorRendererBoot';
 import { decodeTextBytes, MAX_TEXT_BYTES, TextFileError } from '@utils/textFilePolicy';
 import { rasterImageType, rasterImageTypes } from '@utils/imageFileTypes';
@@ -56,7 +57,20 @@ const webImageTypes = Object.entries({ ...rasterImageTypes, svg: 'image/svg+xml'
     return types;
   }, {});
 
-let newMarkdownTabQueue = Promise.resolve();
+let newFileTabQueue = Promise.resolve();
+let newFileIntent = 0;
+
+function newFileActivation() {
+  const intent = ++newFileIntent;
+  if (useFileStore.getState().createdFileReveal) {
+    useFileStore.setState({ createdFileReveal: null });
+  }
+  return () => intent === newFileIntent;
+}
+
+function requestExplorerNewFile() {
+  window.dispatchEvent(new CustomEvent('explorer:newFileRequest', { detail: newFileActivation() }));
+}
 
 /**
  * 根据现有路径格式推断应使用的分隔符。
@@ -82,6 +96,27 @@ function joinPath(dirPath, fileName) {
   if (isSafUri(dirPath)) return `${dirPath}/${encodeURIComponent(fileName)}`;
   const sep = getPathSeparator(dirPath);
   return `${dirPath.replace(/[\\/]+$/, '')}${sep}${fileName}`;
+}
+
+export async function getNextNewFileName(directory, { stem, extension = DEFAULT_FILE_EXTENSION, startIndex = 1 }) {
+  const candidate = (index) => {
+    const name = untitledFileName(index, extension, stem);
+    return { index, name, stem: name.slice(0, -extension.length) };
+  };
+  if (isSafUri(directory)) {
+    let next = candidate(startIndex);
+    while (safChildExists(directory, next.name)) next = candidate(next.index + 1);
+    return next;
+  }
+  const first = candidate(startIndex);
+  if (!await checkFileExists(joinPath(directory, first.name))) return first;
+  const batchSize = 8;
+  for (let index = startIndex + 1; ; index += batchSize) {
+    const batch = Array.from({ length: batchSize }, (_, offset) => candidate(index + offset));
+    const exists = await Promise.all(batch.map(({ name }) => checkFileExists(joinPath(directory, name))));
+    const available = exists.findIndex((occupied) => !occupied);
+    if (available >= 0) return batch[available];
+  }
 }
 
 /**
@@ -216,7 +251,7 @@ export function useFileManager() {
     const { currentDir, explorerMode, projectRootCollapsed } = useFileStore.getState();
     if (explorerMode === 'project' && projectRootCollapsed) return;
     if (currentDir) {
-      window.dispatchEvent(new CustomEvent('explorer:newFileRequest'));
+      requestExplorerNewFile();
       return;
     }
     createUntitledTab();
@@ -371,7 +406,7 @@ export function useFileManager() {
     const { currentDir, explorerMode, projectRootCollapsed } = useFileStore.getState();
     if (explorerMode === 'project' && projectRootCollapsed) return;
     if (currentDir) {
-      window.dispatchEvent(new CustomEvent('explorer:newFileRequest'));
+      requestExplorerNewFile();
       return;
     }
 
@@ -384,9 +419,7 @@ export function useFileManager() {
           const treeUri = await safPickFolder();
           if (!treeUri) return;
           await loadDirectory(treeUri);
-          requestAnimationFrame(() => {
-            window.dispatchEvent(new CustomEvent('explorer:newFileRequest'));
-          });
+          requestAnimationFrame(requestExplorerNewFile);
           return;
         } catch (err) {
           notify('error', t('notification.error'), String(err));
@@ -399,9 +432,7 @@ export function useFileManager() {
         return;
       }
       await loadDirectory(dir);
-      requestAnimationFrame(() => {
-        window.dispatchEvent(new CustomEvent('explorer:newFileRequest'));
-      });
+      requestAnimationFrame(requestExplorerNewFile);
       return;
     }
 
@@ -413,9 +444,7 @@ export function useFileManager() {
       const dirPath = typeof dir === 'string' ? dir : dir.path;
       await loadDirectory(dirPath);
       // 等一帧让 React 根据新的 currentDir 完成渲染，再展示内联输入框。
-      requestAnimationFrame(() => {
-        window.dispatchEvent(new CustomEvent('explorer:newFileRequest'));
-      });
+      requestAnimationFrame(requestExplorerNewFile);
     } catch (err) {
       notify('error', t('notification.error'), String(err));
     }
@@ -675,7 +704,7 @@ export function useFileManager() {
    * @returns {Promise<{ok: boolean, path?: string}>} 创建结果。
    */
   const createFileInCurrentDir = useCallback(
-    async (fileName, directory = useFileStore.getState().currentDir) => {
+    async (fileName, directory = useFileStore.getState().currentDir, { retryName = false, activate, reveal = activate, projectDestination } = {}) => {
       const currentDir = directory;
       const trimmed = (fileName || '').trim();
       if (!currentDir) {
@@ -688,6 +717,10 @@ export function useFileManager() {
       }
 
       const previousIndexId = useFileStore.getState().directoryIndex?.id;
+      const nameTaken = () => {
+        if (!retryName) notify('error', t('notification.error'), t('sidebar.explorer.fileExists'));
+        return { ok: false, nameTaken: true };
+      };
       const completeCreate = async (path) => {
         const modifiedMs = Date.now();
         const providers = usePluginContributions.getState().filePresentations;
@@ -695,7 +728,7 @@ export function useFileManager() {
           path, name: trimmed, is_file: true, is_dir: false, size: 0,
           modified: Math.floor(modifiedMs / 1000), modified_ms: modifiedMs,
         }], providers);
-        if (entry) {
+        if (entry && !projectDestination) {
           const { directoryIndex } = useFileStore.getState();
           const position = directoryIndex?.path === currentDir && directoryIndex.id !== previousIndexId
             ? await locateDirectoryEntry(directoryIndex.id, path).catch(() => null) : null;
@@ -704,7 +737,20 @@ export function useFileManager() {
               ? { createdFiles: [...state.createdFiles, { ...entry, presentationProviders: providers }] } : state);
           }
         }
-        await openFileFromPath(path, trimmed);
+        await openFileFromPath(path, trimmed, { activate, newlyCreated: true });
+        const workspaceDir = projectDestination?.root || currentDir;
+        if (entry && useFileStore.getState().currentDir === workspaceDir) {
+          if (projectDestination) {
+            useFileStore.setState((state) => ({
+              createdFiles: [...state.createdFiles, {
+                ...entry, presentationProviders: providers, projectParent: projectDestination.parent,
+              }],
+            }));
+          }
+          if (reveal?.() !== false) useFileStore.setState({
+            createdFileReveal: { directory: workspaceDir, entry, parent: projectDestination?.parent },
+          });
+        }
         return { ok: true, path, entry };
       };
 
@@ -712,12 +758,10 @@ export function useFileManager() {
         // SAF 场景下要通过 bridge 直接创建文档，拿到真实子 URI；同时让
         // DocumentsProvider 自己负责校验非法字符等命名规则，而不是拖到写入时再报错。
         if (isSafUri(currentDir)) {
-          if (safChildExists(currentDir, trimmed)) {
-            notify('error', t('notification.error'), t('sidebar.explorer.fileExists'));
-            return { ok: false };
-          }
+          if (safChildExists(currentDir, trimmed)) return nameTaken();
           const childUri = await safCreateFileUnder(currentDir, trimmed);
           if (!childUri) {
+            if (safChildExists(currentDir, trimmed)) return nameTaken();
             notify('error', t('notification.error'), t('sidebar.explorer.invalidFileName'));
             return { ok: false };
           }
@@ -725,11 +769,13 @@ export function useFileManager() {
         }
 
         const targetPath = joinPath(currentDir, trimmed);
-        if (await checkFileExists(targetPath)) {
-          notify('error', t('notification.error'), t('sidebar.explorer.fileExists'));
-          return { ok: false };
+        if (await checkFileExists(targetPath)) return nameTaken();
+        try {
+          await runWorkspaceCreate(targetPath, () => writeFileContent(targetPath, '', { createOnly: true }));
+        } catch (error) {
+          if (await checkFileExists(targetPath).catch(() => false)) return nameTaken();
+          throw error;
         }
-        await runWorkspaceCreate(targetPath, () => writeFileContent(targetPath, '', { createOnly: true }));
         return await completeCreate(targetPath);
       } catch (err) {
         notify('error', t('notification.error'), String(err));
@@ -739,31 +785,38 @@ export function useFileManager() {
     [notify, openFileFromPath, t],
   );
 
-  // The tab-bar + creates immediately; Explorer's New File keeps its naming field.
-  const createNewTab = useCallback(() => {
-    const directory = useFileStore.getState().currentDir;
-    if (!directory) {
-      createUntitledTab();
-      return Promise.resolve({ ok: true });
-    }
-    const task = newMarkdownTabQueue.then(async () => {
-      let index = 1;
-      let fileName = untitledFileName();
-      while (
-        isSafUri(directory)
-          ? safChildExists(directory, fileName)
-          : await checkFileExists(joinPath(directory, fileName))
-      ) {
-        fileName = untitledFileName(++index);
+  const createNextFileInDirectory = useCallback((directory, defaults, options = {}) => {
+    const task = newFileTabQueue.then(async () => {
+      let startIndex = defaults.startIndex ?? 1;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const { name, index } = await getNextNewFileName(directory, { ...defaults, startIndex });
+        const result = await createFileInCurrentDir(name, directory, { ...options, retryName: attempt < 9 });
+        if (!result.nameTaken) return result;
+        startIndex = index + 1;
       }
-      return createFileInCurrentDir(fileName, directory);
+      return { ok: false };
     });
-    newMarkdownTabQueue = task.catch(() => {});
+    newFileTabQueue = task.catch(() => {});
     return task.catch((error) => {
       notify('error', t('notification.error'), String(error));
       return { ok: false };
     });
-  }, [createFileInCurrentDir, createUntitledTab, notify, t]);
+  }, [createFileInCurrentDir, notify, t]);
+
+  // The tab-bar + creates immediately; Explorer's New File keeps its naming field.
+  const createNewTab = useCallback(() => {
+    const state = useFileStore.getState();
+    const directory = selectNewFileDirectory(state);
+    const activate = newFileActivation();
+    if (!directory) {
+      createUntitledTab();
+      return Promise.resolve({ ok: true });
+    }
+    const { stem, extension } = state.getFolderFileDefaults(directory);
+    const projectDestination = directory === state.currentDir
+      ? undefined : { root: state.currentDir, parent: state.projectCreationFolder };
+    return createNextFileInDirectory(directory, { stem, extension: extension || DEFAULT_FILE_EXTENSION }, { activate, projectDestination });
+  }, [createNextFileInDirectory, createUntitledTab]);
 
   /**
    * 打开文件选择对话框，并将选中的文件载入编辑器。
@@ -1281,6 +1334,7 @@ export function useFileManager() {
     createNewTab,
     createFileWithDialog,
     createFileInCurrentDir,
+    createNextFileInDirectory,
     renameEntry,
     openDroppedPathsInEditor,
     moveDroppedPathsToExplorer,

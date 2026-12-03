@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from 'react-i18next';
 import useFileStore from '@store/useFileStore';
 import useEditorStore from '@store/useEditorStore';
-import { useFileManager } from '@hooks/useFileManager';
+import { getNextNewFileName, useFileManager } from '@hooks/useFileManager';
 import EditorContextMenu from '@components/editor/EditorContextMenu';
 import usePathContextMenu from '@hooks/usePathContextMenu';
 import useExplorerDeletion from '@hooks/useExplorerDeletion';
@@ -17,7 +17,8 @@ import FileTypeIcon from '@components/ui/FileTypeIcon';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import VirtualFileList from './VirtualFileList';
 import { FILE_ROW_HEIGHT } from '@utils/virtualFileWindow';
-import FileNameField, { DEFAULT_FILE_EXTENSION } from './FileNameField';
+import FileNameField from './FileNameField';
+import { DEFAULT_FILE_EXTENSION } from '@utils/newFileDefaults';
 import ExplorerNavigation from './ExplorerNavigation';
 import ExplorerEntryIcon from './ExplorerEntryIcon';
 import useExplorerSearch from '@hooks/useExplorerSearch';
@@ -32,12 +33,15 @@ export default function ProjectExplorer() {
   const snapshot = useFileStore((state) => state.directoryIndex);
   const files = useFileStore((state) => state.files);
   const createdFiles = useFileStore((state) => state.createdFiles);
+  const createdFileReveal = useFileStore((state) => state.createdFileReveal);
   const loading = useFileStore((state) => state.directoryLoading);
   const error = useFileStore((state) => state.directoryError);
   const sortBy = useFileStore((state) => state.sortBy);
   const sortOrder = useFileStore((state) => state.sortOrder);
+  const creationFolder = useFileStore((state) => state.projectCreationFolder);
+  const setCreationFolder = useFileStore((state) => state.setProjectCreationFolder);
   const activeTabId = useEditorStore((state) => state.activeTabId);
-  const { openFileFromPath, loadFilesOnly, loadDirectory, createFileInCurrentDir } = useFileManager();
+  const { openFileFromPath, loadFilesOnly, loadDirectory, createFileInCurrentDir, createNextFileInDirectory } = useFileManager();
   const [model, setModel] = useState(null);
   const previousMoves = useRef(null);
   const movedPaths = snapshot?.movedPaths || (previousMoves.current?.model === model ? previousMoves.current.paths : null);
@@ -60,11 +64,13 @@ export default function ProjectExplorer() {
   // is a separate state; switching editor tabs restores selection to that file.
   useEffect(() => { setSelected(null); }, [activeTabId]);
   const selectedPath = selected?.path || activeTabId;
-  const [creationFolder, setCreationFolder] = useState(null);
   const [creationParent, setCreationParent] = useState(null);
   const [scrollTarget, setScrollTarget] = useState(null);
   const [expanding, setExpanding] = useState(false);
-  const committing = useRef(false);
+  const committing = useRef(null);
+  const commitDraft = useRef(null);
+  const creationSuggestion = useRef(null);
+  const creationActivation = useRef(null);
   const surface = useRef(null);
   const canvas = useRef(null);
   const overlay = useRef(null);
@@ -202,30 +208,79 @@ export default function ProjectExplorer() {
   const ready = !loading && presentationReady && model?.root.file.path === currentDir && model?.root.source?.id === (presentedFiles ? undefined : snapshotId);
   useLayoutEffect(() => {
     if (model?.root.file.path === currentDir && model.presentationProviders === providers) {
-      model.setAddedFiles(model.root, createdFiles.filter((file) => file.presentationProviders === providers));
+      model.setAddedFiles(model.root, createdFiles.filter((file) => !file.projectParent && file.presentationProviders === providers));
     }
   }, [model, currentDir, createdFiles, providers]);
-  useEffect(() => { setCreating(false); setCreateError(''); setCreationFolder(null); setCreationParent(null); }, [currentDir]);
+  useEffect(() => {
+    if (!ready || creating) return undefined;
+    const reveal = createdFileReveal?.directory === currentDir ? createdFileReveal : null;
+    const additions = new Map();
+    for (const file of createdFiles) {
+      if (!file.projectParent || file.presentationProviders !== providers) continue;
+      const { path } = file.projectParent;
+      if (!additions.has(path)) additions.set(path, []);
+      additions.get(path).push(file);
+    }
+    if (!reveal && additions.size === 0) return undefined;
+    let current = true;
+    const sync = async () => {
+      for (const files of additions.values()) {
+        const position = await model.reveal(files[0].projectParent, () => current);
+        if (!current || model.disposed) return;
+        const node = position == null ? null : model.get(position)?.node;
+        if (node) model.setAddedFiles(node, files);
+      }
+      if (!reveal || useFileStore.getState().createdFileReveal !== reveal) return;
+      const { parent } = reveal;
+      const entry = parent
+        ? { ...reveal.entry, ancestors: [...(parent.ancestors || []), parent.path] }
+        : reveal.entry;
+      const index = await model.reveal(entry, () => current);
+      if (!current || index == null || model.disposed ||
+          useFileStore.getState().createdFileReveal !== reveal) return;
+      setSelected(entry);
+      setScrollTarget({ index, path: entry.path, align: 'end', directory: currentDir });
+      useFileStore.setState({ createdFileReveal: null });
+    };
+    void sync().catch(() => {});
+    return () => { current = false; };
+  }, [ready, creating, createdFileReveal, createdFiles, currentDir, model, providers]);
+  useEffect(() => { setCreating(false); setCreateError(''); setCreationFolder(null); setCreationParent(null); }, [currentDir, setCreationFolder]);
   useLayoutEffect(() => {
     const collapsed = Boolean(model && !model.root.expanded);
     if (useFileStore.getState().projectRootCollapsed !== collapsed) useFileStore.setState({ projectRootCollapsed: collapsed });
     if (collapsed) setCreating(false);
     if (!model?.draft) setCreating(false);
   }, [model, revision]);
-  useEffect(() => () => useFileStore.setState({ projectRootCollapsed: false }), []);
+  useEffect(() => () => useFileStore.setState({ projectRootCollapsed: false, projectCreationFolder: null }), []);
   useEffect(() => {
     let request = 0;
     let pending = false;
-    const create = async () => {
-      if (!ready || !model?.root.expanded || committing.current) return;
+    const create = async (event) => {
+      if (!ready || !model?.root.expanded) return;
+      setScrollTarget(null);
+      if (useFileStore.getState().createdFileReveal?.directory === currentDir) {
+        useFileStore.setState({ createdFileReveal: null });
+      }
       const operation = ++request;
       pending = true;
       const parent = creationFolder || { ...model.root.file, ancestors: [] };
-      setCreationParent(parent);
       setCreateError('');
-      committing.current = false;
-      setStem(''); setExtension(DEFAULT_FILE_EXTENSION);
+      const defaults = useFileStore.getState().getFolderFileDefaults(parent.path);
+      const extension = defaults.extension || DEFAULT_FILE_EXTENSION;
       try {
+        const previous = committing.current || (model.draft && commitDraft.current?.());
+        if (previous && (await previous)?.ok === false) return;
+        if (model.disposed || operation !== request) return;
+        const next = defaults.stem || defaults.extension
+          ? await getNextNewFileName(parent.path, { stem: defaults.stem, extension }).catch(() => null)
+          : null;
+        if (model.disposed || operation !== request) return;
+        creationSuggestion.current = next && { name: next.name, stem: defaults.stem, extension, startIndex: next.index };
+        creationActivation.current = event.detail;
+        setCreationParent(parent);
+        setStem(next?.stem ?? defaults.stem);
+        setExtension(extension);
         const position = await model.startDraft(parent);
         if (position == null || model.disposed || operation !== request) return;
         setCreating(true);
@@ -242,7 +297,7 @@ export default function ProjectExplorer() {
       const state = useFileStore.getState();
       if (pending || state.currentDir !== model?.root.file.path || state.directoryLoading || state.explorerMode !== 'project') model?.cancelDraft();
     };
-  }, [ready, model, creationFolder]);
+  }, [ready, model, creationFolder, currentDir]);
   const ensureRange = useCallback((start, end, motion) => { if (ready) model?.ensureRange(start, end, motion); }, [model, ready]);
   const withAncestors = (row) => {
     const ancestors = [];
@@ -280,42 +335,38 @@ export default function ProjectExplorer() {
     catch (failure) { if (!model.disposed) setCreateError(String(failure)); }
     finally { if (activeController.current === model) setExpanding(false); }
   };
-  const commitNewFile = async () => {
-    if (committing.current || !model?.draft) return;
+  const commitNewFile = () => {
+    if (committing.current) return committing.current;
+    if (!model?.draft) return;
     const name = stem.trim();
-    if (!name) { model.cancelDraft(); setCreating(false); setCreationParent(null); return; }
-    committing.current = true;
-    try {
-      const parent = creationParent || { ...model.root.file, ancestors: [] };
-      const fileName = extension && !name.endsWith(extension) ? `${name}${extension}` : name;
-      const result = await createFileInCurrentDir(fileName, parent.path);
-      if (model.disposed || activeController.current !== model) return;
-      if (result?.ok) {
-        model.cancelDraft({ restore: false });
+    if (!name) {
+      model.cancelDraft(); setCreating(false); setCreationParent(null);
+      return;
+    }
+    const parent = creationParent || { ...model.root.file, ancestors: [] };
+    const fileName = extension && !name.endsWith(extension) ? `${name}${extension}` : name;
+    const suggestion = creationSuggestion.current;
+    const reveal = creationActivation.current;
+    const projectDestination = parent.path === currentDir ? undefined : { root: currentDir, parent };
+    const operation = suggestion?.name === fileName
+      ? createNextFileInDirectory(parent.path, suggestion, { reveal, projectDestination })
+      : createFileInCurrentDir(fileName, parent.path, { reveal, projectDestination });
+    committing.current = operation.then((result) => {
+      if (!model.disposed && activeController.current === model) {
+        model.cancelDraft({ restore: !result?.ok });
         setCreating(false);
-        if (result.entry) {
-          const created = { ...result.entry, ancestors: parent.path === currentDir ? [] : [...(parent.ancestors || []), parent.path] };
-          const positionOfParent = await model.reveal(parent);
-          if (positionOfParent == null || model.disposed) return;
-          const node = model.get(positionOfParent)?.node;
-          if (!node) return;
-          const added = parent.path === currentDir
-            ? useFileStore.getState().createdFiles.filter((file) => file.presentationProviders === model.presentationProviders)
-            : [...node.addedFiles, created];
-          model.setAddedFiles(node, added);
-          const position = await model.reveal(created);
-          if (position != null && !model.disposed) { setSelected(created); setScrollTarget({ index: position, path: created.path }); }
-        }
-      } else {
-        model.cancelDraft(); setCreating(false); setCreationParent(null);
+        setCreationParent(null);
       }
-    } catch (failure) {
+      return result;
+    }).catch((failure) => {
       if (!model.disposed && activeController.current === model) {
         model.cancelDraft(); setCreating(false); setCreationParent(null); setCreateError(String(failure));
       }
-    }
-    finally { committing.current = false; }
+      return { ok: false };
+    }).finally(() => { committing.current = null; });
+    return committing.current;
   };
+  useLayoutEffect(() => { commitDraft.current = commitNewFile; });
 
   if (!currentDir) return <MokiStatusEmpty title={t('empty.files.title')} hint={t('empty.files.hint')} />;
 
@@ -334,8 +385,8 @@ export default function ProjectExplorer() {
     <div className="project-tree__canvas" ref={canvas} inert={!ready ? '' : undefined}>
     {displayModel && model && !model.disposed && <VirtualFileList
       resetKey={model.root.file.path}
-      currentFilePath={creating ? '' : activeTabId}
-      scrollTarget={scrollTarget}
+      currentFilePath={activeTabId}
+      scrollTarget={scrollTarget?.directory && scrollTarget.directory !== currentDir ? null : scrollTarget}
       role="tree"
       ariaLabel={t('sidebar.project.title')}
       count={model.count}
@@ -367,7 +418,7 @@ export default function ProjectExplorer() {
         };
         const expanded = Boolean(node?.expanded);
         const isSelected = !creating && selectedPath === file.path;
-        const isCurrent = !creating && activeTabId === file.path;
+        const isCurrent = activeTabId === file.path;
         const state = model.directoryStateOf(file);
         const failed = file.is_dir && Boolean(node?.error || ((!node || node.loading) && state === 'unreadable'));
         // A denied folder also has total === 0 (never assigned); it must keep its

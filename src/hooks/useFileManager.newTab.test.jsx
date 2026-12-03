@@ -18,7 +18,10 @@ let disk;
 beforeEach(() => {
   vi.clearAllMocks(); language.current = 'en'; disk = new Map(); clearDiskBaselines();
   useEditorStore.setState({ tabs: [], tabRenderList: [], activeTabId: null, sidebarVisible: false, sidebarView: 'outline' });
-  useFileStore.setState({ currentDir: '', files: [], recentFiles: [] });
+  useFileStore.setState({
+    currentDir: '', files: [], createdFiles: [], createdFileReveal: null, recentFiles: [], folderFileDefaults: {},
+    explorerMode: 'files', projectCreationFolder: null,
+  });
   useConfigStore.setState({ autoSave: true });
   invoke.mockImplementation(async (command, args) => {
     if (command === 'check_file_exists') return disk.has(args.path);
@@ -50,6 +53,68 @@ it('serializes rapid new-tab clicks and never replaces an existing file', async 
   await act(async () => Promise.all([result.current.createNewTab(), result.current.createNewTab()]));
   expect([...disk.entries()]).toEqual([['/notes/Untitled.md', 'keep me'], ['/notes/Untitled (2).md', ''], ['/notes/Untitled (3).md', '']]);
   expect(useEditorStore.getState().tabs).toHaveLength(2);
+  expect(useEditorStore.getState().getActiveTab().path).toBe('/notes/Untitled (3).md');
+});
+
+it('opens the latest saved draft while the next draft owns the Explorer position', async () => {
+  useFileStore.setState({ currentDir: '/notes' });
+  const { result } = renderHook(useFileManager);
+  await act(async () => {
+    await result.current.createNextFileInDirectory('/notes', { stem: '12', extension: '.md' }, { reveal: () => false });
+    await result.current.createNextFileInDirectory('/notes', { stem: '12', extension: '.md' }, { reveal: () => false });
+  });
+  expect(useFileStore.getState().createdFileReveal).toBeNull();
+  expect(useEditorStore.getState().activeTabId).toBe('/notes/12 (2).md');
+  expect(useEditorStore.getState().newlyCreatedTabId).toBe('/notes/12 (2).md');
+});
+
+it('uses the same selected project folder and naming preset for the tab-bar plus', async () => {
+  const parent = { path: '/notes/drafts', ancestors: [] };
+  useFileStore.setState({ currentDir: '/notes', explorerMode: 'project', projectCreationFolder: parent });
+  useFileStore.getState().setFolderFileDefaults('/notes/drafts', { stem: 'Outline', extension: 'txt' });
+  const { result } = renderHook(useFileManager);
+  await act(async () => result.current.createNewTab());
+  expect(disk.get('/notes/drafts/Outline.txt')).toBe('');
+  expect(useEditorStore.getState().activeTabId).toBe('/notes/drafts/Outline.txt');
+  expect(useFileStore.getState().createdFileReveal).toMatchObject({ directory: '/notes', parent });
+});
+
+it('advances the automatic name if the chosen path is taken during creation and reveals the actual file', async () => {
+  useFileStore.setState({ currentDir: '/notes' });
+  const perform = invoke.getMockImplementation();
+  invoke.mockImplementation(async (command, args) => {
+    if (command === 'write_file_content' && args.path === '/notes/Untitled.md') {
+      disk.set(args.path, 'created elsewhere');
+      throw new Error('Already exists');
+    }
+    return perform(command, args);
+  });
+  const { result } = renderHook(useFileManager);
+  await act(async () => {
+    expect(await result.current.createNewTab()).toMatchObject({ ok: true, path: '/notes/Untitled (2).md' });
+  });
+  expect(disk.get('/notes/Untitled.md')).toBe('created elsewhere');
+  expect(disk.get('/notes/Untitled (2).md')).toBe('');
+  expect(useEditorStore.getState().getActiveTab().path).toBe('/notes/Untitled (2).md');
+  expect(useFileStore.getState().createdFileReveal).toMatchObject({
+    directory: '/notes', entry: { path: '/notes/Untitled (2).md' },
+  });
+});
+
+it('uses the saved folder name and extension for collision checks independently per folder', async () => {
+  useFileStore.getState().setFolderFileDefaults('C:/Notes/', { stem: 'Draft', extension: 'txt' });
+  useFileStore.setState({ currentDir: 'C:\\notes' });
+  disk.set('C:\\notes\\Draft.txt', 'keep me');
+  const { result } = renderHook(useFileManager);
+  await act(async () => result.current.createNewTab());
+
+  expect(disk.get('C:\\notes\\Draft.txt')).toBe('keep me');
+  expect(disk.get('C:\\notes\\Draft (2).txt')).toBe('');
+  expect(useEditorStore.getState().getActiveTab()).toMatchObject({ ext: 'txt' });
+
+  useFileStore.setState({ currentDir: 'C:\\other' });
+  await act(async () => result.current.createNewTab());
+  expect(disk.has('C:\\other\\Untitled.md')).toBe(true);
 });
 
 it('creates unique temporary Markdown tabs without opening a dialog or writing files', async () => {

@@ -1,0 +1,154 @@
+.folder-file-defaults-trigger {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.folder-file-defaults-popup .ant-popover-inner {
+  inline-size: max-content;
+  min-inline-size: 0;
+  max-inline-size: calc(100vw - 24px);
+}
+
+.folder-file-defaults-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 8px;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 24px;
+
+  > :first-child {
+    flex-shrink: 0;
+  }
+}
+
+.folder-file-defaults-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.folder-file-defaults-segment {
+  position: relative;
+  min-width: 0;
+
+  > span {
+    display: block;
+    visibility: hidden;
+    white-space: pre;
+    overflow: hidden;
+    padding-inline-end: 1px;
+  }
+}
+
+.folder-file-defaults-control {
+  // The mirrored text sets the width independently of the controls' intrinsic size.
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.folder-file-defaults-input {
+  appearance: none;
+  box-sizing: border-box;
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+
+  &::placeholder {
+    color: inherit;
+    opacity: 1;
+  }
+}
+
+.folder-file-defaults-control.folder-file-defaults-input::placeholder {
+  color: var(--text-dim);
+}
+
+.folder-file-defaults-extension {
+  flex-shrink: 0;
+
+  > span {
+    padding-inline-end: 0.35em;
+  }
+}
+
+.folder-file-defaults-row .folder-file-defaults-extension .ant-select.ant-select-single {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+
+  .ant-select-selector,
+  .ant-select-selection-wrap,
+  .ant-select-selection-search {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    align-items: center;
+  }
+
+  .ant-select-selection-wrap::after {
+    line-height: inherit;
+  }
+
+  .folder-file-defaults-input {
+    display: block;
+    inline-size: 100%;
+    block-size: 1lh;
+    line-height: inherit;
+    padding-inline-end: 0.35em;
+  }
+}
+
+@supports (field-sizing: content) {
+  .folder-file-defaults-extension {
+    > span {
+      display: none;
+    }
+
+    > .folder-file-defaults-control {
+      position: static;
+      display: flex;
+      inline-size: auto;
+      block-size: auto;
+    }
+  }
+
+  .folder-file-defaults-row .folder-file-defaults-extension .ant-select.ant-select-single {
+    width: auto;
+
+    .ant-select-selection-search,
+    .folder-file-defaults-input {
+      inline-size: auto;
+    }
+
+    .folder-file-defaults-input {
+      field-sizing: content;
+    }
+  }
+}
+
+.folder-file-defaults-row :is(input, .ant-select)[aria-invalid='true'] {
+  color: var(--error);
+}

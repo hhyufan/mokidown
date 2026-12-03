@@ -57,3 +57,8 @@ export const getFileName = (filePath) => {
   }
   return filePath.split(/[\\/]/).pop() || '';
 };
+
+export function explorerPathKey(path = '') {
+  const value = path.replace(/\\/g, '/').replace(/\/+$/, '');
+  return /^[a-z]:/i.test(value) || value.startsWith('//') ? value.toLowerCase() : value;
+}

@@ -1,4 +1,5 @@
 import { isSafUri } from './tauriApi';
+export { explorerPathKey } from './pathUtils';
 
 export function parentDirectory(path = '') {
   if (!path || isSafUri(path)) return '';
@@ -17,9 +18,4 @@ export function parentDirectory(path = '') {
   const parent = normalized.slice(0, split);
   if (/^[a-z]:$/i.test(parent)) return `${parent}\\`;
   return path.includes('\\') ? parent.replace(/\//g, '\\') : parent || '/';
-}
-
-export function explorerPathKey(path = '') {
-  const value = path.replace(/\\/g, '/').replace(/\/+$/, '');
-  return /^[a-z]:/i.test(value) || value.startsWith('//') ? value.toLowerCase() : value;
 }

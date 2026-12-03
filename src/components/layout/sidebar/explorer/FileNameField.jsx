@@ -6,22 +6,11 @@
  *
  * 输入区宽度保持固定，后缀浮在文字末尾，输入时不改变整行布局。
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { AutoComplete } from 'antd';
 import { isImeComposing } from '@utils/keyboard';
-import usePluginContributions from '@store/usePluginContributions';
+import useFileExtensionOptions from '@hooks/useFileExtensionOptions';
 import '@/assets/styles/rename-input.scss';
-
-/** 常用后缀。下拉可编辑，用户可以挑一个，也可以直接敲自定义后缀。 */
-export const FILE_EXTENSIONS = [
-  '.md', '.markdown', '.txt', '.json', '.yml', '.yaml', '.toml', '.ini',
-  '.html', '.css', '.js', '.ts', '.jsx', '.tsx', '.vue',
-  '.py', '.rs', '.go', '.java', '.cs', '.sh', '.bat', '.ps1',
-  '.csv', '.xml', '.log',
-];
-
-/** 新建文件的默认后缀：绝大多数场景就是写 Markdown。 */
-export const DEFAULT_FILE_EXTENSION = '.md';
 
 /**
  * 把完整文件名拆成「主名 + 后缀」。
@@ -129,25 +118,7 @@ export default function FileNameField({
   }, [onCommit]);
   useEffect(() => () => clearTimeout(blurTimer.current), []);
 
-  const pluginLanguages = usePluginContributions((state) => state.languages);
-  const pluginCustomEditors = usePluginContributions((state) => state.customEditors);
-  const pluginFileIcons = usePluginContributions((state) => state.fileIcons);
-  const extensionOptions = useMemo(() => {
-    const merged = [...FILE_EXTENSIONS];
-    const seen = new Set(merged);
-    for (const group of [pluginLanguages, pluginCustomEditors, pluginFileIcons]) {
-      for (const entry of group || []) {
-        for (const ext of entry.extensions || []) {
-          const dotExt = ext.startsWith('.') ? ext : `.${ext}`;
-          if (!seen.has(dotExt)) {
-            seen.add(dotExt);
-            merged.push(dotExt);
-          }
-        }
-      }
-    }
-    return merged.map((ext) => ({ value: ext, label: <span>{ext}</span> }));
-  }, [pluginLanguages, pluginCustomEditors, pluginFileIcons]);
+  const extensionOptions = useFileExtensionOptions();
 
   return (
     <div className="file-tree__name-field" ref={fieldRef}>

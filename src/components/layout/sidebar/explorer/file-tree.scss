@@ -447,9 +447,6 @@
     inset-block-start: 50%;
     transform: translateY(-50%);
     pointer-events: none;
-    background: var(--surface);
-
-    &:hover { background: color-mix(in srgb, var(--error) 12%, var(--surface)); }
   }
 
   &:hover > .file-tree__item-del,

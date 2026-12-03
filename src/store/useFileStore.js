@@ -5,6 +5,8 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { explorerPathKey } from '@utils/pathUtils';
+import { normalizeFileExtension, normalizeNewFileStem } from '@utils/newFileDefaults';
 import {
   getCurrentUserScopeId,
   isOwnedByUser,
@@ -51,14 +53,20 @@ export function getScopedRecentFiles(recentFiles, userId) {
  * 保存当前目录、目录历史、最近文件、书签以及排序方式，并对需要持久化的
  * 用户数据按账号作用域隔离。
  */
+export function selectNewFileDirectory(state) {
+  if (!state.currentDir) return '';
+  return (state.explorerMode === 'project' && state.projectCreationFolder?.path) || state.currentDir;
+}
+
 const useFileStore = create(
   persist(
-    (set) => ({
+    (set, get) => ({
       currentDir: '',
       dirHistory: [],
       historyIndex: -1,
       files: [],
       createdFiles: [],
+      createdFileReveal: null,
       directoryIndex: null,
       directoryLoading: false,
       directoryError: '',
@@ -69,7 +77,33 @@ const useFileStore = create(
       explorerMode: 'files',
       // Project tree root collapsed: the New File action is disabled there.
       projectRootCollapsed: false,
+      projectCreationFolder: null,
+      setProjectCreationFolder: (folder) => set({ projectCreationFolder: folder }),
       setExplorerMode: (mode) => set({ explorerMode: mode === 'project' ? 'project' : 'files' }),
+      folderFileDefaults: {},
+      getFolderFileDefaults: (directory) => {
+        const defaults = directory && get().folderFileDefaults[explorerPathKey(directory)];
+        return {
+          stem: normalizeNewFileStem(defaults?.stem ?? '') || '',
+          extension: normalizeFileExtension(defaults?.extension ?? '') || '',
+        };
+      },
+      setFolderFileDefaults: (directory, values) => {
+        const stem = normalizeNewFileStem(values.stem);
+        const extension = normalizeFileExtension(values.extension);
+        if (!directory || stem === null || extension === null) return false;
+        const key = explorerPathKey(directory);
+        const existing = get().folderFileDefaults[key];
+        if ((existing?.stem ?? '') === stem && (existing?.extension ?? '') === extension)
+          return true;
+        set((state) => {
+          const folderFileDefaults = { ...state.folderFileDefaults };
+          if (stem || extension) folderFileDefaults[key] = { stem, extension };
+          else delete folderFileDefaults[key];
+          return { folderFileDefaults };
+        });
+        return true;
+      },
 
       // `setCurrentDir` 会推进目录浏览历史；若只是刷新同一路径的文件列表，应
       // 交给 `useFileManager.loadFilesOnly()`，避免回退栈被重复目录污染。
@@ -79,6 +113,7 @@ const useFileStore = create(
           return {
             currentDir: dir,
             createdFiles: state.currentDir === dir ? state.createdFiles : [],
+            createdFileReveal: state.currentDir === dir ? state.createdFileReveal : null,
             dirHistory: newHistory,
             historyIndex: newHistory.length - 1,
           };
@@ -93,6 +128,7 @@ const useFileStore = create(
             historyIndex: newIndex,
             currentDir: state.dirHistory[newIndex],
             createdFiles: [],
+            createdFileReveal: null,
           };
         }),
 
@@ -104,6 +140,7 @@ const useFileStore = create(
             historyIndex: newIndex,
             currentDir: state.dirHistory[newIndex],
             createdFiles: [],
+            createdFileReveal: null,
           };
         }),
 
@@ -124,6 +161,7 @@ const useFileStore = create(
           currentDir: '',
           files: [],
           createdFiles: [],
+          createdFileReveal: null,
           directoryIndex: null,
           directoryLoading: false,
           directoryError: '',
@@ -247,6 +285,7 @@ const useFileStore = create(
         sortBy: state.sortBy,
         sortOrder: state.sortOrder,
         explorerMode: state.explorerMode,
+        folderFileDefaults: state.folderFileDefaults,
       }),
     }
   )
