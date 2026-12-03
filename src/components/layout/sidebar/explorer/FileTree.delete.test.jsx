@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import FileTree from './FileTree';
 import ProjectExplorer from './ProjectExplorer';
 import useFileStore from '@store/useFileStore';
+import useEditorStore from '@store/useEditorStore';
+import { getBuffer, setBuffer } from '@utils/editorBuffer';
 import usePluginContributions from '@store/usePluginContributions';
 import useExtensionStore from '@store/useExtensionStore';
 import { deleteFile, readDirectoryPage, readFileHead } from '@utils/tauriApi';
@@ -28,6 +30,7 @@ vi.mock('@components/ui/FileTypeIcon', () => ({ default: () => <span data-rich-i
 vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn() }));
 vi.mock('@utils/tauriApi', () => ({
   deleteFile: vi.fn(),
+  historyCapture: vi.fn(async () => {}),
   readDirectoryPage: vi.fn(),
   readFileHead: vi.fn(),
   closeDirectoryIndex: vi.fn(async () => {}),
@@ -135,6 +138,7 @@ it('opens the new file draft without reloading or changing the current file rows
 });
 afterEach(() => {
   cleanup();
+  useEditorStore.setState({ tabs: [], tabRenderList: [], activeTabId: null });
   useFileStore.getState().clearDirectory();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -161,14 +165,22 @@ it('waits for frontend confirmation and submits exactly once while deletion is p
         complete = resolve;
       }),
   );
+  const deleted = { id: '/notes/test.md', path: '/notes/test.md', name: 'test.md', modified: true };
+  const other = { id: '/notes/other.md', path: '/notes/other.md', name: 'other.md' };
+  useEditorStore.setState({ tabs: [other, deleted], tabRenderList: [other, deleted], activeTabId: deleted.id });
+  setBuffer(deleted.id, 'Unsaved changes');
   openConfirmation();
   const button = screen.getByRole('button', { name: 'sidebar.explorer.confirmDelete' });
   fireEvent.click(button);
   fireEvent.click(button);
   expect(deleteFile).toHaveBeenCalledExactlyOnceWith('/notes/test.md');
+  expect(useEditorStore.getState().activeTabId).toBe(deleted.id);
   expect(screen.getByRole('button', { name: 'sidebar.explorer.cancelDelete' })).toBeDisabled();
   await act(async () => complete({ success: true }));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(useEditorStore.getState().tabs).toEqual([other]);
+  expect(useEditorStore.getState().activeTabId).toBe(other.id);
+  expect(getBuffer(deleted.id)).toBe('');
   expect(mock.loadDirectory).toHaveBeenCalledWith('/notes');
   expect(confirm).not.toHaveBeenCalled();
 });
