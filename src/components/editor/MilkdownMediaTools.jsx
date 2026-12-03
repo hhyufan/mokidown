@@ -631,7 +631,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
       <EditorContextMenu menu={imageMenu} onClose={closeImageMenu} />
       {preview &&
         createPortal(
-          <div className="milkdown-media-preview-host" ref={setPreviewHost} />,
+          <div className="milkdown-media-preview-host" data-no-drag ref={setPreviewHost} />,
           document.body,
         )}
       {preview && previewHost && (

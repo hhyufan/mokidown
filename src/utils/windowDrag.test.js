@@ -16,6 +16,9 @@ describe('window drag exclusions', () => {
     'note-mark-color-panel',
     'monaco-color-popover',
     'ft__color-panel',
+    'ant-image-preview-root',
+    'ant-image-preview-wrap',
+    'milkdown-media-preview-host',
   ])('does not start a window drag from .%s', (className) => {
     expect(isWindowDragExcluded(nestedTarget(className))).toBe(true);
   });
