@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { searchExplorerNames } from '@/services/explorerSearch';
+import { presentPluginFiles } from '@/services/pluginFilePresentation';
 
-export default function useExplorerSearch({ root, recursive, onMatch, version }) {
+const NO_FILE_PROVIDERS = [];
+
+export default function useExplorerSearch({ root, recursive, onMatch, version, providers = NO_FILE_PROVIDERS }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -25,14 +28,16 @@ export default function useExplorerSearch({ root, recursive, onMatch, version })
     setState({ results: [], index: 0, loading: true, error: '', truncated: false });
     const timer = setTimeout(() => {
       task = searchExplorerNames(root, query.trim(), { caseSensitive, recursive });
-      void task.promise.then((result) => {
+      void task.promise.then(async (result) => {
         if (!active) return;
-        setState({ ...result, index: 0, loading: false, error: '' });
-        if (result.results[0]) void select(result.results[0]);
+        const results = await presentPluginFiles(result.results, providers, () => active);
+        if (!active) return;
+        setState({ ...result, results, index: 0, loading: false, error: '' });
+        if (results[0]) void select(results[0]);
       }).catch((error) => { if (active) setState({ results: [], index: 0, loading: false, error: String(error) }); });
     }, 180);
     return () => { active = false; invalidateSelection(); clearTimeout(timer); task?.cancel(); };
-  }, [root, query, open, caseSensitive, recursive, version, select, invalidateSelection]);
+  }, [root, query, open, caseSensitive, recursive, version, providers, select, invalidateSelection]);
   const move = (delta) => {
     if (!state.results.length) return;
     const index = (state.index + delta + state.results.length) % state.results.length;

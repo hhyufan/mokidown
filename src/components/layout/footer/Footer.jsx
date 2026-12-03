@@ -5,7 +5,7 @@ import { Dropdown, Tooltip } from 'antd';
 import useEditorStore from '@store/useEditorStore';
 import useHistoryStore, { comparisonForTab, isMarkdownComparison } from '@store/useHistoryStore';
 import useUpdateStore from '@store/useUpdateStore';
-import usePluginContributions from '@store/usePluginContributions';
+import usePluginContributions, { findCustomEditorForTab } from '@store/usePluginContributions';
 import { sendToPlugin } from '@utils/pluginBus';
 import { useFileManager } from '@hooks/useFileManager';
 import useTasks from '@hooks/useTasks';
@@ -89,6 +89,7 @@ function Footer() {
     setSidebarView,
   } = useEditorStore();
   const pluginStatus = usePluginContributions((s) => s.statusBar);
+  const pluginCustomEditors = usePluginContributions((s) => s.customEditors);
   const tabs = useEditorStore((s) => s.tabRenderList);
   const activeTabId = useEditorStore((s) => s.activeTabId);
   const historyDiff = useHistoryStore((s) => comparisonForTab(s, activeTabId));
@@ -109,9 +110,10 @@ function Footer() {
   const webUrl = activeTab?.builtin === 'web' ? activeTab.webLocation || activeTab.url : '';
 
   const comparing = Boolean(historyDiff);
+  const hasCustomPreview = Boolean(findCustomEditorForTab(activeTab, pluginCustomEditors));
   const showModeToggle = comparing
     ? isMarkdownComparison(activeTab, historyDiff)
-    : activeTab && !activeTab.builtin && !activeTab.image && PREVIEW_EXT.test(activeTab.ext) && viewMode !== 'split';
+    : activeTab && !activeTab.builtin && !activeTab.image && (PREVIEW_EXT.test(activeTab.ext) || hasCustomPreview) && viewMode !== 'split';
   const editing = (comparing ? historyMode : viewMode) === 'edit';
   const modeLabel = t(editing ? 'footer.switchToPreview' : 'footer.switchToCode');
 

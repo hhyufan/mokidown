@@ -5,6 +5,7 @@ import useFileStore from '@store/useFileStore';
 import { getDirectoryContents, onDirectoryChanged, startDirectoryWatching, stopDirectoryWatching } from '@utils/tauriApi';
 import { useWorkspaceDirectory } from './useWorkspaceDirectory';
 import { useFileManager } from './useFileManager';
+import { runWorkspaceCreate } from '@/services/workspaceFiles';
 
 vi.mock('@utils/tauriApi', async (importOriginal) => ({
   ...await importOriginal(),
@@ -77,6 +78,19 @@ it('coalesces a burst of native events into one directory read without changing 
   await settle();
   expect(stopListening).toHaveBeenCalledTimes(1);
   expect(stopDirectoryWatching).toHaveBeenCalledWith('/notes');
+});
+
+it('does not refresh for editor-new files but still refreshes for unrelated filesystem changes', async () => {
+  renderHook(() => useWorkspaceDirectory(false));
+  await settle();
+  await runWorkspaceCreate('/notes/new.md', async () => {
+    changed({ dir: '/notes', created: true, paths: ['/notes/new.md'] });
+  });
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  expect(getDirectoryContents).not.toHaveBeenCalled();
+  act(() => changed({ dir: '/notes', created: true, paths: ['/notes/new.md', '/notes/external.md'] }));
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  expect(getDirectoryContents).toHaveBeenCalledOnce();
 });
 
 it('does not publish an old directory read after navigation', async () => {

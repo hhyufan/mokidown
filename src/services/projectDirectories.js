@@ -1,6 +1,7 @@
 import { closeDirectoryIndex, getDirectoryContents, openDirectoryIndex, readDirectoryPage, locateDirectoryEntry } from '@utils/tauriApi';
 import { sortDirectoryContents } from '@utils/directoryContents';
 import { usesDirectoryIndex } from './workspaceFiles';
+import { presentPluginFiles } from './pluginFilePresentation';
 
 let generation = 0;
 let session = 0;
@@ -25,13 +26,14 @@ export async function inspectProjectChildren(items, isCurrent = () => true) {
   return result;
 }
 
-export function projectDirectoryProvider({ sortBy, sortOrder }) {
+export function projectDirectoryProvider({ sortBy, sortOrder, providers = [] }) {
   const prefix = `project-${Date.now()}-${++session}`;
   return (path) => {
-    if (!usesDirectoryIndex(path)) {
+    if (!usesDirectoryIndex(path) || providers.length) {
       let active = true;
       return { owned: true, close: () => { active = false; }, ready: getDirectoryContents(path).then(async (entries) => {
-        const items = await inspectProjectChildren(sortDirectoryContents(entries, { sortBy, sortOrder }), () => active);
+        const visible = await presentPluginFiles(entries, providers, () => active);
+        const items = await inspectProjectChildren(sortDirectoryContents(visible, { sortBy, sortOrder }), () => active);
         return { items, total: items.length };
       }) };
     }

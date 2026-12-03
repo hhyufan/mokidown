@@ -324,6 +324,17 @@
   white-space: nowrap;
 }
 
+.file-tree__item:has(> .plugin-badge--file) {
+  width: 100% !important;
+
+  > .file-tree__item-name {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 
 
 
@@ -425,6 +436,24 @@
     color: var(--error);
     background: rgba(255, 59, 48, 0.08);
   }
+}
+
+:is(.file-tree__item, .project-tree__row):has(> .plugin-badge--file) {
+  > .plugin-badge--file { margin-inline-start: 0; }
+
+  > .file-tree__item-del {
+    position: absolute;
+    inset-inline-end: 35px;
+    inset-block-start: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    background: var(--surface);
+
+    &:hover { background: color-mix(in srgb, var(--error) 12%, var(--surface)); }
+  }
+
+  &:hover > .file-tree__item-del,
+  > .file-tree__item-del:focus-visible { pointer-events: auto; }
 }
 
 /* Fast-scroll rows use a plain <img> with the resolved icon URL instead of the

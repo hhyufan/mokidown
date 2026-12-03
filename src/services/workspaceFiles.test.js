@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import useFileStore from '@store/useFileStore';
-import { openDirectoryIndex, closeDirectoryIndex, readDirectoryPage, getDirectoryContents } from '@utils/tauriApi';
+import { openDirectoryIndex, closeDirectoryIndex, readDirectoryPage, getDirectoryContents, locateDirectoryEntry } from '@utils/tauriApi';
 import { DIRECTORY_CACHE_PAGES, ensureDirectoryRange, getIndexedFile, hideMovedExplorerEntry, isMovedExplorerEntry, loadWorkspaceFiles } from './workspaceFiles';
 
 vi.mock('@utils/tauriApi', () => ({
   isSafUri: (path) => path.startsWith('content:'),
-  openDirectoryIndex: vi.fn(), closeDirectoryIndex: vi.fn(), readDirectoryPage: vi.fn(), getDirectoryContents: vi.fn(),
+  openDirectoryIndex: vi.fn(), closeDirectoryIndex: vi.fn(), readDirectoryPage: vi.fn(), getDirectoryContents: vi.fn(), locateDirectoryEntry: vi.fn(),
 }));
 let frames;
 let frameId;
@@ -29,6 +29,22 @@ beforeEach(() => {
   readDirectoryPage.mockImplementation(async (_id, offset, limit) => Array.from({ length: limit }, (_, i) => ({ name: `note${offset + i}.md`, path: `/notes/note${offset + i}.md` })));
 });
 afterEach(() => { useFileStore.getState().clearDirectory(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('preserves a local row created during a directory read only when the new snapshot does not contain it', async () => {
+  await loadWorkspaceFiles('/notes', { navigate: true });
+  let complete;
+  openDirectoryIndex.mockImplementationOnce((id) => new Promise((resolve) => {
+    complete = () => resolve({ id, total: 1, pageSize: 256 });
+  }));
+  const reload = loadWorkspaceFiles('/notes');
+  const included = { path: '/notes/included.md' };
+  const pending = { path: '/notes/pending.md' };
+  locateDirectoryEntry.mockResolvedValueOnce(0).mockResolvedValueOnce(null);
+  useFileStore.setState({ createdFiles: [included, pending] });
+  complete();
+  await reload;
+  expect(useFileStore.getState().createdFiles).toEqual([pending]);
+});
 
 it('keeps a ten-million-entry listing as a snapshot, fetching only visible pages with a fixed cache budget', async () => {
   await loadWorkspaceFiles('/notes', { navigate: true });

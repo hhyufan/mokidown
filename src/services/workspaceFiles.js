@@ -1,13 +1,38 @@
 import useFileStore from '@store/useFileStore';
-import { closeDirectoryIndex, getDirectoryContents, isSafUri, openDirectoryIndex, readDirectoryPage } from '@utils/tauriApi';
+import { closeDirectoryIndex, getDirectoryContents, isSafUri, locateDirectoryEntry, openDirectoryIndex, readDirectoryPage } from '@utils/tauriApi';
 import { sortDirectoryContents } from '@utils/directoryContents';
 import { FILE_ROW_HEIGHT } from '@utils/virtualFileWindow';
+import { explorerPathKey } from '@utils/explorerPaths';
 
 export const DIRECTORY_CACHE_PAGES = 16;
 let sequence = 0;
 let generation = 0;
 let activeRequest = null;
 let pageReader = null;
+const localCreates = new Map();
+
+export async function runWorkspaceCreate(path, write) {
+  const key = explorerPathKey(path);
+  const entry = { expires: Infinity };
+  localCreates.set(key, entry);
+  try {
+    await write();
+    entry.expires = Date.now() + 5000;
+    setTimeout(() => { if (localCreates.get(key) === entry) localCreates.delete(key); }, 5000);
+  } catch (error) {
+    if (localCreates.get(key) === entry) localCreates.delete(key);
+    throw error;
+  }
+}
+
+export function isLocalWorkspaceCreate({ created, paths }) {
+  if (!paths?.length) return false;
+  if (!created) {
+    paths.forEach((path) => localCreates.delete(explorerPathKey(path)));
+    return false;
+  }
+  return paths.every((path) => (localCreates.get(explorerPathKey(path))?.expires ?? 0) > Date.now());
+}
 
 function disposePageReader() {
   if (pageReader?.frame != null) cancelAnimationFrame(pageReader.frame);
@@ -63,6 +88,7 @@ export async function loadWorkspaceFiles(path, { navigate = false, isCurrent = (
   activeRequest = { id, path };
   const { sortBy, sortOrder } = state;
   const currentIndex = state.directoryIndex?.path === path ? state.directoryIndex : null;
+  const existingAdditions = new Set(state.createdFiles);
   const sameOrder = currentIndex && currentIndex.sortBy === sortBy && currentIndex.sortOrder === sortOrder;
   useFileStore.setState({ files: [], directoryIndex: currentIndex, directoryLoading: true, directoryError: '' });
   try {
@@ -88,7 +114,24 @@ export async function loadWorkspaceFiles(path, { navigate = false, isCurrent = (
       release(id);
       return;
     }
-    useFileStore.setState({ directoryIndex: { ...result, path, sortBy, sortOrder, pages }, directoryLoading: false });
+    // The native snapshot is fixed at open time. Preserve files created while
+    // it was being read if they are not already present in the new snapshot.
+    const createdDuringRead = useFileStore.getState().createdFiles.filter((file) => !existingAdditions.has(file));
+    const indexedAdditions = await Promise.all(createdDuringRead.map(async (file) => {
+      const position = await locateDirectoryEntry(id, file.path).catch(() => null);
+      return position != null && position >= 0 ? file : null;
+    }));
+    if (request !== sequence || useFileStore.getState().currentDir !== path || !isCurrent()) {
+      release(id);
+      return;
+    }
+    const indexed = new Set(indexedAdditions);
+    indexed.delete(null);
+    useFileStore.setState((latest) => ({
+      directoryIndex: { ...result, path, sortBy, sortOrder, pages },
+      createdFiles: latest.createdFiles.filter((file) => !existingAdditions.has(file) && !indexed.has(file)),
+      directoryLoading: false,
+    }));
   } catch (error) {
     if (request !== sequence || useFileStore.getState().currentDir !== path || !isCurrent()) return;
     activeRequest = null;

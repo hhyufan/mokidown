@@ -60,6 +60,16 @@
 .project-tree__toggle-space { width: 18px; flex-shrink: 0; }
 .project-tree__icon { width: 16px; height: 16px; display: inline-flex; flex-shrink: 0; }
 .project-tree__name { white-space: nowrap; flex: 1 0 auto; }
+.project-tree__row:has(> .plugin-badge--file) {
+  position: relative;
+  padding-inline-end: 16px;
+  > .project-tree__name {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 .project-tree__actions { display: inline-flex; margin-left: auto; gap: 2px; button { width: 22px; height: 24px; } svg { width: 14px; height: 14px; } }
 .project-tree__status {
   display: flex;

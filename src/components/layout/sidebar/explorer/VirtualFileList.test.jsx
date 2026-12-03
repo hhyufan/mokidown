@@ -25,6 +25,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 const row = (index, style, { deferDetails }) => <div key={index} role="listitem" data-index={index} data-details={deferDetails ? 'deferred' : 'ready'} style={style}>note{index}.md</div>;
 
+it('scrolls to the new-file field even when the directory uses a compressed scrollbar', () => {
+  const count = 10_000_000;
+  const { container, getByRole, rerender } = render(<VirtualFileList count={count} renderRow={row} />);
+  rerender(<VirtualFileList count={count} renderRow={row} footer={<input aria-label="New file" />} revealFooter />);
+  paint();
+  expect(getByRole('list').scrollTop).toBe(MAX_SCROLL_HEIGHT + FILE_ROW_HEIGHT - 320);
+  expect(container.querySelector('[data-index="9999999"]')).toBeInTheDocument();
+  expect(getByRole('textbox', { name: 'New file' }).parentElement.style.bottom).toBe('0px');
+});
+
 it('renders ten million logical files with bounded DOM and reaches the exact last row', () => {
   const range = vi.fn();
   const { container, getByRole } = render(<VirtualFileList count={10_000_000} renderRow={row} onRangeChange={range} />);

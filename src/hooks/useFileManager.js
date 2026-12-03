@@ -7,6 +7,7 @@ import {
   writeFileContent,
   checkFileExists,
   getFileInfo,
+  locateDirectoryEntry,
   renameFile,
   startFileWatching,
   stopFileWatching,
@@ -30,10 +31,12 @@ import useEditorStore from '@store/useEditorStore';
 import useFileStore from '@store/useFileStore';
 import useConfigStore from '@store/useConfigStore';
 import useNotificationStore from '@store/useNotificationStore';
+import usePluginContributions from '@store/usePluginContributions';
 
 import { getBuffer, flushEditorBuffer } from '@utils/editorBuffer';
 import { debounceByKey } from '@utils/debounce';
-import { hideMovedExplorerEntry, loadWorkspaceFiles } from '@/services/workspaceFiles';
+import { hideMovedExplorerEntry, loadWorkspaceFiles, runWorkspaceCreate } from '@/services/workspaceFiles';
+import { presentPluginFiles } from '@/services/pluginFilePresentation';
 import { isAndroidRuntime } from '@utils/platform';
 import { moveDiskBaseline, rememberDiskBaseline } from '@/services/localFileGuard';
 import { invoke } from '@utils/tauriInvoke';
@@ -684,6 +687,27 @@ export function useFileManager() {
         return { ok: false };
       }
 
+      const previousIndexId = useFileStore.getState().directoryIndex?.id;
+      const completeCreate = async (path) => {
+        const modifiedMs = Date.now();
+        const providers = usePluginContributions.getState().filePresentations;
+        const [entry] = await presentPluginFiles([{
+          path, name: trimmed, is_file: true, is_dir: false, size: 0,
+          modified: Math.floor(modifiedMs / 1000), modified_ms: modifiedMs,
+        }], providers);
+        if (entry) {
+          const { directoryIndex } = useFileStore.getState();
+          const position = directoryIndex?.path === currentDir && directoryIndex.id !== previousIndexId
+            ? await locateDirectoryEntry(directoryIndex.id, path).catch(() => null) : null;
+          if (position == null || position < 0) {
+            useFileStore.setState((state) => state.currentDir === currentDir
+              ? { createdFiles: [...state.createdFiles, { ...entry, presentationProviders: providers }] } : state);
+          }
+        }
+        await openFileFromPath(path, trimmed);
+        return { ok: true, path, entry };
+      };
+
       try {
         // SAF 场景下要通过 bridge 直接创建文档，拿到真实子 URI；同时让
         // DocumentsProvider 自己负责校验非法字符等命名规则，而不是拖到写入时再报错。
@@ -697,9 +721,7 @@ export function useFileManager() {
             notify('error', t('notification.error'), t('sidebar.explorer.invalidFileName'));
             return { ok: false };
           }
-          if (useFileStore.getState().currentDir === currentDir) await loadDirectory(currentDir);
-          await openFileFromPath(childUri, trimmed);
-          return { ok: true, path: childUri };
+          return await completeCreate(childUri);
         }
 
         const targetPath = joinPath(currentDir, trimmed);
@@ -707,16 +729,14 @@ export function useFileManager() {
           notify('error', t('notification.error'), t('sidebar.explorer.fileExists'));
           return { ok: false };
         }
-        await writeFileContent(targetPath, '');
-        if (useFileStore.getState().currentDir === currentDir) await loadDirectory(currentDir);
-        await openFileFromPath(targetPath, trimmed);
-        return { ok: true, path: targetPath };
+        await runWorkspaceCreate(targetPath, () => writeFileContent(targetPath, '', { createOnly: true }));
+        return await completeCreate(targetPath);
       } catch (err) {
         notify('error', t('notification.error'), String(err));
         return { ok: false };
       }
     },
-    [loadDirectory, notify, openFileFromPath, t],
+    [notify, openFileFromPath, t],
   );
 
   // The tab-bar + creates immediately; Explorer's New File keeps its naming field.

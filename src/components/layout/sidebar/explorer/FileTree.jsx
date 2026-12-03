@@ -31,6 +31,9 @@ import ExplorerNavigation from './ExplorerNavigation';
 import useExplorerSearch from '@hooks/useExplorerSearch';
 import { locateDirectoryEntry } from '@utils/tauriApi';
 import ExplorerMatchName from './ExplorerMatchName';
+import PluginBadge from '@components/ui/PluginBadge';
+import usePluginDirectoryPresentation from '@hooks/usePluginDirectoryPresentation';
+import { explorerPathKey } from '@utils/explorerPaths';
 import { ensureDirectoryRange, getIndexedFile, isMovedExplorerEntry } from '@/services/workspaceFiles';
 import './file-tree.scss';
 
@@ -70,13 +73,16 @@ function buildBreadcrumbPath(currentDir, index) {
 function FileTree() {
   const { t } = useTranslation();
   const files = useFileStore((s) => s.files);
-  const directoryIndex = useFileStore((s) => s.directoryIndex);
+  const createdFiles = useFileStore((s) => s.createdFiles);
+  const rawDirectoryIndex = useFileStore((s) => s.directoryIndex);
   const directoryLoading = useFileStore((s) => s.directoryLoading);
   const directoryError = useFileStore((s) => s.directoryError);
   const fileBadges = usePluginContributions((s) => s.fileBadges);
   const currentDir = useFileStore((s) => s.currentDir);
   const sortBy = useFileStore((s) => s.sortBy);
   const sortOrder = useFileStore((s) => s.sortOrder);
+  const presentation = usePluginDirectoryPresentation(currentDir, files, rawDirectoryIndex?.id, directoryLoading);
+  const directoryIndex = presentation.pending || presentation.entries ? null : rawDirectoryIndex;
   const activeTabId = useEditorStore((s) => s.activeTabId);
 
   const {
@@ -89,6 +95,7 @@ function FileTree() {
   const [creatingFileName, setCreatingFileName] = useState('');
   const [creatingFileExt, setCreatingFileExt] = useState(DEFAULT_FILE_EXTENSION);
   const [isCreatingFile, setIsCreatingFile] = useState(false);
+  const creatingRequest = useRef(false);
   // 行内重命名：记录正在改的那一项，以及拆开的主名与后缀
   // （拆开是为了复用与新建完全相同的输入行——那里主名与后缀是两个控件）。
   const [renamingPath, setRenamingPath] = useState(null);
@@ -206,13 +213,19 @@ function FileTree() {
    * @returns {Promise<void>}
    */
   const commitCreatingFile = useCallback(async () => {
+    if (creatingRequest.current) return;
     const fileName = composeFileName();
     if (!fileName) {
       cancelCreatingFile();
       return;
     }
-    const result = await createFileInCurrentDir(fileName);
-    if (result?.ok) cancelCreatingFile();
+    creatingRequest.current = true;
+    try {
+      const result = await createFileInCurrentDir(fileName);
+      if (result?.ok) cancelCreatingFile();
+    } finally {
+      creatingRequest.current = false;
+    }
   }, [cancelCreatingFile, composeFileName, createFileInCurrentDir]);
 
   /**
@@ -272,19 +285,29 @@ function FileTree() {
 
   // 文件与目录排序规则：目录优先，其次按用户选择字段排序。
   const snapshotId = directoryIndex?.id;
-  const sortedFiles = useMemo(() => snapshotId ? [] : sortDirectoryContents(files, { sortBy, sortOrder }),
-    [snapshotId, files, sortBy, sortOrder]);
+  const sortedFiles = useMemo(() => snapshotId || presentation.pending ? [] : sortDirectoryContents(presentation.entries ?? files, { sortBy, sortOrder }),
+    [snapshotId, presentation.pending, presentation.entries, files, sortBy, sortOrder]);
+  const appended = useMemo(() => {
+    if (presentation.pending) return [];
+    const localFiles = createdFiles.filter((file) => file.presentationProviders === presentation.providers);
+    if (directoryIndex || !localFiles.length) return localFiles;
+    const paths = new Set(sortedFiles.map((file) => explorerPathKey(file.path)));
+    return localFiles.filter((file) => !paths.has(explorerPathKey(file.path)));
+  }, [createdFiles, directoryIndex, presentation.pending, presentation.providers, sortedFiles]);
+  const baseCount = directoryIndex?.total ?? sortedFiles.length;
+  const fileCount = baseCount + appended.length;
+  const fileAt = (index) => index >= baseCount ? appended[index - baseCount]
+    : directoryIndex ? getIndexedFile(directoryIndex, index) : sortedFiles[index];
 
   const [scrollTarget, setScrollTarget] = useState(null);
 
-  // Keep the new-file footer visible when creation starts.
-  useEffect(() => {
-    if (isCreatingFile) setScrollTarget({ index: sortedFiles.length, align: 'end' });
-  }, [isCreatingFile, sortedFiles.length]);
   const [searchPath, setSearchPath] = useState('');
-  const search = useExplorerSearch({ root: directoryLoading ? '' : currentDir, recursive: false, version: snapshotId || files,
+  const search = useExplorerSearch({ root: directoryLoading || presentation.pending ? '' : currentDir, recursive: false, version: snapshotId || files,
+    providers: presentation.providers,
     onMatch: async (file, isCurrent) => {
-      const index = directoryIndex ? await locateDirectoryEntry(directoryIndex.id, file.path)
+      const appendedIndex = appended.findIndex((entry) => entry.path === file.path);
+      const index = appendedIndex >= 0 ? baseCount + appendedIndex : directoryIndex
+        ? await locateDirectoryEntry(directoryIndex.id, file.path)
         : sortedFiles.findIndex((entry) => entry.path === file.path);
       if (index == null || index < 0 || !isCurrent()) return;
       setSearchPath(file.path); setScrollTarget({ index });
@@ -434,18 +457,18 @@ function FileTree() {
       {/* Only visible rows exist in the DOM; native directories retain a bounded page cache. */}
       <VirtualFileList
         footer={creatingRow}
-          scrollTarget={scrollTarget}
+        scrollTarget={scrollTarget}
+        revealFooter={isCreatingFile && !presentation.pending}
         key={`${currentDir}:${directoryIndex?.sortBy ?? sortBy}:${directoryIndex?.sortOrder ?? sortOrder}`}
-        count={directoryIndex?.total ?? sortedFiles.length}
-        dataVersion={directoryIndex?.id}
+        count={fileCount}
+        dataVersion={directoryIndex?.id ?? presentation.entries}
         currentFilePath={activeTabId}
           onRangeChange={directoryIndex ? ensureDirectoryRange : undefined}
-        pinnedIndex={renamingEntry?.index}
-        isRowReady={(index) => Boolean(renamingEntry?.index === index || (directoryIndex ? getIndexedFile(directoryIndex, index) : sortedFiles[index]))}
+        pinnedIndex={presentation.pending ? -1 : renamingEntry?.index}
+        isRowReady={(index) => !presentation.pending && Boolean(renamingEntry?.index === index || fileAt(index))}
         renderRow={(index, style, { deferDetails }) => {
-          const file = renamingEntry?.index === index ? renamingEntry.file
-            : directoryIndex ? getIndexedFile(directoryIndex, index) : sortedFiles[index];
-          if (!file || isMovedExplorerEntry(directoryIndex?.movedPaths, file.path)) return null;
+          const file = renamingEntry?.index === index ? renamingEntry.file : fileAt(index);
+          if (!file || isMovedExplorerEntry(rawDirectoryIndex?.movedPaths, file.path)) return null;
           const isCurrent = activeTabId === file.path;
           const selectedPath = search.open && search.query.trim() && searchPath ? searchPath : activeTabId;
           const isActive = !isCreatingFile && selectedPath === file.path;
@@ -465,8 +488,9 @@ function FileTree() {
               data-directory-path={currentDir}
               aria-current={isCurrent ? 'true' : undefined}
               data-details={deferDetails ? 'deferred' : 'ready'}
-              aria-setsize={directoryIndex?.total ?? sortedFiles.length}
+              aria-setsize={fileCount}
               aria-posinset={index + 1}
+              data-fit-viewport={file.pluginBadge ? 'true' : undefined}
               className={cn('file-tree__item', isActive && 'file-tree__item--active', isCurrent && 'file-tree__item--current')}
               onClick={() => handleFileClick(file)}
               onContextMenu={(event) => { if (renamingPath !== file.path) pathMenu.onPathMenu(event, file.path); }}
@@ -515,6 +539,7 @@ function FileTree() {
                 </span>
               )}
 
+              {renamingPath !== file.path && <PluginBadge badge={file.pluginBadge} variant="status" />}
               {renamingPath !== file.path && <ExplorerDeleteButton file={file} defer={deferDetails} onClick={(event) => deletion.request(file, event)} />}
             </div>
           );

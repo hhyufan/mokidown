@@ -39,6 +39,8 @@ it('creates an empty Markdown file in the open directory even when Explorer is h
   await act(async () => result.current.createNewTab());
   expect(disk.get('C:\\notes\\Untitled.md')).toBe('');
   expect(useEditorStore.getState().getActiveTab()).toMatchObject({ path: 'C:\\notes\\Untitled.md', ext: 'md' });
+  expect(useFileStore.getState().createdFiles).toEqual([expect.objectContaining({ name: 'Untitled.md' })]);
+  expect(invoke.mock.calls.some(([command]) => command === 'get_directory_contents')).toBe(false);
   expect(open).not.toHaveBeenCalled(); expect(save).not.toHaveBeenCalled();
 });
 

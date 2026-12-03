@@ -16,6 +16,21 @@ beforeEach(() => {
 });
 afterEach(() => { for (const model of models) model.dispose(); vi.unstubAllGlobals(); });
 
+it('puts a newly created child where the draft was without reopening its folder', async () => {
+  const existing = file('/root/src/z.md');
+  const created = file('/root/src/a.md');
+  const openDirectory = vi.fn(() => ({ ready: Promise.resolve({ total: 1, items: [existing] }) }));
+  const model = tree({ items: [folder('/root/src')], openDirectory });
+  const draftPosition = await model.startDraft(folder('/root/src'));
+  const node = model.draft.node;
+  model.cancelDraft({ restore: false });
+  model.setAddedFiles(node, [created]);
+  expect(model.get(draftPosition - 1).file).toBe(existing);
+  expect(model.get(draftPosition).file).toBe(created);
+  expect(await model.reveal(created)).toBe(draftPosition);
+  expect(openDirectory).toHaveBeenCalledOnce();
+});
+
 it('represents ten million children sparsely and reads only the requested pages', async () => {
   const read = vi.fn(async (page) => Array.from({ length: 256 }, (_, i) => file(`/root/n${page * 256 + i}.md`)));
   const model = tree({ source: { total: 10_000_000, pageSize: 256, read } });

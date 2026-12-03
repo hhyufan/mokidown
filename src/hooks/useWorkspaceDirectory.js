@@ -4,7 +4,7 @@ import useNotificationStore from '@store/useNotificationStore';
 import { getDirectoryContents, isSafUri, onDirectoryChanged, startDirectoryWatching, stopDirectoryWatching } from '@utils/tauriApi';
 import { sortDirectoryContents } from '@utils/directoryContents';
 import i18n from '@/i18n';
-import { loadWorkspaceFiles, usesDirectoryIndex } from '@/services/workspaceFiles';
+import { isLocalWorkspaceCreate, loadWorkspaceFiles, usesDirectoryIndex } from '@/services/workspaceFiles';
 
 // Mount once in App. File action consumers must not own native watchers.
 export function useWorkspaceDirectory(isAndroid) {
@@ -45,24 +45,26 @@ export function useWorkspaceDirectory(isAndroid) {
       }
     };
 
-    const unlisten = onDirectoryChanged(({ dir }) => {
-      if (disposed || dir !== currentDir) return;
+    const unlisten = onDirectoryChanged((change) => {
+      if (disposed || change.dir !== currentDir || isLocalWorkspaceCreate(change)) return;
       revision += 1;
       clearTimeout(timer);
       timer = setTimeout(refresh, 300);
-    }).catch((error) => { report(error); return () => {}; });
+    }).catch((error) => { report(error); return null; });
 
     // Serialize start/stop across rapid navigation and StrictMode remounts.
     // An old asynchronous stop must never remove a newer watcher for that path.
     transitions.current = transitions.current.then(async () => {
       if (disposed) return;
+      const stopListening = await unlisten;
+      if (disposed || !stopListening) return;
       started = await startDirectoryWatching(currentDir);
     }).catch(report);
 
     return () => {
       disposed = true;
       clearTimeout(timer);
-      void unlisten.then((stopListening) => stopListening())
+      void unlisten.then((stopListening) => stopListening?.())
         .catch((error) => console.warn('[workspace] Failed to unsubscribe directory events:', error));
       transitions.current = transitions.current.then(() => {
         if (started) return stopDirectoryWatching(currentDir);

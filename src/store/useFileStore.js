@@ -58,6 +58,7 @@ const useFileStore = create(
       dirHistory: [],
       historyIndex: -1,
       files: [],
+      createdFiles: [],
       directoryIndex: null,
       directoryLoading: false,
       directoryError: '',
@@ -77,6 +78,7 @@ const useFileStore = create(
           const newHistory = [...state.dirHistory.slice(0, state.historyIndex + 1), dir];
           return {
             currentDir: dir,
+            createdFiles: state.currentDir === dir ? state.createdFiles : [],
             dirHistory: newHistory,
             historyIndex: newHistory.length - 1,
           };
@@ -90,6 +92,7 @@ const useFileStore = create(
           return {
             historyIndex: newIndex,
             currentDir: state.dirHistory[newIndex],
+            createdFiles: [],
           };
         }),
 
@@ -100,6 +103,7 @@ const useFileStore = create(
           return {
             historyIndex: newIndex,
             currentDir: state.dirHistory[newIndex],
+            createdFiles: [],
           };
         }),
 
@@ -119,6 +123,7 @@ const useFileStore = create(
         set({
           currentDir: '',
           files: [],
+          createdFiles: [],
           directoryIndex: null,
           directoryLoading: false,
           directoryError: '',
@@ -127,7 +132,7 @@ const useFileStore = create(
         }),
 
       /** ?????????????????? */
-      setFiles: (files) => set({ files, directoryIndex: null, directoryLoading: false, directoryError: '' }),
+      setFiles: (files) => set({ files, createdFiles: [], directoryIndex: null, directoryLoading: false, directoryError: '' }),
 
       /**
        * 追加最近文件时，只重排当前用户自己的列表，其他账号数据保持原样。

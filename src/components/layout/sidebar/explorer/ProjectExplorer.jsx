@@ -22,6 +22,8 @@ import ExplorerNavigation from './ExplorerNavigation';
 import ExplorerEntryIcon from './ExplorerEntryIcon';
 import useExplorerSearch from '@hooks/useExplorerSearch';
 import ExplorerMatchName from './ExplorerMatchName';
+import PluginBadge from '@components/ui/PluginBadge';
+import usePluginDirectoryPresentation from '@hooks/usePluginDirectoryPresentation';
 import './project-explorer.scss';
 
 export default function ProjectExplorer() {
@@ -29,6 +31,7 @@ export default function ProjectExplorer() {
   const currentDir = useFileStore((state) => state.currentDir);
   const snapshot = useFileStore((state) => state.directoryIndex);
   const files = useFileStore((state) => state.files);
+  const createdFiles = useFileStore((state) => state.createdFiles);
   const loading = useFileStore((state) => state.directoryLoading);
   const error = useFileStore((state) => state.directoryError);
   const sortBy = useFileStore((state) => state.sortBy);
@@ -108,9 +111,11 @@ export default function ProjectExplorer() {
     previousRows.current = null;
   }, [model, revision, loading]);
   const snapshotId = snapshot?.id;
+  const { providers, entries: presentedFiles, pending: presentationPending } = usePluginDirectoryPresentation(currentDir, files, snapshotId, loading);
   const latestSnapshot = useRef(snapshot);
   latestSnapshot.current = snapshot;
-  const items = useMemo(() => snapshotId ? [] : sortDirectoryContents(files, { sortBy, sortOrder }), [snapshotId, files, sortBy, sortOrder]);
+  const items = useMemo(() => snapshotId && !presentedFiles ? [] : sortDirectoryContents(presentedFiles ?? files, { sortBy, sortOrder }),
+    [snapshotId, presentedFiles, files, sortBy, sortOrder]);
 
   useEffect(() => () => {
     activeController.current?.dispose();
@@ -121,16 +126,20 @@ export default function ProjectExplorer() {
     if (!currentDir) { activeController.current?.dispose(); activeController.current = null; setModel(null); return undefined; }
     // Keep the old viewport resident while the new snapshot and its first page
     // load. Publishing an empty/loading tree here causes visible flashes.
-    if (loading) return undefined;
+    if (loading || presentationPending) return undefined;
+    const previousRoot = activeController.current?.root;
+    const sameRoot = previousRoot?.file.path === currentDir;
     let cancelled = false;
     const name = isSafUri(currentDir) ? safDisplayName(currentDir)
       : currentDir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || currentDir;
     const controller = new ProjectTreeModel({
       root: { path: currentDir, name, is_dir: true }, items,
-      source: projectRootSource(latestSnapshot.current), loading,
-      openDirectory: projectDirectoryProvider({ sortBy, sortOrder }),
+      source: presentedFiles ? null : projectRootSource(latestSnapshot.current), loading,
+      openDirectory: projectDirectoryProvider({ sortBy, sortOrder, providers }),
       onChange: () => { if (activeController.current === controller) setRevision((value) => value + 1); },
     });
+    controller.presentationProviders = providers;
+    controller.presentedFiles = presentedFiles;
     const navigation = parentNavigation.current;
     void (async () => {
       if (!controller.root.source) controller.root.items = await inspectProjectChildren(items, () => !cancelled);
@@ -144,6 +153,19 @@ export default function ProjectExplorer() {
           if (child?.loading) await child.ready;
           nextSelected = row.file;
         }
+      } else if (sameRoot) {
+        if (!previousRoot.expanded) controller.collapse(controller.root);
+        const restoreExpanded = async (branches, ancestors = []) => {
+          for (const branch of branches) {
+            if (cancelled) return;
+            const position = await controller.reveal({ ...branch.file, ancestors }, () => !cancelled);
+            if (position == null || cancelled) continue;
+            const expanded = controller.toggle(controller.get(position));
+            if (expanded?.loading) await expanded.ready;
+            if (expanded && !expanded.error) await restoreExpanded(branch.branches, [...ancestors, branch.file.path]);
+          }
+        };
+        await restoreExpanded(previousRoot.branches);
       }
       const visibleRows = Math.ceil((canvas.current?.clientHeight || 640) / 32) + 50;
       await controller.preload(0, visibleRows);
@@ -161,15 +183,28 @@ export default function ProjectExplorer() {
       }
       parentNavigation.current = null;
       activeController.current = controller;
-      setModel(controller); setSelected(nextSelected); setScrollTarget({ index: 0 }); setExpanding(false);
+      setModel(controller);
+      if (previous?.root.file.path !== currentDir) {
+        setSelected(nextSelected);
+        setScrollTarget({ index: 0 });
+      }
+      setExpanding(false);
       previous?.dispose();
     })().catch((failure) => {
       if (!cancelled) { setCreateError(String(failure)); controller.dispose(); }
     });
     return () => { cancelled = true; if (activeController.current !== controller) controller.dispose(); };
-  }, [currentDir, snapshotId, items, loading, sortBy, sortOrder]);
+  }, [currentDir, snapshotId, items, loading, sortBy, sortOrder, presentedFiles, providers, presentationPending]);
 
-  const ready = !loading && model?.root.file.path === currentDir && model?.root.source?.id === snapshotId;
+  const presentationReady = !presentationPending && model?.presentationProviders === providers &&
+    (!providers.length || model?.presentedFiles === presentedFiles);
+  const displayModel = !presentationPending && (!providers.length || model?.presentationProviders === providers);
+  const ready = !loading && presentationReady && model?.root.file.path === currentDir && model?.root.source?.id === (presentedFiles ? undefined : snapshotId);
+  useLayoutEffect(() => {
+    if (model?.root.file.path === currentDir && model.presentationProviders === providers) {
+      model.setAddedFiles(model.root, createdFiles.filter((file) => file.presentationProviders === providers));
+    }
+  }, [model, currentDir, createdFiles, providers]);
   useEffect(() => { setCreating(false); setCreateError(''); setCreationFolder(null); setCreationParent(null); }, [currentDir]);
   useLayoutEffect(() => {
     const collapsed = Boolean(model && !model.root.expanded);
@@ -226,7 +261,7 @@ export default function ProjectExplorer() {
       rememberRows(); model.toggle(row);
     } else openFileFromPath(row.file.path, row.file.name);
   };
-  const search = useExplorerSearch({ root: loading ? '' : currentDir, recursive: true, version: snapshotId || files,
+  const search = useExplorerSearch({ root: loading || presentationPending ? '' : currentDir, recursive: true, version: snapshotId || files, providers,
     onMatch: async (file, isCurrent) => {
       if (!model || model.disposed) return;
       rememberRows();
@@ -258,10 +293,16 @@ export default function ProjectExplorer() {
       if (result?.ok) {
         model.cancelDraft({ restore: false });
         setCreating(false);
-        if (parent.path !== currentDir && !model.disposed) {
-          await model.refreshDirectory(parent);
-          const created = { path: result.path, name: fileName, is_dir: false,
-            ancestors: [...(parent.ancestors || []), parent.path] };
+        if (result.entry) {
+          const created = { ...result.entry, ancestors: parent.path === currentDir ? [] : [...(parent.ancestors || []), parent.path] };
+          const positionOfParent = await model.reveal(parent);
+          if (positionOfParent == null || model.disposed) return;
+          const node = model.get(positionOfParent)?.node;
+          if (!node) return;
+          const added = parent.path === currentDir
+            ? useFileStore.getState().createdFiles.filter((file) => file.presentationProviders === model.presentationProviders)
+            : [...node.addedFiles, created];
+          model.setAddedFiles(node, added);
           const position = await model.reveal(created);
           if (position != null && !model.disposed) { setSelected(created); setScrollTarget({ index: position, path: created.path }); }
         }
@@ -291,8 +332,8 @@ export default function ProjectExplorer() {
     {error && <div className="file-tree__status" role="alert">{error}</div>}
     <div className="project-tree__body" aria-busy={!ready}>
     <div className="project-tree__canvas" ref={canvas} inert={!ready ? '' : undefined}>
-    {model && !model.disposed && <VirtualFileList
-      resetKey={model}
+    {displayModel && model && !model.disposed && <VirtualFileList
+      resetKey={model.root.file.path}
       currentFilePath={creating ? '' : activeTabId}
       scrollTarget={scrollTarget}
       role="tree"
@@ -332,16 +373,17 @@ export default function ProjectExplorer() {
         // A denied folder also has total === 0 (never assigned); it must keep its
         // arrow, otherwise collapsing hides the red error arrow entirely.
         const empty = file.is_dir && !failed && row.depth > 0 && model.draft?.node !== node
-          && (node ? !node.loading && node.error === '' && node.total === 0 : state === 'empty');
+          && (node ? !node.loading && node.error === '' && !node.total && !node.addedFiles.length : state === 'empty');
         const name = <span className="project-tree__name"><ExplorerMatchName name={file.name} search={search} /></span>;
-        return <div key={file.path} style={{ position: 'absolute', top: style.top, left: 0, width: '100%' }}>
+        return <div key={file.path} data-fit-viewport={file.pluginBadge ? 'true' : undefined}
+          style={{ position: 'absolute', top: style.top, left: 0, width: '100%' }}>
           <div
           role="treeitem"
           tabIndex={0}
           aria-label={file.name}
           aria-level={row.depth + 1}
           aria-posinset={row.parent ? row.index + 1 : 1}
-          aria-setsize={row.parent?.total || 1}
+          aria-setsize={row.parent ? row.parent.total + row.parent.addedFiles.length : 1}
           aria-expanded={file.is_dir ? expanded : undefined}
           aria-busy={node?.loading || undefined}
           data-path={file.path}
@@ -374,6 +416,7 @@ export default function ProjectExplorer() {
             : <span className="project-tree__toggle-space" />}
           <span className="project-tree__icon"><ExplorerEntryIcon file={file} expanded={expanded && !empty} defer={deferDetails} /></span>
           {name}
+          <PluginBadge badge={file.pluginBadge} variant="status" />
           {row.parent && <ExplorerDeleteButton file={file} defer={deferDetails} onClick={requestDeletion} />}
         </div></div>;
       }}

@@ -30,7 +30,7 @@ export class ProjectTreeModel {
 
   node(file, parent, index) {
     return { file, parent, index, id: ++this.serial, depth: parent ? parent.depth + 1 : 0,
-      expanded: false, branches: [], total: 0, size: 1, loading: false, error: '', disposed: false, source: null, items: null };
+      expanded: false, branches: [], total: 0, addedFiles: [], size: 1, loading: false, error: '', disposed: false, source: null, items: null };
   }
 
   key(node, page) { return `${node.id}:${page}`; }
@@ -47,7 +47,7 @@ export class ProjectTreeModel {
   recount(node) {
     while (node) {
       node.size = 1 + (node.expanded ? (node.error ? 1 : node.loading ? 0
-        : node.total + node.branches.reduce((sum, child) => sum + child.size - 1, 0) + (this.draft?.node === node ? 1 : 0)) : 0);
+        : node.total + node.addedFiles.length + node.branches.reduce((sum, child) => sum + child.size - 1, 0) + (this.draft?.node === node ? 1 : 0)) : 0);
       node = node.parent;
     }
   }
@@ -62,7 +62,8 @@ export class ProjectTreeModel {
 
   directRow(parent, index) {
     const page = Math.floor(index / (parent.source?.pageSize || 256));
-    const file = parent.items ? parent.items[index] : this.pages.get(this.key(parent, page))?.rows[index % parent.source.pageSize];
+    const file = index >= parent.total ? parent.addedFiles[index - parent.total]
+      : parent.items ? parent.items[index] : this.pages.get(this.key(parent, page))?.rows[index % parent.source.pageSize];
     return { file, parent, index, depth: parent.depth + 1, node: null };
   }
 
@@ -70,7 +71,7 @@ export class ProjectTreeModel {
     if (position < 0 || position >= node.size) return null;
     if (position === 0) return { file: node.file, node, parent: node.parent, index: node.index, depth: node.depth };
     if (this.draft?.node === node && position === node.size - 1) return { draft: true, node, depth: node.depth + 1 };
-    if (node.loading || node.error || !node.total) return { status: node.loading ? 'loading' : node.error ? 'error' : 'empty', node, depth: node.depth + 1 };
+    if (node.loading || node.error || !(node.total || node.addedFiles.length)) return { status: node.loading ? 'loading' : node.error ? 'error' : 'empty', node, depth: node.depth + 1 };
     let offset = position - 1;
     let cursor = 0;
     for (const child of node.branches) {
@@ -197,6 +198,8 @@ export class ProjectTreeModel {
     if (node.loading) await node.ready;
     if (node.error) throw new Error(node.error);
     const key = explorerPathKey(path);
+    const extra = node.addedFiles.findIndex((item) => explorerPathKey(item.path) === key);
+    if (extra !== -1) return this.directRow(node, node.total + extra);
     const index = node.items ? node.items.findIndex((item) => explorerPathKey(item.path) === key) : await node.source.locate(path);
     if (index == null || index < 0 || this.disposed || node.disposed) return null;
     if (!node.items) {
@@ -211,6 +214,23 @@ export class ProjectTreeModel {
     }
     const expanded = node.branches.find((item) => item.index === index);
     return expanded ? this.get(0, expanded) : this.directRow(node, index);
+  }
+
+  setAddedFiles(node, files) {
+    if (this.disposed || node.disposed) return;
+    if (node.items && files.length) {
+      const paths = new Set(node.items.map((item) => explorerPathKey(item.path)));
+      files = files.filter((file) => !paths.has(explorerPathKey(file.path)));
+    }
+    if (node.addedFiles.length === files.length && files.every((file, index) => node.addedFiles[index] === file)) return;
+    node.addedFiles = files;
+    if (files.length) {
+      const key = explorerPathKey(node.file.path);
+      this.empties.delete(key);
+      this.directoryStates.set(key, 'readable');
+    }
+    this.recount(node);
+    this.changed();
   }
 
   async reveal(file, isCurrent = () => true) {
@@ -305,7 +325,7 @@ export class ProjectTreeModel {
     const needed = new Map();
     for (let index = start; index < Math.min(end, this.count); index++) {
       const row = this.get(index);
-      if (!row?.parent?.source || row.parent.items || row.status) continue;
+      if (!row?.parent?.source || row.parent.items || row.status || row.index >= row.parent.total) continue;
       const node = row.parent, page = Math.floor(row.index / node.source.pageSize);
       needed.set(this.key(node, page), { node, page });
     }
@@ -364,7 +384,7 @@ export class ProjectTreeModel {
     if (this.disposed) return;
     const wanted = new Map();
     const add = (row) => {
-      if (!row?.parent?.source || row.parent.items || row.status) return;
+      if (!row?.parent?.source || row.parent.items || row.status || row.index >= row.parent.total) return;
       const node = row.parent;
       const page = Math.floor(row.index / node.source.pageSize);
       const key = this.key(node, page);

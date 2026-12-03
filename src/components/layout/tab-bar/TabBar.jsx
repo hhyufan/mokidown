@@ -34,6 +34,7 @@ import { consoleAvailable, outputToolsAvailable, terminalSupported } from '@util
 import { cn } from '@utils/classNames';
 import { isImeComposing } from '@utils/keyboard';
 import useActiveTabHasDye from '@hooks/useActiveTabHasDye';
+import usePluginContributions, { findCustomEditorForTab } from '@store/usePluginContributions';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
 import './tabbar.scss';
 import '@/assets/styles/rename-input.scss';
@@ -260,8 +261,12 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
   const noteLegendOpen = useEditorStore((state) => state.noteLegendOpen);
   const toggleNoteLegend = useEditorStore((state) => state.toggleNoteLegend);
   const hasNoteDye = useActiveTabHasDye();
+  const pluginCustomEditors = usePluginContributions((state) => state.customEditors);
   const canSplit =
-    !activeTab?.builtin && !activeTab?.image && /^(md|markdown|mdx|mgtree|html?|xhtml|svg)$/i.test(activeTab?.ext || '');
+    !activeTab?.builtin && !activeTab?.image && (
+      /^(md|markdown|mdx|mgtree|html?|xhtml|svg)$/i.test(activeTab?.ext || '') ||
+      Boolean(findCustomEditorForTab(activeTab, pluginCustomEditors))
+    );
   const canShowConsole = consoleAvailable(viewMode, activeTab);
   const terminalEnabled = terminalSupported();
   const consoleLabel = t(terminalEnabled ? 'terminal.title' : 'tabbar.console');
@@ -447,7 +452,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
                   ) : tab.builtin === 'settings' ? (
                     <SettingOutlined aria-hidden="true" />
                   ) : (
-                    <FileTypeIcon extension={tab.ext} fileName={tab.name} size={16} />
+                    <FileTypeIcon extension={tab.ext} fileName={tab.name} filePath={tab.path} size={16} />
                   )}
                 </span>
 

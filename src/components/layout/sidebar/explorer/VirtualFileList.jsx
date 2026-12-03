@@ -5,7 +5,7 @@ import SidebarFileTooltips from '../SidebarFileTooltips';
 import './virtual-file-list.scss';
 import CurrentFileIndicator from './CurrentFileIndicator';
 
-export default function VirtualFileList({ count, renderRow, onRangeChange, isRowReady, pinnedIndex = -1, dataVersion, role = 'list', ariaLabel, scrollTarget, resetKey, footer = null, currentFilePath = '' }) {
+export default function VirtualFileList({ count, renderRow, onRangeChange, isRowReady, pinnedIndex = -1, dataVersion, role = 'list', ariaLabel, scrollTarget, resetKey, footer = null, revealFooter = false, currentFilePath = '' }) {
   const element = useRef(null);
   const viewportLayer = useRef(null);
   const rowLayer = useRef(null);
@@ -88,6 +88,10 @@ export default function VirtualFileList({ count, renderRow, onRangeChange, isRow
   }, [scrollTarget, moveTo, viewport]);
 
   useLayoutEffect(() => {
+    if (revealFooter && footerHeight) moveTo(windowState.logicalMax);
+  }, [revealFooter, footerHeight, windowState.logicalMax, moveTo]);
+
+  useLayoutEffect(() => {
     const node = element.current;
     if (rowLayer.current.hasAttribute('inert')) return;
     const previous = widthScope.current;
@@ -96,7 +100,7 @@ export default function VirtualFileList({ count, renderRow, onRangeChange, isRow
     // Remove the inherited content minimum for measurement, otherwise the old
     // spacer width measures itself forever after its wide children collapse.
     const entries = [...rowLayer.current.children].map((wrapper) => wrapper.firstElementChild)
-      .filter((row) => row && !row.querySelector('input, textarea'));
+      .filter((row) => row && !row.hasAttribute('data-fit-viewport') && !row.querySelector('input, textarea'));
     const styles = entries.map((row) => ({ row, minimum: row.style.minWidth, width: row.style.width }));
     for (const { row } of styles) { row.style.minWidth = '0'; row.style.width = 'max-content'; }
     const measured = entries.reduce((maximum, row) => Math.max(maximum, row.offsetWidth, row.scrollWidth), 0);
@@ -251,7 +255,7 @@ export default function VirtualFileList({ count, renderRow, onRangeChange, isRow
           </div>
         </div>
         {footer && (
-          <div className="file-tree__footer" style={{ position: 'absolute', top: count * FILE_ROW_HEIGHT, left: 0, right: 0, height: FILE_ROW_HEIGHT }}>
+          <div className="file-tree__footer" style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: FILE_ROW_HEIGHT }}>
             {footer}
           </div>
         )}

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { getMaterialIcons, loadMaterialIcons } from '@utils/materialIcons';
 import { getFileIconUrl } from '@utils/fileIcons';
+import usePluginContributions from '@store/usePluginContributions';
+import { matchPluginFileIcon } from '@utils/pluginFileIcons';
+import { cn } from '@utils/classNames';
 import FolderTypeIcon from './FolderTypeIcon';
 
 const EXTENSION_ALIASES = {
@@ -121,8 +124,22 @@ function MaterialFileTypeIcon(props) {
 }
 
 function FileTypeIcon(props) {
+  const pluginFileIcons = usePluginContributions((state) => state.fileIcons);
   if (props.isFolder) {
     return <FolderTypeIcon {...props} fallback={<MaterialFileTypeIcon {...props} />} />;
+  }
+
+  const pluginIcon = matchPluginFileIcon(pluginFileIcons, props);
+  if (pluginIcon) {
+    const size = props.size || 16;
+    return (
+      <span
+        className={cn('moki-plugin-file-icon', props.className)}
+        style={{ width: size, height: size }}
+        aria-hidden="true"
+        dangerouslySetInnerHTML={{ __html: pluginIcon.svg }}
+      />
+    );
   }
 
   // 官方完整映射（fileNames + fileExtensions）优先，覆盖第三方包里的裁剪表。

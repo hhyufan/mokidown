@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { getFolderIconUrl } from '@utils/folderIcons';
 import { loadMaterialIcons } from '@utils/materialIcons';
+import usePluginContributions from '@store/usePluginContributions';
+import { sanitizePluginSvg } from '@/services/pluginSvg';
+import { NAIV5_FILE_ICON_SVG } from '../../../plugins/examples/novelaiv5-prompt/src/icon.mjs';
+import novelaiManifest from '../../../plugins/examples/novelaiv5-prompt/manifest.json';
 import FileTypeIcon from './FileTypeIcon';
 
 globalThis.React = React;
@@ -20,7 +24,7 @@ vi.mock('@utils/materialIcons', () => {
   };
 });
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); usePluginContributions.setState({ fileIcons: [] }); vi.clearAllMocks(); });
 
 describe('folder icon integration', () => {
   it('resolves distinct named icons and the upstream cloned assets', () => {
@@ -129,4 +133,26 @@ describe('folder icon integration', () => {
     rerender(<FileTypeIcon fileName="notes.mgtree" />);
     expect(container.querySelector('svg')).toHaveAttribute('data-tree-icon', 'true');
   });
+
+  it('renders the NovelAI prompt document icon with the same pen nib as the plugin brand', () => {
+    actFallback(() => {
+      usePluginContributions.getState().addFileIcon('community.novelaiv5.prompt', {
+        id: 'novelaiv5.icon',
+        extensions: ['naiv5'],
+        paths: [],
+        svg: sanitizePluginSvg(NAIV5_FILE_ICON_SVG),
+      });
+    });
+    const { container } = render(<FileTypeIcon fileName="cyberpunk.naiv5" size={18} />);
+    const wrap = container.querySelector('.moki-plugin-file-icon');
+    expect(wrap).toBeInTheDocument();
+    expect(wrap).toHaveStyle({ width: '18px', height: '18px' });
+    expect(wrap.querySelector('path[fill="#5b5ce6"]')).toBeInTheDocument();
+    expect(wrap.querySelector('path[fill="#c4b5fd"]')).toBeInTheDocument();
+    expect(wrap.querySelector('path[stroke="#f3f1ff"]')).toBeInTheDocument();
+    const brandIcon = new DOMParser().parseFromString(novelaiManifest.iconSvg, 'image/svg+xml');
+    expect(wrap.querySelector('path[fill="#F5F3C2"]')).toHaveAttribute('d', brandIcon.querySelector('path').getAttribute('d'));
+  });
 });
+
+function actFallback(fn) { fn(); }

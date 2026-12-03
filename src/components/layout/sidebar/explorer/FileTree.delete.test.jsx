@@ -2,14 +2,18 @@ import * as React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import FileTree from './FileTree';
+import ProjectExplorer from './ProjectExplorer';
 import useFileStore from '@store/useFileStore';
 import usePluginContributions from '@store/usePluginContributions';
-import { deleteFile, readDirectoryPage } from '@utils/tauriApi';
+import useExtensionStore from '@store/useExtensionStore';
+import { deleteFile, readDirectoryPage, readFileHead } from '@utils/tauriApi';
+import { finishPluginCommand, registerPluginSender, unregisterPluginSender } from '@utils/pluginBus';
 import { confirm } from '@tauri-apps/plugin-dialog';
 
 globalThis.React = React;
 const mock = vi.hoisted(() => ({
   loadDirectory: vi.fn(async () => {}),
+  create: vi.fn(async () => ({ ok: true })),
   openFileFromPath: vi.fn(),
   notify: vi.fn(),
 }));
@@ -17,6 +21,7 @@ vi.mock('@hooks/useFileManager', () => ({
   useFileManager: () => ({
     loadDirectory: mock.loadDirectory,
     openFileFromPath: mock.openFileFromPath,
+    createFileInCurrentDir: mock.create,
   }),
 }));
 vi.mock('@components/ui/FileTypeIcon', () => ({ default: () => <span data-rich-icon="true" /> }));
@@ -24,6 +29,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn() }));
 vi.mock('@utils/tauriApi', () => ({
   deleteFile: vi.fn(),
   readDirectoryPage: vi.fn(),
+  readFileHead: vi.fn(),
   closeDirectoryIndex: vi.fn(async () => {}),
   isSafUri: () => false,
   safDisplayName: (path) => path,
@@ -41,7 +47,7 @@ vi.mock('react-i18next', () => ({
 vi.mock('@/i18n', () => ({ default: { t: (key) => key } }));
 beforeEach(() => {
   vi.clearAllMocks();
-  usePluginContributions.setState({ fileBadges: [] });
+  usePluginContributions.setState({ fileBadges: [], filePresentations: [] });
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -59,6 +65,73 @@ beforeEach(() => {
     historyIndex: 0,
   });
   deleteFile.mockResolvedValue({ success: true });
+});
+
+it('displays provider badges and updates the dense file list when a provider changes visibility', async () => {
+  const pluginId = 'test.file-presentation';
+  let hide = false;
+  registerPluginSender(pluginId, (request) => finishPluginCommand(pluginId, {
+    requestId: request.requestId,
+    value: request.args.map(({ header }) => ({
+      hidden: hide && header === 'Restricted',
+      badge: { text: 'R-18**', mark: '18', color: '#ef4444', superscript: '**' },
+    })),
+  }));
+  readFileHead.mockImplementation(async () => new TextEncoder().encode('Restricted'));
+  usePluginContributions.getState().registerFilePresentation(pluginId, { id: 'labels', extensions: ['custom'] });
+  useFileStore.setState({ files: [
+    { path: '/notes/example.custom', name: 'example.custom' },
+    { path: '/notes/test.md', name: 'test.md' },
+  ] });
+  try {
+    const { container } = render(<FileTree />);
+    const badge = await screen.findByRole('img', { name: 'R-18**' });
+    expect(badge).toHaveClass('plugin-badge--file');
+    expect([...badge.querySelectorAll('text')].map((label) => label.textContent)).toEqual(['18', '**']);
+    expect(container.querySelectorAll('[data-path]')).toHaveLength(2);
+    hide = true;
+    act(() => usePluginContributions.getState().refreshFilePresentation(pluginId, 'labels'));
+    expect(container.querySelector('[data-path="/notes/example.custom"]')).toBeNull();
+    await waitFor(() => expect(container.querySelector('[data-path="/notes/test.md"]')).toHaveAttribute('aria-setsize', '1'));
+  } finally {
+    unregisterPluginSender(pluginId);
+  }
+});
+
+it.each([['file list', FileTree], ['project tree', ProjectExplorer]])('never paints raw rows in the %s while the enabled plugin is registering and classifying the directory', async (_mode, Explorer) => {
+  const pluginId = 'test.loading-presentation';
+  const previous = useExtensionStore.getState().installed;
+  const restricted = { path: '/notes/restricted.custom', name: 'restricted.custom' };
+  const plain = { path: '/notes/test.md', name: 'test.md' };
+  useFileStore.setState({ files: [restricted, plain] });
+  useExtensionStore.setState({ installed: [{ enabled: true, package: { id: pluginId, permissions: ['ui.filePresentation'] } }] });
+  readFileHead.mockResolvedValue(new TextEncoder().encode('header'));
+  const send = vi.fn();
+  registerPluginSender(pluginId, send);
+  try {
+    const { container } = render(<Explorer />);
+    expect(container.querySelectorAll('[data-path]')).toHaveLength(0);
+    act(() => usePluginContributions.getState().registerFilePresentation(pluginId, { id: 'labels', extensions: ['custom'] }));
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+    expect(container.querySelectorAll('[data-path]')).toHaveLength(0);
+    const { requestId } = send.mock.calls[0][0];
+    await act(async () => finishPluginCommand(pluginId, { requestId, value: [{ hidden: true }] }));
+    expect(container.querySelector('[data-path="/notes/restricted.custom"]')).toBeNull();
+    await waitFor(() => expect(container.querySelector('[data-path="/notes/test.md"]')).toBeInTheDocument());
+  } finally {
+    unregisterPluginSender(pluginId);
+    useExtensionStore.setState({ installed: previous });
+  }
+});
+
+it('opens the new file draft without reloading or changing the current file rows', () => {
+  const { container } = render(<FileTree />);
+  const existing = container.querySelector('[data-path="/notes/test.md"]');
+  act(() => window.dispatchEvent(new Event('explorer:newFileRequest')));
+  expect(container.querySelector('.file-tree__footer input')).toBeInTheDocument();
+  expect(container.querySelector('[data-path="/notes/test.md"]')).toBe(existing);
+  expect(mock.create).not.toHaveBeenCalled();
+  expect(mock.loadDirectory).not.toHaveBeenCalled();
 });
 afterEach(() => {
   cleanup();
