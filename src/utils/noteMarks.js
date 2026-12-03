@@ -1,10 +1,25 @@
+import i18n from '@/i18n';
 import { normalizeTextColor } from '@utils/color';
 
-export const DEFAULT_NOTE_MARKS = Object.freeze([
-  { color: '#ef4444', label: '重点', shortcut: 'Ctrl+Digit1' },
-  { color: '#f59e0b', label: '难点', shortcut: 'Ctrl+Digit2' },
-  { color: '#3b82f6', label: '易错点', shortcut: 'Ctrl+Digit3' },
-]);
+const DEFAULT_NOTE_MARK_LABEL_KEYS = [
+  'noteMarks.default.important',
+  'noteMarks.default.difficult',
+  'noteMarks.default.mistake',
+];
+
+export const DEFAULT_NOTE_MARKS = Object.freeze(
+  DEFAULT_NOTE_MARK_LABEL_KEYS.map((labelKey, index) => {
+    const mark = {
+      color: ['#ef4444', '#f59e0b', '#3b82f6'][index],
+      get label() {
+        return i18n.t(labelKey);
+      },
+      shortcut: `Ctrl+Digit${index + 1}`,
+    };
+    Object.defineProperty(mark, 'labelKey', { value: labelKey, enumerable: false });
+    return Object.freeze(mark);
+  }),
+);
 
 export function normalizeNoteMarks(value) {
   const source = Array.isArray(value) ? value : [];
