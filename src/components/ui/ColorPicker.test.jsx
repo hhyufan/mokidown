@@ -127,14 +127,46 @@ describe('ColorPicker', () => {
     const button = screen.getByLabelText('colorPicker.pick');
     fireEvent.click(button);
     await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith('start_color_pick', { palette, wallpaper: undefined });
+      expect(invoke).toHaveBeenCalledWith('start_color_pick', {
+        sessionId: expect.any(String), palette, wallpaper: undefined,
+      });
     });
     expect(button).toHaveAttribute('aria-pressed', 'true');
     expect(button).toBeDisabled();
 
-    await act(async () => cancel());
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith('stop_color_pick'));
+    const { sessionId } = vi.mocked(invoke).mock.calls[0][1];
+    await act(async () => cancel({ payload: { sessionId } }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('stop_color_pick', { sessionId }));
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button).toBeEnabled();
+  });
+
+  it('cancels an active native picker on window blur and ignores stale results', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    const listeners = new Map();
+    vi.mocked(listen).mockImplementation(async (name, listener) => {
+      listeners.set(name, listener);
+      return () => listeners.delete(name);
+    });
+    vi.mocked(invoke).mockResolvedValue(undefined);
+    const onChange = vi.fn();
+    render(<ColorPickerPanel onChange={onChange} />);
+    const button = screen.getByLabelText('colorPicker.pick');
+
+    fireEvent.click(button);
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    const oldId = vi.mocked(invoke).mock.calls[0][1].sessionId;
+    fireEvent.blur(window);
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith('stop_color_pick', { sessionId: oldId }));
+    await waitFor(() => expect(button).toBeEnabled());
+
+    fireEvent.click(button);
+    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(3));
+    const currentId = vi.mocked(invoke).mock.calls[2][1].sessionId;
+    await act(async () => listeners.get('color-picker:picked')({ payload: { sessionId: oldId, color: '#ff0000' } }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(button).toBeDisabled();
+    await act(async () => listeners.get('color-picker:picked')({ payload: { sessionId: currentId, color: '#00ff00' } }));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith('#00ff00'));
   });
 });

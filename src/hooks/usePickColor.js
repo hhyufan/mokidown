@@ -15,13 +15,13 @@ function isAbortError(error) {
   return typeof error === 'object' && error !== null && error.name === 'AbortError';
 }
 
-async function pickWithEyeDropper() {
+async function pickWithEyeDropper(signal) {
   if (typeof window === 'undefined' || typeof window.EyeDropper !== 'function') {
     return { status: 'unavailable' };
   }
   try {
-    const result = await new window.EyeDropper().open();
-    if (!result?.sRGBHex) return { status: 'cancelled' };
+    const result = await new window.EyeDropper().open({ signal });
+    if (signal.aborted || !result?.sRGBHex) return { status: 'cancelled' };
     return { status: 'picked', color: result.sRGBHex };
   } catch (error) {
     if (isAbortError(error)) return { status: 'cancelled' };
@@ -44,7 +44,7 @@ function readLoupePalette(style) {
 }
 
 // The loupe samples screen pixels independently from its wallpaper.
-async function readLoupeWallpaper(style) {
+async function readLoupeWallpaper(style, signal) {
   if (!document.body.classList.contains('moki-has-background')) return undefined;
   try {
     const source = style.getPropertyValue('--moki-background-image').trim();
@@ -54,6 +54,7 @@ async function readLoupeWallpaper(style) {
     const image = new Image();
     image.src = JSON.parse(source.slice(4, -1));
     await image.decode();
+    if (signal.aborted) return undefined;
     const scale = Math.min(1, 1024 / Math.max(image.naturalWidth, image.naturalHeight));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
@@ -76,42 +77,43 @@ async function readLoupeWallpaper(style) {
   }
 }
 
-async function runNativeSession(onPreview, settleRef) {
+async function runNativeSession(onPreview, signal) {
+  const sessionId = crypto.randomUUID();
+  const cancelled = { status: 'cancelled' };
+  let settle;
   const settled = new Promise((resolve) => {
-    settleRef.current = resolve;
+    settle = resolve;
   });
+  const abort = () => settle(cancelled);
+  signal.addEventListener('abort', abort, { once: true });
   const unlisten = [];
   let started = false;
   try {
-    unlisten.push(
-      await listen(COLOR_PICK_PREVIEW_EVENT, (event) => {
-        if (event?.payload?.color) onPreview(event.payload.color);
-      }),
-      await listen(COLOR_PICK_PICKED_EVENT, (event) => {
-        if (event?.payload?.color) {
-          settleRef.current?.({ status: 'picked', color: event.payload.color });
+    for (const name of [COLOR_PICK_PREVIEW_EVENT, COLOR_PICK_PICKED_EVENT, COLOR_PICK_CANCELLED_EVENT]) {
+      if (signal.aborted) return cancelled;
+      unlisten.push(await listen(name, ({ payload }) => {
+        if (signal.aborted || payload?.sessionId !== sessionId) return;
+        if (name === COLOR_PICK_PREVIEW_EVENT) {
+          if (payload.color) onPreview(payload.color);
         } else {
-          settleRef.current?.({ status: 'cancelled' });
+          settle(payload.color ? { status: 'picked', color: payload.color } : cancelled);
         }
-      }),
-      await listen(COLOR_PICK_CANCELLED_EVENT, () => {
-        settleRef.current?.({ status: 'cancelled' });
-      }),
-    );
+      }));
+    }
     const style = getComputedStyle(document.documentElement);
     const palette = readLoupePalette(style);
-    const wallpaper = await readLoupeWallpaper(style);
-    if (!settleRef.current) return await settled;
-    await invoke('start_color_pick', { palette, wallpaper });
+    const wallpaper = await Promise.race([readLoupeWallpaper(style, signal), settled]);
+    if (signal.aborted) return cancelled;
+    await invoke('start_color_pick', { sessionId, palette, wallpaper });
     started = true;
     return await settled;
   } catch {
-    return { status: 'unavailable' };
+    return signal.aborted ? cancelled : { status: 'unavailable' };
   } finally {
-    settleRef.current = null;
+    signal.removeEventListener('abort', abort);
     for (const stop of unlisten) stop();
     if (started) {
-      await invoke('stop_color_pick').catch(() => {});
+      await invoke('stop_color_pick', { sessionId }).catch(() => {});
     }
   }
 }
@@ -123,41 +125,46 @@ async function runNativeSession(onPreview, settleRef) {
 export function usePickColor() {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(null);
-  const runningRef = useRef(false);
-  const settleRef = useRef(null);
+  const sessionRef = useRef(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (runningRef.current) {
-        runningRef.current = false;
-        settleRef.current?.({ status: 'cancelled' });
-        settleRef.current = null;
-        if (isTauriRuntime()) {
-          void invoke('stop_color_pick').catch(() => {});
-        }
-      }
+      sessionRef.current?.abort();
     };
   }, []);
 
   const pick = useCallback(async () => {
-    if (runningRef.current) return { status: 'cancelled' };
-    runningRef.current = true;
+    if (sessionRef.current || document.hidden) return { status: 'cancelled' };
+    const controller = new AbortController();
+    const { signal } = controller;
+    sessionRef.current = controller;
+    const cancel = () => controller.abort();
+    const checkVisibility = () => { if (document.hidden) cancel(); };
+    const onKeyDown = (event) => { if (event.key === 'Escape') cancel(); };
+    window.addEventListener('blur', cancel);
+    window.addEventListener('pagehide', cancel);
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('visibilitychange', checkVisibility);
     if (mountedRef.current) {
       setBusy(true);
       setPreview(null);
     }
     try {
-      if (isTauriRuntime()) {
-        return await runNativeSession((color) => {
+      const result = isTauriRuntime()
+        ? await runNativeSession((color) => {
           if (mountedRef.current) setPreview(color);
-        }, settleRef);
-      }
-      return await pickWithEyeDropper();
+        }, signal)
+        : await pickWithEyeDropper(signal);
+      return signal.aborted ? { status: 'cancelled' } : result;
     } finally {
-      runningRef.current = false;
+      window.removeEventListener('blur', cancel);
+      window.removeEventListener('pagehide', cancel);
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('visibilitychange', checkVisibility);
+      sessionRef.current = null;
       if (mountedRef.current) {
         setBusy(false);
         setPreview(null);

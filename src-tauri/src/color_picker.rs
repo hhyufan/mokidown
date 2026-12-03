@@ -2,18 +2,8 @@
 
 use std::sync::Mutex;
 
-use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
-
-pub const COLOR_PICK_PREVIEW_EVENT: &str = "color-picker:preview";
-pub const COLOR_PICK_PICKED_EVENT: &str = "color-picker:picked";
-pub const COLOR_PICK_CANCELLED_EVENT: &str = "color-picker:cancelled";
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ColorPick {
-    pub color: String,
-}
+use serde::Deserialize;
+use tauri::{AppHandle, Manager, WebviewWindow};
 
 #[derive(Clone, Copy, Deserialize)]
 pub struct LoupePalette {
@@ -44,14 +34,20 @@ pub struct LoupeWallpaper {
 
 #[derive(Default)]
 pub struct ColorPickerState {
-    session: Mutex<Option<platform::Session>>,
+    session: Mutex<Option<ActiveSession>>,
+}
+
+struct ActiveSession {
+    id: String,
+    owner: String,
+    native: platform::Session,
 }
 
 impl Drop for ColorPickerState {
     fn drop(&mut self) {
         if let Ok(mut slot) = self.session.lock() {
             if let Some(session) = slot.take() {
-                session.stop();
+                session.native.stop();
             }
         }
     }
@@ -61,19 +57,30 @@ impl Drop for ColorPickerState {
 pub async fn start_color_pick(
     app: AppHandle,
     window: WebviewWindow,
+    session_id: String,
     palette: Option<LoupePalette>,
     wallpaper: Option<LoupeWallpaper>,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        open_session(&app, &window, palette.unwrap_or_default(), wallpaper)
+        open_session(
+            &app,
+            &window,
+            session_id,
+            palette.unwrap_or_default(),
+            wallpaper,
+        )
     })
     .await
     .map_err(|error| format!("colour picker task failed: {error}"))?
 }
 
 #[tauri::command]
-pub async fn stop_color_pick(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || close_session(&app))
+pub async fn stop_color_pick(
+    app: AppHandle,
+    window: WebviewWindow,
+    session_id: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || close_session(&app, window.label(), &session_id))
         .await
         .map_err(|error| format!("colour picker task failed: {error}"))?
 }
@@ -81,6 +88,7 @@ pub async fn stop_color_pick(app: AppHandle) -> Result<(), String> {
 fn open_session(
     app: &AppHandle,
     window: &WebviewWindow,
+    session_id: String,
     palette: LoupePalette,
     wallpaper: Option<LoupeWallpaper>,
 ) -> Result<(), String> {
@@ -90,43 +98,39 @@ fn open_session(
         .lock()
         .map_err(|_| "the colour picker state is poisoned".to_string())?;
 
-    if let Some(session) = slot.take() {
-        if !session.is_finished() {
-            *slot = Some(session);
-            return Ok(());
-        }
-        session.stop();
+    if slot
+        .as_ref()
+        .is_some_and(|session| !session.native.is_finished())
+    {
+        return Err("another colour picker is already open".into());
     }
 
-    *slot = Some(platform::start(app, window, palette, wallpaper)?);
+    let native = platform::start(app, window, &session_id, palette, wallpaper)?;
+    *slot = Some(ActiveSession {
+        id: session_id,
+        owner: window.label().into(),
+        native,
+    });
     Ok(())
 }
 
-fn close_session(app: &AppHandle) -> Result<(), String> {
+fn close_session(app: &AppHandle, owner: &str, session_id: &str) -> Result<(), String> {
     let state = app.state::<ColorPickerState>();
     let mut slot = state
         .session
         .lock()
         .map_err(|_| "the colour picker state is poisoned".to_string())?;
 
-    let Some(session) = slot.take() else {
-        return Ok(());
-    };
-
-    let live = !session.is_finished();
-    session.stop();
-
-    if live {
-        emit(app, COLOR_PICK_CANCELLED_EVENT, ());
+    if slot
+        .as_ref()
+        .is_some_and(|session| session.owner == owner && session.id == session_id)
+    {
+        if let Some(session) = slot.take() {
+            session.native.stop();
+        }
     }
 
     Ok(())
-}
-
-fn emit(app: &AppHandle, event: &str, payload: impl Serialize + Clone) {
-    if let Err(error) = app.emit(event, payload) {
-        log::warn!("Failed to emit the colour-picker event {event}: {error}");
-    }
 }
 
 #[cfg(windows)]
@@ -140,7 +144,7 @@ mod platform {
     use std::time::{Duration, Instant};
 
     use base64::{engine::general_purpose::STANDARD, Engine as _};
-    use tauri::{AppHandle, WebviewWindow};
+    use tauri::{AppHandle, Emitter, WebviewWindow};
     use windows::core::w;
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
     use windows::Win32::Graphics::Gdi::{
@@ -154,23 +158,20 @@ mod platform {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_ESCAPE};
     use windows::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect,
-        GetCursorPos, GetMessageW, IsIconic, IsWindowVisible, KillTimer, PostThreadMessageW,
-        RegisterClassW, SetTimer, SetWindowDisplayAffinity, SetWindowsHookExW, ShowWindow,
-        UnhookWindowsHookEx, UnregisterClassW, UpdateLayeredWindow, CS_HREDRAW, CS_VREDRAW,
-        HTTRANSPARENT, MSG, MSLLHOOKSTRUCT, SW_SHOWNOACTIVATE, ULW_ALPHA, WDA_EXCLUDEFROMCAPTURE,
-        WH_MOUSE_LL, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCHITTEST, WM_QUIT, WM_RBUTTONDOWN, WM_TIMER,
-        WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_EX_TRANSPARENT, WS_POPUP,
+        GetCursorPos, GetForegroundWindow, GetMessageW, IsIconic, IsWindowVisible, KillTimer,
+        PostThreadMessageW, RegisterClassW, SetTimer, SetWindowDisplayAffinity, SetWindowsHookExW,
+        ShowWindow, UnhookWindowsHookEx, UnregisterClassW, UpdateLayeredWindow, CS_HREDRAW,
+        CS_VREDRAW, HTTRANSPARENT, MSG, MSLLHOOKSTRUCT, SW_SHOWNOACTIVATE, ULW_ALPHA,
+        WDA_EXCLUDEFROMCAPTURE, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_NCHITTEST, WM_QUIT,
+        WM_RBUTTONDOWN, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+        WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     };
 
-    use super::{
-        emit, ColorPick, LoupePalette, LoupeWallpaper, COLOR_PICK_CANCELLED_EVENT,
-        COLOR_PICK_PICKED_EVENT, COLOR_PICK_PREVIEW_EVENT,
-    };
+    use super::{LoupePalette, LoupeWallpaper};
 
     const PREVIEW_INTERVAL: Duration = Duration::from_millis(16);
     const MAGNIFIER_INTERVAL: Duration = Duration::from_millis(12);
-    const ESCAPE_TICK_MS: u32 = 33;
+    const CANCEL_TICK_MS: u32 = 33;
 
     const GRID_CELLS: i32 = 13;
     const GRID_HALF: i32 = GRID_CELLS / 2;
@@ -291,10 +292,12 @@ mod platform {
         }
 
         pub fn stop(self) {
-            if let Err(error) =
-                unsafe { PostThreadMessageW(self.thread_id, WM_QUIT, WPARAM(0), LPARAM(0)) }
-            {
-                log::warn!("Failed to stop the colour-picker thread: {error}");
+            if !self.is_finished() {
+                if let Err(error) =
+                    unsafe { PostThreadMessageW(self.thread_id, WM_QUIT, WPARAM(0), LPARAM(0)) }
+                {
+                    log::warn!("Failed to stop the colour-picker thread: {error}");
+                }
             }
             let _ = self.thread.join();
         }
@@ -302,6 +305,7 @@ mod platform {
 
     struct HookSession {
         dc: isize,
+        owner: isize,
         outcomes: Sender<Outcome>,
         thread_id: u32,
     }
@@ -951,26 +955,27 @@ mod platform {
     pub fn start(
         app: &AppHandle,
         window: &WebviewWindow,
+        session_id: &str,
         palette: LoupePalette,
         wallpaper: Option<LoupeWallpaper>,
     ) -> Result<Session, String> {
         let (outcomes, receiver) = mpsc::channel::<Outcome>();
         let (ready, readiness) = mpsc::channel::<Result<u32, String>>();
-        let wallpaper = wallpaper.and_then(|image| {
-            let owner = window.hwnd().ok()?.0 as isize;
-            Wallpaper::decode(owner, image)
-        });
+        let owner = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
+        let wallpaper = wallpaper.and_then(|image| Wallpaper::decode(owner, image));
 
         let emitter_app = app.clone();
+        let owner_label = window.label().to_string();
+        let session_id = session_id.to_string();
         let emitter = thread::Builder::new()
             .name("color-pick-emit".to_string())
-            .spawn(move || emit_loop(&emitter_app, receiver))
+            .spawn(move || emit_loop(&emitter_app, &owner_label, &session_id, receiver))
             .map_err(|error| format!("could not start the colour-picker emitter: {error}"))?;
 
         let hook_outcomes = outcomes.clone();
         let thread = thread::Builder::new()
             .name("color-pick-hook".to_string())
-            .spawn(move || run(hook_outcomes, ready, emitter, palette, wallpaper))
+            .spawn(move || run(hook_outcomes, ready, emitter, owner, palette, wallpaper))
             .map_err(|error| format!("could not start the mouse hook: {error}"))?;
 
         match readiness.recv() {
@@ -988,10 +993,20 @@ mod platform {
         }
     }
 
+    fn owner_is_active(owner: isize) -> bool {
+        let window = HWND(owner as *mut c_void);
+        unsafe {
+            GetForegroundWindow() == window
+                && IsWindowVisible(window).as_bool()
+                && !IsIconic(window).as_bool()
+        }
+    }
+
     fn run(
         outcomes: Sender<Outcome>,
         ready: Sender<Result<u32, String>>,
         emitter: JoinHandle<()>,
+        owner: isize,
         palette: LoupePalette,
         wallpaper: Option<Wallpaper>,
     ) {
@@ -1001,12 +1016,17 @@ mod platform {
             return;
         }
 
-        let mut magnifier = MagnifierWindow::create(dc, palette, wallpaper);
+        let mut magnifier = if owner_is_active(owner) {
+            MagnifierWindow::create(dc, palette, wallpaper)
+        } else {
+            None
+        };
         let thread_id = unsafe { GetCurrentThreadId() };
 
         if let Ok(mut slot) = ACTIVE.lock() {
             *slot = Some(Arc::new(HookSession {
                 dc: dc.0 as isize,
+                owner,
                 outcomes: outcomes.clone(),
                 thread_id,
             }));
@@ -1036,7 +1056,7 @@ mod platform {
             }
         }
 
-        let timer = unsafe { SetTimer(None, 0, ESCAPE_TICK_MS, None) };
+        let timer = unsafe { SetTimer(None, 0, CANCEL_TICK_MS, None) };
         let _ = ready.send(Ok(thread_id));
 
         let mut message = MSG::default();
@@ -1052,12 +1072,8 @@ mod platform {
                         loupe.update(pos.0, pos.1, false);
                     }
                 }
-            } else if message.message == WM_TIMER && escape_pressed() {
-                if let Ok(slot) = ACTIVE.lock() {
-                    if let Some(session) = slot.as_ref() {
-                        let _ = session.outcomes.send(Outcome::Cancelled);
-                    }
-                }
+            } else if message.message == WM_TIMER && (escape_pressed() || !owner_is_active(owner)) {
+                let _ = outcomes.send(Outcome::Cancelled);
                 break;
             } else {
                 unsafe {
@@ -1086,20 +1102,19 @@ mod platform {
         let _ = emitter.join();
     }
 
-    fn emit_loop(app: &AppHandle, receiver: Receiver<Outcome>) {
+    fn emit_loop(app: &AppHandle, owner: &str, session_id: &str, receiver: Receiver<Outcome>) {
         while let Ok(outcome) = receiver.recv() {
-            match outcome {
-                Outcome::Preview(color) => {
-                    emit(app, COLOR_PICK_PREVIEW_EVENT, ColorPick { color });
-                }
-                Outcome::Picked(color) => {
-                    emit(app, COLOR_PICK_PICKED_EVENT, ColorPick { color });
-                    return;
-                }
-                Outcome::Cancelled => {
-                    emit(app, COLOR_PICK_CANCELLED_EVENT, ());
-                    return;
-                }
+            let (event, color) = match outcome {
+                Outcome::Preview(color) => ("color-picker:preview", Some(color)),
+                Outcome::Picked(color) => ("color-picker:picked", Some(color)),
+                Outcome::Cancelled => ("color-picker:cancelled", None),
+            };
+            let payload = serde_json::json!({ "sessionId": session_id, "color": color });
+            if let Err(error) = app.emit_to(owner, event, payload) {
+                log::warn!("Failed to emit the colour-picker event {event}: {error}");
+            }
+            if event != "color-picker:preview" {
+                break;
             }
         }
     }
@@ -1117,6 +1132,11 @@ mod platform {
         let Some(session) = session else {
             return unsafe { CallNextHookEx(None, code, wparam, lparam) };
         };
+        if !owner_is_active(session.owner) {
+            let _ = session.outcomes.send(Outcome::Cancelled);
+            request_exit(session.thread_id);
+            return unsafe { CallNextHookEx(None, code, wparam, lparam) };
+        }
 
         let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
         let point: POINT = info.pt;
@@ -1365,6 +1385,7 @@ mod platform {
     pub fn start(
         _app: &AppHandle,
         _window: &WebviewWindow,
+        _session_id: &str,
         _palette: LoupePalette,
         _wallpaper: Option<LoupeWallpaper>,
     ) -> Result<Session, String> {
