@@ -5,6 +5,7 @@ import useEditorStore from '@store/useEditorStore';
 import { getBuffer, subscribe } from '@utils/editorBuffer';
 import { cancelSearch, searchFiles, isWebPath } from '@utils/tauriApi';
 import { isWebDemo } from '@utils/webDemo';
+import usePluginPresentedFiles from './usePluginPresentedFiles';
 import { contentSearchResults, fileSearchScore, isInSearchRoot, relativeSearchPath, searchPathKey } from '@utils/searchMatching';
 
 export default function useWorkspaceSearch({ open, query, mode, scope, caseSensitive, includeExcluded }) {
@@ -73,5 +74,6 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
     }, 180);
     return () => { disposed = true; clearTimeout(timer); if (taskId) cancelSearch(taskId).catch(() => {}); };
   }, [open, trimmed, mode, effectiveScope, root, caseSensitive, includeExcluded, candidates, revision, bufferRevision]);
-  return { ...state, results: open ? state.results : [], loading: open && state.loading, root, projectRoot, currentDir, effectiveScope };
+  const presentation = usePluginPresentedFiles(state.results, open);
+  return { ...state, results: presentation.files, loading: open && (state.loading || presentation.pending), root, projectRoot, currentDir, effectiveScope };
 }

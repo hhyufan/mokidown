@@ -10,6 +10,7 @@ import {
 } from '@ant-design/icons';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
+import PluginBadge from '@components/ui/PluginBadge';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import useWorkspaceSearch from '@hooks/useWorkspaceSearch';
@@ -347,6 +348,7 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
                     <span className="search-dropdown__filename">
                       <Highlight text={item.name} query={query} caseSensitive={caseSensitive} />
                     </span>
+                    <PluginBadge badge={item.pluginBadge} />
                     {item.modified && (
                       <span className="search-dropdown__dirty" aria-label={t('search.unsaved')} />
                     )}

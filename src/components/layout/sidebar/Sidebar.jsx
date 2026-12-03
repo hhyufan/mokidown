@@ -31,6 +31,8 @@ import WorkspaceChanges from './WorkspaceChanges';
 import ManualFileCompare from './ManualFileCompare';
 
 import FileTypeIcon from '@components/ui/FileTypeIcon';
+import PluginBadge from '@components/ui/PluginBadge';
+import usePluginPresentedFiles from '@hooks/usePluginPresentedFiles';
 import TreeExpansionIcon from '@components/ui/TreeExpansionIcon';
 import AppMark from '@components/ui/AppMark';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
@@ -332,14 +334,13 @@ function RecentList() {
     useFileStore.getState().removeRecentFile(f.path);
   }, []);
 
-  const allFiles = recentFiles;
-  const sortedFiles = allFiles;
+  const { files: sortedFiles, pending } = usePluginPresentedFiles(recentFiles);
 
   return (
     <div className="sidebar__view">
       <RecentToolbar />
       {sortedFiles.length === 0 ? (
-        <MokiStatusEmpty title={t('empty.recent.title')} hint={t('empty.recent.hint')} compact />
+        pending ? null : <MokiStatusEmpty title={t('empty.recent.title')} hint={t('empty.recent.hint')} compact />
       ) : (
         <div className="sidebar__recent-list" ref={listRef}>
           {sortedFiles.map((f) => {
@@ -361,6 +362,7 @@ function RecentList() {
                   <FileTypeIcon extension={f.ext} fileName={f.name} />
                 </span>
                 <span className="sidebar__recent-name">{f.name}</span>
+                <PluginBadge badge={f.pluginBadge} variant="status" />
                 {isBookmarked && (
                   <Tooltip title={t('tabbar.bookmark')} placement="top" mouseEnterDelay={0.3}>
                     <span className="sidebar__recent-bookmark">

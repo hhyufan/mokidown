@@ -3,6 +3,7 @@ import { readFileHead } from '@utils/tauriApi';
 import { getBuffer } from '@utils/editorBuffer';
 import { normalizePluginBadge } from '@utils/pluginBadge';
 import useEditorStore from '@store/useEditorStore';
+import { explorerPathKey } from '@utils/explorerPaths';
 
 const HEADER_BYTES = 4096;
 const BATCH_SIZE = 48;
@@ -10,8 +11,7 @@ const headers = new Map();
 const decodeUtf8 = new TextDecoder();
 const encodeUtf8 = new TextEncoder();
 
-async function readHeader(file, tabs) {
-  const tab = tabs.get(file.path);
+async function readHeader(file, tab) {
   if (tab) {
     const target = new Uint8Array(HEADER_BYTES);
     const { written } = encodeUtf8.encodeInto(getBuffer(tab.id, tab.content || '').slice(0, HEADER_BYTES), target);
@@ -34,7 +34,17 @@ async function readHeader(file, tabs) {
 export async function presentPluginFiles(files, providers, isCurrent = () => true) {
   if (!providers.length) return files;
   const results = [...files];
-  const tabs = new Map(useEditorStore.getState().tabs.map((tab) => [tab.path, tab]));
+  const tabs = useEditorStore.getState().tabs;
+  const byId = new Map(tabs.map((tab) => [tab.id, tab]));
+  const byPath = new Map(tabs.filter((tab) => tab.path).map((tab) => [explorerPathKey(tab.path), tab]));
+  const currentHeaders = new Map();
+  const getHeader = (file) => {
+    const path = explorerPathKey(file.path || '');
+    const key = path || file.tabId;
+    if (!key) return '';
+    if (!currentHeaders.has(key)) currentHeaders.set(key, readHeader(file, byId.get(file.tabId) || byPath.get(path)).catch(() => ''));
+    return currentHeaders.get(key);
+  };
   const providerByExtension = new Map();
   const groups = new Map();
   for (const provider of providers) {
@@ -58,7 +68,7 @@ export async function presentPluginFiles(files, providers, isCurrent = () => tru
       for (let i = 0; i < batch.length && isCurrent(); i += 6) {
         queries.push(...await Promise.all(batch.slice(i, i + 6).map(async ({ file }) => ({
           name: file.name,
-          header: await readHeader(file, tabs).catch(() => ''),
+          header: await getHeader(file),
         }))));
       }
       if (!isCurrent()) return files;

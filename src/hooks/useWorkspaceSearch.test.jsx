@@ -3,10 +3,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import useEditorStore from '@store/useEditorStore';
 import useFileStore from '@store/useFileStore';
 import useConfigStore from '@store/useConfigStore';
+import usePluginContributions from '@store/usePluginContributions';
+import { finishPluginCommand, registerPluginSender, unregisterPluginSender } from '@utils/pluginBus';
 import { setBuffer } from '@utils/editorBuffer';
-import { searchFiles, cancelSearch } from '@utils/tauriApi';
+import { searchFiles, cancelSearch, readFileHead } from '@utils/tauriApi';
 import useWorkspaceSearch from './useWorkspaceSearch';
-vi.mock('@utils/tauriApi', () => ({ searchFiles: vi.fn(), cancelSearch: vi.fn(() => Promise.resolve()) }));
+vi.mock('@utils/tauriApi', () => ({ searchFiles: vi.fn(), readFileHead: vi.fn(), cancelSearch: vi.fn(() => Promise.resolve()) }));
 const args = { open: true, query: 'needle', mode: 'files', scope: 'project', caseSensitive: false, includeExcluded: false };
 beforeEach(() => {
   vi.useFakeTimers(); vi.clearAllMocks();
@@ -17,6 +19,26 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const tick = async () => act(async () => { await vi.advanceTimersByTimeAsync(180); });
+it('applies plugin ratings to global results, including matched content', async () => {
+  const plugin = 'test.search-rating';
+  const secret = { path: 'C:/project/one.naiv5', name: 'one.naiv5', matched_line: 'needle' };
+  const shown = { path: 'C:/project/two.naiv5', name: 'two.naiv5', matched_line: 'needle' };
+  const badge = { text: 'R-15', color: '#f59e0b' };
+  searchFiles.mockResolvedValue({ results: [secret, shown] });
+  readFileHead.mockImplementation(async (path) => new TextEncoder().encode(path === secret.path ? 'hidden' : 'shown'));
+  registerPluginSender(plugin, ({ requestId, args }) => finishPluginCommand(plugin, {
+    requestId, value: args.map(({ header }) => header === 'hidden' ? { hidden: true } : { badge }),
+  }));
+  usePluginContributions.getState().registerFilePresentation(plugin, { id: 'ratings', extensions: ['naiv5'] });
+  try {
+    const { result } = renderHook(() => useWorkspaceSearch({ ...args, mode: 'content' }));
+    await tick();
+    expect(result.current.results).toEqual([{ ...shown, source: 'disk', pluginBadge: badge }]);
+  } finally {
+    act(() => usePluginContributions.getState().clearPlugin(plugin));
+    unregisterPluginSender(plugin);
+  }
+});
 it('keeps project scope independent of folder navigation and supports current-folder scope', async () => {
   const { rerender } = renderHook((props) => useWorkspaceSearch(props), { initialProps: args });
   await tick(); expect(searchFiles.mock.calls[0][0]).toBe('C:/project');
