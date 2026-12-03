@@ -1,0 +1,19 @@
+.monaco-editor .editorPlaceholder,
+.milkdown-editor .moki-first-line-placeholder::before {
+  color: var(--text-dim);
+  pointer-events: none;
+  user-select: none;
+}
+
+.milkdown-editor .moki-first-line-placeholder {
+  position: relative;
+
+  &::before {
+    position: absolute;
+    inset-inline: 0;
+    content: var(--moki-first-line-placeholder);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

@@ -98,6 +98,8 @@ import { toggleMark } from '@milkdown/kit/prose/commands';
 import { closeHistory, isHistoryTransaction, redo, undo } from '@milkdown/kit/prose/history';
 import { InputRule } from '@milkdown/kit/prose/inputrules';
 import { AllSelection, NodeSelection, Plugin, TextSelection } from '@milkdown/kit/prose/state';
+import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
+import { useTranslation } from 'react-i18next';
 import {
   HighlightStyle,
   LanguageDescription,
@@ -232,6 +234,7 @@ import MilkdownTooltips from './MilkdownTooltips';
 import { milkdownMediaEditor, milkdownMediaImageView } from './milkdownMedia';
 import { openEditorLink } from '@utils/editorLinks';
 import './markdown-preview.scss';
+import './editor-first-line-placeholder.scss';
 import {
   milkdownBlockSelection,
   milkdownFenceConfirmation,
@@ -1577,6 +1580,16 @@ function enhanceCodeBlocks(container, { readOnly, mermaidRoots }) {
  * 负责挂载编辑器、向外暴露工具栏操作能力，并把编辑中的 Markdown
  * 通过 `editorBuffer`、脏状态与自动保存节流器同步给应用其余部分。
  */
+const milkdownFirstLinePlaceholder = $prose(() => new Plugin({
+  props: {
+    decorations({ doc }) {
+      const first = doc.firstChild;
+      if (doc.childCount !== 1 || first?.type.name !== 'paragraph' || first.content.size) return null;
+      return DecorationSet.create(doc, [Decoration.node(0, first.nodeSize, { class: 'moki-first-line-placeholder' })]);
+    },
+  },
+}));
+
 function MilkdownInner(
   {
     activeTabId,
@@ -1598,6 +1611,7 @@ function MilkdownInner(
   },
   ref,
 ) {
+  const { t } = useTranslation();
   const isComparison = comparisonSource !== undefined;
   const onDraftChangeRef = useRef(onDraftChange);
   onDraftChangeRef.current = onDraftChange;
@@ -1929,6 +1943,7 @@ function MilkdownInner(
         editor.use(milkdownOutlineHighlight);
       }
       if (!readOnly && !isComparison) {
+        editor.use(milkdownFirstLinePlaceholder);
         editor.use(
           milkdownSharedHistory(activeTabId, () => {
             const store = useEditorStore.getState();
@@ -2712,6 +2727,7 @@ function MilkdownInner(
       style={{
         fontSize: `${fontSize || 14}px`,
         lineHeight: (lineHeight || 24) / (fontSize || 14),
+        '--moki-first-line-placeholder': JSON.stringify(t('editor.firstLinePlaceholder')),
       }}
     >
       <Milkdown />
