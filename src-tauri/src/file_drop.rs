@@ -186,7 +186,11 @@ pub(crate) async fn transfer_dropped_entry(
 }
 
 #[cfg(windows)]
-pub(crate) fn shell_drag(handle: isize, path: &Path) -> Result<bool, String> {
+pub(crate) fn shell_drag(
+    handle: isize,
+    path: &Path,
+    has_custom_preview: bool,
+) -> Result<bool, String> {
     use windows::{
         core::PCWSTR,
         Win32::{
@@ -213,8 +217,10 @@ pub(crate) fn shell_drag(handle: isize, path: &Path) -> Result<bool, String> {
         let object: IDataObject = item
             .BindToHandler(None, &BHID_DataObject)
             .map_err(|error| error.to_string())?;
-        if let Err(error) = hide_shell_thumbnail(&object) {
-            log::debug!("[file drop] Could not hide the system drag thumbnail: {error}");
+        if has_custom_preview {
+            if let Err(error) = hide_shell_thumbnail(&object) {
+                log::debug!("[file drop] Could not hide the system drag thumbnail: {error}");
+            }
         }
         let effect = SHDoDragDrop(
             Some(HWND(handle as *mut _)),

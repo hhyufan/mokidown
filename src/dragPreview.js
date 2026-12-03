@@ -14,17 +14,16 @@ export async function mountDragPreview() {
     currentToken = preview.token;
     const card = createDragPreviewElement(preview);
     document.getElementById('root').replaceChildren(card);
-    await Promise.all([...card.querySelectorAll('img')].map((image) => image.decode().catch(() => {})));
-    await document.fonts?.ready;
-    if (currentToken !== preview.token) return;
+    // A hidden WebView can defer image and font work until the window is shown.
     await invoke('drag_preview_ready', { token: preview.token });
   };
   // Subscribe before bootstrap so a first gesture during warm-up cannot be lost.
   const stop = await listen('reader:preview-update', (event) => { void render(event.payload).catch(console.error); });
   if (import.meta.hot) import.meta.hot.dispose(stop);
-  await Promise.all([
+  void Promise.all([
     document.fonts?.load('12px Poppins'),
     document.fonts?.load('12px Source-HanSan'),
-  ]);
-  await render(await invoke('drag_preview_bootstrap'));
+  ]).catch(() => {});
+  const initial = await invoke('drag_preview_bootstrap');
+  if (currentToken === null) await render(initial);
 }

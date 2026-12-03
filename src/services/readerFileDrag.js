@@ -9,6 +9,7 @@ export function installReaderFileDrag(container, { onMove, onRelease, onEnd, onE
   const outside = ({ x, y }) => x < 0 || y < 0 || x >= innerWidth || y >= innerHeight;
   const stop = installTabStripDrag(container, {
     nativeTracking: windows,
+    preventTextSelection: true,
     selector: '[data-reader-path]',
     getId: (row) => row.dataset.readerPath,
     canDrag: (row) => !isSafUri(row.dataset.readerPath) && !isWebPath(row.dataset.readerPath),
@@ -17,7 +18,7 @@ export function installReaderFileDrag(container, { onMove, onRelease, onEnd, onE
     onGhost: (path, ghost, source, geometry) => {
       // Reuse only the file icon and name; never clone badges or row actions.
       const preview = buildDragPreview(source);
-      ghost.className = 'reader-file-ghost';
+      ghost.className = 'reader-file-ghost moki-drag-ghost';
       ghost.replaceChildren();
       if (preview.icon) {
         const icon = document.createElement('img');
@@ -33,7 +34,7 @@ export function installReaderFileDrag(container, { onMove, onRelease, onEnd, onE
       const rowBox = source.getBoundingClientRect();
       Object.assign(ghost.style, {
         width: 'max-content', minWidth: '0', maxWidth: 'none',
-        height: `${rowBox.height || 36}px`, position: 'fixed', left: '0', top: '0', zIndex: '3000',
+        height: `${rowBox.height || 36}px`, position: 'fixed', left: '0', top: '0',
         display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px', boxSizing: 'border-box',
         margin: '0', fontFamily: rowStyle.fontFamily, fontSize: rowStyle.fontSize,
         fontWeight: rowStyle.fontWeight, lineHeight: rowStyle.lineHeight,
@@ -41,10 +42,7 @@ export function installReaderFileDrag(container, { onMove, onRelease, onEnd, onE
         borderRadius: '6px', pointerEvents: 'none', overflow: 'hidden', whiteSpace: 'nowrap',
       });
       if (ghost.firstChild?.tagName === 'IMG') Object.assign(ghost.firstChild.style, { width: '16px', height: '16px', flexShrink: '0' });
-      if (!windows) {
-        ghost.style.visibility = 'visible';
-        return;
-      }
+      if (!windows) return;
       const shellDrop = source.dataset.readerDirectory === 'true' || useConfigStore.getState().externalFileDrag === 'explorer';
       const floating = buildDragPreview(source, preview.name, ghost, geometry);
       void beginReaderFileDetachWatch(path, preview.name, floating, shellDrop).catch((error) => {

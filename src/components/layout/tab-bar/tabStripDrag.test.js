@@ -17,10 +17,18 @@ function fixture(detachable = false, options = {}) {
   const pointer = (type, x, target = container.firstChild.firstChild, y = 0) => {
     const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, screenX: x - 1920, screenY: y, button: 0 });
     Object.defineProperty(event, 'pointerId', { value: 1 });
-    target.dispatchEvent(event);
+    return target.dispatchEvent(event);
   };
   return { container, pointer, ...callbacks };
 }
+it('suppresses selection only when a row can start a file drag', () => {
+  const { pointer, container, onDragChange } = fixture(false, { preventTextSelection: true });
+  expect(pointer('pointerdown', 20, container.querySelector('input'))).toBe(true);
+  expect(pointer('pointerdown', 20)).toBe(false);
+  pointer('pointermove', 130, window);
+  expect(onDragChange).toHaveBeenCalledWith('a');
+  pointer('pointerup', 130, window);
+});
 it('reorders after a pointer drag without native HTML drag events', () => {
   const { pointer, onReorder, onDragChange, container } = fixture();
   pointer('pointerdown', 30); pointer('pointermove', 280, window); pointer('pointerup', 280, window);
@@ -98,6 +106,7 @@ it('uses only the native surface across the edge and keeps tracking across blur 
   pointer('pointerdown', 30);
   pointer('pointermove', 130, window);
   const ghost = document.querySelector('.tabbar__tab-ghost');
+  window.dispatchEvent(new CustomEvent('reader:native-preview-shown', { detail: ghost.dataset.previewToken }));
   expect(ghost.style.visibility).toBe('hidden');
   window.dispatchEvent(new Event('blur'));
   container.dispatchEvent(new Event('lostpointercapture'));
@@ -114,10 +123,29 @@ it('restores a visible fallback if native initialization fails, ignoring stale f
   pointer('pointerdown', 30);
   pointer('pointermove', 130, window);
   const ghost = document.querySelector('.tabbar__tab-ghost');
+  window.dispatchEvent(new CustomEvent('reader:native-preview-shown', { detail: ghost.dataset.previewToken }));
   window.dispatchEvent(new CustomEvent('reader:native-preview-failed', { detail: 'stale-token' }));
   expect(ghost.style.visibility).toBe('hidden');
   window.dispatchEvent(new CustomEvent('reader:native-preview-failed', { detail: ghost.dataset.previewToken }));
   expect(ghost.style.visibility).toBe('visible');
+});
+
+it('keeps the cursor preview over the drop target and restores it on reentry', () => {
+  const { pointer, onReorder } = fixture(true, { nativeTracking: true });
+  pointer('pointerdown', 30);
+  pointer('pointermove', 130, window);
+  const ghost = document.querySelector('.tabbar__tab-ghost');
+  expect(ghost).toHaveClass('moki-drag-ghost');
+  expect(ghost.style.visibility).not.toBe('hidden');
+  window.dispatchEvent(new CustomEvent('reader:native-preview-shown', { detail: 'stale-token' }));
+  expect(ghost.style.visibility).not.toBe('hidden');
+  window.dispatchEvent(new CustomEvent('reader:native-preview-shown', { detail: ghost.dataset.previewToken }));
+  expect(ghost.style.visibility).toBe('hidden');
+  window.dispatchEvent(new CustomEvent('reader:native-preview-hidden', { detail: ghost.dataset.previewToken }));
+  expect(ghost.style.visibility).toBe('visible');
+  pointer('pointerup', 130, window);
+  expect(ghost.isConnected).toBe(false);
+  expect(onReorder).toHaveBeenCalledOnce();
 });
 it('preserves ordinary clicks and small mouse movements', () => {
   const { pointer, onReorder, container } = fixture();

@@ -690,7 +690,7 @@ pub async fn begin_reader_tab_detach_watch(
         {
             previous.store(true, Ordering::Release);
         }
-        let preview_window = if let Some(preview) = preview {
+        let create_preview = |preview: DragPreview| -> Result<WebviewWindow, String> {
             let width = if preview.width > 0.0 {
                 preview.width.clamp(32.0, 1200.0)
             } else {
@@ -717,10 +717,17 @@ pub async fn begin_reader_tab_detach_watch(
             preview_window
                 .emit("reader:preview-update", preview)
                 .map_err(|error| error.to_string())?;
-            Some(preview_window)
-        } else {
-            None
+            Ok(preview_window)
         };
+        let preview_window = preview.and_then(|preview| match create_preview(preview) {
+            Ok(window) => Some(window),
+            Err(error) => {
+                close_preview_for_token(&app, &token);
+                log::warn!("[reader] Could not prepare drag preview: {error}");
+                let _ = app.emit_to("main", "reader:native-preview-failed", &token);
+                None
+            }
+        });
         if let Some(previous) = app
             .state::<ReaderState>()
             .detach_watchers
@@ -743,16 +750,16 @@ pub async fn begin_reader_tab_detach_watch(
             .name("reader-tab-detach".into())
             .spawn(move || {
                 let mut document = document;
-                let file_drag = document.keep_source;
                 let started = Instant::now();
                 let mut visible = false;
                 let mut preview_failed = false;
                 let mut previous_position = None;
                 let mut handover = false;
                 let mut shell_started = false;
-                let mut outside = false;
+                let mut released_inside = false;
                 loop {
-                    if monitor_flag.load(Ordering::Acquire)
+                    // Explorer takes pointer capture once the native shell drag starts.
+                    if (monitor_flag.load(Ordering::Acquire) && !shell_started)
                         || started.elapsed() > Duration::from_secs(120)
                         || unsafe { GetAsyncKeyState(i32::from(VK_ESCAPE)) } < 0
                         || monitor_app.get_webview_window("main").is_none()
@@ -771,7 +778,7 @@ pub async fn begin_reader_tab_detach_watch(
                     let top = i64::from(origin.y);
                     let right = left + i64::from(size.width);
                     let bottom = top + i64::from(size.height);
-                    outside = i64::from(cursor.x) < left
+                    let outside = i64::from(cursor.x) < left
                         || i64::from(cursor.x) >= right
                         || i64::from(cursor.y) < top
                         || i64::from(cursor.y) >= bottom;
@@ -811,16 +818,24 @@ pub async fn begin_reader_tab_detach_watch(
                             }
                             previous_position = Some(position);
                         }
-                        let should_show = (button_down || outside) && !preview_failed && ready.load(Ordering::Acquire);
+                        // Inside the editor the in-window preview stays above the drop target.
+                        let should_show = (outside || shell_started) && !preview_failed
+                            && (!shell_started || visible) && ready.load(Ordering::Acquire);
                         if should_show != visible {
                             if should_show {
-                                if let Err(error) = preview_window.show() {
-                                    preview_failed = true;
-                                    log::error!("[reader] Could not show drag preview: {error}");
-                                    let _ = monitor_app.emit_to("main", "reader:native-preview-failed", &token);
+                                match preview_window.show() {
+                                    Ok(()) => {
+                                        let _ = monitor_app.emit_to("main", "reader:native-preview-shown", &token);
+                                    }
+                                    Err(error) => {
+                                        preview_failed = true;
+                                        log::error!("[reader] Could not show drag preview: {error}");
+                                        let _ = monitor_app.emit_to("main", "reader:native-preview-failed", &token);
+                                    }
                                 }
                             } else {
                                 let _ = preview_window.hide();
+                                let _ = monitor_app.emit_to("main", "reader:native-preview-hidden", &token);
                             }
                             visible = should_show && !preview_failed;
                         }
@@ -831,8 +846,9 @@ pub async fn begin_reader_tab_detach_watch(
                             let _ = monitor_app.emit_to("main", "reader:native-drag-end", &token);
                             let shell_app = monitor_app.clone();
                             let path = document.path.clone();
+                            let has_custom_preview = visible;
                             if let Err(error) = monitor_app.run_on_main_thread(move || {
-                                let result = crate::file_drop::shell_drag(handle, std::path::Path::new(&path));
+                                let result = crate::file_drop::shell_drag(handle, std::path::Path::new(&path), has_custom_preview);
                                 let (moved, error) = match result {
                                     Ok(moved) => (moved, None),
                                     Err(error) => (false, Some(error)),
@@ -846,6 +862,7 @@ pub async fn begin_reader_tab_detach_watch(
                         }
                     }
                     if !button_down {
+                        released_inside = !outside;
                         if outside && shell_handle.is_none() {
                             if visible {
                                 if let Some((preview, _)) = monitor_app.state::<ReaderState>().previews.lock().unwrap().get(&preview_label) {
@@ -884,8 +901,8 @@ pub async fn begin_reader_tab_detach_watch(
                     if let Some(preview_window) = preview_window { let _ = preview_window.hide(); }
                 }
                 if !handover { discard_prepared_reader(&monitor_app, &token); }
-                // In-window file drops are committed by the WebView's pointer-up.
-                if !shell_started && (!file_drag || outside || monitor_flag.load(Ordering::Acquire)) {
+                // Let the WebView commit in-window drops and tab reordering on pointer-up.
+                if !shell_started && !released_inside {
                     let _ = monitor_app.emit_to("main", "reader:native-drag-end", &token);
                 }
                 let mut watchers = state.detach_watchers.lock().unwrap();

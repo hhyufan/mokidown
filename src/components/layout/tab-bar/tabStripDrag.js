@@ -1,6 +1,7 @@
 // 使用指针事件，避免 Windows WebView 的原生文件拖放接管 HTML drag/drop。
 export function installTabStripDrag(container, { onDragChange, onDropTarget, onReorder, onDetach, onDragCancel,
-  selector = '[data-tab-id]', getId = (element) => element.dataset.tabId, canDrag, onGhost, onMove, onRelease, nativeTracking = false }) {
+  selector = '[data-tab-id]', getId = (element) => element.dataset.tabId, canDrag, onGhost, onMove, onRelease,
+  nativeTracking = false, preventTextSelection = false }) {
   let gesture = null;
   let frame = null;
   let ghost = null;
@@ -21,7 +22,7 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
     node.removeAttribute('data-reader-path');
     node.removeAttribute('id');
     node.classList.remove('tabbar__tab--dragging', 'tabbar__tab--drop-before', 'tabbar__tab--drop-after', 'tabbar__tab--renaming');
-    node.classList.add('tabbar__tab-ghost');
+    node.classList.add('tabbar__tab-ghost', 'moki-drag-ghost');
     for (const extra of node.querySelectorAll('input, button, .tabbar__tab-close, .sidebar__recent-del, .sidebar__recent-bookmark')) extra.remove();
     const sourceStyle = getComputedStyle(source);
     Object.assign(node.style, {
@@ -37,8 +38,6 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
         overflow: 'visible', textOverflow: 'clip', whiteSpace: 'nowrap', flexShrink: '0',
       });
     }
-    // Native drags have exactly one visible surface, even before it straddles the edge.
-    if (nativeTracking) node.style.visibility = 'hidden';
     placeGhost();
     node.dataset.previewToken = crypto.randomUUID();
     onGhost?.(gesture.id, node, source, {
@@ -99,6 +98,10 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
     if (target.closest('input, button, .tabbar__tab-close, .tabbar__tab--renaming, .sidebar__recent-del')) return;
     const tab = target.closest(selector);
     if (!tab || !container.contains(tab) || canDrag?.(tab) === false) return;
+    if (preventTextSelection && event.pointerType !== 'touch') {
+      event.preventDefault();
+      if (tab.tabIndex >= 0) tab.focus({ preventScroll: true });
+    }
     const box = tab.getBoundingClientRect();
     gesture = { id: getId(tab), source: tab, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
       x: event.clientX, y: event.clientY, screenX: event.screenX, screenY: event.screenY, dragging: false,
@@ -163,8 +166,11 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
   const nativeEnd = (event) => {
     if (ghost?.dataset.previewToken === event.detail) finish(false, false, true);
   };
-  const nativeFailed = (event) => {
+  const showLocalGhost = (event) => {
     if (ghost?.dataset.previewToken === event.detail) ghost.style.visibility = 'visible';
+  };
+  const nativeShown = (event) => {
+    if (ghost?.dataset.previewToken === event.detail) ghost.style.visibility = 'hidden';
   };
   const nativeDrag = (event) => {
     if (eventElement(event)?.closest(selector)) event.preventDefault();
@@ -177,7 +183,9 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
   window.addEventListener('pointerup', up);
   window.addEventListener('blur', blur);
   window.addEventListener('reader:native-drag-end', nativeEnd);
-  window.addEventListener('reader:native-preview-failed', nativeFailed);
+  window.addEventListener('reader:native-preview-failed', showLocalGhost);
+  window.addEventListener('reader:native-preview-hidden', showLocalGhost);
+  window.addEventListener('reader:native-preview-shown', nativeShown);
   return () => {
     cancel();
     for (const [type, handler] of Object.entries(listeners)) container.removeEventListener(type, handler);
@@ -187,6 +195,8 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
     window.removeEventListener('pointerup', up);
     window.removeEventListener('blur', blur);
     window.removeEventListener('reader:native-drag-end', nativeEnd);
-    window.removeEventListener('reader:native-preview-failed', nativeFailed);
+    window.removeEventListener('reader:native-preview-failed', showLocalGhost);
+    window.removeEventListener('reader:native-preview-hidden', showLocalGhost);
+    window.removeEventListener('reader:native-preview-shown', nativeShown);
   };
 }

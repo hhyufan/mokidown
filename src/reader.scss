@@ -6,6 +6,10 @@ html.reader-transparent-host #root {
   background: transparent !important;
 }
 
+.reader-transparent-host .reader:not(.reader--maximized) {
+  border-radius: var(--radius);
+}
+
 .reader {
   position: relative;
   height: 100%;

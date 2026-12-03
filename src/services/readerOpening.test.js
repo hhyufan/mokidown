@@ -161,7 +161,7 @@ it('moves the snapshot and final title to the same origin while opening diagonal
   await task;
   expect(root.animate).toHaveBeenCalledWith([
     { clipPath: openingClip(preview, { offsetX: 320, offsetY: 150 }) },
-    { clipPath: 'inset(0px 0px 0px 0px round 0px)' },
+    { clipPath: 'inset(0px round var(--radius, 10px))' },
   ], expect.objectContaining({ duration: 300 }));
   expect(card.animate.mock.calls[0][0].at(-1).transform).toBe('translate(0px, 0px)');
   expect(title.animate.mock.calls[0][0].at(-1).transform).toBe('translate(0px, 0px)');

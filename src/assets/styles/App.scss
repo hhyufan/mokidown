@@ -76,6 +76,11 @@
   background: var(--accent-bg);
 }
 
+// The cursor preview belongs above the drop target tint for files and tabs.
+.moki-drag-ghost {
+  z-index: 10000;
+}
+
 @media (max-width: 768px) {
   .app {
     // 100dvh 会跟踪动态视口高度（不包含浏览器顶部/底部界面以及

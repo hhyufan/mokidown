@@ -71,7 +71,7 @@ export async function expandReader(root, preview, geometry, signal, backgroundUr
     const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300;
     await Promise.all([
       // 四边共享同一进度，右下角沿对角线拉开；正文始终保持最终尺寸。
-      animate(root, [{ clipPath: clip }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], duration, signal),
+      animate(root, [{ clipPath: clip }, { clipPath: 'inset(0px round var(--radius, 10px))' }], duration, signal),
       animate(title, [{ transform: translation }, { transform: 'translate(0px, 0px)' }],
         duration, signal),
     ]);

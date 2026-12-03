@@ -139,12 +139,6 @@ export function ReaderWindow({
   const fontSize = config.previewZoomSync ? config.fontSize : config.previewFontSize;
   const lineHeight = config.previewZoomSync ? config.lineHeight : config.previewLineHeight;
 
-  useLayoutEffect(() => {
-    if (!documentInfo.opening) return undefined;
-    document.documentElement.classList.add('reader-transparent-host');
-    return () => document.documentElement.classList.remove('reader-transparent-host');
-  }, [documentInfo.opening]);
-
   useEffect(() => {
     if (!native || !documentInfo.prerender) return undefined;
     let cancelled = false;
@@ -441,7 +435,7 @@ export function ReaderWindow({
     <main
       ref={rootRef}
       aria-hidden={staged || undefined}
-      className={`reader${staged ? ' reader--staged' : ''}${hasBackground ? ' reader--background' : ''}${opening ? ' reader--opening' : ''}${covered ? ' reader--covered' : ''}${loading || (!contentReady && !error) ? ' reader--pending' : ''}`}
+      className={`reader${staged ? ' reader--staged' : ''}${maximized ? ' reader--maximized' : ''}${hasBackground ? ' reader--background' : ''}${opening ? ' reader--opening' : ''}${covered ? ' reader--covered' : ''}${loading || (!contentReady && !error) ? ' reader--pending' : ''}`}
       style={{
         ...(hasBackground
           ? {
@@ -588,6 +582,12 @@ export function ReaderHost({ document: initialDocument }) {
   const [pending, setPending] = useState(null);
   const version = useRef(0);
   const navigation = useRef(0);
+  const transparent = Boolean(initialDocument.opening);
+  useLayoutEffect(() => {
+    if (!transparent) return undefined;
+    document.documentElement.classList.add('reader-transparent-host');
+    return () => document.documentElement.classList.remove('reader-transparent-host');
+  }, [transparent]);
   useEffect(() => {
     // WebView 的模块与日志界面已挂载；预热正文仍由独立 ready/present 门禁控制。
     window.__mokiRuntimeLogs?.ready();
