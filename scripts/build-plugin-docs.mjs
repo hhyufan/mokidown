@@ -6,10 +6,14 @@ const source = resolve(root, 'docs/plugin-development');
 const out = resolve(root, 'public/docs/plugins');
 const escape = text => String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const methods = {
-  'editor.documents': ['editor.getActiveDocument()', 'editor.getDocument(documentId)', 'editor.listDocuments()', 'editor.onDidChangeDocuments(callback)', 'editor.onDidChangeContent(callback)', 'editor.onDidSave(callback)'],
+  'ui.filePresentation': ['filePresentation.register(definition, callback)', 'filePresentation.refresh(id)'],
+  'editor.documents': ['editor.getActiveDocument()', 'editor.getDocument(documentId)', 'editor.listDocuments()', 'editor.readImageAsset(documentId, src)', 'editor.onDidChangeDocuments(callback)', 'editor.onDidChangeContent(callback)', 'editor.onDidSave(callback)'],
   'editor.selection': ['editor.getSelection(documentId?)'],
-  'editor.edit': ['editor.applyEdits(id, checksum, edits)', 'editor.setSelection(id, checksum, from, to?)', 'editor.focusDocument(id)', 'editor.reloadDocument(id) — also workspace.read'],
+  'editor.edit': ['editor.applyEdits(id, checksum, edits)', 'editor.setSelection(id, checksum, from, to?)', 'editor.focusDocument(id)', 'editor.pickImages(options?)', 'editor.reloadDocument(id) — also workspace.read'],
   'editor.diff': ['editor.showDiff(options)', 'editor.showVersions(options)', 'versions.set(source) / remove(path)', 'versions.onDidSelect(callback)', 'versions.onDidRequestRefresh(callback)'],
+  'languages.register': ['languages.register(definition) → unsubscribe', 'languages.remove(id)'],
+  'ui.customEditors': ['customEditors.register(definition) → unsubscribe', 'customEditors.setViewModel(viewId, documentId, viewModel)', 'customEditors.remove(id)', 'customEditors.postMessage(viewId, documentId, payload)', 'customEditors.onDidReceiveMessage(callback)'],
+  'clipboard.write': ['clipboard.writeText(text)'],
   'workspace.files': ['workspace.list(path?)', 'workspace.read(path)'],
   'workspace.write': ['workspace.write(path, content, expectedHash?)', 'workspace.delete(path, expectedHash)'],
   'storage.manage': ['storage.get(key) / set(key, value)', 'storage.keys() / delete(key)'],
@@ -20,7 +24,7 @@ const methods = {
   'ui.notifications': ["notifications.show(message, { tone: 'success', duration: 4000 })"],
   'styles.markdown': ['styles.setMarkdown(id, css) / remove(id)'],
   'host.theme': ['context()', 'capabilities.get() / has(name)', 'theme.get() / onDidChange(callback)', 'onDispose(callback) / signal'],
-  'configuration.read': ['configuration.get()'],
+  'configuration.read': ['configuration.get()', 'configuration.update(patch)', 'configuration.onDidChange(callback)'],
 };
 let html = await readFile(resolve(source, 'index.template.html'), 'utf8');
 const navigation = [['开始构建',[['overview','概览'],['quickstart','快速开始'],['structure','项目结构'],['manifest','清单与配置']]],['开发参考',[['api','API 能力'],['editor','文档与选区'],['ui','编辑器注入'],['styles','Markdown 样式']]],['交付与维护',[['lifecycle','生命周期'],['distribution','打包与分发'],['troubleshooting','排查问题']]]];

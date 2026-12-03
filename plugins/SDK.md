@@ -1,4 +1,4 @@
-# MokiDown 插件 SDK 1.3（API 1）
+# MokiDown 插件 SDK 1.4（API 1）
 
 完整网页文档：官网 `/docs/plugins/`；编辑器「语言服务 → 插件开发 → 插件开发文档」可离线打开。执行 `npm run plugin:docs` 从同一份能力清单生成网页，执行 `npm run plugin:docs:sync` 同步到同级 mde-server。
 
@@ -137,3 +137,15 @@ v2 包使用 `apiVersion:1`、`assets.script`、`assets.styles`；包内包含 `
 配置新增 text、boolean、number、select 表单类型，仍支持 endpoint 的 url、credential 的 secret、workspace 的 directory。最多 32 个字段，键不得重复；select 使用 `{label,value}[]`，number 可声明 min/max，非密钥字段可声明 default。保存配置会重启运行环境。
 
 激活失败、脚本未捕获异常或 12 秒未握手，宿主显示错误并停止运行环境。命令失败仍通过 Promise 回执交给当前编辑器界面。所有 SDK 事件都返回取消订阅函数；`onDispose` 以逆序清理，之后 RPC 返回 PLUGIN_STOPPED。
+
+## SDK 1.4 新能力（自定义文件格式、源码高亮与预览视图）
+
+| 接口 | 权限与约束 |
+| --- | --- |
+| `languages.register(definition)` / `remove(id)` | `languages`，注册 Monaco 语言、扩展名映射、语言配置、声明式 Monarch 分词器、浅深主题 `tokenRules`，支持 `features: { markdownImages, base64Fold, imagePasteAlt }` |
+| `customEditors.register(definition)` / `setViewModel(viewId, documentId, viewModel)` / `remove(id)` | `ui.customEditors`，支持 `kind: 'ui'` 直接复用编辑器原生 `.md-preview` Markdown 样式（`heading`/`inlineCodes`/`codeBlock`/`quote`/`imageGallery`）、薄涂染色（`tokens[].dye`）与右下角图例框（`viewModel.legend`），或 `kind: 'html'` 沙箱视图 |
+| `configuration.update(patch)` / `onDidChange(cb)` | 无需额外权限，仅允许更新/监听本插件声明的非密钥配置字段，实时生效无需重启视图 |
+| `editor.readImageAsset(documentId, src)` | `editor.read`，解析相对或工作区图片路径并返回安全 `data:` URL（≤16 MiB） |
+| `editor.pickImages(options?)` | `editor.write` 或 `ui.customEditors`，打开本地图片选择器并返回相对路径与 `data:` URL |
+| `clipboard.writeText(text)` | `clipboard.write`，写入纯文本到系统剪贴板 |
+

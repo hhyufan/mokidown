@@ -26,7 +26,7 @@ export async function createPluginDevServer(directory, { port = 3141, watchFiles
     }
     if (req.method !== 'GET') { res.writeHead(405); res.end('{}'); return; }
     const path = new URL(req.url, 'http://localhost').pathname;
-    if (path === '/health' || path === '/') { res.end(JSON.stringify({ sdk: '1.3.0', version: current?.manifest.version, digest: current?.digest, building, error, packagePath: '/package' })); return; }
+    if (path === '/health' || path === '/') { res.end(JSON.stringify({ sdk: '1.4.0', version: current?.manifest.version, digest: current?.digest, building, error, packagePath: '/package' })); return; }
     if (path !== '/package') { res.writeHead(404); res.end('{}'); return; }
     if (!current || error) { res.writeHead(503); res.end(JSON.stringify({ error: error || 'Building' })); return; }
     res.end(current.text);

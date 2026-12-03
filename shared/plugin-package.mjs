@@ -1,5 +1,5 @@
 export const PLUGIN_API_VERSION = 1;
-export const PLUGIN_PERMISSIONS = ['workspace.read', 'workspace.write', 'storage', 'network', 'editor.read', 'editor.write', 'styles.markdown', 'commands', 'ui.statusBar', 'ui.fileIcons', 'ui.notifications'];
+export const PLUGIN_PERMISSIONS = ['workspace.read', 'workspace.write', 'storage', 'network', 'editor.read', 'editor.write', 'styles.markdown', 'commands', 'ui.statusBar', 'ui.fileIcons', 'ui.filePresentation', 'ui.notifications', 'languages', 'ui.customEditors', 'clipboard.write'];
 export const PACKAGE_DIGEST_MODE = 'canonical-json-v1';
 
 export function canonicalPackage(pkg) {
