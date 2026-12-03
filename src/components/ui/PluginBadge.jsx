@@ -7,7 +7,7 @@ export default function PluginBadge({ badge, className = '', variant = 'tag' }) 
   if (variant === 'status') {
     const mark = value.mark || value.text[0];
     return <span className={`plugin-badge--file ${className}`} style={{ '--plugin-badge-color': value.color }}
-      title={value.text} aria-label={value.text} role="img">
+      aria-label={value.text} role="img">
       <svg viewBox="0 0 16 16" aria-hidden="true">
         <rect x="1.6" y="1.6" width="12.8" height="12.8" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.25" />
         <text x="8" y={value.superscript ? 9.7 : 8.35} textAnchor="middle" dominantBaseline="central" fontSize={mark.length > 2 ? 5.7 : 7.6} fill="currentColor">{mark}</text>

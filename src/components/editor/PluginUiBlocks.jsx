@@ -285,7 +285,7 @@ function ImageGalleryCard({ item, block, documentPath, onAction }) {
                 </span>
               )}
 
-              <span className="plugin-ui-view__table-title" title={item.caption}>
+              <span className="plugin-ui-view__table-title">
                 {item.caption || ''}
               </span>
 
