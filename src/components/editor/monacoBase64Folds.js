@@ -1,5 +1,7 @@
 import i18n from '@/i18n';
+import { getPluginLanguageFeatures } from '@store/usePluginContributions';
 import { markdownBase64Ranges } from './markdownSections';
+import { projectedBase64Ranges, projectedModelValue, toggleBase64Projection } from './monacoBase64Projection';
 
 const toggleClass = 'moki-base64-toggle';
 const toggleIdPrefix = 'moki-base64-toggle-at-';
@@ -96,8 +98,19 @@ export function bindMonacoBase64Folds(editor, monaco) {
     }
   };
 
+  const supportsBase64Fold = (langId) =>
+    langId === 'markdown' || Boolean(getPluginLanguageFeatures(langId).base64Fold);
+
   const refresh = () => {
-    ranges = model?.getLanguageId() === 'markdown' ? markdownBase64Ranges(model.getValue()) : [];
+    ranges = [];
+    if (supportsBase64Fold(model?.getLanguageId())) {
+      const text = projectedModelValue(model);
+      ranges = markdownBase64Ranges(text);
+      const covered = new Set(ranges.map(key));
+      for (const range of projectedBase64Ranges(model, text)) {
+        if (!covered.has(key(range))) ranges.push(range);
+      }
+    }
     if (model && defaultRenderLimit > 56) {
       const imageLines = new Set(ranges.map(({ line }) => line));
       for (let line = 1; line <= model.getLineCount(); line++) {
@@ -168,6 +181,9 @@ export function bindMonacoBase64Folds(editor, monaco) {
     event.stopPropagation();
     if (expanded.has(id)) expanded.delete(id);
     else expanded.add(id);
+    const image = ranges.find((item) => key(item) === id && !item.longLine);
+    if (image) toggleBase64Projection(model,
+      new monaco.Range(image.line, image.start, image.line, image.end), expanded.has(id));
     animating = id;
     render();
     snapSelections();
@@ -190,7 +206,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
     editor.onDidChangeModelContent((event) => {
       clearTimeout(pending);
       if (!model) return;
-      const changedImage = model.getLanguageId() === 'markdown' && event.changes.some(({ text, range }) =>
+      const changedImage = supportsBase64Fold(model.getLanguageId()) && event.changes.some(({ text, range }) =>
         /data:image\//i.test(text) ||
         /data:image\//i.test(model.getLineContent(Math.min(range.startLineNumber, model.getLineCount()))),
       );

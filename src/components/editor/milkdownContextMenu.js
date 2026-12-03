@@ -8,6 +8,7 @@ import { toggleStrikethroughCommand } from '@milkdown/kit/preset/gfm';
 import { insert } from '@milkdown/kit/utils';
 import { EditorView as CodeMirrorView } from '@codemirror/view';
 import { readMenuClipboard } from '@utils/menuClipboard';
+import { clipboardImageSources } from '@utils/clipboardImages';
 import { copyMarkdownImage, selectedImageSource } from './milkdownImageClipboard';
 import { getResolvedHotkeys } from '@hooks/useHotkeys';
 import { formatKeybinding } from '@utils/keybinding';
@@ -151,14 +152,20 @@ export function extractMilkdownSnapshot(editor, cmElement, fileName, documentPat
 }
 
 export async function pasteMilkdownClipboard(view, cm, restore) {
-  const { text, files } = await readMenuClipboard();
-  if ((!text && !files.length) || !restore()) return;
+  const clipboard = await readMenuClipboard();
+  const { text, files, html } = clipboard;
+  const sources = clipboardImageSources(clipboard);
+  if ((!text && !files.length && !sources.length) || !restore()) return;
   const clipboardData = new DataTransfer();
   if (text) clipboardData.setData('text/plain', text);
+  if (html) clipboardData.setData('text/html', html);
+  if (clipboard.paths?.length || clipboard.uriList) {
+    clipboardData.setData('text/uri-list', clipboard.paths?.join('\n') || clipboard.uriList);
+  }
   for (const file of files) clipboardData.items.add(file);
   const event = new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true });
   if (cm) cm.contentDOM.dispatchEvent(event);
-  else if (files.length) view.someProp('handlePaste', (handler) => handler(view, event, null));
+  else if (files.length || sources.length) view.someProp('handlePaste', (handler) => handler(view, event, null));
   else view.pasteText(text, event);
 }
 

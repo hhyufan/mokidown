@@ -3,6 +3,9 @@ import { DOMParser as PMDOMParser, Slice } from '@milkdown/kit/prose/model';
 import { Plugin } from '@milkdown/kit/prose/state';
 import { $prose } from '@milkdown/kit/utils';
 import { completePastedInlinePair } from './milkdownLiveSyntax';
+import { clipboardImageSources, readImagePasteEvent } from '@utils/clipboardImages';
+import { readNativeClipboardPaths } from '@utils/menuClipboard';
+import { resolveMarkdownAssetPath } from '@utils/markdownAssets';
 
 /**
  * 把制表符分隔的表格文本（Excel / 网页表格复制出的 text/plain）转成 GFM 表格。
@@ -127,20 +130,29 @@ function imageExtension(type) {
 }
 
 /** 把粘贴的图片写入默认目录，或退回 Base64 内嵌。 */
-async function resolvePastedImageSrc(file, index) {
-  const dataUrl = await readImageAsDataUrl(file);
-  const [{ default: useConfigStore }, { writeBinaryFile }, { getImageHostRule }] =
+async function resolvePastedImageSrc(file, index, source) {
+  const [{ default: useConfigStore }, { readImageFile, writeBinaryFile }, { getImageHostRule }] =
     await Promise.all([
       import('@store/useConfigStore'),
       import('@utils/tauriApi'),
       import('@/services/settingsDocuments'),
     ]);
   const { imageDefaultDir = '' } = useConfigStore.getState();
-  const base64 = dataUrl.split(',')[1] || '';
-  const name = `image-${Date.now()}-${index}.${imageExtension(file.type)}`;
   const dir = String(imageDefaultDir).trim();
   const isEndpoint = /^https?:\/\//i.test(dir) || /:[0-9]+(?:\/|$)/.test(dir);
   const rule = getImageHostRule();
+  if (!file && (rule || (dir && !isEndpoint)) && /^(?:file:\/\/|[a-z]:\/|\/{1,2}[^/])/i.test(source)) {
+    try {
+      file = await readImageFile(resolveMarkdownAssetPath(source));
+    } catch {
+      return source;
+    }
+  }
+  if (!file) return source;
+  if (source && !rule && (!dir || isEndpoint)) return source;
+  const dataUrl = await readImageAsDataUrl(file);
+  const base64 = dataUrl.split(',')[1] || '';
+  const name = `image-${Date.now()}-${index}.${imageExtension(file.type)}`;
   if (rule) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
@@ -155,10 +167,16 @@ async function resolvePastedImageSrc(file, index) {
       console.warn('[paste] Image host upload failed, falling back:', error);
     }
   }
-  if (!dir || isEndpoint || !base64) return dataUrl;
-  const target = `${dir.replace(/[\\/]+$/, '')}/${name}`;
-  await writeBinaryFile(target, base64);
-  return target.replaceAll('\\', '/');
+  if (dir && !isEndpoint && base64) {
+    const target = `${dir.replace(/[\\/]+$/, '')}/${name}`;
+    try {
+      await writeBinaryFile(target, base64);
+      return target.replaceAll('\\', '/');
+    } catch (error) {
+      console.warn('[paste] Failed to write image to configured directory:', error);
+    }
+  }
+  return source || dataUrl;
 }
 
 /**
@@ -179,9 +197,9 @@ export function markdownImageDestination(src) {
  * @param {number} index 同一批图片中的序号。
  * @returns {Promise<{src: string, name: string}>} 图片地址与文件名。
  */
-export async function resolvePastedImage(file, index = 0) {
-  const src = await resolvePastedImageSrc(file, index);
-  const fallback = file.name || `image-${Date.now()}-${index}.${imageExtension(file.type)}`;
+export async function resolvePastedImage(file, index = 0, source = '') {
+  const src = await resolvePastedImageSrc(file, index, source);
+  const fallback = file?.name || `image-${Date.now()}-${index}.${imageExtension(file?.type)}`;
   let name = fallback;
   if (/^https?:\/\//i.test(src)) {
     const segment = src.split('/').pop()?.split('?')[0] || '';
@@ -193,21 +211,26 @@ export async function resolvePastedImage(file, index = 0) {
   } else if (src && !src.startsWith('data:')) {
     name = src.split(/[\\/]/).pop() || fallback;
   }
-  return { src, name };
+  return { src, name: name.replace(/([\\\[\]])/g, '\\$1') };
 }
 
-async function insertPastedImages(view, ctx, files) {
+async function insertPastedImages(view, ctx, files, sources) {
+  const state = view.state;
+  if (files.length && !sources.length) {
+    sources = clipboardImageSources({ paths: await readNativeClipboardPaths() });
+  }
   const markdown = [];
-  for (let index = 0; index < files.length; index++) {
+  for (let index = 0; index < Math.max(files.length, sources.length); index++) {
     const file = files[index];
     try {
-      const { src, name } = await resolvePastedImage(file, index);
+      const { src, name } = await resolvePastedImage(file, index, sources[index]);
       if (src) markdown.push(`![${name}](${markdownImageDestination(src)})`);
     } catch (error) {
       console.warn('[paste] Failed to store pasted image:', error);
     }
   }
-  if (markdown.length) insertMarkdown(view, ctx, markdown.join('\n\n'));
+  if (markdown.length && !view.isDestroyed && view.state.doc === state.doc &&
+      view.state.selection.eq(state.selection)) insertMarkdown(view, ctx, markdown.join('\n\n'));
 }
 
 // Source copied from a code editor often includes highlighted HTML. Prefer
@@ -219,12 +242,10 @@ export const createMarkdownPastePlugin = (ctx) =>
       handlePaste(view, event) {
         if (!view.editable || view.state.selection.$from.parent.type.spec.code) return false;
         const data = event.clipboardData;
-        const imageFiles = Array.from(data?.files || []).filter((file) =>
-          file.type.startsWith('image/'),
-        );
-        if (imageFiles.length) {
+        const { files, sources } = readImagePasteEvent(data);
+        if (files.length || sources.length) {
           event.preventDefault();
-          void insertPastedImages(view, ctx, imageFiles);
+          void insertPastedImages(view, ctx, files, sources);
           return true;
         }
         const text = data?.getData('text/plain');

@@ -1,5 +1,6 @@
 import i18n from '@/i18n';
 import { hsvToRgb, parseColor } from '@utils/color';
+import { projectedModelValue } from './monacoBase64Projection';
 
 const HEX_COLOR = /#(?:[0-9a-fA-F]{6})\b/g;
 const RGB_COLOR = /\brgba?\([^)\r\n]*\)/gi;
@@ -140,7 +141,7 @@ export function attachMonacoColorDecorations(
       matches = [];
       return;
     }
-    matches = collectCssColors(model.getValue());
+    matches = collectCssColors(projectedModelValue(model));
     const decorations = matches.map((match, index) => {
       const range = modelRange(monaco, model, match.offset, match.length);
       match.range = range;

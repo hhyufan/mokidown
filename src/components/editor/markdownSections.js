@@ -5,6 +5,7 @@ import remarkMath from 'remark-math';
 import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
 import remarkTaskListSpacing from '@utils/remarkTaskListSpacing';
 import { isImageAddress } from '@utils/imageFileTypes';
+import { projectedModelValue, restoreBase64ModelText } from './monacoBase64Projection';
 
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkTaskListSpacing).use(remarkMath);
 const previewParser = parser().use(remarkMarkdownHtml);
@@ -51,15 +52,15 @@ export function markdownImageAt(source, offset) {
 export function sourceImageAt(model, position) {
   if (!model?.getLineContent || !position) return null;
   if (model.getLanguageId?.() === 'markdown' && model.getOffsetAt) {
-    const image = markdownImageAt(model.getValue(), model.getOffsetAt(position));
-    if (image) return image;
+    const image = markdownImageAt(projectedModelValue(model), model.getOffsetAt(position));
+    if (image) return { ...image, address: restoreBase64ModelText(model, image.address) };
   }
   const line = model.getLineContent(position.lineNumber);
   const offset = position.column - 1;
   for (const match of line.matchAll(/"([^"]+)"|'([^']+)'|[^\s<>"'()[\]{}]+/g)) {
     const address = match[1] ?? match[2] ?? match[0];
     if (offset >= match.index && offset <= match.index + match[0].length &&
-        isImageAddress(address)) return { address };
+        isImageAddress(address)) return { address: restoreBase64ModelText(model, address) };
   }
   return null;
 }

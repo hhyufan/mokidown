@@ -29,7 +29,9 @@ import useProblemsStore from '@store/useProblemsStore';
 import { readFileContent } from '@utils/tauriApi';
 import { externalLink, openEditorLink } from '@utils/editorLinks';
 import { getFileLanguage } from '@utils/fileLanguage';
-import { initMonacoShiki, isMonacoShikiReady, getMonacoThemeName } from '@utils/monacoShiki';
+import { initMonacoShiki, isMonacoShikiReady, getMonacoThemeName, refreshMonacoThemes } from '@utils/monacoShiki';
+import { syncPluginLanguagesToMonaco } from '@/services/monacoPluginLanguages';
+import usePluginContributions, { getPluginLanguageFeatures } from '@store/usePluginContributions';
 import { buildMonacoFontFamily, watchMonacoFonts } from '@utils/monacoFonts';
 import { formatTextColorOpenTag } from '@utils/color';
 import { findEnclosingColorSpan } from '@utils/remarkMarkdownTextColor';
@@ -58,7 +60,9 @@ import MarkdownCodeLanguageMenu from './MarkdownCodeLanguageMenu';
 import './monaco-editor.scss';
 import { markdownFoldingRanges, sourceImageAt } from './markdownSections';
 import { bindMonacoBase64Folds } from './monacoBase64Folds';
+import { createBase64Model, projectedModelValue } from './monacoBase64Projection';
 import { monacoEditingCommands, pasteMonacoClipboard, pasteMonacoImages } from './monacoImagePaste';
+import { readImagePasteEvent } from '@utils/clipboardImages';
 import { handleEditingShortcut } from '@utils/basicEditingShortcuts';
 import { bindMonacoFoldControls, restoreMonacoViewState } from './markdownSplitSync';
 import { readMonacoSnapshot, registerSnapshotSource } from '@utils/snapshotCapture';
@@ -75,7 +79,7 @@ const markdownFoldingProvider = monaco.languages.registerFoldingRangeProvider('m
     const version = model.getVersionId();
     const cached = markdownFoldingCache.get(model);
     if (cached?.version === version) return cached.ranges;
-    const ranges = markdownFoldingRanges(model.getValue());
+    const ranges = markdownFoldingRanges(projectedModelValue(model));
     const existing = computeRanges(model, false, markdownLanguage.folding.markers);
     for (let index = 0; index < existing.length; index++) {
       ranges.push({
@@ -159,6 +163,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   const currentTabIdRef = useRef(activeTabId);
   const tabsRevision = useEditorStore((s) => s.tabsRevision);
   const languageRevision = useLspStore((s) => s.revision);
+  const pluginLanguageRevision = usePluginContributions((s) => s.languageRevision);
   const markTabDirty = useEditorStore((s) => s.markTabDirty);
   const setCursorPosition = useEditorStore((s) => s.setCursorPosition);
   const setCharacterCount = useEditorStore((s) => s.setCharacterCount);
@@ -185,16 +190,14 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   const [colorPick, setColorPick] = useState(null);
 
   const handleContainerPaste = useCallback((event) => {
-    const files = Array.from(event.clipboardData?.files || []).filter((file) =>
-      file.type.startsWith('image/'),
-    );
-    if (!files.length) return;
+    const { files, sources } = readImagePasteEvent(event.clipboardData);
+    if (!files.length && !sources.length) return;
     event.preventDefault();
     event.stopPropagation();
     event.nativeEvent.stopImmediatePropagation?.();
     const editor = editorRef.current;
     if (!editor) return;
-    void pasteMonacoImages(editor, files).catch((error) => {
+    void pasteMonacoImages(editor, files, sources, true).catch((error) => {
       console.warn('[paste] Failed to store pasted image:', error);
     });
   }, []);
@@ -407,7 +410,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     const tab = useEditorStore.getState().tabs.find((item) => item.id === currentTabIdRef.current);
     const initial = tab ? documentModelInfo(tab) : null;
     const initialModel = initial
-      ? monaco.editor.createModel(initial.value, initial.language, initial.uri)
+      ? createBase64Model(monaco, initial.value, initial.language, initial.uri,
+        initial.language === 'markdown' || getPluginLanguageFeatures(initial.language).base64Fold)
       : null;
     const initialView = tab ? getDocumentViewState(tab.id, 'monaco') : null;
     if (tab)
@@ -588,6 +592,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
       if (!tab || (tab.contentRevision ?? 0) !== revision) return;
       const value = editor.getValue();
+      // Expanding/collapsing the projection changes only Monaco's view text.
+      if (value === getBuffer(tabId)) return;
       const model = editor.getModel();
       if (!replayingHistoryRef.current && model?.getLanguageId() === 'markdown') {
         if (event.isUndoing || event.isRedoing) {
@@ -770,6 +776,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     initMonacoShiki()
       .then(() => {
         if (!editorRef.current) return;
+        syncPluginLanguagesToMonaco(monaco, refreshMonacoThemes);
         setHighlighterReady(true);
         const dark = document.documentElement.dataset.theme === 'dark';
         try {
@@ -950,7 +957,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     if (!entry || entry.model.uri.toString() !== uri.toString()) {
       const replaced = entry;
       entry = {
-        model: monaco.editor.createModel(newValue, lang, uri),
+        model: createBase64Model(monaco, newValue, lang, uri,
+          lang === 'markdown' || getPluginLanguageFeatures(lang).base64Fold),
         viewState: getDocumentViewState(activeTabId, 'monaco'),
       };
       modelsRef.current.set(activeTabId, entry);
@@ -1022,9 +1030,15 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     closeCodeLanguageMenu,
     tabsRevision,
     languageRevision,
+    pluginLanguageRevision,
     setCharacterCount,
     tabSize,
   ]);
+
+  useLayoutEffect(() => {
+    if (!editorRef.current) return;
+    syncPluginLanguagesToMonaco(monaco, refreshMonacoThemes);
+  }, [pluginLanguageRevision]);
 
   useEffect(() => {
     editorRef.current?.updateOptions({

@@ -3,6 +3,8 @@ use serde::Serialize;
 #[derive(Serialize)]
 pub(crate) struct ClipboardContents {
     text: String,
+    paths: Vec<String>,
+    html: String,
     image: Option<ClipboardImage>,
 }
 
@@ -61,10 +63,12 @@ mod windows_clipboard {
     use windows_sys::Win32::System::Memory::{
         GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
     };
+    use windows_sys::Win32::UI::Shell::DragQueryFileW;
 
     const CF_DIB: u32 = 8;
     const CF_UNICODETEXT: u32 = 13;
     const CF_DIBV5: u32 = 17;
+    const CF_HDROP: u32 = 15;
     const BMP_HEADER_SIZE: u32 = 14;
     const PNG_NAME: [u16; 4] = [b'P' as u16, b'N' as u16, b'G' as u16, 0];
 
@@ -170,7 +174,7 @@ mod windows_clipboard {
     }
 
     pub(super) fn read(include_image: bool) -> Result<ClipboardContents, String> {
-        let (text, image) = {
+        let (text, paths, html, image) = {
             let _clipboard = open(0).map_err(|error| error.to_string())?;
             let text = with_format(CF_UNICODETEXT, |bytes| {
                 let units: Vec<_> = bytes
@@ -183,20 +187,64 @@ mod windows_clipboard {
                 Some(String::from_utf16_lossy(&units))
             })
             .unwrap_or_default();
-            let image = if include_image && text.is_empty() {
+            let paths = read_paths();
+            let html = if include_image {
+                read_html()
+            } else {
+                String::new()
+            };
+            let image = if include_image && paths.is_empty() && (text.is_empty() || !html.is_empty())
+            {
                 read_image()
             } else {
                 None
             };
-            (text, image)
+            (text, paths, html, image)
         };
         Ok(ClipboardContents {
             text,
+            paths,
+            html,
             image: image.map(|(mime, bytes)| ClipboardImage {
                 mime,
                 content_base64: STANDARD.encode(bytes),
             }),
         })
+    }
+
+    fn read_paths() -> Vec<String> {
+        // CF_HDROP belongs to the clipboard, so it must not be freed here.
+        let drop = unsafe { GetClipboardData(CF_HDROP) };
+        if drop == 0 {
+            return Vec::new();
+        }
+        let count = unsafe { DragQueryFileW(drop, u32::MAX, std::ptr::null_mut(), 0) };
+        (0..count)
+            .filter_map(|index| {
+                let size = unsafe { DragQueryFileW(drop, index, std::ptr::null_mut(), 0) };
+                if size == 0 {
+                    return None;
+                }
+                let mut path = vec![0; size as usize + 1];
+                let copied = unsafe { DragQueryFileW(drop, index, path.as_mut_ptr(), size + 1) };
+                (copied != 0).then(|| String::from_utf16_lossy(&path[..copied as usize]))
+            })
+            .collect()
+    }
+
+    fn read_html() -> String {
+        let name: Vec<u16> = "HTML Format\0".encode_utf16().collect();
+        let format = unsafe { RegisterClipboardFormatW(name.as_ptr()) };
+        with_format(format, |bytes| {
+            let header = String::from_utf8_lossy(bytes.get(..bytes.len().min(1024))?);
+            let offset = |key| -> Option<usize> {
+                header.split_once(key)?.1.lines().next()?.trim().parse().ok()
+            };
+            let start = offset("StartFragment:")?;
+            let end = offset("EndFragment:")?;
+            Some(String::from_utf8_lossy(bytes.get(start..end)?).into_owned())
+        })
+        .unwrap_or_default()
     }
 
     fn with_format<T>(format: u32, read: impl FnOnce(&[u8]) -> Option<T>) -> Option<T> {

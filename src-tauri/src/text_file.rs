@@ -7,8 +7,25 @@ use std::io::{self, Read};
 use std::path::Path;
 
 pub const MAX_TEXT_BYTES: u64 = 20 * 1024 * 1024;
+const MAX_MARKDOWN_BYTES: u64 = 64 * 1024 * 1024;
 const HEAD_BYTES: u64 = 8 * 1024;
 pub const UTF8_BOM: &[u8] = b"\xef\xbb\xbf";
+
+fn file_read_limit(path: &Path) -> u64 {
+    if path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            ["md", "markdown", "mdx"]
+                .iter()
+                .any(|kind| ext.eq_ignore_ascii_case(kind))
+        })
+    {
+        MAX_MARKDOWN_BYTES
+    } else {
+        MAX_TEXT_BYTES
+    }
+}
 
 #[cfg(windows)]
 fn decode_code_page(bytes: &[u8], code_page: u32) -> Option<String> {
@@ -116,7 +133,7 @@ pub struct TextFileError {
 }
 
 impl TextFileError {
-    fn new(kind: &'static str) -> Self {
+    pub(super) fn new(kind: &'static str) -> Self {
         Self {
             kind,
             message: format!("Cannot read file as text: {kind}"),
@@ -213,7 +230,7 @@ pub(crate) fn decode(bytes: &[u8], partial: bool) -> Result<TextDocument, TextFi
     Ok(TextDocument { content, encoding })
 }
 
-fn read_bounded(path: &Path, limit: u64) -> Result<(Vec<u8>, bool), TextFileError> {
+fn read_bounded(path: &Path, limit: u64, file_limit: u64) -> Result<(Vec<u8>, bool), TextFileError> {
     // Reject directories/special files before opening (e.g. a FIFO must not hang).
     let metadata = std::fs::metadata(path).map_err(io_error)?;
     if !metadata.is_file() {
@@ -224,14 +241,14 @@ fn read_bounded(path: &Path, limit: u64) -> Result<(Vec<u8>, bool), TextFileErro
     if !metadata.is_file() {
         return Err(TextFileError::new("not-file"));
     }
-    if metadata.len() > MAX_TEXT_BYTES {
+    if metadata.len() > file_limit {
         return Err(TextFileError::new("too-large"));
     }
     let mut bytes = Vec::new();
     file.take(limit + 1)
         .read_to_end(&mut bytes)
         .map_err(io_error)?;
-    if bytes.len() as u64 > MAX_TEXT_BYTES {
+    if bytes.len() as u64 > file_limit {
         return Err(TextFileError::new("too-large"));
     }
     let partial = bytes.len() as u64 > limit;
@@ -240,12 +257,13 @@ fn read_bounded(path: &Path, limit: u64) -> Result<(Vec<u8>, bool), TextFileErro
 }
 
 pub fn read(path: &Path) -> Result<TextDocument, TextFileError> {
-    let (bytes, _) = read_bounded(path, MAX_TEXT_BYTES)?;
+    let limit = file_read_limit(path);
+    let (bytes, _) = read_bounded(path, limit, limit)?;
     decode(&bytes, false)
 }
 
 pub fn check_head(path: &Path) -> Result<(), TextFileError> {
-    let (bytes, partial) = read_bounded(path, HEAD_BYTES)?;
+    let (bytes, partial) = read_bounded(path, HEAD_BYTES, file_read_limit(path))?;
     decode(&bytes, partial).map(|_| ())
 }
 
@@ -327,7 +345,7 @@ mod tests {
         assert_eq!(read(&path).unwrap_err().kind, "binary");
         File::create(&path)
             .unwrap()
-            .set_len(MAX_TEXT_BYTES + 1)
+            .set_len(MAX_MARKDOWN_BYTES + 1)
             .unwrap();
         assert_eq!(read(&path).unwrap_err().kind, "too-large");
         assert_eq!(read(root.path()).unwrap_err().kind, "not-file");
@@ -337,5 +355,19 @@ mod tests {
         );
         std::fs::write(&path, b"").unwrap();
         assert_eq!(read(&path).unwrap().content, "");
+    }
+
+    #[test]
+    fn markdown_with_embedded_images_can_exceed_the_general_text_limit() {
+        let root = tempfile::tempdir().unwrap();
+        let markdown = root.path().join("images.MD");
+        let plain = root.path().join("images.txt");
+        let image = format!("![image](data:image/png;base64,{})\n", "A".repeat(8 * 1024 * 1024));
+        let source = image.repeat(3);
+        std::fs::write(&markdown, &source).unwrap();
+        check_head(&markdown).unwrap();
+        assert_eq!(read(&markdown).unwrap().content, source);
+        std::fs::rename(markdown, &plain).unwrap();
+        assert_eq!(read(&plain).unwrap_err().kind, "too-large");
     }
 }

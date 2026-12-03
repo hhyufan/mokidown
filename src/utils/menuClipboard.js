@@ -10,15 +10,25 @@ export async function readMenuClipboardText() {
   return text;
 }
 
+export async function readNativeClipboardPaths() {
+  if (!hasNativeMenuClipboard()) return [];
+  try {
+    const { paths } = await invoke('read_clipboard_for_paste', { includeImage: false });
+    return paths ?? [];
+  } catch {
+    return [];
+  }
+}
+
 export async function readMenuClipboard() {
   if (hasNativeMenuClipboard()) {
-    const { text, image } = await invoke('read_clipboard_for_paste', { includeImage: true });
+    const { text, image, paths, html } = await invoke('read_clipboard_for_paste', { includeImage: true });
     const files = image
       ? [new File([Uint8Array.from(atob(image.contentBase64), (byte) => byte.charCodeAt(0))], '', {
           type: image.mime,
         })]
       : [];
-    return { text, files };
+    return { text, files, paths, html };
   }
   if (!navigator.clipboard?.read) return { text: await readMenuClipboardText(), files: [] };
 
@@ -28,8 +38,10 @@ export async function readMenuClipboard() {
     const type = item.types.find((type) => type.startsWith('image/'));
     if (type) files.push(new File([await item.getType(type)], '', { type }));
   }
-  if (files.length) return { files, text: '' };
-  const plain = items.find((item) => item.types.includes('text/plain'));
-  const plainText = plain ? await (await plain.getType('text/plain')).text() : '';
-  return { text: plainText, files };
+  const readText = async (type) => {
+    const item = items.find((candidate) => candidate.types.includes(type));
+    return item ? (await item.getType(type)).text() : '';
+  };
+  const [text, html, uriList] = await Promise.all(['text/plain', 'text/html', 'text/uri-list'].map(readText));
+  return { text, html, uriList, files };
 }

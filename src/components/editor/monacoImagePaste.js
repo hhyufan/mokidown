@@ -1,22 +1,35 @@
-export async function pasteMonacoImages(editor, files) {
+import { getPluginLanguageFeatures } from '@store/usePluginContributions';
+import { clipboardImageSources } from '@utils/clipboardImages';
+
+export async function pasteMonacoImages(editor, files, sources = [], nativePaths = false) {
   const model = editor.getModel();
   const selection = editor.getSelection();
-  if (!model || !selection || !files.length) return;
+  if (!model || !selection || (!files.length && !sources.length)) return;
   const version = model.getVersionId();
-  const markdown = model.getLanguageId() === 'markdown';
+  const langId = model.getLanguageId();
+  const features = getPluginLanguageFeatures(langId);
+  const markdown = langId === 'markdown' || Boolean(features.markdownImages);
+  if (nativePaths && !sources.length) {
+    sources = clipboardImageSources({ paths: await readNativeClipboardPaths() });
+  }
   const { markdownImageDestination, resolvePastedImage } = await import('./milkdownMarkdownPaste');
   const parts = [];
-  for (const [index, file] of files.entries()) {
-    const { src, name } = await resolvePastedImage(file, index);
-    if (src) parts.push(markdown ? `![${name}](${markdownImageDestination(src)})` : src);
+  for (let index = 0; index < Math.max(files.length, sources.length); index++) {
+    const { src, name } = await resolvePastedImage(files[index], index, sources[index]);
+    if (src) {
+      const alt = features.imagePasteAlt
+        ? (name ? `${name} | ${features.imagePasteAlt}` : features.imagePasteAlt)
+        : name;
+      parts.push(markdown ? `![${alt}](${markdownImageDestination(src)})` : src);
+    }
   }
   if (!parts.length || model.isDisposed() || editor.getModel() !== model ||
-    model.getVersionId() !== version) return;
+    model.getVersionId() !== version || !editor.getSelection()?.equalsSelection(selection)) return;
   editor.pushUndoStop();
   editor.executeEdits('paste-image', [{ range: selection, text: parts.join('\n') }]);
   editor.pushUndoStop();
 }
-import { hasNativeMenuClipboard, readMenuClipboard } from '@utils/menuClipboard';
+import { hasNativeMenuClipboard, readMenuClipboard, readNativeClipboardPaths } from '@utils/menuClipboard';
 
 export const monacoEditingCommands = {
   cut: 'editor.action.clipboardCutAction',
@@ -40,10 +53,12 @@ export async function pasteMonacoClipboard(editor) {
   const insert = (text) => editor.trigger('clipboard', 'paste', {
     text, pasteOnNewLine: false, multicursorText: null,
   });
-  const { text, files } = await readMenuClipboard();
+  const clipboard = await readMenuClipboard();
+  const { text, files } = clipboard;
+  const sources = clipboardImageSources(clipboard);
   if (!current()) return;
-  if (files.length) {
-    await pasteMonacoImages(editor, files);
+  if (files.length || sources.length) {
+    await pasteMonacoImages(editor, files, sources);
     return;
   }
   if (text) insert(text);

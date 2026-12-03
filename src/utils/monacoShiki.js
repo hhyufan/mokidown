@@ -22,6 +22,7 @@
  */
 import * as monaco from 'monaco-editor';
 import { registerMgtreeLanguage, treeTokenRules } from './mgtreeLanguage';
+import { pluginTokenRules } from '@/services/monacoPluginLanguages';
 import { disableBundledLanguageServices } from './monacoBuiltinServices';
 import { DARK_THEME_NAME, LIGHT_THEME_NAME, prepareMonacoHighlighting } from './monacoShikiAssets';
 
@@ -34,6 +35,7 @@ const RUNTIME_KEY = Symbol.for('mokidown.monaco.shiki.runtime');
 const runtime = (monaco.editor[RUNTIME_KEY] ||= {
   ready: false,
   promise: null,
+  shikiThemes: null,
   create: monaco.editor.create,
   setTheme: monaco.editor.setTheme,
 });
@@ -76,7 +78,7 @@ if (!runtime.ready) {
       base: dark ? 'vs-dark' : 'vs',
       inherit: true,
       colors: themeOverrides(dark),
-      rules: treeTokenRules(dark),
+      rules: [...treeTokenRules(dark), ...pluginTokenRules(dark)],
     });
   }
   monaco.editor.setTheme = fallbackSetTheme;
@@ -117,14 +119,39 @@ function readPreferredThemeName() {
  * @returns {object} 可直接交给 `monaco.editor.defineTheme` 的主题数据。
  */
 function withMgtreeRules(themeName, monacoTheme) {
+  const dark = isDarkTheme(themeName);
   return {
     ...monacoTheme,
     inherit: true,
     // The minimap paints its background into a canvas; CSS transparency alone
     // cannot expose the editor surface (including a custom background image).
-    colors: { ...monacoTheme.colors, ...themeOverrides(isDarkTheme(themeName)) },
-    rules: [...(monacoTheme.rules || []), ...treeTokenRules(isDarkTheme(themeName))],
+    colors: { ...monacoTheme.colors, ...themeOverrides(dark) },
+    rules: [...(monacoTheme.rules || []), ...treeTokenRules(dark), ...pluginTokenRules(dark)],
   };
+}
+
+export function refreshMonacoThemes() {
+  for (const [themeName, dark] of [
+    [LIGHT_THEME_NAME, false],
+    [DARK_THEME_NAME, true],
+  ]) {
+    const baseTheme = runtime.shikiThemes?.[themeName];
+    if (baseTheme) {
+      monaco.editor.defineTheme(themeName, withMgtreeRules(themeName, baseTheme));
+    } else {
+      monaco.editor.defineTheme(themeName, {
+        base: dark ? 'vs-dark' : 'vs',
+        inherit: true,
+        colors: themeOverrides(dark),
+        rules: [...treeTokenRules(dark), ...pluginTokenRules(dark)],
+      });
+    }
+  }
+  try {
+    monaco.editor.setTheme(readPreferredThemeName());
+  } catch {
+    /* Ignore if Monaco editor is not mounted yet. */
+  }
 }
 
 /**
@@ -170,11 +197,11 @@ export function initMonacoShiki(language) {
       }, { editor: shikiEditor, languages: shikiLanguages });
 
       // 给已加载的主题合并 mgtree 规则，再提交安全的公共方法。
+      runtime.shikiThemes = {};
       for (const themeName of [LIGHT_THEME_NAME, DARK_THEME_NAME]) {
-        monaco.editor.defineTheme(
-          themeName,
-          withMgtreeRules(themeName, textmateThemeToMonacoTheme(highlighter.getTheme(themeName))),
-        );
+        const baseTheme = textmateThemeToMonacoTheme(highlighter.getTheme(themeName));
+        runtime.shikiThemes[themeName] = baseTheme;
+        monaco.editor.defineTheme(themeName, withMgtreeRules(themeName, baseTheme));
       }
 
       const normalizeTheme = (name) =>
