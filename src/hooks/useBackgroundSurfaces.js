@@ -25,7 +25,7 @@ export const MONACO_POPUPS = [
   '.quick-input-widget',
 ].join(', ');
 const MONACO_SURFACES = `${MONACO_POPUPS}, .monaco-editor .diff-hidden-lines > .center`;
-const POPUPS = `.editor-scroll-edges, .note-legend, .note-mark-color-panel, .knowledge-tree__header, .footer__dropdown, .sort-dropdown, .search-dropdown__panel, .search-dropdown__scope-menu, .titlebar__search .ant-select-dropdown, .moki-tree-jump-popup .ant-popover-inner, .workspace-compare-popup .ant-popover-inner, .ant-select-dropdown, .ant-dropdown-menu, .ant-picker-panel-container, .ft, .ft__heading-panel, .ft__table-panel, .ft__color-panel, .monaco-color-popover, .moki-color-picker__popover, .moki-color-picker__hud, .ant-modal-content, .editor-content__run, .monaco-context-menu, .moki-tree__chevron, .task-panel, .milkdown-media-tools, .milkdown-media-preview-editor, .notif, .ant-tooltip-inner, .md-preview__task-checkbox, .preview-wallpaper, .moki-math-completion, .moki-math-preview--inline, .language-picker .list-wrapper, .snapshot-modal, ${MONACO_SURFACES}`;
+const POPUPS = `.editor-scroll-edges, .note-legend, .note-mark-color-panel, .knowledge-tree__header, .footer__dropdown, .sort-dropdown, .search-dropdown__panel, .search-dropdown__scope-menu, .titlebar__search .ant-select-dropdown, .moki-tree-jump-popup .ant-popover-inner, .workspace-compare-popup .ant-popover-inner, .ant-select-dropdown, .ant-dropdown-menu, .ant-picker-panel-container, .ft, .ft__heading-panel, .ft__table-panel, .ft__color-panel, .monaco-color-popover, .moki-color-picker__popover, .moki-color-picker__hud, .ant-modal-content, .editor-content__run, .monaco-context-menu, .moki-tree__chevron, .task-panel, .milkdown-media-tools, .milkdown-media-preview-editor, .ant-tooltip-inner, .ant-tooltip-arrow, .md-preview__task-checkbox, .preview-wallpaper, .moki-math-completion, .moki-math-preview--inline, .moki-math-preview__arrow, .language-picker .list-wrapper, .snapshot-modal, ${MONACO_SURFACES}`;
 const POSITIONERS =
   '.ant-dropdown, .ant-picker-dropdown, .moki-tree-jump-popup, .workspace-compare-popup, .ant-tooltip, .diff-hidden-lines-widget, .moki-math-completion-anchor, .language-picker';
 
@@ -65,6 +65,8 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
         const width = image.naturalWidth * scale,
           height = image.naturalHeight * scale;
         set(root, '--moki-background-size', `${width}px ${height}px`);
+        set(root, '--moki-background-width', `${width}px`);
+        set(root, '--moki-background-height', `${height}px`);
         set(root, '--moki-background-x', `${rect.left + (rect.width - width) / 2}px`);
         set(root, '--moki-background-y', `${rect.top + (rect.height - height) / 2}px`);
       }
@@ -232,7 +234,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
       image.onload = null;
       if (frame !== null) cancelAnimationFrame(frame);
       document.removeEventListener('scroll', scroll, true);
-      for (const name of ['image', 'size', 'x', 'y'])
+      for (const name of ['image', 'size', 'width', 'height', 'x', 'y'])
         root.style.removeProperty(`--moki-background-${name}`);
       for (const popup of popups) {
         popup.style.removeProperty('--moki-popup-x');
