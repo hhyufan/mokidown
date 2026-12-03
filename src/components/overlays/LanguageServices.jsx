@@ -3,13 +3,10 @@ import { Button, Input, Select, Switch, Tooltip } from 'antd';
 import useNotificationStore from '@store/useNotificationStore';
 import {
   ArrowLeftOutlined,
-  CheckOutlined,
   CloudDownloadOutlined,
   PlusOutlined,
   ReloadOutlined,
   SearchOutlined,
-  StopOutlined,
-  DeleteOutlined,
   FileTextOutlined,
   ImportOutlined,
   LinkOutlined,
@@ -20,6 +17,7 @@ import useExtensionStore, { OFFICIAL_EXTENSIONS } from '@store/useExtensionStore
 import { openEditorLink } from '@utils/editorLinks';
 import { getMaterialIcons, loadMaterialIcons } from '@utils/materialIcons';
 import TaskRing from '@components/ui/TaskRing';
+import PluginActions from './PluginActions';
 import ExtensionIcon from './ExtensionIcon';
 import ExtensionSettings from './ExtensionSettings';
 import PluginDeveloperTools from './PluginDeveloperTools';
@@ -196,25 +194,12 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
       );
     return (
       <div className="language-services__actions">
-        <Button
-          size="small"
-          icon={installed.enabled ? <StopOutlined /> : <CheckOutlined />}
+        <PluginActions
+          enabled={installed.enabled}
           disabled={!desktop}
-          onClick={() => act(() => state.togglePlugin(plugin.id, !installed.enabled))}
-        >
-          {t(installed.enabled ? 'languageServices.disable' : 'languageServices.enable')}
-        </Button>
-        {detail && (
-          <Button
-            size="small"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={() => state.uninstall(plugin.id)}
-            disabled={!desktop}
-          >
-            {t('languageServices.uninstall')}
-          </Button>
-        )}
+          onToggle={(value) => act(() => state.togglePlugin(plugin.id, value))}
+          onUninstall={detail ? () => state.uninstall(plugin.id) : undefined}
+        />
       </div>
     );
   }
@@ -346,38 +331,26 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
             })()}
           </p>
           {selectedExt.catalogItem ? (
-            <Button
+            <PluginActions
               disabled={!desktop}
-              onClick={() => act(() => extState.installFromCatalog(selectedExt.descriptor))}
-            >
-              {t('extensions.install')}
-            </Button>
+              onInstall={() => act(() => extState.installFromCatalog(selectedExt.descriptor))}
+            />
           ) : (
             <>
               <div className="language-services__detail-actions">
-                <span>
-                  {t(selectedExt.entry?.enabled ? 'extensions.enabled' : 'extensions.disabled')}
-                </span>
-                <Switch
+                <PluginActions
                   disabled={!desktop}
-                  checked={Boolean(selectedExt.entry?.enabled)}
-                  onChange={(value) =>
+                  enabled={selectedExt.entry?.enabled}
+                  onToggle={(value) =>
                     act(async () => {
                       if (value) await extState.ensureInstalled(selectedExt.descriptor.id);
                       extState.toggle(selectedExt.descriptor.id, value);
                     })
                   }
+                  onUninstall={selectedExt.official
+                    ? undefined
+                    : () => act(() => extState.uninstall(selectedExt.descriptor.id))}
                 />
-                {!selectedExt.official && (
-                  <Button
-                    size="small"
-                    danger
-                    disabled={!desktop}
-                    onClick={() => act(() => extState.uninstall(selectedExt.descriptor.id))}
-                  >
-                    {t('extensions.uninstall')}
-                  </Button>
-                )}
               </div>
               <ExtensionSettings
                 key={selectedExt.descriptor.id}
@@ -559,29 +532,21 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                       : t('extensions.servicePluginLabel')}
                   </span>
                   {catalogItem ? (
-                    <Button
-                      size="small"
-                      icon={<CloudDownloadOutlined />}
+                    <PluginActions
                       disabled={!desktop}
-                      onClick={() => act(() => extState.installFromCatalog(descriptor))}
-                    >
-                      {t('extensions.install')}
-                    </Button>
+                      onInstall={() => act(() => extState.installFromCatalog(descriptor))}
+                    />
                   ) : (
-                    <Button
-                      size="small"
-                      icon={entry?.enabled ? <StopOutlined /> : <CheckOutlined />}
+                    <PluginActions
+                      enabled={entry?.enabled}
                       disabled={!desktop}
-                      onClick={() =>
+                      onToggle={(value) =>
                         act(async () => {
-                          const next = !entry?.enabled;
-                          if (next) await extState.ensureInstalled(descriptor.id);
-                          extState.toggle(descriptor.id, next);
+                          if (value) await extState.ensureInstalled(descriptor.id);
+                          extState.toggle(descriptor.id, value);
                         })
                       }
-                    >
-                      {t(entry?.enabled ? 'languageServices.disable' : 'languageServices.enable')}
-                    </Button>
+                    />
                   )}
                 </div>
               </article>

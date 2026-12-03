@@ -34,13 +34,17 @@ it('groups the rating setting, quotes its help, and persists selections immediat
     expect(screen.getByText(rating.description)).toHaveClass('setting-row__desc');
     expect(screen.getByText(help, { selector: 'blockquote' })).toHaveClass('extension-settings__help');
     expect(screen.queryByRole('button', { name: 'extensions.saveConfiguration' })).toBeNull();
-    const select = screen.getByRole('combobox', { name: rating.label });
+    const select = screen.getByRole('button', { name: rating.label });
     expect(select).toHaveAccessibleDescription(rating.description);
-    fireEvent.mouseDown(select);
-    fireEvent.click(await screen.findByTitle(rating.options.find(({ value }) => value === 'R-18').label));
+    expect(select).toHaveClass('moki-rating-trigger');
+    expect(select.querySelector('.moki-rating-label__dot')).toBeInTheDocument();
+    fireEvent.click(select);
+    const option = await screen.findByRole('menuitem', { name: rating.options.find(({ value }) => value === 'R-18').label });
+    expect(option.closest('.ant-dropdown')).toHaveClass('moki-rating-dropdown');
+    fireEvent.click(option);
 
-    expect(await screen.findByRole('status')).toHaveTextContent('extensions.configurationSaved');
-    expect(useExtensionStore.getState().installed[0].settings).toEqual({ maxRatingLevel: 'R-18' });
+    await waitFor(() => expect(useExtensionStore.getState().installed[0].settings).toEqual({ maxRatingLevel: 'R-18' }));
+    expect(screen.queryByText('extensions.configurationSaved')).toBeNull();
     const persisted = JSON.parse(localStorage.getItem('mokidown-service-extensions'));
     expect(persisted.state.installed[0].settings.maxRatingLevel).toBe('R-18');
     expect(send).toHaveBeenCalledWith({

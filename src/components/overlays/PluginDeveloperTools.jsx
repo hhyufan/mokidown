@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FileTextOutlined, ImportOutlined, LinkOutlined, StopOutlined } from '@ant-design/icons';
 import { Button, Input, Space } from 'antd';
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import { readTextFile } from '@tauri-apps/plugin-fs';
@@ -52,9 +53,9 @@ export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
       <div className="service-extensions__developer-body">
         <div className="service-extensions__developer-inner">
           <p>{t('extensions.developerHint')}</p>
-          <Space.Compact style={{ width: '100%' }}>
+          <Space.Compact size="small" style={{ width: '100%' }}>
             <Input aria-label={t('extensions.developmentUrl')} value={url} onChange={(event) => setUrl(event.target.value)} />
-            <Button disabled={!desktop} loading={busy} onClick={async () => {
+            <Button icon={<LinkOutlined aria-hidden="true" />} disabled={!desktop} loading={busy} onClick={async () => {
               setBusy(true); setError('');
               try { await useExtensionStore.getState().connectDevelopment(url); }
               catch (error) { setError(String(error?.message || error)); }
@@ -64,11 +65,11 @@ export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
           {error && <p role="alert">{error}</p>}
           {sources.map((source) => <div className="service-extensions__development-source" key={source.token}>
             <span><strong>{source.id}</strong><small>{source.url}</small>{source.error && <small role="alert">{source.error}</small>}</span>
-            <Button onClick={() => useExtensionStore.getState().disconnectDevelopment(source.id)}>{t('extensions.disconnectDevelopment')}</Button>
+            <Button size="small" icon={<StopOutlined aria-hidden="true" />} onClick={() => useExtensionStore.getState().disconnectDevelopment(source.id)}>{t('extensions.disconnectDevelopment')}</Button>
           </div>)}
           <Space wrap style={{ marginTop: 8 }}>
-            <Button disabled={!desktop} loading={importing} onClick={importLocalPackage}>{t('extensions.import')}</Button>
-            <Button type="link" onClick={() => {
+            <Button size="small" icon={<ImportOutlined aria-hidden="true" />} disabled={!desktop} loading={importing} onClick={importLocalPackage}>{t('extensions.import')}</Button>
+            <Button size="small" icon={<FileTextOutlined aria-hidden="true" />} onClick={() => {
               useEditorStore.getState().openPluginDocs(t('extensions.developerDocs'));
               onOpenDocs?.();
             }}>{t('extensions.developerDocs')}</Button>

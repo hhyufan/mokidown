@@ -1,12 +1,18 @@
 import { useId, useState } from 'react';
+import { ApiOutlined, FolderOpenOutlined, SaveOutlined } from '@ant-design/icons';
 import { Tooltip, Button, Input, InputNumber, Select, Space, Switch } from 'antd';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
+import RatingDropdown from '@components/ui/RatingDropdown';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@utils/tauriInvoke';
 import useExtensionStore from '@store/useExtensionStore';
 import { SettingGroup, SettingRow } from './SettingsFields';
 import './service-extensions.scss';
+
+function hasOptionColor(option) {
+  return typeof option?.color === 'string' && /^#[\da-f]{6}$/i.test(option.color);
+}
 
 /**
  * Plugin settings form.
@@ -98,6 +104,7 @@ export default function ExtensionSettings({ entry, act }) {
               </Tooltip>
               <Button
                 size="small"
+                icon={<FolderOpenOutlined aria-hidden="true" />}
                 onClick={() =>
                   act(async () => {
                     const picked = await open({ directory: true, multiple: false });
@@ -140,31 +147,42 @@ export default function ExtensionSettings({ entry, act }) {
         if (field.type === 'select') {
           const description = typeof field.description === 'string' ? field.description.trim() : '';
           const descriptionId = description ? `${formId}-${field.key}-description` : undefined;
+          const options = Array.isArray(field.options) ? field.options : [];
+          const update = (value) => {
+            if (!autoSaveSelects) {
+              setValues((current) => ({ ...current, [field.key]: value }));
+              return;
+            }
+            void act(async () => {
+              const change = { [field.key]: value };
+              await useExtensionStore.getState().configure(entry.package.id, change, undefined, { merge: true });
+              setValues((current) => ({ ...current, ...change }));
+            });
+          };
           return (
             <SettingRow key={field.key} label={field.label} desc={description} descriptionId={descriptionId}>
-              <Select
-                className="extension-settings__select"
-                aria-label={field.label}
-                aria-describedby={descriptionId}
-                value={values[field.key]}
-                options={field.options}
-                optionRender={({ data }) => data.color && /^#[\da-f]{6}$/i.test(data.color)
-                  ? <Space size={6}><span aria-hidden style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', background: data.color }} />{data.label}</Space>
-                  : data.label}
-                onChange={(value) => {
-                  if (!autoSaveSelects) {
-                    setValues((current) => ({ ...current, [field.key]: value }));
-                    return;
-                  }
-                  void act(async () => {
-                    setDiagnostic('');
-                    const change = { [field.key]: value };
-                    await useExtensionStore.getState().configure(entry.package.id, change, undefined, { merge: true });
-                    setValues((current) => ({ ...current, ...change }));
-                    showSaved();
-                  });
-                }}
-              />
+              {options.some(hasOptionColor) ? (
+                <div className="extension-settings__rating">
+                  <RatingDropdown
+                    label={field.label}
+                    descriptionId={descriptionId}
+                    value={values[field.key]}
+                    options={options}
+                    onChange={update}
+                  />
+                </div>
+              ) : (
+                <Select
+                  className="extension-settings__select"
+                  aria-label={field.label}
+                  aria-describedby={descriptionId}
+                  value={values[field.key]}
+                  options={options}
+                  popupMatchSelectWidth={false}
+                  classNames={{ popup: { root: 'extension-settings__select-menu' } }}
+                  onChange={update}
+                />
+              )}
             </SettingRow>
           );
         }
@@ -186,7 +204,7 @@ export default function ExtensionSettings({ entry, act }) {
         <blockquote className="extension-settings__help">{config.help}</blockquote>
       )}
       {!autoSaveSelects && <Space wrap>
-        <Button onClick={() => act(async () => {
+        <Button size="small" icon={<SaveOutlined aria-hidden="true" />} onClick={() => act(async () => {
           await save();
           showSaved();
         })}>
@@ -194,6 +212,8 @@ export default function ExtensionSettings({ entry, act }) {
         </Button>
         {has('url') && config.test && (
           <Button
+            size="small"
+            icon={<ApiOutlined aria-hidden="true" />}
             onClick={() =>
               act(async () => {
                 setDiagnostic('');

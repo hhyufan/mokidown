@@ -18,7 +18,7 @@ it('shows official built-in plugins immediately without requesting a remote cata
   render(<ServiceExtensions />);
   expect(screen.getByText(OFFICIAL_EXTENSIONS[0].name)).toBeInTheDocument();
   expect(screen.getByText('官方内置')).toBeInTheDocument();
-  expect(screen.getByText('未启用')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '启用' })).toBeInTheDocument();
   expect(screen.getByLabelText('GitHub 插件清单 URL')).not.toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(invoke).not.toHaveBeenCalled(); expect(fetchPackage).not.toHaveBeenCalled();
@@ -30,9 +30,9 @@ it('starts a built-in package on demand and preserves the configured service whe
   useExtensionStore.getState().install({ ...descriptor, format: 'mokidown-extension-v1', script: '/* separate package */' });
   useExtensionStore.setState((state) => ({ installed: state.installed.map((entry) => ({ ...entry, settings: { endpoint: 'https://service.test' } })) }));
   render(<ServiceExtensions />);
-  fireEvent.click(screen.getByRole('switch', { name: descriptor.name }));
+  fireEvent.click(screen.getByRole('button', { name: '启用' }));
   await waitFor(() => expect(useExtensionStore.getState().installed[0].enabled).toBe(true));
-  fireEvent.click(screen.getByRole('switch', { name: descriptor.name }));
+  fireEvent.click(screen.getByRole('button', { name: '禁用' }));
   await waitFor(() => expect(useExtensionStore.getState().installed[0].enabled).toBe(false));
   expect(useExtensionStore.getState().installed[0].settings.endpoint).toBe('https://service.test');
 });

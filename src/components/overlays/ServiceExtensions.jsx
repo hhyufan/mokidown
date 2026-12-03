@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Button, Input, Space, Switch } from 'antd';
+import { ImportOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons';
+import { Button, Input, Space } from 'antd';
 import { open } from '@tauri-apps/plugin-dialog';
 import { readTextFile } from '@tauri-apps/plugin-fs';
 import { useTranslation } from 'react-i18next';
 import ExtensionIcon from './ExtensionIcon';
 import ExtensionSettings from './ExtensionSettings';
 import PluginDeveloperTools from './PluginDeveloperTools';
+import PluginActions from './PluginActions';
 import useExtensionStore, { OFFICIAL_EXTENSIONS } from '@store/useExtensionStore';
 
 
@@ -35,15 +37,18 @@ export default function ServiceExtensions() {
           <span className="service-extensions__version">v{entry.package.version}</span>
         </div>
         <Space wrap>
-          <span>{t(entry.enabled ? 'extensions.enabled' : 'extensions.disabled')}</span>
-          <Switch disabled={!desktop} loading={busyId === descriptor.id} checked={entry.enabled} aria-label={descriptor.name}
-            onChange={(value) => act(async () => {
+          <PluginActions
+            disabled={!desktop}
+            loading={busyId === descriptor.id}
+            enabled={entry.enabled}
+            onToggle={(value) => act(async () => {
               setBusyId(descriptor.id);
               try { if (value) await state.ensureInstalled(descriptor.id); state.toggle(descriptor.id, value); }
               finally { setBusyId(null); }
-            })} />
-          <Button disabled={!desktop} onClick={() => setExpandedId(expandedId === descriptor.id ? null : descriptor.id)}>{t('extensions.configure')}</Button>
-          {!official && <Button disabled={!desktop} danger onClick={() => act(() => state.uninstall(descriptor.id))}>{t('extensions.uninstall')}</Button>}
+            })}
+            onUninstall={official ? undefined : () => act(() => state.uninstall(descriptor.id))}
+          />
+          <Button size="small" icon={<SettingOutlined aria-hidden="true" />} disabled={!desktop} onClick={() => setExpandedId(expandedId === descriptor.id ? null : descriptor.id)}>{t('extensions.configure')}</Button>
         </Space>
       </div>
       {(descriptor.description || descriptor.descriptionZh) && <p>{i18n.language.startsWith('zh') ? descriptor.descriptionZh || descriptor.description : descriptor.description || descriptor.descriptionZh}</p>}
@@ -55,15 +60,15 @@ export default function ServiceExtensions() {
       <p>{t('extensions.thirdPartyDescription')}</p>
       <Input aria-label={t('extensions.catalog')} placeholder={t('extensions.catalog')} value={state.catalogUrl} onChange={(event) => state.setCatalogUrl(event.target.value)} />
       <Space wrap style={{ margin: '12px 0' }}>
-        <Button disabled={!desktop || !state.catalogUrl.trim()} onClick={() => act(state.refreshCatalog)}>{t('extensions.refresh')}</Button>
-        <Button disabled={!desktop} onClick={() => act(async () => {
+        <Button size="small" icon={<ReloadOutlined aria-hidden="true" />} disabled={!desktop || !state.catalogUrl.trim()} onClick={() => act(state.refreshCatalog)}>{t('extensions.refresh')}</Button>
+        <Button size="small" icon={<ImportOutlined aria-hidden="true" />} disabled={!desktop} onClick={() => act(async () => {
           const path = await open({ multiple: false, filters: [{ name: 'MokiDown plugin', extensions: ['json'] }] });
           if (typeof path === 'string') await state.installPackage(await readTextFile(path));
         })}>{t('extensions.import')}</Button>
       </Space>
       {state.error && <p role="alert">{state.error}</p>}
       {state.catalog.filter((item) => !officialIds.has(item.id) && !state.installed.some((entry) => entry.package.id === item.id)).map((item) => <article key={item.id}>
-        <strong>{item.name}</strong> <Button disabled={!desktop} onClick={() => act(() => state.installFromCatalog(item))}>{t('extensions.install')}</Button>
+        <strong>{item.name}</strong> <PluginActions disabled={!desktop} onInstall={() => act(() => state.installFromCatalog(item))} />
       </article>)}
     </details>
   </section>;
