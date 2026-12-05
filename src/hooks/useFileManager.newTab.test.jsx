@@ -7,7 +7,7 @@ import useFileStore from '@store/useFileStore';
 import useConfigStore from '@store/useConfigStore';
 import { clearBuffer, getBuffer, setBuffer } from '@utils/editorBuffer';
 import { clearDiskBaselines } from '@/services/localFileGuard';
-import { useFileManager } from './useFileManager';
+import { getNextNewFileName, useFileManager } from './useFileManager';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }));
@@ -35,6 +35,31 @@ beforeEach(() => {
   });
 });
 afterEach(() => { cleanup(); for (const tab of useEditorStore.getState().tabs) clearBuffer(tab.id); vi.restoreAllMocks(); });
+
+it('waits for the Android provider to check each candidate filename', async () => {
+  const calls = [];
+  window.AndroidSaf = {
+    postMessage(raw) {
+      const { id, method, args } = JSON.parse(raw);
+      calls.push([method, ...args]);
+      queueMicrotask(() => this.onmessage({
+        data: JSON.stringify({ id, result: args[1] === 'Notes.md' }),
+      }));
+    },
+  };
+  const directory = 'content://provider/tree/primary%3ADocuments';
+  try {
+    await expect(getNextNewFileName(directory, { stem: 'Notes' })).resolves.toMatchObject({
+      name: 'Notes (2).md', index: 2,
+    });
+    expect(calls).toEqual([
+      ['childExists', directory, 'Notes.md'],
+      ['childExists', directory, 'Notes (2).md'],
+    ]);
+  } finally {
+    delete window.AndroidSaf;
+  }
+});
 
 it('creates an empty Markdown file in the open directory even when Explorer is hidden', async () => {
   useFileStore.setState({ currentDir: 'C:\\notes' });

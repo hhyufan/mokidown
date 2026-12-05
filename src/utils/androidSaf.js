@@ -423,7 +423,7 @@ export function safDisplayName(uri) {
     const tail = docIdx >= 0 ? subject.slice(docIdx + 10) : subject;
     const colon = tail.lastIndexOf(':');
     const name = colon >= 0 ? tail.slice(colon + 1) : tail;
-    return name || tail || uri;
+    return name.split('/').filter(Boolean).at(-1) || tail || uri;
   } catch (_) {
     return uri;
   }

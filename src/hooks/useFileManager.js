@@ -105,7 +105,7 @@ export async function getNextNewFileName(directory, { stem, extension = DEFAULT_
   };
   if (isSafUri(directory)) {
     let next = candidate(startIndex);
-    while (safChildExists(directory, next.name)) next = candidate(next.index + 1);
+    while (await safChildExists(directory, next.name)) next = candidate(next.index + 1);
     return next;
   }
   const first = candidate(startIndex);
@@ -456,11 +456,13 @@ export function useFileManager() {
    * @param {object} tab 被保存的标签对象。
    * @param {string} path 新路径或 SAF URI。
    * @param {string} [source='manual-save'] 保存来源标识。
-   * @returns {Promise<void>}
+   * @returns {Promise<string>}
    */
   const finalizeSavedTab = useCallback(
     async (tab, path) => {
-      const name = path.split(/[\\/]/).pop();
+      const name = isSafUri(path)
+        ? (await readFileMetadata(path))?.name || safDisplayName(path)
+        : path.split(/[\\/]/).pop();
       const ext = name.split('.').pop() || '';
       const currentDir = useFileStore.getState().currentDir;
 
@@ -472,6 +474,7 @@ export function useFileManager() {
       if (currentDir && path.startsWith(currentDir.replace(/[\\/]+$/, ''))) {
         await loadDirectory(currentDir);
       }
+      return name;
     },
     [addRecentFile, isAndroid, loadDirectory, markTabSaved, updateTabPath],
   );
@@ -497,7 +500,7 @@ export function useFileManager() {
     if (isSafUri(dirPath)) {
       let candidate = fileName;
       let index = 1;
-      while (safChildExists(dirPath, candidate)) {
+      while (await safChildExists(dirPath, candidate)) {
         index += 1;
         candidate = `${base} (${index})${ext}`;
       }
@@ -597,7 +600,7 @@ export function useFileManager() {
         ) {
           useEditorStore.getState().replaceTabContent(tab.id, { content });
         }
-        await finalizeSavedTab(
+        const name = await finalizeSavedTab(
           { ...tab, content },
           targetPath,
           options.source === 'auto-save' ? 'auto-save' : 'save-as',
@@ -606,7 +609,7 @@ export function useFileManager() {
         broadcastToPlugins({
           type: 'event',
           name: 'didSave',
-          payload: { path: targetPath, name: targetPath.split(/[\\/]/).pop() },
+          payload: { path: targetPath, name },
         });
         return targetPath;
       } catch (err) {
@@ -758,10 +761,10 @@ export function useFileManager() {
         // SAF 场景下要通过 bridge 直接创建文档，拿到真实子 URI；同时让
         // DocumentsProvider 自己负责校验非法字符等命名规则，而不是拖到写入时再报错。
         if (isSafUri(currentDir)) {
-          if (safChildExists(currentDir, trimmed)) return nameTaken();
+          if (await safChildExists(currentDir, trimmed)) return nameTaken();
           const childUri = await safCreateFileUnder(currentDir, trimmed);
           if (!childUri) {
-            if (safChildExists(currentDir, trimmed)) return nameTaken();
+            if (await safChildExists(currentDir, trimmed)) return nameTaken();
             notify('error', t('notification.error'), t('sidebar.explorer.invalidFileName'));
             return { ok: false };
           }
@@ -839,7 +842,8 @@ export function useFileManager() {
           '*/*',
         ]);
         if (!uri) return;
-        await openFileFromPath(uri, safDisplayName(uri));
+        const info = await readFileMetadata(uri);
+        await openFileFromPath(uri, info?.name || safDisplayName(uri));
         return;
       }
 
