@@ -12,6 +12,7 @@ import { rememberDiskBaseline, withFileOperation } from '@/services/localFileGua
 import { settingsDocumentKind } from '@/services/settingsDocumentPaths';
 import { contentSearchResults, fileSearchScore } from '@utils/searchMatching';
 import { decodeTextBytes, encodeTextBytes, MAX_TEXT_BYTES, TextFileError } from './textFilePolicy';
+import { isAndroidRuntime } from './platform';
 import {
   isSafUri,
   listFolder as safListFolder,
@@ -22,6 +23,7 @@ import {
   deleteUri as safDeleteUri,
   renameUriTo as safRenameUriTo,
   openInFileManager as safOpenInFileManager,
+  openExternalOnAndroid,
   safDisplayName,
 } from '@utils/androidSaf';
 
@@ -672,6 +674,7 @@ export async function openExternal(url) {
     window.open(url, '_blank', 'noopener,noreferrer');
     return;
   }
+  if (isAndroidRuntime() && window.__TAURI_INTERNALS__) return openExternalOnAndroid(url);
   return invoke('open_external', { url });
 }
 

@@ -67,6 +67,7 @@ import TitleBar from '@layout/title-bar/TitleBar';
 import TabBar from '@layout/tab-bar/TabBar';
 import EditorContent from '@layout/content/EditorContent';
 import Footer from '@layout/footer/Footer';
+import { selectWorkspaceLayout } from '@layout/workspace/workspaceLayouts';
 import OutputConsole from '@components/editor/OutputConsole';
 import { handleScriptShortcut } from '@/services/scriptRunner';
 import { useHotkeys } from '@hooks/useHotkeys';
@@ -81,7 +82,6 @@ import RuntimeErrorBoundary from '@components/overlays/RuntimeErrorBoundary';
 import useNotificationStore from '@store/useNotificationStore';
 import { captureActiveEditorSnapshot, captureActiveQuickSnapshot } from '@utils/snapshotCapture';
 
-import { cn } from '@utils/classNames';
 import '@styles/App.scss';
 
 /**
@@ -197,7 +197,9 @@ function App({ skipCliArgs = false, onStartupReady }) {
   const lastDragPositionRef = useRef(null);
   const allowWindowCloseRef = useRef(false);
   const cliArgsOpenedRef = useRef(false);
-  const { isMobileLayout, isAndroid, isPortrait } = useResponsiveLayout();
+  const viewport = useResponsiveLayout();
+  const { isMobileLayout, isAndroid } = viewport;
+  const WorkspaceLayout = selectWorkspaceLayout(viewport);
   useWorkspaceDirectory(isAndroid);
   const isDesktopWindow = !isMobileLayout && !isAndroid;
   useViewportInsets();
@@ -1050,56 +1052,57 @@ function App({ skipCliArgs = false, onStartupReady }) {
 
   return (
     <>
-      <div
+      <WorkspaceLayout
+        viewport={viewport}
+        hasBackground={hasBackground}
         onMouseDown={handleAppMouseDown}
-        className={cn(
-          'app',
-          hasBackground && 'app--background',
-          isMobileLayout && 'app--mobile',
-          isAndroid && 'app--android',
-          isPortrait && 'app--portrait',
-        )}
-      >
-        <Sidebar onOpenSettings={openSettings} />
-        {isMobileLayout && (
-          <button
-            className="app__sidebar-backdrop"
-            type="button"
-            data-open={sidebarVisible || undefined}
-            aria-hidden={!sidebarVisible || undefined}
-            tabIndex={sidebarVisible ? 0 : -1}
-            aria-label={t('topbar.toggleSidebar')}
-            onClick={() => setSidebarVisible(false)}
-          />
-        )}
-        <div className="app__main">
+        sidebar={
+          <>
+            <Sidebar onOpenSettings={openSettings} />
+            {isMobileLayout && (
+              <button
+                className="app__sidebar-backdrop"
+                type="button"
+                data-open={sidebarVisible || undefined}
+                aria-hidden={!sidebarVisible || undefined}
+                tabIndex={sidebarVisible ? 0 : -1}
+                aria-label={t('topbar.toggleSidebar')}
+                onClick={() => setSidebarVisible(false)}
+              />
+            )}
+          </>
+        }
+        titleBar={
           <TitleBar
             searchOpen={searchOpen}
             onOpenSearch={openSearch}
             onCloseSearch={closeSearch}
             onRequestClose={requestWindowClose}
           />
-          <TabBar onRequestCloseTab={requestTabClose} onRequestCloseTabs={requestTabsClose} />
-
-          {externalConflict && (
-            <ExternalFileConflictNotice
-              key={externalConflict.path}
-              conflict={externalConflict}
-              onKeep={handleKeepExternalEdit}
-              onUseDisk={handleUseExternalDisk}
-              onSaveAs={handleSaveExternalAs}
-            />
-          )}
-          <RuntimeErrorBoundary onFailure={finishStartup}>
-            <EditorContent
-              onStartupReady={startupInputsReady ? finishStartup : undefined}
-              onResolveRecovery={handleResolveRecovery}
-            />
-          </RuntimeErrorBoundary>
-          <OutputConsole />
-          <Footer />
-        </div>
-        {fileDrop && (
+        }
+        tabBar={<TabBar onRequestCloseTab={requestTabClose} onRequestCloseTabs={requestTabsClose} />}
+        content={
+          <>
+            {externalConflict && (
+              <ExternalFileConflictNotice
+                key={externalConflict.path}
+                conflict={externalConflict}
+                onKeep={handleKeepExternalEdit}
+                onUseDisk={handleUseExternalDisk}
+                onSaveAs={handleSaveExternalAs}
+              />
+            )}
+            <RuntimeErrorBoundary onFailure={finishStartup}>
+              <EditorContent
+                onStartupReady={startupInputsReady ? finishStartup : undefined}
+                onResolveRecovery={handleResolveRecovery}
+              />
+            </RuntimeErrorBoundary>
+          </>
+        }
+        consolePanel={<OutputConsole />}
+        footer={<Footer />}
+        dragOverlay={fileDrop && (
           <div
             className={`drag-overlay drag-overlay--${fileDrop.kind}`}
             aria-hidden="true"
@@ -1111,7 +1114,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
             }}
           />
         )}
-      </div>
+      />
       <Suspense fallback={null}>
         {dropConflict && (
           <FileDropConflict

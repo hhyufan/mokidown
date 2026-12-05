@@ -13,11 +13,12 @@
  */
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { initializeMsvc } from './windows-msvc.mjs';
+import { ensureCargoOnPath, initializeMsvc } from './windows-msvc.mjs';
 
 try {
   // initializeMsvc 只认 build/dev 子命令，这里借 build 完成环境注入。
   initializeMsvc(['build']);
+  ensureCargoOnPath();
   if (!process.env.CARGO_TARGET_DIR) {
     process.env.CARGO_TARGET_DIR = fileURLToPath(new URL('../src-tauri/target', import.meta.url));
   }

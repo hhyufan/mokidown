@@ -7,58 +7,108 @@ import android.net.Uri
 import android.os.Looper
 import android.provider.DocumentsContract
 import android.util.Base64
-import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicLong
 
-/**
- * 同步 SAF 操作通过 WebView 的 JavaScriptInterface 暴露给前端。
- *
- * `pick*` 系列方法是异步的：它们立即返回一个递增的 callbackId，真正的
- * 结果由 MainActivity 在 ActivityResultLauncher 回调里写回到
- * `window.__androidSafResolve(callbackId, payload)`。其他方法都是同步的
- * （JS 侧由 androidSaf.js 包成 Promise 仅是为了和 picker API 形态保持一致）。
- *
- * 注意 @JavascriptInterface 标注的方法运行在 WebView 的 binder/worker
- * 线程，不在 UI 线程；因此可以直接做 IO，但启动 Activity 必须切回 UI 线程。
- */
+/** SAF access for the top-level editor. Document providers run on a worker thread. */
 class SafBridge(private val host: MainActivity) {
+    private val io = Executors.newSingleThreadExecutor()
+    // Picker requests and replies are both handled on the UI thread.
+    private var pickerRequest: Pair<Long, JavaScriptReplyProxy>? = null
 
-    private val idSeq = AtomicLong(1)
-    fun nextId(): Long = idSeq.getAndIncrement()
-
-    // ---------------------------------------------------------------------
-    // 异步 picker / 创建文件 —— 真正的返回值通过 MainActivity 的
-    // ActivityResultLauncher 走 evaluateJavascript 回填
-    // ---------------------------------------------------------------------
-
-    /** 让用户选择一个目录，授予持久化读写权限。返回 callbackId。 */
-    @JavascriptInterface
-    fun pickFolder(initialUri: String?): Long {
-        val id = nextId()
-        host.launchPickFolder(id, initialUri)
-        return id
+    fun attach(webView: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        val appOrigins = setOf("http://tauri.localhost", "https://tauri.localhost")
+        val rules = if (BuildConfig.DEBUG) setOf("*") else appOrigins
+        WebViewCompat.addWebMessageListener(webView, "AndroidSaf", rules) { _, message, origin, isMainFrame, reply ->
+            if (!isMainFrame) return@addWebMessageListener
+            val devOrigin = BuildConfig.DEBUG && origin.scheme == "http" && origin.port == 1421
+            if (origin.toString() !in appOrigins && !devOrigin) return@addWebMessageListener
+            val json = runCatching { JSONObject(message.data ?: "") }.getOrNull() ?: return@addWebMessageListener
+            val id = json.optLong("id")
+            if (id <= 0) return@addWebMessageListener
+            val args = json.optJSONArray("args") ?: JSONArray()
+            val method = json.optString("method")
+            when (method) {
+                "pickFolder", "pickFile", "pickSaveFile" -> {
+                    if (pickerRequest != null) {
+                        respond(reply, id, error = "A document picker is already open")
+                    } else {
+                        pickerRequest = id to reply
+                        when (method) {
+                            "pickFolder" -> host.launchPickFolder(id, args.stringOrNull(0))
+                            "pickFile" -> host.launchPickFile(id, parseStringArray(args.stringOrNull(0)))
+                            "pickSaveFile" -> host.launchCreateFile(id, args.optString(0, "untitled.md"), args.optString(1, "text/markdown"))
+                        }
+                    }
+                }
+                "openExternal" -> respond(reply, id, openExternal(args.optString(0)))
+                else -> io.execute {
+                    val result = runCatching { dispatch(method, args) }
+                    host.runOnUiThread {
+                        result.fold(
+                            onSuccess = { respond(reply, id, it) },
+                            onFailure = { respond(reply, id, error = it.message ?: "SAF call failed") },
+                        )
+                    }
+                }
+            }
+        }
     }
 
-    /** 让用户选择一个文件，授予持久化读写权限。返回 callbackId。 */
-    @JavascriptInterface
-    fun pickFile(mimeTypesJson: String?): Long {
-        val id = nextId()
-        val mimes = parseStringArray(mimeTypesJson)
-        host.launchPickFile(id, mimes)
-        return id
+    fun resolvePicker(id: Long, uri: String?) {
+        val (pendingId, reply) = pickerRequest ?: return
+        if (id != pendingId) return
+        pickerRequest = null
+        respond(reply, id, uri)
     }
 
-    /** 让用户选择「保存为」目标位置；返回 callbackId，结果是新文件的 URI。 */
-    @JavascriptInterface
-    fun pickSaveFile(suggestedName: String?, mimeType: String?): Long {
-        val id = nextId()
-        host.launchCreateFile(id, suggestedName ?: "untitled.md", mimeType ?: "text/markdown")
-        return id
+    fun close() {
+        pickerRequest = null
+        io.shutdownNow()
+    }
+
+    private fun respond(reply: JavaScriptReplyProxy, id: Long, result: Any? = null, error: String? = null) {
+        val response = JSONObject().put("id", id).put("result", result ?: JSONObject.NULL)
+        if (error != null) response.put("error", error)
+        reply.postMessage(response.toString())
+    }
+
+    private fun JSONArray.stringOrNull(index: Int): String? =
+        if (isNull(index)) null else getString(index)
+
+    private fun dispatch(method: String, args: JSONArray): Any? = when (method) {
+        "listPersistedUris" -> listPersistedUris()
+        "releaseUri" -> releaseUri(args.getString(0))
+        "listFolder" -> listFolder(args.getString(0))
+        "statUri" -> statUri(args.getString(0))
+        "childExists" -> childExists(args.getString(0), args.getString(1))
+        "resolveChild" -> resolveChild(args.getString(0), args.getString(1))
+        "readFile" -> readFile(args.getString(0))
+        "writeFile" -> writeFile(args.getString(0), args.getString(1))
+        "createFile" -> createFile(args.getString(0), args.getString(1), args.stringOrNull(2))
+        "createSubdir" -> createSubdir(args.getString(0), args.getString(1))
+        "deleteUri" -> deleteUri(args.getString(0))
+        "renameUri" -> renameUri(args.getString(0), args.getString(1))
+        "openInFileManager" -> openInFileManager(args.getString(0))
+        else -> error("Unknown Android SAF operation")
+    }
+
+    private fun openExternal(rawUrl: String): Boolean {
+        val uri = Uri.parse(rawUrl)
+        if (uri.scheme !in setOf("https", "http", "mailto")) return false
+        return runCatching {
+            host.startActivity(Intent(Intent.ACTION_VIEW, uri))
+            true
+        }.getOrDefault(false)
     }
 
     // ---------------------------------------------------------------------
@@ -66,7 +116,6 @@ class SafBridge(private val host: MainActivity) {
     // ---------------------------------------------------------------------
 
     /** 列出当前进程持有持久化权限的 URI（重启后仍然可用）。 */
-    @JavascriptInterface
     fun listPersistedUris(): String {
         val arr = JSONArray()
         host.contentResolver.persistedUriPermissions.forEach { p ->
@@ -81,7 +130,6 @@ class SafBridge(private val host: MainActivity) {
     }
 
     /** 主动释放持久化权限（用户在前端解除收藏目录时用）。 */
-    @JavascriptInterface
     fun releaseUri(uriStr: String): Boolean {
         return try {
             val uri = Uri.parse(uriStr)
@@ -107,7 +155,6 @@ class SafBridge(private val host: MainActivity) {
      * 这里同时输出 `path` 与 `uri`：`path` 是给现有代码当主键用的 `content://`
      * 形式 child document URI；`uri` 是同一个值的别名，方便后续扩展时区分。
      */
-    @JavascriptInterface
     fun listFolder(treeUri: String): String {
         val arr = JSONArray()
         try {
@@ -155,7 +202,6 @@ class SafBridge(private val host: MainActivity) {
     }
 
     /** 把 tree URI 自己的元信息也拿出来（前端用来显示 currentDir 名字）。 */
-    @JavascriptInterface
     fun statUri(uriStr: String): String {
         return try {
             val uri = Uri.parse(uriStr)
@@ -190,13 +236,11 @@ class SafBridge(private val host: MainActivity) {
     }
 
     /** 检查 tree 下是否存在指定名字的子项。 */
-    @JavascriptInterface
     fun childExists(treeUri: String, name: String): Boolean {
         return findChild(Uri.parse(treeUri), name) != null
     }
 
     /** tree 下按名字解析出 child URI；不存在时返回 null。 */
-    @JavascriptInterface
     fun resolveChild(treeUri: String, name: String): String? {
         return findChild(Uri.parse(treeUri), name)?.toString()
     }
@@ -210,7 +254,6 @@ class SafBridge(private val host: MainActivity) {
      *   { "ok": true, "content_base64": "...", "size": N, "modified": ms, "name": "..." }
      * JS 侧 atob/TextDecoder 解码成 UTF-8 字符串。
      */
-    @JavascriptInterface
     fun readFile(uriStr: String): String {
         return try {
             val uri = Uri.parse(uriStr)
@@ -245,7 +288,6 @@ class SafBridge(private val host: MainActivity) {
      * 用 truncate mode (`"wt"`) 打开输出流，防止旧内容残留导致比 sourceSize 短时
      * 末尾还留着上次的数据。
      */
-    @JavascriptInterface
     fun writeFile(uriStr: String, contentBase64: String): String {
         return try {
             val uri = Uri.parse(uriStr)
@@ -265,7 +307,6 @@ class SafBridge(private val host: MainActivity) {
     // ---------------------------------------------------------------------
 
     /** 在 tree 下新建文件；如同名已存在直接返回错误（让前端走「文件已存在」分支）。 */
-    @JavascriptInterface
     fun createFile(treeUri: String, displayName: String, mimeType: String?): String {
         return try {
             val tree = Uri.parse(treeUri)
@@ -285,7 +326,6 @@ class SafBridge(private val host: MainActivity) {
     }
 
     /** 创建子目录；同名已存在则返回错误。 */
-    @JavascriptInterface
     fun createSubdir(treeUri: String, displayName: String): String {
         return try {
             val tree = Uri.parse(treeUri)
@@ -306,7 +346,6 @@ class SafBridge(private val host: MainActivity) {
         }
     }
 
-    @JavascriptInterface
     fun deleteUri(uriStr: String): Boolean {
         return try {
             DocumentsContract.deleteDocument(host.contentResolver, Uri.parse(uriStr))
@@ -319,7 +358,6 @@ class SafBridge(private val host: MainActivity) {
      * 重命名。SAF 在 API 21+ 提供 `renameDocument`，新返回的 URI 可能因为 docId
      * 变化而变化（多见于第三方 DocumentsProvider），调用方必须用新 URI 替换旧值。
      */
-    @JavascriptInterface
     fun renameUri(uriStr: String, newName: String): String {
         return try {
             val newUri = DocumentsContract.renameDocument(
@@ -342,7 +380,6 @@ class SafBridge(private val host: MainActivity) {
      * 让 DocumentsUI 跳到对应的目录视图；这里走 `ACTION_VIEW`，并附带
      * 读权限 flag，绝大多数 OEM 的 Files / DocumentsUI 都能识别。
      */
-    @JavascriptInterface
     fun openInFileManager(uriStr: String): Boolean {
         val source = try {
             Uri.parse(uriStr)

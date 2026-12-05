@@ -1,5 +1,9 @@
 # React + Tauri installer
 
+Windows, macOS and Linux share the React installer window. Start with the
+[platform build guide](../docs/platform-builds.md) for macOS and Linux packaging.
+The sections below also document the Windows updater and its NSIS payload.
+
 The standalone Windows installer has a frameless, transparent Tauri window,
 React controls, direct installation, directory selection, animated feature
 panels and a custom progress display. NSIS runs silently in the background;
