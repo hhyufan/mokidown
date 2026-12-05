@@ -15,12 +15,14 @@ use std::process::Command;
 /// Windows 上等价于 `Command::new(program).creation_flags(CREATE_NO_WINDOW)`；
 /// 其他平台就是普通的 `Command::new`。
 pub(crate) fn hidden(program: impl AsRef<OsStr>) -> Command {
-    let mut command = Command::new(program);
+    let command = Command::new(program);
     #[cfg(windows)]
-    {
+    let command = {
         use std::os::windows::process::CommandExt;
+        let mut command = command;
         // CREATE_NO_WINDOW：不为子进程分配控制台窗口。
         command.creation_flags(0x0800_0000);
-    }
+        command
+    };
     command
 }
