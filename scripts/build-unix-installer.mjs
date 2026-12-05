@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const appOnly = process.argv.includes('--app-only');
 const mac = process.platform === 'darwin';
+process.env.NODE_OPTIONS ??= '--max-old-space-size=6144';
 const version = JSON.parse(readFileSync(path.join(root, 'src-tauri/tauri.conf.json'), 'utf8')).version;
 const appTarget = path.resolve(root, process.env.CARGO_TARGET_DIR || 'src-tauri/target');
 const installerTarget = path.join(root, 'src-tauri/target/react-installer');

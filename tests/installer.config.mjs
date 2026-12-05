@@ -7,6 +7,7 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:1424',
     browserName: 'chromium',
     channel: 'msedge',
+    locale: 'zh-CN',
     headless: true,
     viewport: { width: 960, height: 660 },
   },

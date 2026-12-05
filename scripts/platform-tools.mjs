@@ -84,6 +84,7 @@ try {
   report('Tauri CLI (npm ci --legacy-peer-deps)', existsSync(new URL('../node_modules/@tauri-apps/cli/tauri.js', import.meta.url)));
   if (windows) report('MSVC + Windows SDK', findCompleteToolchain(discoverVisualStudio())?.compiler);
   if (android) {
+    report('Android Tauri CLI', existsSync(new URL('../node_modules/@tauri-apps/cli-android/tauri.js', import.meta.url)));
     report('Android SDK', android.sdk);
     report('NDK', existsSync(`${android.ndk}/source.properties`) ? android.ndk : null);
     report('JDK', output('javac', ['-version']));

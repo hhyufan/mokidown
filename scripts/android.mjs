@@ -9,7 +9,7 @@ const input = process.argv.slice(2);
 const explicit = ['init', 'dev', 'build', 'run'].includes(input[0]);
 const command = explicit ? input.shift() : 'build';
 const release = input.includes('--release');
-const args = input.filter((arg) => arg !== '--release');
+const args = explicit ? input : input.filter((arg) => arg !== '--release');
 const defaults = explicit ? [] : [...(release ? [] : ['--debug']), '--apk'];
 const generated = path.join(root, 'src-tauri', 'gen', 'android');
 const source = path.join(root, 'src-tauri', 'android');
@@ -28,10 +28,14 @@ function applySources(from, to) {
     const file = path.join(from, entry.name);
     const destination = path.join(to, entry.name);
     if (entry.isDirectory()) applySources(file, destination);
-    else if (!existsSync(destination) || !readFileSync(file).equals(readFileSync(destination))) {
-      copyFileSync(file, destination);
-    }
+    else applyFile(file, destination);
   }
+}
+
+function applyFile(from, to) {
+  if (existsSync(to) && readFileSync(from).equals(readFileSync(to))) return;
+  mkdirSync(path.dirname(to), { recursive: true });
+  copyFileSync(from, to);
 }
 
 if (args.includes('--help') || args.includes('-h')) {
@@ -49,6 +53,10 @@ if (args.includes('--help') || args.includes('-h')) {
     tauri('init', '--ci', '--skip-targets-install', ...(command === 'init' ? args : []));
   }
   applySources(source, generated);
+  applyFile(
+    path.join(root, 'src-tauri/icons/128x128.png'),
+    path.join(generated, 'app/src/main/res/mipmap-nodpi/moki_launcher.png'),
+  );
   if (command !== 'init') {
     const hasTarget = args.some((arg) => arg === '-t' || arg.startsWith('--target'));
     const defaultTarget = command === 'build' && !hasTarget ? ['--target', 'aarch64', 'x86_64'] : [];
