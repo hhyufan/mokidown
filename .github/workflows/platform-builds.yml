@@ -51,6 +51,7 @@ jobs:
         with:
           name: MokiDown-Setup-${{ matrix.platform }}
           path: src-tauri/target/release/react/MokiDown-Setup_*_${{ matrix.platform }}.*
+          compression-level: 0
           if-no-files-found: error
 
   android:
@@ -81,4 +82,5 @@ jobs:
         with:
           name: MokiDown-Android-debug
           path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          compression-level: 0
           if-no-files-found: error
