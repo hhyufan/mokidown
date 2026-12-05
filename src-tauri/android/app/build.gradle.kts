@@ -24,8 +24,14 @@ android {
     compileSdk = 36
     buildToolsVersion = "36.0.0"
     val configuredNdk = providers.environmentVariable("NDK_HOME").orNull
-    if (configuredNdk == null) ndkVersion = "29.0.13846066"
-    else ndkPath = configuredNdk
+    ndkVersion = if (configuredNdk == null) {
+        "29.0.13846066"
+    } else {
+        ndkPath = configuredNdk
+        val properties = Properties()
+        file("$configuredNdk/source.properties").inputStream().use { properties.load(it) }
+        properties.getProperty("Pkg.Revision") ?: error("NDK_HOME has no package revision")
+    }
     namespace = "com.mokidown.app"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
