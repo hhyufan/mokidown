@@ -51,7 +51,6 @@ mod android_window_shim {
         fn focused(self, _value: bool) -> Self;
         fn skip_taskbar(self, _value: bool) -> Self;
         fn visible(self, _value: bool) -> Self;
-        fn transparent(self, _value: bool) -> Self;
         fn position(self, _x: f64, _y: f64) -> Self;
     }
 
@@ -78,9 +77,6 @@ mod android_window_shim {
             self
         }
         fn visible(self, _value: bool) -> Self {
-            self
-        }
-        fn transparent(self, _value: bool) -> Self {
             self
         }
         fn position(self, _x: f64, _y: f64) -> Self {
@@ -315,8 +311,13 @@ pub fn create_reader(
         .skip_taskbar(document.prerender)
         .visible(false);
         if let Some(opening) = &document.opening {
+            // The transparent drag preview uses the desktop APIs available
+            // outside macOS. Keep the macOS reader on public window APIs.
+            #[cfg(all(desktop, not(target_os = "macos")))]
+            {
+                builder = builder.transparent(true);
+            }
             builder = builder
-                .transparent(true)
                 .inner_size(
                     if document.prerender {
                         900.0
