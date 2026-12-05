@@ -26,7 +26,7 @@ npm run platform:doctor
 
 ## Android
 
-安装 JDK 17 和 Android SDK Command-line Tools，并设置 `JAVA_HOME` 与 `ANDROID_HOME`。首次使用 SDK Manager 时按提示处理 SDK 许可。项目使用 SDK 36、Build Tools 36.0.0 和 NDK 29.0.13846066。可用 `NDK_HOME` 指定自定义 NDK 目录。
+安装 JDK 17 和 Android SDK Command-line Tools，并设置 `JAVA_HOME` 与 `ANDROID_HOME`。首次使用 SDK Manager 时按提示处理 SDK 许可。项目使用 SDK 36、Build Tools 36.0.0 和 NDK 29.0.13846066。Tauri 的 Android 模块还会使用 Build Tools 35.0.0。可用 `NDK_HOME` 指定自定义 NDK 目录。
 
 ```sh
 npm run platform:setup -- android

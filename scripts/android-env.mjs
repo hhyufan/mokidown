@@ -5,7 +5,7 @@ import path from 'node:path';
 const windows = process.platform === 'win32';
 export const androidNdk = '29.0.13846066';
 export const androidSdkPackages = [
-  'platform-tools', 'platforms;android-36', 'build-tools;36.0.0', `ndk;${androidNdk}`,
+  'platform-tools', 'platforms;android-36', 'build-tools;36.0.0', 'build-tools;35.0.0', `ndk;${androidNdk}`,
 ];
 export const androidRustTargets = ['aarch64-linux-android', 'x86_64-linux-android'];
 
@@ -62,6 +62,7 @@ export function missingAndroidPackages({ sdk, ndk }) {
     path.join(sdk, 'platform-tools', windows ? 'adb.exe' : 'adb'),
     path.join(sdk, 'platforms', 'android-36', 'android.jar'),
     path.join(sdk, 'build-tools', '36.0.0', windows ? 'aapt2.exe' : 'aapt2'),
+    path.join(sdk, 'build-tools', '35.0.0', windows ? 'aapt2.exe' : 'aapt2'),
     path.join(ndk, 'source.properties'),
   ];
   return androidSdkPackages.filter((_, index) => !existsSync(probes[index]));
