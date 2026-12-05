@@ -334,7 +334,7 @@ export default function HtmlPreview({
             sandbox={
               url
                 ? 'allow-scripts allow-forms allow-same-origin allow-downloads'
-                : native
+                : native || isAndroidRuntime()
                   ? 'allow-scripts allow-forms'
                   : 'allow-scripts allow-forms allow-same-origin'
             }

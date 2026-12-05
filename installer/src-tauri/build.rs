@@ -1,14 +1,21 @@
 fn main() {
+    let target = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
+    let payload_name = match target.as_str() {
+        "windows" => "setup.exe",
+        "macos" => "mokidown.zip",
+        "linux" => "mokidown",
+        _ => panic!("Unsupported installer target: {target}"),
+    };
     let payload = std::env::var_os("MOKI_INSTALLER_PAYLOAD")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("../payload/setup.exe"));
+        .unwrap_or_else(|| std::path::Path::new("../payload").join(payload_name));
     println!("cargo:rerun-if-env-changed=MOKI_INSTALLER_PAYLOAD");
     println!("cargo:rerun-if-changed={}", payload.display());
-    let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("payload.exe");
+    let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("payload");
     if payload.exists() {
         std::fs::copy(&payload, &output).expect("Could not embed installer payload");
     } else if std::env::var("PROFILE").as_deref() == Ok("release") {
-        panic!("Missing NSIS payload. Build with npm run installer:bundle");
+        panic!("Missing {payload_name} payload. Build with npm run installer:bundle");
     } else {
         std::fs::write(output, []).unwrap();
     }

@@ -113,10 +113,8 @@ export default defineConfig(async ({ mode }) => ({
   },
 
   build: {
-    // Tauri 2 only ships modern engines (WebView2 Evergreen, WKWebView,
-    // WebKitGTK 4.1) — keep the bundle truly modern and skip transpiling
-    // class fields, top-level await, etc.
-    target: 'esnext',
+    // WKWebView and Android System WebView can lag behind Chromium Evergreen.
+    target: ['chrome105', 'edge105', 'safari16.4'],
     // Disable BOTH the polyfill and the auto-injected `<link rel="modulepreload">`
     // tags. Reasoning:
     //   1) The polyfill is unnecessary on Tauri's modern WebViews.

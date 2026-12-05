@@ -14,5 +14,5 @@ export default defineConfig({
     },
   },
   server: { port: 1423, strictPort: true },
-  build: { outDir: 'dist', emptyOutDir: true, target: 'esnext' },
+  build: { outDir: 'dist', emptyOutDir: true, target: ['chrome105', 'edge105', 'safari16.4'] },
 });

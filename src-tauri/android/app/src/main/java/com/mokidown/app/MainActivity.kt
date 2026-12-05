@@ -20,15 +20,6 @@ class MainActivity : TauriActivity() {
     private lateinit var fileLauncher: ActivityResultLauncher<Array<String>>
     private lateinit var createLauncher: ActivityResultLauncher<String>
 
-    // TauriActivity 不一定对外暴露 WebView 字段；我们在 onWebViewCreate 里
-    // 主动持有一份，picker 回调回填 JS 也走这个引用。
-    private var webViewRef: WebView? = null
-
-    /**
-     * 在 SafBridge.pickFolder/pickFile/pickSaveFile 被调用前，桥接已经在
-     * onWebViewCreate 里挂好。bridge 自己持有 host=MainActivity，
-     * 因此 picker 的 callback 信息（id、mime 列表等）由 host 这边维护。
-     */
     private val safBridge: SafBridge by lazy { SafBridge(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,7 +40,7 @@ class MainActivity : TauriActivity() {
             if (uri != null) {
                 takePersistableSafe(uri)
             }
-            resolveCallback(cb, uri?.toString())
+            safBridge.resolvePicker(cb, uri?.toString())
         }
 
         fileLauncher = registerForActivityResult(
@@ -60,7 +51,7 @@ class MainActivity : TauriActivity() {
             if (uri != null) {
                 takePersistableSafe(uri)
             }
-            resolveCallback(cb, uri?.toString())
+            safBridge.resolvePicker(cb, uri?.toString())
         }
 
         createLauncher = registerForActivityResult(
@@ -71,7 +62,7 @@ class MainActivity : TauriActivity() {
             if (uri != null) {
                 takePersistableSafe(uri)
             }
-            resolveCallback(cb, uri?.toString())
+            safBridge.resolvePicker(cb, uri?.toString())
         }
 
         enableEdgeToEdge()
@@ -86,19 +77,14 @@ class MainActivity : TauriActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    /**
-     * Tauri 在 WebView 创建完成后会回调到这里（参见 TauriActivity）。把
-     * SafBridge 通过 `addJavascriptInterface` 注入成 `window.AndroidSaf`，
-     * 前端通过它访问 SAF。
-     *
-     * 注意：addJavascriptInterface 暴露给 Web 的接口必须信任来源。这里
-     * WebView 加载的就是我们自己的前端（asset bundle / localhost），没有
-     * 加载第三方 URL，所以不会有泄漏风险。
-     */
     override fun onWebViewCreate(webView: WebView) {
         super.onWebViewCreate(webView)
-        webViewRef = webView
-        webView.addJavascriptInterface(safBridge, "AndroidSaf")
+        safBridge.attach(webView)
+    }
+
+    override fun onDestroy() {
+        safBridge.close()
+        super.onDestroy()
     }
 
     // ---------------------------------------------------------------------
@@ -112,7 +98,7 @@ class MainActivity : TauriActivity() {
                 folderLauncher.launch(initialUri?.let { Uri.parse(it) })
             } catch (e: Throwable) {
                 pendingFolderCb = 0L
-                resolveCallback(callbackId, null)
+                safBridge.resolvePicker(callbackId, null)
             }
         }
     }
@@ -124,7 +110,7 @@ class MainActivity : TauriActivity() {
                 fileLauncher.launch(mimeTypes)
             } catch (e: Throwable) {
                 pendingFileCb = 0L
-                resolveCallback(callbackId, null)
+                safBridge.resolvePicker(callbackId, null)
             }
         }
     }
@@ -142,7 +128,7 @@ class MainActivity : TauriActivity() {
                 createLauncher.launch(suggestedName)
             } catch (e: Throwable) {
                 pendingCreateCb = 0L
-                resolveCallback(callbackId, null)
+                safBridge.resolvePicker(callbackId, null)
             }
         }
     }
@@ -150,18 +136,6 @@ class MainActivity : TauriActivity() {
     // ---------------------------------------------------------------------
     // 工具方法
     // ---------------------------------------------------------------------
-
-    /**
-     * 把 picker 结果回写到 JS：调用前端预先挂在 window 上的解析函数
-     * `__androidSafResolve(callbackId, payload)`。payload 是字符串 URI 或 null。
-     */
-    private fun resolveCallback(callbackId: Long, value: String?) {
-        if (callbackId <= 0L) return
-        val wv = webViewRef ?: return
-        val payload = if (value == null) "null" else "\"${escapeForJs(value)}\""
-        val js = "if(window.__androidSafResolve){window.__androidSafResolve($callbackId, $payload);}"
-        wv.post { wv.evaluateJavascript(js, null) }
-    }
 
     /**
      * 把 URI 的读写权限固化下来，重启 App 后依然可用；releasePersistableUriPermission
@@ -180,9 +154,6 @@ class MainActivity : TauriActivity() {
         } catch (_: Throwable) {
         }
     }
-
-    private fun escapeForJs(s: String): String =
-        s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
 
     companion object {
         private const val KEY_FOLDER_CB = "saf_folder_cb"

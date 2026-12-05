@@ -7,6 +7,10 @@ import path from 'node:path';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const args = process.argv.slice(2);
+if (process.platform === 'darwin' || process.platform === 'linux') {
+  await import('./build-unix-installer.mjs');
+  process.exit(0);
+}
 const appOnly = args.includes('--app-only');
 let localOutput = process.env.MOKI_WINDOWS_OUTPUT_DIR?.trim();
 if (localOutput && !path.isAbsolute(localOutput)) {
