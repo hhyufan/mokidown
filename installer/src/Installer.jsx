@@ -439,7 +439,7 @@ export default function Installer() {
             </p>
           )}
           {error ? (
-            <button className="primary" onClick={install}>
+            <button className="primary" onClick={done ? launch : install}>
               {i18n.t('installer.retry')}
             </button>
           ) : (

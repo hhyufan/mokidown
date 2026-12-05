@@ -14,6 +14,11 @@ export function isAndroidRuntime() {
   return /Android/i.test(navigator.userAgent || '');
 }
 
+export function isWindowsTauri() {
+  return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__) &&
+    /^Win/i.test(navigator.userAgentData?.platform || navigator.platform || '');
+}
+
 /**
  * 判断当前视口是否落在移动端断点以内。
  */

@@ -4,18 +4,13 @@
  * 更新源是 tauri.conf.json 里 plugins.updater.endpoints 指向的 latest.json，
  * 由发布流程随自定义安装包一起发布到 GitHub Release。
  *
- * 只在 Tauri 桌面壳里可用；浏览器跑 dev server 时这些 API 不存在，
- * 所以调用方要先用 canCheckUpdates() 判断。
+ * 当前发布清单提供 Windows React 安装器更新包。
  */
 import { check } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
-import { isAndroidRuntime } from './platform';
+import { isWindowsTauri } from './platform';
 
-/** 是否运行在 Tauri 桌面壳内。 */
-export function canCheckUpdates() {
-  return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__)
-    && !isAndroidRuntime() && !/iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-}
+export const canCheckUpdates = isWindowsTauri;
 
 // Checking never downloads or installs; installation requires explicit consent.
 export const checkForUpdate = () => check({ timeout: 15000 });

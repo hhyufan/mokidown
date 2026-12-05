@@ -17,6 +17,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.resetAllMocks();
   const style = document.documentElement.style;
   for (const name of ['--surface', '--accent', '--moki-control-border-opacity']) {
@@ -116,6 +117,7 @@ describe('ColorPicker', () => {
     style.setProperty('--accent', accent);
     style.setProperty('--moki-control-border-opacity', opacity);
     vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
     let cancel;
     vi.mocked(listen).mockImplementation(async (event, callback) => {
       if (event === 'color-picker:cancelled') cancel = callback;
@@ -143,6 +145,7 @@ describe('ColorPicker', () => {
 
   it('cancels an active native picker on window blur and ignores stale results', async () => {
     vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
     const listeners = new Map();
     vi.mocked(listen).mockImplementation(async (name, listener) => {
       listeners.set(name, listener);

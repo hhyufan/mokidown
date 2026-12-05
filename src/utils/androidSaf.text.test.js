@@ -1,16 +1,27 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { readFileText, writeFileText } from './androidSaf';
+import { pickFile, readFileText, writeFileText } from './androidSaf';
 import { encodeTextBytes, MAX_TEXT_BYTES } from './textFilePolicy';
 
-const bridge = { statUri: vi.fn(), readFile: vi.fn(), writeFile: vi.fn() };
+const bridge = { statUri: vi.fn(), readFile: vi.fn(), writeFile: vi.fn(), pickFile: vi.fn() };
 const asBase64 = (bytes) => btoa(String.fromCharCode(...bytes));
 beforeEach(() => {
-  window.AndroidSaf = bridge;
+  window.AndroidSaf = {
+    postMessage(raw) {
+      const { id, method, args } = JSON.parse(raw);
+      queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id, result: bridge[method](...args) }) }));
+    },
+  };
   vi.clearAllMocks();
   bridge.statUri.mockReturnValue(JSON.stringify({ is_file: true, size: 8 }));
   bridge.writeFile.mockReturnValue(JSON.stringify({ ok: true, size: 8 }));
 });
 afterEach(() => { delete window.AndroidSaf; });
+
+it('resolves a cancelled system picker as null', async () => {
+  bridge.pickFile.mockReturnValueOnce(null);
+  await expect(pickFile(['text/plain', 'text/markdown'])).resolves.toBeNull();
+  expect(bridge.pickFile).toHaveBeenCalledWith('["text/plain","text/markdown"]');
+});
 
 it('checks size before crossing the bridge and propagates a bounded native read failure', async () => {
   bridge.statUri.mockReturnValueOnce(JSON.stringify({ is_file: true, size: MAX_TEXT_BYTES + 1 }));

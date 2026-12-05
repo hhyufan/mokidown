@@ -6,13 +6,16 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
-    time::Duration,
 };
 use tauri::{Emitter, Manager};
 
-const PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.exe"));
+#[cfg(not(windows))]
+mod unix_install;
+
+const PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload"));
 #[derive(Clone)]
 struct InstallState {
+    #[cfg(windows)]
     work_dir: PathBuf,
     running: Arc<AtomicBool>,
     installed: Arc<Mutex<Option<PathBuf>>>,
@@ -33,7 +36,12 @@ fn local_data_directory() -> Option<PathBuf> {
 }
 
 fn default_directory() -> Option<PathBuf> {
-    local_data_directory().map(|path| path.join("mokidown"))
+    #[cfg(windows)]
+    return local_data_directory().map(|path| path.join("mokidown"));
+    #[cfg(target_os = "macos")]
+    return dirs::home_dir().map(|path| path.join("Applications"));
+    #[cfg(target_os = "linux")]
+    return local_data_directory().map(|path| path.join("mokidown"));
 }
 
 fn installer_workspace() -> Result<tempfile::TempDir, String> {
@@ -71,19 +79,26 @@ fn installer_workspace() -> Result<tempfile::TempDir, String> {
     ))
 }
 
+#[cfg(windows)]
 fn stage_payload(root: &Path) -> Result<tempfile::TempDir, String> {
-    if PAYLOAD.is_empty() {
-        return Err("当前开发构建未包含安装文件，请运行 npm run installer:bundle".into());
-    }
+    let payload = installer_payload()?;
     let stage = tempfile::Builder::new()
         .prefix("payload-")
         .tempdir_in(root)
         .map_err(|error| format!("无法创建安装缓存：{error}"))?;
-    std::fs::write(stage.path().join("setup.exe"), PAYLOAD)
+    std::fs::write(stage.path().join("setup.exe"), payload)
         .map_err(|error| format!("无法解包安装文件：{error}"))?;
     Ok(stage)
 }
 
+fn installer_payload() -> Result<&'static [u8], String> {
+    if PAYLOAD.is_empty() {
+        return Err("当前开发构建未包含安装文件，请运行 npm run installer:bundle".into());
+    }
+    Ok(PAYLOAD)
+}
+
+#[cfg(windows)]
 fn silent_payload_command(stage: &tempfile::TempDir) -> Command {
     let mut command = Command::new(stage.path().join("setup.exe"));
     // NSIS unpacks its plugins into TEMP. The wrapper launches the editor
@@ -290,7 +305,7 @@ fn updater_directory() -> Option<PathBuf> {
 }
 fn validate_directory(value: &str) -> Result<PathBuf,String> {
     let path = PathBuf::from(value);
-    if !path.is_absolute() || path.parent().is_none() || value.contains(['\r','\n','"']) || path.components().any(|c|matches!(c,std::path::Component::ParentDir)) {
+    if !path.is_absolute() || path.parent().is_none() || value.contains(char::is_control) || (cfg!(windows) && value.contains('"')) || path.components().any(|c|matches!(c,std::path::Component::ParentDir)) {
         return Err("请选择有效的绝对安装路径".into());
     }
     if path.is_file() { return Err("安装位置指向一个文件，请选择文件夹".into()); }
@@ -302,6 +317,7 @@ fn check_install_directory(path: &Path) -> Result<(), String> {
         .and_then(tempfile::NamedTempFile::close)
         .map_err(|error| format!("无法写入安装目录 {}：{error}", path.display()))
 }
+#[cfg(windows)]
 fn read_progress(app: &tauri::AppHandle, file: &std::path::Path, previous: &mut String) {
     if let Ok(content)=std::fs::read_to_string(file) {
         // Read complete ASCII records only; NSIS may still be appending a line.
@@ -328,53 +344,79 @@ fn startup_info() -> Result<StartupInfo,String> {
 #[tauri::command]
 async fn install_application(app: tauri::AppHandle, state: tauri::State<'_,InstallState>, directory:String) -> Result<(),String> {
     let folder=validate_directory(&directory)?;
-    let update=is_update_launch();
     if state.running.swap(true,Ordering::SeqCst) { return Err("安装正在进行".into()); }
     let state=state.inner().clone();
     let running=state.running.clone();
     let result=tauri::async_runtime::spawn_blocking(move || {
         emit(&app,"preparing",3);
         check_install_directory(&folder)?;
-        let temp = stage_payload(&state.work_dir)?;
-        let progress=temp.path().join("progress.txt");
-        let mut command=silent_payload_command(&temp);
-        command.arg(format!("/MOKI_PROGRESS={}",progress.display()));
-        // 转发 /UPDATE：让 NSIS 走原地升级，不卸载、保留快捷方式与安装位置。
-        if update { command.arg("/UPDATE"); }
-        #[cfg(windows)] {
-            use std::os::windows::process::CommandExt;
-            // NSIS requires /D to be last and unquoted. No shell is involved.
-            command.raw_arg(format!("/D={}",folder.display())).creation_flags(0x08000000);
-        }
-        #[cfg(not(windows))] command.arg(format!("/D={}",folder.display()));
-        let mut child=command.spawn().map_err(|e|e.to_string())?;
-        let mut previous=String::new();
-        loop {
-            read_progress(&app,&progress,&mut previous);
-            match child.try_wait().map_err(|e|e.to_string())? {
-                Some(status)=>{
-                    if !status.success() { return Err(format!("安装未完成（代码 {}）。请先关闭正在运行的 MokiDown，并确认所选目录可写后重试。",status.code().unwrap_or(-1))); }
-                    let executable=folder.join("mokidown.exe");
-                    if !executable.is_file() { return Err("安装程序未在所选目录创建应用，请检查安装路径".into()); }
-                    *state.installed.lock().map_err(|e|e.to_string())?=Some(executable);
-                    emit(&app,"complete",100);return Ok(());
-                },
-                None=>std::thread::sleep(Duration::from_millis(150)),
-            }
-        }
+        #[cfg(windows)]
+        let executable = install_windows(&app, &state.work_dir, &folder)?;
+        #[cfg(not(windows))]
+        let executable = unix_install::install(&app, &folder, installer_payload()?)?;
+        *state.installed.lock().map_err(|e|e.to_string())? = Some(executable);
+        emit(&app, "complete", 100);
+        Ok(())
     }).await.map_err(|e|e.to_string()).and_then(|result|result);
     running.store(false,Ordering::SeqCst);
     result
 }
+
+#[cfg(windows)]
+fn install_windows(app: &tauri::AppHandle, work_dir: &Path, folder: &Path) -> Result<PathBuf, String> {
+    use std::os::windows::process::CommandExt;
+
+    let temp = stage_payload(work_dir)?;
+    let progress = temp.path().join("progress.txt");
+    let mut command = silent_payload_command(&temp);
+    command.arg(format!("/MOKI_PROGRESS={}", progress.display()));
+    if is_update_launch() {
+        command.arg("/UPDATE");
+    }
+    // NSIS requires /D to be last and unquoted.
+    command.raw_arg(format!("/D={}", folder.display())).creation_flags(0x08000000);
+    let mut child = command.spawn().map_err(|error| error.to_string())?;
+    let mut previous = String::new();
+    let status = loop {
+        read_progress(app, &progress, &mut previous);
+        if let Some(status) = child.try_wait().map_err(|error| error.to_string())? {
+            break status;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    };
+    if !status.success() {
+        return Err(format!("安装未完成（代码 {}）。请先关闭正在运行的 MokiDown，并确认所选目录可写后重试。", status.code().unwrap_or(-1)));
+    }
+    let executable = folder.join("mokidown.exe");
+    if !executable.is_file() {
+        return Err("安装程序未在所选目录创建应用，请检查安装路径".into());
+    }
+    Ok(executable)
+}
+
 #[tauri::command]
 fn launch_application(state:tauri::State<'_,InstallState>, after_update:Option<bool>)->Result<(),String> {
     let app=state.installed.lock().map_err(|e|e.to_string())?.clone().ok_or("请先完成安装")?;
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut command = Command::new("/usr/bin/open");
+        command.arg("-a").arg(app);
+        if after_update.unwrap_or(false) { command.arg("--args"); }
+        command
+    };
+    #[cfg(not(target_os = "macos"))]
     let mut command=Command::new(app);
     // 更新流程拉起应用时带上这个标志。主程序据此跳过原生启动动画，
     // 改在主窗口里播一段工作区入场动画（用户刚看过安装流程，再放一遍开屏是重复的）。
     // 常量与 src-tauri/src/startup.rs 的 AFTER_UPDATE_FLAG 必须一致。
     if after_update.unwrap_or(false) { command.arg("--moki-after-update"); }
-    command.spawn().map_err(|e|e.to_string())?;Ok(())
+    #[cfg(target_os = "macos")]
+    if !command.status().map_err(|e| e.to_string())?.success() {
+        return Err("无法打开 MokiDown.app".into());
+    }
+    #[cfg(not(target_os = "macos"))]
+    command.spawn().map_err(|e|e.to_string())?;
+    Ok(())
 }
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
@@ -402,12 +444,14 @@ fn main() -> std::process::ExitCode {
         }
         return ExitCode::SUCCESS;
     }
+    #[cfg(windows)]
     let profile_path = workspace.path().join("webview2");
     let mut context = tauri::generate_context!();
     let window = context.config().app.windows[0].clone();
     context.config_mut().app.windows[0].create = false;
     let app = tauri::Builder::default()
         .manage(InstallState {
+            #[cfg(windows)]
             work_dir: workspace.path().to_path_buf(),
             running: Arc::default(),
             installed: Arc::default(),
@@ -415,7 +459,11 @@ fn main() -> std::process::ExitCode {
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let result = tauri::WebviewWindowBuilder::from_config(app, &window)
-                .and_then(|builder| builder.data_directory(profile_path).build());
+                .and_then(|builder| {
+                    #[cfg(windows)]
+                    let builder = builder.data_directory(profile_path);
+                    builder.build()
+                });
             if let Err(error) = result {
                 show_startup_error(&error.to_string());
                 app.handle().exit(1);

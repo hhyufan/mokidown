@@ -1,15 +1,7 @@
 /**
  * Android SAF（Storage Access Framework）桥接模块。
  *
- * Kotlin 侧（`SafBridge` + `MainActivity`）通过 `window.AndroidSaf`
- * 暴露同步 JavaScript 接口。文件/目录选择器本质上是异步的，因为它会拉起外部 Activity，
- * 所以原生桥先返回一个数字回调 id，稍后再在主线程调用
- * `window.__androidSafResolve(id, uri)` 回传结果。
- *
- * 本模块负责把同步桥与延迟回调统一包装为 Promise 风格 API，并补齐
- * SAF URI 判断、目录读取、文本编解码、文件写入和展示名称解析等辅助能力。
- * 在非 Android 环境下，这些能力会退化为无操作或不可用状态；调用方应通过
- * `isAndroidSafAvailable()` 或更上层封装统一判断，而不是自行分支运行时环境。
+ * Kotlin 侧通过 WebView 消息接口为主编辑器提供 SAF 文件操作和系统选择器。
  */
 
 import i18n from '@/i18n';
@@ -17,22 +9,9 @@ import { decodeTextBytes, encodeTextBytes, MAX_TEXT_BYTES, TextFileError } from 
 
 const SAF_SCHEME = 'content://';
 
-// 按 callbackId 暂存尚未完成的选择器 Promise。
-// 挂在 `window` 上是为了避免开发态热更新把进行中的请求直接丢失。
-const pending =
-  (typeof window !== 'undefined' && window.__androidSafPending) ||
-  new Map();
-if (typeof window !== 'undefined') {
-  window.__androidSafPending = pending;
-  if (!window.__androidSafResolve) {
-    window.__androidSafResolve = (id, uri) => {
-      const entry = pending.get(id);
-      if (!entry) return;
-      pending.delete(id);
-      entry.resolve(uri || null);
-    };
-  }
-}
+const hotData = import.meta.hot?.data;
+const connections = hotData?.connections ?? new WeakMap();
+if (hotData) hotData.connections = connections;
 
 /**
  * 读取原生注入的 Android SAF 桥对象。
@@ -41,7 +20,7 @@ if (typeof window !== 'undefined') {
  */
 function getBridge() {
   if (typeof window === 'undefined') return null;
-  return window.AndroidSaf || null;
+  return typeof window.AndroidSaf?.postMessage === 'function' ? window.AndroidSaf : null;
 }
 
 /**
@@ -63,19 +42,31 @@ export function isSafUri(value) {
   return typeof value === 'string' && value.startsWith(SAF_SCHEME);
 }
 
-/**
- * 等待原生异步回调完成，并将 callback id 转成 Promise。
- *
- * @param {number} id 原生桥返回的回调标识。
- * @returns {Promise<string | null>} 选择器最终返回的 URI。
- */
-function awaitCallback(id) {
+function request(method, ...args) {
+  const bridge = getBridge();
+  if (!bridge) return Promise.reject(new Error('AndroidSaf bridge unavailable'));
+  let connection = connections.get(bridge);
+  if (!connection) {
+    connection = { id: 0, pending: new Map() };
+    connections.set(bridge, connection);
+    bridge.onmessage = ({ data }) => {
+      const response = parseJson(data);
+      const entry = connection.pending.get(response?.id);
+      if (!entry) return;
+      connection.pending.delete(response.id);
+      if (response.error) entry.reject(new Error(response.error));
+      else entry.resolve(response.result);
+    };
+  }
+  const id = ++connection.id;
   return new Promise((resolve, reject) => {
-    if (!id || id <= 0) {
-      reject(new Error('Invalid SAF callback id'));
-      return;
+    connection.pending.set(id, { resolve, reject });
+    try {
+      bridge.postMessage(JSON.stringify({ id, method, args }));
+    } catch (error) {
+      connection.pending.delete(id);
+      reject(error);
     }
-    pending.set(id, { resolve, reject });
   });
 }
 
@@ -90,10 +81,7 @@ function awaitCallback(id) {
  * @returns {Promise<string | null>} 选中的目录 URI；用户取消时为 `null`。
  */
 export async function pickFolder(initialUri = null) {
-  const b = getBridge();
-  if (!b) throw new Error('AndroidSaf bridge unavailable');
-  const id = b.pickFolder(initialUri);
-  return awaitCallback(id);
+  return request('pickFolder', initialUri);
 }
 
 /**
@@ -103,10 +91,7 @@ export async function pickFolder(initialUri = null) {
  * @returns {Promise<string | null>} 选中的文件 URI；用户取消时为 `null`。
  */
 export async function pickFile(mimeTypes = ['*/*']) {
-  const b = getBridge();
-  if (!b) throw new Error('AndroidSaf bridge unavailable');
-  const id = b.pickFile(JSON.stringify(mimeTypes));
-  return awaitCallback(id);
+  return request('pickFile', JSON.stringify(mimeTypes));
 }
 
 /**
@@ -117,10 +102,7 @@ export async function pickFile(mimeTypes = ['*/*']) {
  * @returns {Promise<string | null>} 新文件 URI；用户取消时为 `null`。
  */
 export async function pickSaveFile(suggestedName = 'untitled.md', mimeType = 'text/markdown') {
-  const b = getBridge();
-  if (!b) throw new Error('AndroidSaf bridge unavailable');
-  const id = b.pickSaveFile(suggestedName, mimeType);
-  return awaitCallback(id);
+  return request('pickSaveFile', suggestedName, mimeType);
 }
 
 // ---------------------------------------------------------------------
@@ -130,13 +112,11 @@ export async function pickSaveFile(suggestedName = 'untitled.md', mimeType = 'te
 /**
  * 列出当前应用已持久化授权的 URI。
  *
- * @returns {string[]} 已持久化的 URI 列表；解析失败时返回空数组。
+ * @returns {Promise<string[]>} 已持久化的 URI 列表；解析失败时返回空数组。
  */
-export function listPersistedUris() {
-  const b = getBridge();
-  if (!b) return [];
+export async function listPersistedUris() {
   try {
-    return JSON.parse(b.listPersistedUris() || '[]');
+    return JSON.parse(await request('listPersistedUris') || '[]');
   } catch (_) {
     return [];
   }
@@ -146,12 +126,10 @@ export function listPersistedUris() {
  * 释放某个已持久化的 URI 授权。
  *
  * @param {string} uri 待释放的 URI。
- * @returns {boolean} 释放成功时返回 `true`。
+ * @returns {Promise<boolean>} 释放成功时返回 `true`。
  */
-export function releaseUri(uri) {
-  const b = getBridge();
-  if (!b) return false;
-  return !!b.releaseUri(uri);
+export async function releaseUri(uri) {
+  return getBridge() ? Boolean(await request('releaseUri', uri)) : false;
 }
 
 // ---------------------------------------------------------------------
@@ -193,9 +171,7 @@ function throwIfError(payload) {
  * @returns {Promise<any[]>} 目录项数组。
  */
 export async function listFolder(treeUri) {
-  const b = getBridge();
-  if (!b) throw new Error('AndroidSaf bridge unavailable');
-  const raw = b.listFolder(treeUri);
+  const raw = await request('listFolder', treeUri);
   const data = parseJson(raw);
   // 成功时返回 JSON 数组；失败时返回形如 { ok:false, message } 的对象。
   if (Array.isArray(data)) return data;
@@ -210,9 +186,7 @@ export async function listFolder(treeUri) {
  * @returns {Promise<any>} 原生桥返回的状态对象。
  */
 export async function statUri(uri) {
-  const b = getBridge();
-  if (!b) throw new Error('AndroidSaf bridge unavailable');
-  const data = parseJson(b.statUri(uri));
+  const data = parseJson(await request('statUri', uri));
   throwIfError(data);
   return data;
 }
@@ -222,13 +196,11 @@ export async function statUri(uri) {
  *
  * @param {string} treeUri 父目录 tree URI。
  * @param {string} name 子项名称。
- * @returns {boolean} 存在时返回 `true`。
+ * @returns {Promise<boolean>} 存在时返回 `true`。
  */
-export function childExists(treeUri, name) {
-  const b = getBridge();
-  if (!b) return false;
+export async function childExists(treeUri, name) {
   try {
-    return !!b.childExists(treeUri, name);
+    return Boolean(await request('childExists', treeUri, name));
   } catch (_) {
     return false;
   }
@@ -239,13 +211,11 @@ export function childExists(treeUri, name) {
  *
  * @param {string} treeUri 父目录 tree URI。
  * @param {string} name 子项名称。
- * @returns {string | null} 子项 URI；不存在或失败时返回 `null`。
+ * @returns {Promise<string | null>} 子项 URI；不存在或失败时返回 `null`。
  */
-export function resolveChild(treeUri, name) {
-  const b = getBridge();
-  if (!b) return null;
+export async function resolveChild(treeUri, name) {
   try {
-    return b.resolveChild(treeUri, name);
+    return await request('resolveChild', treeUri, name);
   } catch (_) {
     return null;
   }
@@ -316,12 +286,10 @@ function detectLineEnding(content) {
  * @returns {Promise<Uint8Array>} 文件字节。
  */
 export async function readFileBytes(uri) {
-  const b = getBridge();
-  if (!b) throw new Error('AndroidSaf bridge unavailable');
   const info = await statUri(uri);
   if (!info.is_file) throw new TextFileError('not-file');
   if (info.size > MAX_TEXT_BYTES) throw new TextFileError('too-large');
-  const data = parseJson(b.readFile(uri));
+  const data = parseJson(await request('readFile', uri));
   if (!data || data.ok === false) {
     if (data?.kind) throw new TextFileError(data.kind, data.message);
     throwIfError(data);
@@ -349,10 +317,8 @@ export async function readFileText(uri) {
  * @returns {Promise<{size: number}>} 写入后的文件大小信息。
  */
 export async function writeFileText(uri, content, encoding = 'UTF-8') {
-  const b = getBridge();
-  if (!b) throw new Error('AndroidSaf bridge unavailable');
   const bytes = encodeTextBytes(content ?? '', encoding);
-  const data = parseJson(b.writeFile(uri, bytesToBase64(bytes)));
+  const data = parseJson(await request('writeFile', uri, bytesToBase64(bytes)));
   if (!data || data.ok === false) {
     throwIfError(data);
     throw new Error(i18n.t('error.safWrite'));
@@ -373,9 +339,7 @@ export async function writeFileText(uri, content, encoding = 'UTF-8') {
  * @returns {Promise<string | null>} 新文件 URI。
  */
 export async function createFileUnder(treeUri, displayName, mimeType = null) {
-  const b = getBridge();
-  if (!b) throw new Error('AndroidSaf bridge unavailable');
-  const data = parseJson(b.createFile(treeUri, displayName, mimeType));
+  const data = parseJson(await request('createFile', treeUri, displayName, mimeType));
   throwIfError(data);
   return data?.uri || null;
 }
@@ -388,9 +352,7 @@ export async function createFileUnder(treeUri, displayName, mimeType = null) {
  * @returns {Promise<string | null>} 新目录 URI。
  */
 export async function createSubdirectory(treeUri, displayName) {
-  const b = getBridge();
-  if (!b) throw new Error('AndroidSaf bridge unavailable');
-  const data = parseJson(b.createSubdir(treeUri, displayName));
+  const data = parseJson(await request('createSubdir', treeUri, displayName));
   throwIfError(data);
   return data?.uri || null;
 }
@@ -402,9 +364,7 @@ export async function createSubdirectory(treeUri, displayName) {
  * @returns {Promise<boolean>} 删除成功时返回 `true`。
  */
 export async function deleteUri(uri) {
-  const b = getBridge();
-  if (!b) return false;
-  return !!b.deleteUri(uri);
+  return getBridge() ? Boolean(await request('deleteUri', uri)) : false;
 }
 
 /**
@@ -415,9 +375,7 @@ export async function deleteUri(uri) {
  * @returns {Promise<string | null>} 重命名后的 URI。
  */
 export async function renameUriTo(uri, newName) {
-  const b = getBridge();
-  if (!b) throw new Error('AndroidSaf bridge unavailable');
-  const data = parseJson(b.renameUri(uri, newName));
+  const data = parseJson(await request('renameUri', uri, newName));
   throwIfError(data);
   return data?.uri || null;
 }
@@ -433,9 +391,11 @@ export async function renameUriTo(uri, newName) {
  * @returns {Promise<boolean>} 成功拉起系统文件管理器时返回 `true`。
  */
 export async function openInFileManager(uri) {
-  const b = getBridge();
-  if (!b) throw new Error('AndroidSaf bridge unavailable');
-  return !!b.openInFileManager(uri);
+  return Boolean(await request('openInFileManager', uri));
+}
+
+export async function openExternalOnAndroid(url) {
+  if (!await request('openExternal', url)) throw new Error('Could not open the external link');
 }
 
 // ---------------------------------------------------------------------
@@ -463,7 +423,7 @@ export function safDisplayName(uri) {
     const tail = docIdx >= 0 ? subject.slice(docIdx + 10) : subject;
     const colon = tail.lastIndexOf(':');
     const name = colon >= 0 ? tail.slice(colon + 1) : tail;
-    return name || tail || uri;
+    return name.split('/').filter(Boolean).at(-1) || tail || uri;
   } catch (_) {
     return uri;
   }
