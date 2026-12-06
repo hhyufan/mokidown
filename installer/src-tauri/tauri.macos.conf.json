@@ -18,7 +18,10 @@
   "bundle": {
     "active": true,
     "targets": ["dmg"],
-    "icon": ["../../src-tauri/icons/icon.icns"],
+    "icon": [
+      "../../src-tauri/icons/128x128.png",
+      "../../src-tauri/icons/icon.icns"
+    ],
     "macOS": {
       "minimumSystemVersion": "13.3"
     }
