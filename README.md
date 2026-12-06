@@ -89,19 +89,14 @@ npm run tauri:dev
 | 命令                    | 用途                        |
 | --------------------- | ------------------------- |
 | `npm run build`       | 构建前端与在线展示入口               |
-| `npm run tauri:build` | 打包 Windows 桌面端（React 安装器） |
+| `npm run tauri:build` | 打包 Windows、macOS 或 Linux 当前平台的 React 安装器 |
 | `npm run check`       | 执行 lint、测试、构建与体积检查        |
 
 桌面安装包输出到 `src-tauri/target/release/react/`。示例文档与代码见 [examples](examples/README.md)。
 
-### Android 构建
+### macOS、Linux 和 Android
 
-安装 Android Studio（SDK / NDK / Build Tools）和 JDK 17–21，配置 `JAVA_HOME` 与 `ANDROID_HOME` 后执行：
-
-```bash
-npm run tauri:android:init
-npm run tauri:android:build
-```
+macOS 与 Linux 使用同一套 React 安装界面。Android 使用 APK，文件读写通过系统文件选择器授权。环境检查、工具链安装、开发、打包和平台差异见[跨平台开发与打包](docs/platform-builds.md)。
 
 ### 云同步（已归档）
 

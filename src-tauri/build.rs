@@ -6,6 +6,9 @@ fn main() {
     // 这种「明明加了权限却不生效」的怪象。
     println!("cargo:rerun-if-changed=capabilities/");
     println!("cargo:rerun-if-changed=tauri.conf.json");
+    for platform in ["windows", "macos", "linux", "android"] {
+        println!("cargo:rerun-if-changed=tauri.{platform}.conf.json");
+    }
     let manifest = "windows/as-invoker.manifest";
     println!("cargo:rerun-if-changed={manifest}");
     let windows = tauri_build::WindowsAttributes::new()

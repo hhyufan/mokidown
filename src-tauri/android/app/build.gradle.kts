@@ -23,6 +23,15 @@ val releaseKeystoreProperties = Properties().apply {
 android {
     compileSdk = 36
     buildToolsVersion = "36.0.0"
+    val configuredNdk = providers.environmentVariable("NDK_HOME").orNull
+    ndkVersion = if (configuredNdk == null) {
+        "29.0.13846066"
+    } else {
+        ndkPath = configuredNdk
+        val properties = Properties()
+        file("$configuredNdk/source.properties").inputStream().use { properties.load(it) }
+        properties.getProperty("Pkg.Revision") ?: error("NDK_HOME has no package revision")
+    }
     namespace = "com.mokidown.app"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
@@ -48,11 +57,7 @@ android {
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false
-            packaging {                jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
-                jniLibs.keepDebugSymbols.add("*/armeabi-v7a/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86/*.so")
-                jniLibs.keepDebugSymbols.add("*/x86_64/*.so")
-            }
+            // Gradle strips the packaged copy. Cargo keeps the native symbols in target/.
         }
         getByName("release") {
             isMinifyEnabled = true

@@ -16,7 +16,7 @@ test('feature navigation, preview installation and duplicate-click protection', 
   await expect(
     page.locator('.tags, .carousel-caption, .carousel-count, .carousel-toggle'),
   ).toHaveCount(0);
-  await page.getByRole('button', { name: 'ORGANIZE', exact: true }).click();
+  await page.getByRole('button', { name: '功能介绍 5', exact: true }).click();
   await expect(page.getByRole('heading', { name: /让零散灵感/ })).toBeVisible();
   await expect(page.getByLabel('文件列表与知识树组件展示')).toBeVisible();
   await expect(page.locator('.stage img')).toHaveCount(0);
@@ -58,7 +58,7 @@ test('wordmark and SVG browse button align, and new scenes demonstrate real Mark
     return [text.y + text.height / 2, arrow.y + arrow.height / 2];
   });
   expect(Math.abs(buttonCenters[0] - buttonCenters[1])).toBeLessThanOrEqual(1);
-  await page.getByRole('button', { name: 'WYSIWYG', exact: true }).click();
+  await page.getByRole('button', { name: '功能介绍 1', exact: true }).click();
   await expect(page.locator('.mascot--3')).toBeVisible();
   await expect(page.locator('.scene-writing-demo h1')).toHaveText('写下新的想法', {
     timeout: 7000,
@@ -75,13 +75,13 @@ test('wordmark and SVG browse button align, and new scenes demonstrate real Mark
     return panel.scrollHeight <= panel.clientHeight && quote.bottom <= bounds.bottom;
   });
   expect(contentFits).toBe(true);
-  await page.getByRole('button', { name: 'LANGUAGE', exact: true }).click();
+  await page.getByRole('button', { name: '功能介绍 3', exact: true }).click();
   await expect(page.locator('.mascot--4')).toBeVisible();
   await expect(page.locator('.scene-completions')).toHaveCSS('opacity', '1');
   await expect(page.locator('.scene-language-message')).toContainText('链接已补全', {
     timeout: 6000,
   });
-  await page.getByRole('button', { name: 'PERSONALIZE', exact: true }).click();
+  await page.getByRole('button', { name: '功能介绍 4', exact: true }).click();
   await expect(page.getByLabel('浅深主题组件展示')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -185,7 +185,7 @@ test('reduced motion disables decorative motion and empty path blocks installati
     .locator('.card-motion.is-visible')
     .evaluate((el) => getComputedStyle(el).animationName);
   expect(animation).toBe('none');
-  await page.getByRole('button', { name: 'WYSIWYG', exact: true }).click();
+  await page.getByRole('button', { name: '功能介绍 1', exact: true }).click();
   await expect(page.locator('.scene-writing-demo strong')).toHaveText('灵感');
   await expect(page.locator('.scene-writing-demo blockquote')).toContainText('值得记录');
 });

@@ -1,0 +1,91 @@
+name: macOS, Linux and Android builds
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_OPTIONS: --max-old-space-size=6144
+
+jobs:
+  desktop:
+    name: React installer (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-arm64
+            runner: macos-15
+          - platform: macos-x64
+            runner: macos-15-intel
+          - platform: linux-x64
+            runner: ubuntu-22.04
+          - platform: linux-arm64
+            runner: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: |
+            src-tauri
+            installer/src-tauri -> ../../src-tauri/target/react-installer
+      - run: npm ci --legacy-peer-deps
+      - if: runner.os == 'Linux'
+        run: npm run platform:setup
+      - if: runner.os == 'macOS'
+        run: npm run platform:doctor
+      - run: npm run installer:bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MokiDown-Setup-${{ matrix.platform }}
+          path: src-tauri/target/release/react/MokiDown-Setup_*_${{ matrix.platform }}.*
+          compression-level: 0
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: |
+            package-lock.json
+            src-tauri/android/**/*.kts
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0 build-tools;35.0.0 ndk;29.0.13846066'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci --legacy-peer-deps
+      - run: npm run platform:doctor -- android
+      - run: npm run tauri:android:build:debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MokiDown-Android-debug
+          path: src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          compression-level: 0
+          if-no-files-found: error

@@ -2,14 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { hsvToRgb, parseColor } from '@utils/color';
+import { isWindowsTauri } from '@utils/platform';
 
 export const COLOR_PICK_PREVIEW_EVENT = 'color-picker:preview';
 export const COLOR_PICK_PICKED_EVENT = 'color-picker:picked';
 export const COLOR_PICK_CANCELLED_EVENT = 'color-picker:cancelled';
-
-function isTauriRuntime() {
-  return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__);
-}
 
 function isAbortError(error) {
   return typeof error === 'object' && error !== null && error.name === 'AbortError';
@@ -153,7 +150,7 @@ export function usePickColor() {
       setPreview(null);
     }
     try {
-      const result = isTauriRuntime()
+      const result = isWindowsTauri()
         ? await runNativeSession((color) => {
           if (mountedRef.current) setPreview(color);
         }, signal)

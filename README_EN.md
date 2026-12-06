@@ -157,19 +157,14 @@ To debug the frontend only, run `npm run dev`. Common commands:
 | Command               | Purpose                                        |
 | --------------------- | ---------------------------------------------- |
 | `npm run build`       | Build the frontend and the live-showcase entry |
-| `npm run tauri:build` | Build the Windows React installer              |
+| `npm run tauri:build` | Build the React installer for the current Windows, macOS or Linux host |
 | `npm run check`       | Run lint, tests, build, and the bundle check   |
 
 Desktop installers are written to `src-tauri/target/release/react/`. Sample documents and code live in [examples](examples/README.md).
 
-### Android build
+### macOS, Linux and Android
 
-Install Android Studio (SDK / NDK / Build Tools) and JDK 17–21, configure `JAVA_HOME` and `ANDROID_HOME`, then run:
-
-```bash
-npm run tauri:android:init
-npm run tauri:android:build
-```
+macOS and Linux share the React installer. Android uses APK packages and the system document picker. See the [platform build guide](docs/platform-builds.md) for setup, development commands, artifacts and feature support.
 
 ### Cloud sync (archived)
 
