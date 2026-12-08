@@ -22,14 +22,12 @@
   overflow: hidden;
   border-radius: var(--radius);
   border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 64%, transparent);
-  backdrop-filter: blur(12px);
   box-shadow: var(--shadow-lg);
   color: var(--text);
   font-family: var(--font-app);
 
-  body.moki-has-background & {
-    @include background-popup.image-surface;
+  :root body & {
+    @include background-popup.surface;
     --surface: var(--moki-glass-surface);
     --hover: var(--moki-glass-hover);
   }

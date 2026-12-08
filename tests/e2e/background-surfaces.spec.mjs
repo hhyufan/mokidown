@@ -1,5 +1,101 @@
 import { test, expect } from '@playwright/test';
 
+test('turning off the bundled wallpaper keeps the editor canvas and dividers in both themes', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  await page.evaluate(async () => {
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    const { default: notifications } = await import('/src/store/useNotificationStore.js');
+    editor.getState().openFile({
+      path: '/wallpaper.md', name: 'wallpaper.md', content: '# Wallpaper',
+    });
+    editor.getState().setViewMode('split');
+    editor.getState().setToolbarVisible(true);
+    notifications.getState().notify('info', 'Surface test', '', 0);
+  });
+  const split = page.locator('.editor-content__workspace--split');
+  await expect(split.locator('.monaco-editor')).toBeVisible();
+  await expect(split.locator('.md-preview')).toBeVisible();
+  const canvasColors = async () => {
+    const sample = await page.screenshot({
+      clip: { x: 480, y: 345, width: 560, height: 30 },
+      animations: 'disabled',
+      scale: 'css',
+    });
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      ctx.drawImage(image, 0, 0);
+      return [20, 500].map((x) => Array.from(ctx.getImageData(x, 15, 1, 1).data.slice(0, 3)));
+    }, sample.toString('base64'));
+  };
+  const app = page.locator('.app');
+  const titlebar = page.locator('.titlebar');
+  const timeline = page.locator('.sidebar .timeline').first();
+  const toolbar = page.locator('.ft--show');
+  const notification = page.locator('.notif').filter({ hasText: 'Surface test' });
+  for (const mode of ['light', 'dark']) {
+    await page.evaluate(async (mode) => {
+      const { default: theme } = await import('/src/store/useThemeStore.js');
+      const { default: config } = await import('/src/store/useConfigStore.js');
+      theme.getState().setTheme(mode);
+      config.getState().loadConfig({
+        backgroundEnabled: true,
+        defaultBackgroundEnabled: true,
+        defaultBackgroundTransparency: { light: 40, dark: 55 },
+      });
+    }, mode);
+    await expect(app).toHaveCSS('background-image', new RegExp(`mokidown-${mode}\\.webp`));
+    await expect(timeline).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    for (const surface of [toolbar, notification]) {
+      await expect(surface).toBeVisible();
+      await expect(surface).toHaveCSS('background-image', new RegExp(`mokidown-${mode}\\.webp`));
+    }
+    await app.evaluate(async (el) => {
+      const url = getComputedStyle(el).getPropertyValue('--moki-background-image').trim();
+      const image = new Image();
+      image.src = JSON.parse(url.slice(4, -1));
+      await image.decode();
+    });
+    const wallpaper = await canvasColors();
+    const borderColor = await titlebar.evaluate((el) => getComputedStyle(el).borderBottomColor);
+    expect(borderColor).toBe(mode === 'light' ? 'rgb(229, 229, 231)' : 'rgb(58, 58, 60)');
+    const search = page.locator('.titlebar__search');
+    const searchBorder = await search.evaluate((el) => getComputedStyle(el).borderTopColor);
+    expect(searchBorder).toMatch(mode === 'light' ? / \/ 0\.24\)/ : / \/ 0\.32\)/);
+    const searchFill = await search.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await page.evaluate(async () => {
+      const { default: config } = await import('/src/store/useConfigStore.js');
+      config.getState().loadConfig({ backgroundEnabled: false, defaultBackgroundEnabled: false });
+    });
+    await expect(app).toHaveCSS('background-image', 'none');
+    await expect(timeline).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(titlebar).toHaveCSS('border-bottom-color', borderColor);
+    await expect(page.locator('.sidebar__header')).toHaveCSS('border-bottom-color', borderColor);
+    await expect(page.locator('.tabbar')).toHaveCSS('border-bottom-color', borderColor);
+    await expect(page.locator('.footer')).toHaveCSS('border-top-color', borderColor);
+    await expect(search).toHaveCSS('border-top-color', searchBorder);
+    await expect(search).toHaveCSS('background-color', searchFill);
+    const workspaceColor = await app.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await expect(toolbar).toHaveCSS('background-color', workspaceColor);
+    await expect(toolbar).toHaveCSS('background-image', 'none');
+    await expect(notification).toHaveCSS('background-color', workspaceColor);
+    await expect(notification).toHaveCSS('background-image', /linear-gradient.*none/);
+    const plain = await canvasColors();
+    expect(plain[0]).toEqual(plain[1]);
+    const differences = plain.flatMap((color, pane) =>
+      color.map((channel, index) => Math.abs(channel - wallpaper[pane][index])),
+    );
+    expect(Math.max(...differences)).toBeLessThanOrEqual(4);
+  }
+});
+
 test('minimap pixels and the actual breadcrumb popup follow background and theme changes', async ({
   page,
 }, testInfo) => {

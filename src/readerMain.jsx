@@ -19,6 +19,7 @@ import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
 import { useBackgroundImage } from '@hooks/useBackgroundImage';
 import { useBackgroundSurfaces } from '@hooks/useBackgroundSurfaces';
+import { useNotificationHeader } from '@hooks/useNotificationHeader';
 import { getBackgroundTransparency } from '@utils/backgroundImage';
 import { selectBackgroundTransparency } from '@utils/workspaceBackground';
 import { buildReaderZoomUpdate } from '@/services/readerZoom';
@@ -105,6 +106,7 @@ export function ReaderWindow({
   sharedBackgroundUrl,
 }) {
   const { t } = useTranslation();
+  const headerRef = useNotificationHeader(!staged);
   const [content, setContent] = useState(documentInfo.content || '');
   const [metadata, setMetadata] = useState({
     encoding: documentInfo.encoding,
@@ -463,7 +465,7 @@ export function ReaderWindow({
           opacity={(100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100}
         />
       )}
-      <header className="reader__header">
+      <header ref={headerRef} className="reader__header">
         <div
           className="reader__title"
           onMouseDown={(event) => {

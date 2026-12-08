@@ -5,9 +5,9 @@ import { readBackgroundImage } from '@utils/backgroundImage';
 import { getCustomBackgroundId, getDefaultBackgroundUrl } from '@utils/workspaceBackground';
 
 /** 在切换图片和卸载时释放 Blob URL，异步读取旧图片不能覆盖新选择。 */
-export function useBackgroundImage({ enabled = true, preview = false, theme: preferredTheme } = {}) {
+export function useBackgroundImage({ enabled = true, theme: preferredTheme } = {}) {
   const theme = useThemeStore((state) => preferredTheme ?? state.theme);
-  const visible = useConfigStore((state) => enabled && (preview || state.backgroundEnabled));
+  const visible = useConfigStore((state) => enabled && state.backgroundEnabled);
   const defaultUrl = useConfigStore((state) =>
     visible ? getDefaultBackgroundUrl(state, theme) : undefined,
   );

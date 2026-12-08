@@ -14,7 +14,7 @@ $checkerboard: repeating-conic-gradient(
   padding: 3px 8px 3px 3px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--moki-control-surface, transparent);
   color: var(--text);
   font-family: var(--font-editor);
   transition:
@@ -344,9 +344,9 @@ $checkerboard: repeating-conic-gradient(
   font-size: 12px;
 }
 
-body.moki-has-background {
+:root body {
   .moki-color-picker__popover,
   .moki-color-picker__hud {
-    @include background-popup.image-surface;
+    @include background-popup.surface;
   }
 }

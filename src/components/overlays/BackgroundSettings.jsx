@@ -32,7 +32,7 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
   const config = useConfigStore();
   const theme = useThemeStore((state) => state.theme);
   const notify = useNotificationStore((state) => state.notify);
-  const { url, error } = useBackgroundImage({ preview: true });
+  const { url, error } = useBackgroundImage();
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
 
@@ -198,9 +198,7 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
             src={url}
             alt={t('settings.background.preview')}
             style={{
-              opacity: config.backgroundEnabled
-                ? (100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100
-                : 0,
+              opacity: (100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100,
             }}
           />
           <span>{t('settings.background.preview')}</span>

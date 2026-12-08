@@ -7,6 +7,20 @@ async function open(page, content) {
   await expect(page.locator('.milkdown-editor')).toBeVisible();
 }
 
+test('reading and flushing while the view is pending preserves the latest Markdown buffer', async ({
+  page,
+}) => {
+  await open(page, 'Original text\n');
+  await page.evaluate(() => window.trial.selectTextblock(0, 'end'));
+  await page.keyboard.insertText(' plus an edit');
+  await expect(page.locator('.milkdown-editor > p')).toHaveText('Original text plus an edit');
+  const pending = await page.evaluate(() => window.trial.readWhileViewPending());
+  expect(pending).toContain('Original text plus an edit');
+  expect(await page.evaluate(() => window.trial.buffer())).toBe(pending);
+  await page.keyboard.insertText(' and more');
+  await expect(page.locator('.milkdown-editor > p')).toHaveText('Original text plus an edit and more');
+});
+
 test('Down at the last code line opens a paragraph after the code, with undo', async ({ page }) => {
   await open(page, code);
   await expect(page.locator('.cm-content')).toBeVisible();

@@ -26,7 +26,11 @@
     inset: -8px -12px;
     z-index: -1;
     pointer-events: none;
-    background-color: var(--note-legend-shadow, var(--surface));
+    background-color: var(--moki-workspace-surface);
+    background-image: linear-gradient(
+      var(--note-legend-overlay, transparent),
+      var(--note-legend-overlay, transparent)
+    );
     mask-image:
       linear-gradient(to bottom, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%),
       linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 10px), transparent 100%);
@@ -40,7 +44,7 @@
 
 body.moki-has-background .note-legend::before,
 .app--background .note-legend::before {
-  @include background-popup.image-surface;
+  @include background-popup.surface;
   background-color: var(--note-legend-shadow, var(--moki-background-base));
   background-image:
     linear-gradient(
