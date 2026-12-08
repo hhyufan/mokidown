@@ -3,7 +3,7 @@
  */
 .notif-container {
   position: fixed;
-  top: 16px;
+  top: var(--moki-notification-top);
   right: 16px;
   z-index: 12000;
   display: flex;
@@ -17,8 +17,6 @@
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
-  backdrop-filter: blur(14px);
   border-radius: 12px;
   box-shadow: 0 2px 12px rgba(60, 64, 67, 0.12);
   min-width: 300px;

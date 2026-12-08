@@ -103,8 +103,7 @@
 
 // Ant Design outlines the affix wrapper and the Select selector, not the
 // nested input. Match those surfaces with enough specificity to beat its theme.
-body.moki-has-background,
-.app--background {
+:root body {
   :is(
     .ant-input-outlined:not(.ant-input-status-error, .ant-input-status-warning),
     .ant-input-number-outlined:not(.ant-input-number-status-error, .ant-input-number-status-warning),
@@ -112,7 +111,7 @@ body.moki-has-background,
     .ant-select-outlined:not(.ant-select-customize-input, .ant-select-status-error, .ant-select-status-warning)
       .ant-select-selector
   ) {
-    background-color: var(--moki-control-surface);
+    background-color: var(--moki-control-surface, var(--surface));
     border-color: var(--moki-control-border);
   }
 }
@@ -615,6 +614,11 @@ html[data-theme='dark'] {
 .ant-notification,
 .ant-message {
   font-family: var(--font-app);
+}
+
+:is(.ant-notification-top, .ant-notification-topLeft, .ant-notification-topRight, .ant-message) {
+  // Ant Design applies the placement offset through an inline style.
+  top: var(--moki-notification-top) !important;
 }
 
 // ── Empty / Spin / Alert 风格对齐 ─────────────────────────────────────────

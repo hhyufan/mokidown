@@ -1,3 +1,5 @@
+@use './control-surfaces';
+
 /**
  * 全局样式入口，定义应用级字体资源并汇总基础样式依赖。
  */
@@ -58,7 +60,15 @@
 
 :root {
   color-scheme: only light;
+  --moki-notification-top: calc(var(--moki-notification-header-bottom, env(safe-area-inset-top, 0px)) + 16px);
   --moki-background-base: #fff;
+  // Dominant color in the quiet center of the bundled light wallpaper.
+  --moki-default-background-tone: #fbf6f8;
+  --moki-workspace-surface: color-mix(
+    in srgb,
+    var(--moki-background-base),
+    var(--moki-default-background-tone) var(--moki-default-background-opacity, 60%)
+  );
   --moki-background-wash: color-mix(
     in srgb,
     var(--moki-background-base) calc((1 - var(--moki-background-opacity, 0.2)) * 100%),
@@ -75,14 +85,13 @@
   --accent: #4091ff;
   --moki-rating-hover: color-mix(in srgb, var(--accent) 12%, transparent);
   --moki-control-border-opacity: 24%;
+  --moki-control-border: color-mix(in srgb, var(--accent) var(--moki-control-border-opacity), transparent);
   --code-caret: #526fff;
   --accent-light: #e8f0ff;
   --accent-bg: rgba(64, 145, 255, 0.08);
   /* 在白底上接近 One Light 的选中色，同时保留底层背景。 */
   --selection-bg: #9090963c;
   --hover: #f0f0f2;
-  --moki-segmented-rail: var(--hover);
-  --moki-segmented-thumb: var(--surface);
   --active: #e8e8ea;
   --success: #34c759;
   --warning: #ff9500;
@@ -100,6 +109,7 @@
 html[data-theme='dark'] {
   color-scheme: dark;
   --moki-background-base: #181818;
+  --moki-default-background-tone: #162343;
   --bg: rgba(18, 18, 18, 1);
   --surface: rgba(30, 30, 30, 1);
   --sidebar: rgba(24, 24, 24, 1);
@@ -123,6 +133,37 @@ html[data-theme='dark'] {
   --info: #5a9fff;
   --shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+:where(button, input[type='button'], input[type='submit'], input[type='reset'],
+  [role='button'], [role='tab'], [role='menuitem'], [role='option'], [role='radio']) {
+  --border: var(--moki-control-border);
+}
+
+:where(input:not([type]), input:is([type='text'], [type='search'], [type='number'],
+  [type='email'], [type='password'], [type='url'], [type='tel']), textarea, select) {
+  --border: var(--moki-control-border);
+  --border-light: var(--moki-control-border);
+}
+
+:root :is(.titlebar__search, .preview-address, .explorer-search__bar, .workspace-changes__search-bar,
+  .tabbar__tab--renaming, .search-dropdown__panel) {
+  border-color: var(--moki-control-border);
+
+  &:focus-within {
+    border-color: var(--accent);
+  }
+}
+
+.settings-page .settings-section {
+  --border: var(--moki-control-border);
+}
+
+:root :is(.settings-nav, .settings-about__hero, .service-extensions__developer,
+  .service-extensions__card, .extension-settings__directory, .snapshot-quick-settings__stage,
+  .timeline__count, .language-services__icon),
+.shortcut-input:not(.shortcut-input--capturing) .shortcut-input__field:not(:hover, :focus-visible) {
+  border-color: var(--moki-control-border);
 }
 
 // Retain the decorative frame dimensions when its color is disabled.

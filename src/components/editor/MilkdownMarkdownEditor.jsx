@@ -1590,6 +1590,12 @@ const milkdownFirstLinePlaceholder = $prose(() => new Plugin({
   },
 }));
 
+function getLiveMilkdownView(ctx) {
+  // Milkdown injects a placeholder before creating its ProseMirror view.
+  const view = ctx.isInjected(editorViewCtx) ? ctx.get(editorViewCtx) : undefined;
+  return view?.state && !view.isDestroyed ? view : undefined;
+}
+
 function MilkdownInner(
   {
     activeTabId,
@@ -1770,7 +1776,9 @@ function MilkdownInner(
 
   const publishEditorContent = useCallback(
     (ctx) => {
-      if (readOnly || !ctx.isInjected(editorViewCtx)) return;
+      if (readOnly) return;
+      const view = getLiveMilkdownView(ctx);
+      if (!view) return;
       const tab = useEditorStore.getState().tabs.find((item) => item.id === activeTabId);
       if (
         !isComparison &&
@@ -1779,8 +1787,7 @@ function MilkdownInner(
           currentTabIdRef.current !== activeTabId)
       )
         return;
-      const state = ctx.get(editorViewCtx).state;
-      const doc = persistentMilkdownDocument(state);
+      const doc = persistentMilkdownDocument(view.state);
       if (publishedDocumentRef.current?.eq(doc)) return;
       const markdown = ctx.get(serializerCtx)(doc);
       publishedDocumentRef.current = doc;
@@ -1794,7 +1801,8 @@ function MilkdownInner(
 
   const replayHistory = (direction) =>
     editorRef.current?.action((ctx) => {
-      const view = ctx.get(editorViewCtx);
+      const view = getLiveMilkdownView(ctx);
+      if (!view) return false;
       publishEditorContent(ctx);
       const result = replayMilkdownHistory(ctx, view, activeTabId, direction);
       if (!result) return false;
@@ -2161,8 +2169,8 @@ function MilkdownInner(
     if (!editor) return undefined;
     let stopView;
     editor.action((ctx) => {
-      const view = ctx.get(editorViewCtx);
-      if (!view?.state || view.isDestroyed) return;
+      const view = getLiveMilkdownView(ctx);
+      if (!view) return;
       const saved = getDocumentViewState(activeTabId, 'milkdown');
       if (saved && Number.isFinite(saved.anchor) && Number.isFinite(saved.head)) {
         const end = view.state.doc.content.size;
@@ -2212,12 +2220,14 @@ function MilkdownInner(
         }
         return color;
       },
-      getCurrentValue: () =>
-        editorRef.current?.action((ctx) =>
-          ctx.get(serializerCtx)(persistentMilkdownDocument(ctx.get(editorViewCtx).state)),
-        ) ??
-        content ??
-        '',
+      getCurrentValue: () => {
+        const markdown = editorRef.current?.action((ctx) => {
+          const view = getLiveMilkdownView(ctx);
+          if (view) return ctx.get(serializerCtx)(persistentMilkdownDocument(view.state));
+        });
+        if (markdown != null) return markdown;
+        return isComparison ? content ?? '' : getBuffer(activeTabId, content ?? '');
+      },
       handleToolbarAction(action) {
         let handled = false;
         editorRef.current?.action((ctx) => {
@@ -2302,7 +2312,7 @@ function MilkdownInner(
         });
       },
     }),
-    [content],
+    [activeTabId, content, isComparison],
   );
 
   useEffect(() => {

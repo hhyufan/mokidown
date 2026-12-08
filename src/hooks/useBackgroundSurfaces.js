@@ -25,16 +25,48 @@ export const MONACO_POPUPS = [
   '.quick-input-widget',
 ].join(', ');
 const MONACO_SURFACES = `${MONACO_POPUPS}, .monaco-editor .diff-hidden-lines > .center`;
-const POPUPS = `.editor-scroll-edges, .note-legend, .note-mark-color-panel, .knowledge-tree__header, .footer__dropdown, .sort-dropdown, .search-dropdown__panel, .search-dropdown__scope-menu, .titlebar__search .ant-select-dropdown, .moki-tree-jump-popup .ant-popover-inner, .workspace-compare-popup .ant-popover-inner, .ant-select-dropdown, .ant-dropdown-menu, .ant-picker-panel-container, .ft, .ft__heading-panel, .ft__table-panel, .ft__color-panel, .monaco-color-popover, .moki-color-picker__popover, .moki-color-picker__hud, .ant-modal-content, .editor-content__run, .monaco-context-menu, .moki-tree__chevron, .task-panel, .milkdown-media-tools, .milkdown-media-preview-editor, .ant-tooltip-inner, .ant-tooltip-arrow, .md-preview__task-checkbox, .preview-wallpaper, .moki-math-completion, .moki-math-preview--inline, .moki-math-preview__arrow, .language-picker .list-wrapper, .snapshot-modal, ${MONACO_SURFACES}`;
+const POPUPS = `.notif, .ant-notification-notice, .ant-message-notice-content, .app--mobile .sidebar, .editor-scroll-edges, .note-legend, .note-mark-color-panel, .knowledge-tree__header, .footer__dropdown, .sort-dropdown, .search-dropdown__panel, .search-dropdown__scope-menu, .titlebar__search .ant-select-dropdown, .ant-popover-inner, .ant-select-dropdown, .ant-dropdown-menu, .ant-picker-panel-container, .ft, .ft__heading-panel, .ft__table-panel, .ft__color-panel, .monaco-color-popover, .moki-color-picker__popover, .moki-color-picker__hud, .ant-modal-content, .editor-content__run, .monaco-context-menu, .moki-tree__chevron, .task-panel, .milkdown-media-tools, .milkdown-media-preview-editor, .ant-tooltip-inner, .ant-tooltip-arrow, .md-preview__task-checkbox, .preview-wallpaper, .moki-math-completion, .moki-math-preview--inline, .moki-math-preview__arrow, .language-picker .list-wrapper, .snapshot-modal, ${MONACO_SURFACES}`;
 const POSITIONERS =
-  '.ant-dropdown, .ant-picker-dropdown, .moki-tree-jump-popup, .workspace-compare-popup, .ant-tooltip, .diff-hidden-lines-widget, .moki-math-completion-anchor, .language-picker';
+  '.ant-dropdown, .ant-picker-dropdown, .ant-popover, .ant-tooltip, .diff-hidden-lines-widget, .moki-math-completion-anchor, .language-picker';
+
+function findSurfaces(node, selector) {
+  if (!(node instanceof Element)) return [];
+  const matches = node.firstElementChild ? [...node.querySelectorAll(selector)] : [];
+  if (node.matches(selector)) matches.push(node);
+  return matches;
+}
+
+function trackMonacoSurfaces() {
+  const surfaces = new Set();
+  const discover = (node) => {
+    for (const surface of findSurfaces(node, MONACO_SURFACES)) {
+      surface.classList.add('moki-monaco-surface');
+      surfaces.add(surface);
+    }
+  };
+  const observer = new MutationObserver((records) => {
+    for (const record of records) record.addedNodes.forEach(discover);
+    for (const surface of surfaces) {
+      if (!surface.isConnected) {
+        surface.classList.remove('moki-monaco-surface');
+        surfaces.delete(surface);
+      }
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  discover(document.body);
+  return () => {
+    observer.disconnect();
+    for (const surface of surfaces) surface.classList.remove('moki-monaco-surface');
+  };
+}
 
 // Portal popups need the same image, cover dimensions and viewport coordinates
 // as the workspace. Explicit coordinates also work inside transformed antd
 // containers, where background-attachment: fixed uses a different origin.
 export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSelector = '.app' }) {
   useLayoutEffect(() => {
-    if (!enabled || !imageUrl) return undefined;
+    if (!enabled || !imageUrl) return trackMonacoSurfaces();
     const root = document.documentElement;
     const workspace = document.querySelector(workspaceSelector);
     if (!workspace) return undefined;
@@ -136,9 +168,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
       });
     };
     const discover = (node) => {
-      if (!(node instanceof Element)) return false;
-      const matches = node.firstElementChild ? [...node.querySelectorAll(POPUPS)] : [];
-      if (node.matches(POPUPS)) matches.push(node);
+      const matches = findSurfaces(node, POPUPS);
       for (const popup of matches) {
         if (!popups.has(popup)) {
           popups.add(popup);

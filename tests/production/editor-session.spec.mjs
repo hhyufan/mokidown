@@ -172,7 +172,7 @@ for (const theme of ['light', 'dark']) {
       if (localStorage.getItem('mokidown-config')) return;
       localStorage.setItem('mokidown-theme', JSON.stringify({ state: { theme }, version: 0 }));
       localStorage.setItem('mokidown-config', JSON.stringify({ state: {
-        language: 'en', backgroundEnabled: true, defaultBackgroundEnabled: true,
+        language: 'en', backgroundEnabled: true, defaultBackgroundEnabled: true, componentBorders: true,
       }, version: 0 }));
     }, theme);
     await page.goto('/');
@@ -257,6 +257,11 @@ for (const theme of ['light', 'dark']) {
     const railColor = await sidebarRail.evaluate((element) => getComputedStyle(element).backgroundColor);
     const sliderColor = await sidebarSlider.evaluate((element) => getComputedStyle(element).backgroundColor);
     const snapshotSettings = page.locator('.snapshot-quick-settings');
+    const customColor = snapshotSettings.locator('.snapshot-control__custom-color .moki-color-picker');
+    const swatch = customColor.locator('.moki-color-picker__swatch');
+    await expectGlass(customColor, 'snapshot custom color');
+    const swatchColor = await swatch.evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(await fillAlpha(swatch)).toBe(255);
     const snapshotRail = snapshotSettings.locator('.ant-slider-rail').first();
     await expect(snapshotRail).toHaveCSS('background-color', railColor);
     await expect(snapshotSettings.locator('.ant-segmented').first()).toHaveCSS('background-color', railColor);
@@ -265,16 +270,15 @@ for (const theme of ['light', 'dark']) {
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     const borderSetting = page.getByRole('switch', { name: 'Show decorative borders' });
     const invisibleBorder = 'rgba(0, 0, 0, 0)';
-    await expect(borderSetting).not.toBeChecked();
     const backgroundPreview = page.locator('.setting-background__preview');
-    await expect(nav).toHaveCSS('border-top-color', invisibleBorder);
-    await expect(backgroundPreview).toHaveCSS('border-top-color', invisibleBorder);
-    await expect(titleSearch).toHaveCSS('border-top-color', fieldBorder);
-    await borderSetting.click();
     await expect(borderSetting).toBeChecked();
     await expect(nav).toHaveCSS('border-top-color', fieldBorder);
     await expect(backgroundPreview).toHaveCSS('border-top-color', fieldBorder);
     await borderSetting.click();
+    await expect(borderSetting).not.toBeChecked();
+    await expect(nav).toHaveCSS('border-top-color', invisibleBorder);
+    await expect(backgroundPreview).toHaveCSS('border-top-color', invisibleBorder);
+    await expect(titleSearch).toHaveCSS('border-top-color', fieldBorder);
     await expect(page.getByRole('button', { name: 'Choose image' })).toHaveCSS('border-top-color', fieldBorder);
 
     await page.getByRole('button', { name: 'Plugins', exact: true }).click();
@@ -297,9 +301,27 @@ for (const theme of ['light', 'dark']) {
     await borderSetting.click();
     await expect(backgroundPreview).toHaveCSS('border-top-color', fieldBorder);
 
-    await page.getByRole('switch', { name: 'Enable background image' }).click();
+    const backgroundSwitch = page.getByRole('switch', { name: 'Enable background image' });
+    await backgroundSwitch.click();
+    await expect(backgroundPreview).toHaveCount(0);
     await expect(page.locator('body')).not.toHaveClass(/moki-has-background/);
+    await expect(nav).toHaveCSS('border-top-color', fieldBorder);
+    await page.getByRole('button', { name: 'Quick Snapshot', exact: true }).click();
+    await expectGlass(customColor, 'snapshot custom color with wallpaper disabled');
+    await expect(swatch).toHaveCSS('background-color', swatchColor);
+    await expect(titleSearch).toHaveCSS('border-top-color', fieldBorder);
     await page.getByRole('button', { name: 'Shortcuts', exact: true }).click();
-    expect(await fillAlpha(field)).toBeGreaterThan(128);
+    await expect(field).toHaveCSS('border-top-color', fieldBorder);
+    await expectGlass(field, 'shortcut recording without wallpaper');
+    await page.getByRole('button', { name: 'General', exact: true }).click();
+    await expect(pathFields.first()).toHaveCSS('border-top-color', fieldBorder);
+    await expectGlass(pathFields.first(), 'path input without wallpaper');
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+    await expectGlass(page.getByRole('button', { name: 'Choose image' }), 'choose image without wallpaper');
+    await backgroundSwitch.click();
+    await expect(backgroundPreview).toBeVisible();
+    await page.getByRole('switch', { name: 'Use default background' }).click();
+    await expect(backgroundSwitch).toBeChecked();
+    await expect(backgroundPreview).toHaveCount(0);
   });
 }

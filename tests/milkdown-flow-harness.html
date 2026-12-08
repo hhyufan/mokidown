@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import Editor from '/src/components/editor/MilkdownMarkdownEditor.jsx';
 import FloatingToolbar from '/src/components/editor/FloatingToolbar.jsx';
 import editorStore from '/src/store/useEditorStore.js';
-import { setBuffer, getBuffer } from '/src/utils/editorBuffer.js';
+import { setBuffer, getBuffer, flushEditorBuffer } from '/src/utils/editorBuffer.js';
 import { useBackgroundSurfaces } from '/src/hooks/useBackgroundSurfaces.js';
 import { editorViewCtx } from '@milkdown/kit/core';
 import { TextSelection, NodeSelection } from '@milkdown/kit/prose/state';
@@ -38,6 +38,20 @@ const view = () => ref.current.getEditor().action((ctx) => ctx.get(editorViewCtx
 window.trial = {
   toolbar: (command) => ref.current.handleToolbarAction({ command }),
   markdown: () => ref.current.getCurrentValue(),
+  readWhileViewPending() {
+    flushEditorBuffer('flow.md');
+    return ref.current.getEditor().action((ctx) => {
+      const mounted = ctx.get(editorViewCtx);
+      // Milkdown injects an empty object while the actual EditorView is being created.
+      ctx.set(editorViewCtx, {});
+      try {
+        flushEditorBuffer('flow.md');
+        return ref.current.getCurrentValue();
+      } finally {
+        ctx.set(editorViewCtx, mounted);
+      }
+    });
+  },
   buffer: () => getBuffer('flow.md'),
   saves: () => saves,
   dirty: () => editorStore.getState().tabRenderList[0]?.modified,

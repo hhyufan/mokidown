@@ -14,6 +14,7 @@
   width: 100%;
   height: 100%;
   position: relative;
+  background-color: var(--moki-workspace-surface);
 }
 
 .app__main {
@@ -21,7 +22,6 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--surface);
   min-width: 0;
 }
 
@@ -36,7 +36,9 @@
   background:
     linear-gradient(var(--moki-background-wash), var(--moki-background-wash)),
     var(--moki-background-image, none) center / cover no-repeat var(--moki-background-base);
-  .app__main,
+}
+
+.app {
   .sidebar,
   .titlebar,
   .tabbar,
@@ -48,6 +50,7 @@
   .md-preview--milkdown .milkdown,
   .md-preview--milkdown .milkdown-editor,
   .timeline,
+  .plugin-panel,
   .history-diff__bar,
   .history-diff__files,
   .output-console { background: transparent; }
@@ -61,8 +64,8 @@
 @media (max-width: 768px) {
   // 抽屉侧栏套用下拉/tooltip 的壁纸底：重绘壁纸而不是让 backdrop-filter
   // 采样下层正文，避免文字透进侧栏。
-  .app--background .sidebar {
-    @include background-popup.image-surface;
+  .app .sidebar {
+    @include background-popup.surface;
   }
 }
 

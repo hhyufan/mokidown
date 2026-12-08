@@ -18,7 +18,7 @@ html.reader-transparent-host #root {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--surface);
+  background: var(--moki-workspace-surface);
   color: var(--text);
   font-family: var(--font-app);
 
@@ -33,8 +33,7 @@ html.reader-transparent-host #root {
     flex: 0 0 max(36px, var(--reader-opening-header, 44px));
     display: flex;
     align-items: center;
-    border-bottom: 1px solid var(--border-light);
-    background: var(--bg);
+    border-bottom: 1px solid var(--moki-glass-hover);
     padding-left: 0;
     user-select: none;
   }
@@ -58,7 +57,7 @@ html.reader-transparent-host #root {
       height: 18px;
     }
     &:hover {
-      background: var(--hover);
+      background: var(--moki-glass-hover);
       color: var(--text);
     }
     &:focus-visible {
@@ -137,6 +136,7 @@ html.reader-transparent-host #root {
   }
   &__message {
     padding: 16px 24px;
+    background: var(--moki-glass-surface);
     font-size: 13px;
     color: var(--text-sec);
     overflow-wrap: anywhere;
@@ -168,6 +168,8 @@ html.reader-transparent-host #root {
   }
   &__footer {
     flex-shrink: 0;
+    background: var(--moki-glass-surface);
+    border-color: var(--moki-glass-hover);
     .footer__breadcrumb-path {
       justify-content: flex-start;
     }
@@ -185,6 +187,9 @@ html.reader-transparent-host #root {
       color: var(--accent);
       opacity: 0.7;
       flex-shrink: 0;
+    }
+    .footer__breadcrumb::after {
+      background: linear-gradient(to right, transparent, var(--moki-workspace-surface));
     }
   }
 }
@@ -244,24 +249,8 @@ html.reader-transparent-host #root {
     opacity: var(--moki-background-opacity, 0.2);
   }
 
-  .reader__header {
-    background: transparent;
-    border-color: var(--moki-glass-hover);
-  }
-  .reader__footer {
-    background: var(--moki-glass-surface);
-    border-color: var(--moki-glass-hover);
-    .footer__breadcrumb::after {
-      background: linear-gradient(to right, transparent, var(--moki-background-wash));
-    }
-  }
-
-  .reader__button:hover {
-    background: var(--moki-glass-hover);
-  }
-
-  .reader__message {
-    background: var(--moki-glass-surface);
+  .reader__footer .footer__breadcrumb::after {
+    background: linear-gradient(to right, transparent, var(--moki-background-wash));
   }
 }
 

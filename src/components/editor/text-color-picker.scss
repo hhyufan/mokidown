@@ -222,6 +222,6 @@ html[data-theme='dark'] .ft__color-panel {
   }
 }
 
-body.moki-has-background .ft__color-panel {
-  @include background-popup.image-surface;
+:root body .ft__color-panel {
+  @include background-popup.surface;
 }

@@ -20,6 +20,12 @@ test('background geometry ignores editor scroll and coalesces viewport scroll wi
     })).toBe(true);
   }
 
+  // The context menu closes on resize. Reopen it before measuring popup movement.
+  await page.evaluate(() => window.trial.showContextMenu());
+  const menu = page.locator('.monaco-context-menu');
+  await expect(menu).toBeVisible();
+  await expect.poll(() => menu.evaluate((el) => el.style.getPropertyValue('--moki-popup-x'))).not.toBe('');
+
   const measurements = await page.evaluate(async () => {
     const app = document.querySelector('.app');
     const popup = document.querySelector('.monaco-context-menu');

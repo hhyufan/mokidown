@@ -289,7 +289,8 @@ it('imports a native image, persists its reference, previews theme-specific opac
   expect(screen.getByRole('img', { name: '背景预览' })).toHaveStyle({ opacity: '1' });
   fireEvent.click(screen.getByRole('switch', { name: '启用背景图片' }));
   expect(useConfigStore.getState().backgroundImage).toBe('new-image');
-  expect(screen.getByRole('img', { name: '背景预览' })).toHaveStyle({ opacity: '0' });
+  // 关闭壁纸后预览整体收起，而不是把透明度降到 0。
+  expect(screen.queryByRole('img', { name: '背景预览' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '移除' }));
   await waitFor(() => expect(deleteBackgroundImage).toHaveBeenCalledWith('new-image'));
   expect(useConfigStore.getState().backgroundImage).toBe('');
@@ -344,9 +345,10 @@ it('uses one background source at a time and preserves the selection when hidden
 
   fireEvent.click(master);
   expect(preset).toBeChecked();
-  expect(image()).toHaveStyle({ opacity: '0' });
+  // 关闭壁纸后预览收起；重新启用时按当前主题恢复默认背景预览。
+  expect(screen.queryByRole('img', { name: '背景预览' })).toBeNull();
   fireEvent.click(master);
-  expect(image()).toHaveStyle({ opacity: '0.6' });
+  expect(await screen.findByRole('img', { name: '背景预览' })).toHaveStyle({ opacity: '0.6' });
   fireEvent.click(preset);
   await waitFor(() => expect(image()).toHaveAttribute('src', 'blob:preview'));
   expect(image()).toHaveStyle({ opacity: '0.2' });

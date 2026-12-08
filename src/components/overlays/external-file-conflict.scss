@@ -106,7 +106,7 @@
   margin: 0;
 }
 
-body.moki-has-background .moki-external-file-conflict-root .ant-modal {
+:root body .moki-external-file-conflict-root .ant-modal {
   .ant-modal-footer {
     background: transparent;
   }
@@ -114,9 +114,6 @@ body.moki-has-background .moki-external-file-conflict-root .ant-modal {
   .ant-btn-default {
     background: var(--moki-glass-surface);
   }
-}
-
-body.moki-has-background .moki-external-file-conflict-root .ant-modal {
   .conflict-dialog__pane-labels {
     background: var(--moki-glass-surface);
   }

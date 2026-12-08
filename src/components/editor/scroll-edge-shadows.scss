@@ -17,7 +17,7 @@
     position: absolute;
     inset: 0;
     opacity: 0;
-    background-color: var(--surface);
+    @include background-popup.surface;
     transition: opacity 140ms ease;
   }
   &::before {
@@ -29,13 +29,6 @@
   &[data-top]::before,
   &[data-bottom]::after {
     opacity: 1;
-  }
-}
-
-body.moki-has-background .editor-scroll-edges {
-  &::before,
-  &::after {
-    @include background-popup.image-surface;
   }
 }
 

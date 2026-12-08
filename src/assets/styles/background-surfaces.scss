@@ -1,141 +1,35 @@
 @use './background-popup';
 
-// 背景模式只混合底色，不降低文字、图标或整棵组件树的透明度。
-// 明确覆盖内层表面，避免修改 --surface 后影响弹窗及 Monaco 的主题解析。
-//
-// 变量同时挂在 body 上：antd 弹层（Select / Dropdown / Picker）会 portal 到
-// body，不在 .app--background 子树内，只有 body 级才能让它们继承同一套玻璃底色。
 body.moki-has-background,
 .app--background {
-  --moki-glass-surface: color-mix(in srgb, var(--surface) 38%, transparent);
+  @include background-popup.wallpaper-layers;
+
+  .preview-wallpaper[data-preview-theme] {
+    --moki-background-base: #fff;
+    --moki-background-wash: color-mix(
+      in srgb,
+      var(--moki-background-base) var(--moki-preview-wash, 80%),
+      transparent
+    );
+    @include background-popup.wallpaper-layers;
+    @include background-popup.surface;
+  }
+
+  .preview-wallpaper[data-preview-theme='dark'] {
+    --moki-background-base: #181818;
+  }
+}
+
+:root body {
   --moki-glass-code: color-mix(in srgb, var(--bg) 38%, transparent);
-  --moki-glass-hover: color-mix(in srgb, var(--accent) 8%, transparent);
-  --moki-glass-selected: color-mix(in srgb, var(--accent) 14%, transparent);
-  --moki-segmented-rail: color-mix(in srgb, var(--text) 7%, transparent);
-  --moki-segmented-thumb: var(--moki-glass-surface);
-  --moki-control-surface: transparent;
-  --moki-control-hover: var(--moki-glass-hover);
-  --moki-control-selected: var(--moki-glass-selected);
-  --moki-control-border: color-mix(in srgb, var(--accent) var(--moki-control-border-opacity), transparent);
-  --moki-control-rail: color-mix(in srgb, var(--accent) 19%, transparent);
-  --moki-control-placeholder: var(--text-sec);
-  --moki-control-primary: color-mix(in srgb, var(--accent) 22%, transparent);
-  --moki-control-danger: color-mix(in srgb, var(--error) 20%, transparent);
-  --moki-control-primary-text: color-mix(in srgb, var(--accent) 50%, var(--text));
-  --moki-control-danger-text: color-mix(in srgb, var(--error) 50%, var(--text));
-  // 雾化过渡使用半透明底色；下拉浮层独立绘制底图，不能透出正文。
   --moki-glass-popup: color-mix(in srgb, var(--surface) 12%, transparent);
-
-  // Native actions and third-party buttons that use ordinary theme tokens.
-  // Controls with a transparent resting state can keep it and share the same hover fill.
-  :where(button, input[type='button'], input[type='submit'], input[type='reset'],
-    [role='button'], [role='tab'], [role='menuitem'], [role='option'], [role='radio']) {
-    --surface: var(--moki-control-surface);
-    --bg: var(--moki-control-surface);
-    --hover: var(--moki-control-hover);
-    --accent-bg: var(--moki-control-selected);
-    --accent-light: var(--moki-control-selected);
-    --border: var(--moki-control-border);
-  }
-
-  // Native form fields share the outline without adding a second border to
-  // inputs inside compound controls, such as search and address bars.
-  :where(input:not([type]), input:is([type='text'], [type='search'], [type='number'],
-    [type='email'], [type='password'], [type='url'], [type='tel']), textarea, select) {
-    --surface: var(--moki-control-surface);
-    --bg: var(--moki-control-surface);
-    --border: var(--moki-control-border);
-    --border-light: var(--moki-control-border);
-  }
-
-  :is(.titlebar__search, .preview-address, .explorer-search__bar, .workspace-changes__search-bar,
-    .tabbar__tab--renaming, .search-dropdown__panel) {
-    border-color: var(--moki-control-border);
-
-    &:focus-within {
-      border-color: var(--accent);
-    }
-  }
 
   .external-file-notice {
     background: transparent;
-
-    button {
-      background: var(--moki-control-surface);
-
-      &:hover {
-        background: var(--moki-control-hover);
-      }
-    }
   }
 
-  .titlebar__search,
-  .html-preview__bar,
-  .preview-address,
-  .web-page__bar,
-  .editor-content__renderer-error,
-  .moki-tree__top {
+  .editor-content__renderer-error {
     background: var(--moki-glass-surface);
-  }
-
-  .sidebar__version,
-  .output-console__badge {
-    background: var(--moki-glass-hover);
-  }
-
-  .tabbar__tab:hover {
-    background: var(--moki-glass-hover);
-  }
-
-  .tabbar__tab--active,
-  .tabbar__tab--active:hover {
-    background: var(--moki-glass-surface);
-  }
-
-  .tabbar__tab--renaming {
-    background: var(--moki-glass-surface) !important;
-  }
-
-  // 旧样式用一条实色线遮住标签栏边框，背景模式下不要留下白色接缝。
-  .tabbar__tab--active::after,
-  .tabbar__tab--renaming::after {
-    background: var(--moki-glass-surface);
-  }
-
-  .file-tree__item:hover,
-  .file-tree__nav-btn:hover,
-  .file-tree__breadcrumb-ellipsis:hover,
-  .titlebar__btn:hover,
-  .stb:hover,
-  .sidebar__recent-item:hover,
-  .sidebar__footer-btn:hover,
-  .tabbar__new-tab:hover,
-  .tabbar__action-btn:hover,
-  .tabbar__tab-close:hover,
-  .footer__toggle-sidebar:hover,
-  .footer__mode-toggle:hover,
-  .footer__breadcrumb-segment:hover,
-  .footer__dropdown-item:hover,
-  .monaco-context-menu__item:hover:not(:disabled),
-  .timeline__item:hover,
-  .ft__btn:hover,
-  .output-console button:hover,
-  .output-console button.is-active,
-  .problems__row:hover {
-    background: var(--moki-glass-hover);
-  }
-
-  .file-tree__item--active,
-  .file-tree__item--active:hover,
-  .file-tree__item--creating,
-  .file-tree__open-btn:hover,
-  .editor-content__renderer-error button:hover,
-  .ft__btn--active,
-  .ft__btn--active:hover,
-  .monaco-context-menu__item:active:not(:disabled),
-  .problems__row.is-selected,
-  .problems__row.is-selected:hover {
-    background: var(--moki-glass-selected);
   }
 
   .output-console__body,
@@ -145,28 +39,9 @@ body.moki-has-background,
     background: color-mix(in srgb, var(--surface) 18%, transparent);
   }
 
-  .settings-page .settings-section {
-    --border: var(--moki-control-border);
-  }
-
   :is(.settings-about__hero, .service-extensions__developer, .service-extensions__card,
     .extension-settings__directory, .snapshot-quick-settings__stage) {
     background-color: var(--moki-control-surface);
-    border-color: var(--moki-control-border);
-  }
-
-  .preview-wallpaper[data-preview-theme] {
-    --moki-background-base: #fff;
-    --moki-background-wash: color-mix(
-      in srgb,
-      var(--moki-background-base) var(--moki-preview-wash, 80%),
-      transparent
-    );
-    @include background-popup.image-surface;
-  }
-
-  .preview-wallpaper[data-preview-theme='dark'] {
-    --moki-background-base: #181818;
   }
 
   .moki-tree {
@@ -175,12 +50,6 @@ body.moki-has-background,
   .moki-tree .ant-tree .ant-tree-node-content-wrapper:hover {
     background: var(--moki-glass-hover);
   }
-  .output-console__settings input,
-  .problems__toolbar input,
-  .problems__toolbar select {
-    background: var(--moki-glass-surface);
-  }
-
   // 两种 Markdown 渲染器及可运行代码块共用底色；嵌套容器只绘制一层。
   //
   // 玻璃模式仍要保留 markdown 主题的淡蓝基调：原先这里把彩色层统一压成
@@ -234,40 +103,27 @@ body.moki-has-background,
  * 深色 + 背景图：同一浓度在暗色底图上几乎看不出蓝，需要再单独加一档。
  * 选择器写在顶层——html 不能作为 body 的后代，无法在上面那个块里嵌套。
  */
-html[data-theme='dark'] body.moki-has-background .md-preview :not(pre) > code,
-html[data-theme='dark'] .app--background .md-preview :not(pre) > code,
-html[data-theme='dark'] body.moki-has-background .moki-tree__title code,
-html[data-theme='dark'] .app--background .moki-tree__title code {
+html[data-theme='dark'] body .md-preview :not(pre) > code,
+html[data-theme='dark'] body .moki-tree__title code {
   background: color-mix(in srgb, var(--md-tint) 32%, transparent);
 }
 
-html[data-theme='dark'] body.moki-has-background .md-preview blockquote,
-html[data-theme='dark'] .app--background .md-preview blockquote {
+html[data-theme='dark'] body .md-preview blockquote {
   background: color-mix(in srgb, var(--md-tint) 30%, transparent);
 }
 
-html[data-theme='dark'] body.moki-has-background .md-preview,
-html[data-theme='dark'] .app--background .md-preview {
+html[data-theme='dark'] body .md-preview {
   // Change the shared surface token, keeping nested pre/code transparent.
   --md-code-bg: color-mix(in srgb, var(--md-tint) 16%, var(--moki-glass-code));
 }
 
 // antd 浮层 portal 到 body：变量与底色都必须在 body 级适配，
 // 否则下拉/菜单会是一块与背景模式割裂的实色面板。
-body.moki-has-background {
+:root body {
   // 所有弹窗重绘壁纸，遮住正文；内部组件沿用设置的半透明表面。
   // 它是 portal 到 body 的，所以只能写在 body 级这块里——挂在 .app 上对它无效。
-  // antd 开关：底色同样出自它运行时注入的样式，普通选择器压不稳，所以用 !important。
-  // 未开启走玻璃面；开启态用强调色的半透明版——保留"开着"的语义，但不做成实色块。
-  .ant-switch {
-    background: var(--moki-control-rail) !important;
-
-    &.ant-switch-checked {
-      background: color-mix(in srgb, var(--accent) 42%, transparent) !important;
-    }
-  }
   .ant-modal-root .ant-modal-content {
-    @include background-popup.image-surface;
+    @include background-popup.surface;
   }
   // 内部组件一律半透明：设置面板的底色都出自 --surface / --bg / --hover 三个令牌，
   // 在这里把它们重绑一次，所有控件（卡片、输入框、下拉、分段、开关、按钮）一起跟随，
@@ -309,10 +165,8 @@ body.moki-has-background {
   // antd 的 Select 弹层（改名后缀、搜索范围、设置等）与面包屑下拉同一套：
   // 它 portal 到 body，所以必须写在 body 级这一份清单里，挂在 .app 上的那份对它无效。
   .ant-select-dropdown,
-  .editor-content__run,
   .footer__dropdown,
-  .moki-tree-jump-popup .ant-popover-inner,
-  .workspace-compare-popup .ant-popover-inner,
+  .ant-popover-inner,
   .knowledge-tree__header,
   .sort-dropdown,
   .ft,
@@ -328,7 +182,7 @@ body.moki-has-background {
   .ant-picker-dropdown .ant-picker-panel-container,
   .moki-math-completion.moki-math-completion,
   .language-picker .list-wrapper.list-wrapper {
-    @include background-popup.image-surface;
+    @include background-popup.surface;
   }
 
   // 公式补全与代码块语言菜单的选中行沿用玻璃令牌，不破坏"选中"语义。
@@ -338,8 +192,8 @@ body.moki-has-background {
   }
 
   .moki-monaco-surface.moki-monaco-surface {
-    @include background-popup.image-surface;
-    background-color: var(--moki-background-base) !important;
+    @include background-popup.surface;
+    background-color: var(--moki-panel-base, var(--moki-workspace-surface)) !important;
     --moki-monaco-control: var(--moki-control-surface);
     --vscode-input-background: var(--moki-monaco-control);
     --vscode-input-border: var(--moki-control-border);
@@ -356,9 +210,6 @@ body.moki-has-background {
     :is(.suggest-details-container, .monaco-list-rows, .quick-input-list) {
       background-color: transparent;
     }
-    .monaco-inputbox {
-      background-color: var(--moki-monaco-control) !important;
-    }
     :is(.monaco-toolbar, .monaco-action-bar) .action-label:hover,
     .monaco-list-row:hover:not(.focused):not(.selected) {
       background-color: var(--moki-glass-hover);
@@ -368,48 +219,11 @@ body.moki-has-background {
     }
   }
 
-  // 欢迎页那三个操作卡片（新建文档 / 打开文件 / 打开文件夹）在背景模式下走半透明，
-  // 但**按各自原本的底色**透，不是一律换成表面色玻璃：
-  // 次级两个本色就是 var(--surface)，与 --moki-glass-surface 同档；
-  // 主按钮本色是强调蓝，若也套表面色玻璃，蓝色就整个没了（只剩一层近乎透明的白）。
-  .moki-action {
-    background: var(--moki-control-surface);
-
-    &:hover {
-      background: var(--moki-control-selected);
-    }
-  }
-
-  .moki-action--primary {
-    background: var(--moki-control-primary);
-
-    // Keep the text, icon and shortcut legible on the new fill.
-    &,
-    :where(.anticon, strong, small, kbd) {
-      color: var(--moki-control-primary-text);
-    }
-  }
-
-  // 两套 toast 与面包屑下拉同一套（image-surface）打底：按本元素视口坐标重绘壁纸，
-  // 所以底图透出来、又不会把中间的编辑器组件透出来。
-  //
-  // 在此之上再加一层白雾（与「运行」这类按钮同一条令牌）。关键点是
-  // background-image / background-size / background-position 必须**同层数**：
-  // 只加图层不同步后两项，壁纸那层就会去用属于白雾那一层的位置与尺寸，整块铺歪。
-  // 因此这里三处都写全，依序是：白雾、mixin 原本的 wash、壁纸。
-  .editor-content__run {
-    @include background-popup.image-surface;
-
-    background-image:
-      linear-gradient(var(--moki-glass-surface), var(--moki-glass-surface)),
-      linear-gradient(var(--moki-background-wash), var(--moki-background-wash)),
-      var(--moki-background-image, none);
-    background-size: auto, auto, var(--moki-background-size, cover);
-    background-position:
-      center,
-      center,
-      calc(var(--moki-background-x, 0px) - var(--moki-popup-x, 0px))
-        calc(var(--moki-background-y, 0px) - var(--moki-popup-y, 0px));
+  .editor-content__run,
+  .notif,
+  .ant-notification-notice,
+  .ant-message-notice-content {
+    @include background-popup.surface($tint: var(--moki-glass-surface));
   }
 
   // 壁纸层锚在世界坐标上，卡片一动，它的窗口就该跟着移——这是"透底图"的正确行为，
@@ -440,66 +254,21 @@ body.moki-has-background {
   }
 }
 
-body.moki-has-background,
-.app--background {
-  .shortcut-input__field,
-  .timeline__count,
-  .editor-content__renderer-error button:not(:hover),
-  .language-services__icon {
-    background-color: var(--moki-control-surface);
-  }
-
-  .settings-nav,
-  .shortcut-input:not(.shortcut-input--capturing) .shortcut-input__field:not(:hover, :focus-visible),
-  .timeline__count,
-  .language-services__icon {
-    border-color: var(--moki-control-border);
-  }
-
-  .shortcut-input__field:is(:hover, :focus-visible),
-  .shortcut-input--capturing .shortcut-input__field {
-    background-color: var(--moki-control-selected);
-  }
-
-  .timeline__toggle,
-  .timeline__refresh {
-    border-radius: var(--radius-sm);
-
-    &:is(:hover, :focus-visible):not(:disabled) {
-      background-color: var(--moki-control-hover);
-    }
-  }
-
-  .shortcut-input__kbd--unknown {
-    color: var(--text-sec);
-  }
-}
-
-// 暗色壁纸上用浅色叠层照亮控件，主操作继续使用浅色文字。
-html[data-theme='dark'] body.moki-has-background,
-html[data-theme='dark'] .app--background {
+html[data-theme='dark'] body {
   --moki-glass-popup: color-mix(in srgb, var(--surface) 8%, transparent);
-  --moki-glass-hover: color-mix(in srgb, var(--text) 7%, transparent);
-  --moki-control-surface: var(--moki-glass-hover);
-  --moki-control-hover: color-mix(in srgb, var(--text) 10%, transparent);
-  --moki-control-rail: color-mix(in srgb, var(--text) 23%, transparent);
-  --moki-control-primary: color-mix(in srgb, var(--accent) 42%, transparent);
-  --moki-control-danger: color-mix(in srgb, var(--error) 42%, transparent);
-  --moki-control-primary-text: #fff;
-  --moki-control-danger-text: #fff;
 }
 
 // 提示框（浮在上层）：与面包屑下拉同一套——按本元素坐标重绘壁纸。
 // 这样只透出"背景"，不会把下层组件的内容透进来；backdrop-filter 做不到这点，
 // 它会把下面的文字一起采样。权重与按主题写死的那两条相同，故用 html 抬高一档。
-html body.moki-has-background {
+html:root body {
   :is(.ant-tooltip, .moki-math-preview--inline) {
     --moki-tooltip-border-color: color-mix(in srgb, var(--border) 55%, transparent);
   }
 
   .ant-tooltip .ant-tooltip-inner,
   .ant-tooltip.ant-tooltip .ant-tooltip-arrow::before {
-    @include background-popup.image-surface;
+    @include background-popup.surface;
   }
 
   .ant-tooltip.ant-tooltip .ant-tooltip-arrow::before {
@@ -520,7 +289,7 @@ html body.moki-has-background {
   }
   .moki-math-preview--inline.moki-math-preview--inline,
   .moki-math-preview__arrow::before {
-    @include background-popup.image-surface(var(--moki-preview-scale, 1));
+    @include background-popup.surface(var(--moki-preview-scale, 1));
   }
 
   .moki-math-preview__arrow::before {
@@ -532,17 +301,6 @@ html body.moki-has-background {
   }
 }
 
-// 深色模式：这组表面重绘的是"你的底图"，而底图本身可能是浅色的；wash 又只按背景
-// 透明度给一点点，压不住它，于是深色模式下看着还是白的。这里补一层黑，把它压下去。
-// 只重声明 background-image（层数不变，尺寸与落点沿用上面那条），并把权重抬高一档。
-html[data-theme='dark'] body.moki-has-background {
-  .editor-content__run {
-    background-image:
-      linear-gradient(
-        color-mix(in srgb, #000 42%, transparent),
-        color-mix(in srgb, #000 42%, transparent)
-      ),
-      linear-gradient(var(--moki-background-wash), var(--moki-background-wash)),
-      var(--moki-background-image, none);
-  }
+html[data-theme='dark'] body .editor-content__run {
+  @include background-popup.surface($tint: color-mix(in srgb, #000 42%, transparent));
 }

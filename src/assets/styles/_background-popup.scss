@@ -1,20 +1,28 @@
-// Recreate the workspace image over an opaque base. Backdrop filters sample
-// editor text as well as the image, so they cannot isolate the image itself.
-@mixin image-surface($scale: null) {
-  background-color: var(--moki-background-base);
+@mixin wallpaper-layers {
+  --moki-panel-base: var(--moki-background-base);
+  --moki-panel-image: linear-gradient(var(--moki-background-wash), var(--moki-background-wash)),
+    var(--moki-background-image, none);
+}
+
+// Paint the workspace behind a floating panel without sampling the editor content.
+@mixin surface($scale: null, $tint: null) {
+  background-color: var(--moki-panel-base, var(--moki-workspace-surface));
   background-clip: border-box;
   background-origin: border-box;
-  background-image:
-    linear-gradient(var(--moki-background-wash), var(--moki-background-wash)),
-    var(--moki-background-image, none);
   $x: calc(var(--moki-background-x, 0px) - var(--moki-popup-x, 0px));
   $y: calc(var(--moki-background-y, 0px) - var(--moki-popup-y, 0px));
-  @if $scale {
+  @if $tint {
+    background-image: linear-gradient($tint, $tint), var(--moki-panel-image, none);
+    background-size: auto, auto, var(--moki-background-size, cover);
+    background-position: center, center, $x $y;
+  } @else if $scale {
+    background-image: var(--moki-panel-image, none);
     background-size: auto,
       calc(var(--moki-background-width, 100vw) / $scale)
       calc(var(--moki-background-height, 100vh) / $scale);
     background-position: center, calc($x / $scale) calc($y / $scale);
   } @else {
+    background-image: var(--moki-panel-image, none);
     background-size: auto, var(--moki-background-size, cover);
     background-position: center, $x $y;
   }

@@ -5,6 +5,7 @@ import { appWindow } from '@utils/tauriApi';
 import { beginWindowDrag, isWindowDragExcluded } from '@utils/windowDrag';
 import useEditorStore from '@store/useEditorStore';
 import { useResponsiveLayout } from '@hooks/useResponsiveLayout';
+import { useNotificationHeader } from '@hooks/useNotificationHeader';
 import SearchDropdown from './SearchDropdown';
 import WindowPinIcon from '@components/ui/WindowPinIcon';
 import './titlebar.scss';
@@ -32,6 +33,7 @@ function TbBtn({ title, className = 'titlebar__btn', onClick, children }) {
  */
 function TitleBar({ searchOpen, onOpenSearch, onCloseSearch, onRequestClose }) {
   const { t } = useTranslation();
+  const headerRef = useNotificationHeader();
   const toggleSidebar = useEditorStore((state) => state.toggleSidebar);
   const [isMaximized, setIsMaximized] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -107,7 +109,7 @@ function TitleBar({ searchOpen, onOpenSearch, onCloseSearch, onRequestClose }) {
   };
 
   return (
-    <header className={`titlebar ${!isDesktopWindow ? 'titlebar--mobile' : ''}`} onMouseDown={handleHeaderMouseDown}>
+    <header ref={headerRef} className={`titlebar ${!isDesktopWindow ? 'titlebar--mobile' : ''}`} onMouseDown={handleHeaderMouseDown}>
       <TbBtn title={t('topbar.toggleSidebar')} onClick={toggleSidebar}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <rect x="3" y="3" width="18" height="18" rx="2" />

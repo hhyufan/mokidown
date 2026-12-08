@@ -13,7 +13,8 @@ import { ConfigProvider, theme as antdTheme, App as AntApp } from 'antd';
 import enUS from 'antd/locale/en_US';
 import useThemeStore from '@store/useThemeStore';
 import useConfigStore from '@store/useConfigStore';
-import { hasWorkspaceBackground } from '@utils/workspaceBackground';
+import { DEFAULT_BACKGROUND_TRANSPARENCY } from '@utils/workspaceBackground';
+import { getBackgroundTransparency } from '@utils/backgroundImage';
 
 let zhCnLocale = null;
 let zhCnPromise = null;
@@ -67,7 +68,7 @@ function parseRadius(v, fallback) {
  *
  * @returns {Record<string, string | number>} antd 主题 token 映射
  */
-function buildTokens(hasBackground = false) {
+function buildTokens() {
   return {
     colorPrimary: readCssVar('--accent', '#4091ff'),
     colorInfo: readCssVar('--info', '#4091ff'),
@@ -78,9 +79,9 @@ function buildTokens(hasBackground = false) {
     colorTextSecondary: readCssVar('--text-sec', '#6d6d6f'),
     colorTextTertiary: readCssVar('--text-dim', '#c4c4c6'),
     colorBgBase: readCssVar('--bg', '#f5f5f7'),
-    colorBgContainer: hasBackground ? 'transparent' : readCssVar('--surface', '#ffffff'),
-    colorBgElevated: hasBackground ? 'transparent' : readCssVar('--surface', '#ffffff'),
-    colorBgLayout: hasBackground ? 'transparent' : readCssVar('--bg', '#f5f5f7'),
+    colorBgContainer: 'transparent',
+    colorBgElevated: 'transparent',
+    colorBgLayout: 'transparent',
     colorBorder: readCssVar('--border', '#e5e5e7'),
     colorBorderSecondary: readCssVar('--border-light', '#efefef'),
     borderRadius: parseRadius(readCssVar('--radius-sm', '6px'), 6),
@@ -104,9 +105,9 @@ export default function ThemedConfigProvider({ children }) {
   const theme = useThemeStore((s) => s.theme);
   const language = useConfigStore((s) => s.language);
   const componentBorders = useConfigStore((s) => s.componentBorders === true);
-  // 背景模式：antd 组件不读应用的 CSS 变量，它们的底色是下面 buildTokens 读一次值后
-  // 烘焙进 CSS-in-JS 的。所以要让它透，只能在这里改令牌，改 CSS 变量对它无效。
-  const hasBackground = useConfigStore(hasWorkspaceBackground);
+  const defaultBackgroundTransparency = useConfigStore(
+    (s) => s.defaultBackgroundTransparency ?? DEFAULT_BACKGROUND_TRANSPARENCY,
+  );
   const [tokenVersion, setTokenVersion] = useState(0);
   const [zhLoaded, setZhLoaded] = useState(() => Boolean(zhCnLocale));
 
@@ -115,6 +116,13 @@ export default function ThemedConfigProvider({ children }) {
     root.toggleAttribute('data-hide-decorative-borders', !componentBorders);
     return () => root.removeAttribute('data-hide-decorative-borders');
   }, [componentBorders]);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const opacity = 100 - getBackgroundTransparency(defaultBackgroundTransparency, theme);
+    root.style.setProperty('--moki-default-background-opacity', `${opacity}%`);
+    return () => root.style.removeProperty('--moki-default-background-opacity');
+  }, [defaultBackgroundTransparency, theme]);
 
   // 主题切换后 CSS 变量会随之更新，因此下一帧重新读取一次 token。
   useEffect(() => {
@@ -138,11 +146,10 @@ export default function ThemedConfigProvider({ children }) {
     return () => { cancelled = true; };
   }, [language]);
 
-  // hasBackground 进依赖：切换背景模式时要重建令牌，否则 antd 还留着上一次的实色。
   // buildTokens 读的是主题 CSS 变量，语义上依赖 theme 与 tokenVersion；
   // 静态检查看不出这层依赖，故显式保留并抑制该规则。
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const tokens = useMemo(() => buildTokens(hasBackground), [theme, tokenVersion, hasBackground]);
+  const tokens = useMemo(buildTokens, [theme, tokenVersion]);
 
   const algorithm = theme === 'dark'
     ? antdTheme.darkAlgorithm
