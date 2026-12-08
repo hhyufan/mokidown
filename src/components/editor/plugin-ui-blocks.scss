@@ -165,6 +165,26 @@
   margin: 0.4em 0 0.8em;
 }
 
+.plugin-ui-view__tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0.35em 0 0.85em;
+}
+
+.plugin-ui-view__tag-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.82em;
+  font-weight: 500;
+  color: var(--plugin-tag-color, var(--accent));
+  background: color-mix(in srgb, var(--plugin-tag-color, var(--accent)) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--plugin-tag-color, var(--accent)) 28%, transparent);
+}
+
 // Form rows from the images' preferred widths, then share spare space in proportion to their ratios.
 .plugin-ui-view__table-grid {
   display: flex;

@@ -5,8 +5,9 @@ export interface StatusAction { id: string; title: string; command: string; args
 export interface StatusItem { text: string; title?: string; command?: string; icon?: string; tone?: Tone; busy?: boolean; actions?: StatusAction[]; documentId?: string; args?: unknown }
 export interface DocumentInfo { id: string; path: string | null; name: string; relativePath: string | null; active: boolean; modified: boolean }
 export interface FileDecoration { extensions?: string[]; paths?: string[]; svg: string; title?: string }
-export interface PluginBadge { text: string; color: string; mark?: string; superscript?: '*' | '**' }
-export interface PluginFilePresentationEntry { name: string; header: string }
+export interface PluginBadge { text: string; color: string; mark?: string; superscript?: string }
+export interface PluginFilePresentationSearch { query: string; mode: 'files' | 'content'; caseSensitive: boolean; matchedByName?: boolean; matchedLine?: string; lineNumber?: number }
+export interface PluginFilePresentationEntry { name: string; header: string; search?: PluginFilePresentationSearch }
 export interface PluginFilePresentationResult { badge?: PluginBadge; hidden?: boolean }
 export interface VersionItem { id: string; label: string; meta?: string; rev?: number; content?: string; actionLabel?: string }
 export interface VersionSource { path: string; title?: string; emptyText?: string; items: VersionItem[] }
@@ -56,6 +57,8 @@ export interface CustomEditorDefinition {
   extensions: string[];
   kind?: 'ui' | 'html';
   defaultMode?: 'edit' | 'preview' | 'split';
+  /** Initial mode for a document created in MokiDown. Falls back to defaultMode. */
+  newFileMode?: 'edit' | 'preview' | 'split';
   html?: string;
 }
 export interface CustomEditorMessageEvent { viewId: string; documentId: string; payload: unknown }

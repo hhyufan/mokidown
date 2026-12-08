@@ -5,7 +5,7 @@ import { presentPluginFiles } from '@/services/pluginFilePresentation';
 
 const EMPTY = [];
 
-export default function usePluginPresentedFiles(files, enabled = true) {
+export default function usePluginPresentedFiles(files, enabled = true, searchContext = null) {
   const providers = usePluginContributions((state) => state.filePresentations);
   const installed = useExtensionStore((state) => state.installed);
   const errors = useExtensionStore((state) => state.runtimeErrors);
@@ -21,17 +21,20 @@ export default function usePluginPresentedFiles(files, enabled = true) {
       !file.name?.includes('.') || !extensions.has(file.name.split('.').at(-1).toLowerCase())) };
   }, [errors, files, installed, providers]);
   const [result, setResult] = useState(null);
+  const searchKey = searchContext?.query
+    ? `${searchContext.mode || 'files'}:${Boolean(searchContext.caseSensitive)}:${searchContext.query}`
+    : '';
   useEffect(() => {
     if (!enabled || waiting || unaffected.length === files.length) return undefined;
     let active = true;
-    void presentPluginFiles(files, providers, () => active)
-      .then((items) => { if (active) setResult({ files, providers, items }); })
-      .catch(() => { if (active) setResult({ files, providers, items: unaffected }); });
+    void presentPluginFiles(files, providers, () => active, searchContext)
+      .then((items) => { if (active) setResult({ files, providers, searchKey, items }); })
+      .catch(() => { if (active) setResult({ files, providers, searchKey, items: unaffected }); });
     return () => { active = false; };
-  }, [enabled, files, providers, unaffected, waiting]);
+  }, [enabled, files, providers, unaffected, waiting, searchKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!enabled) return { files: EMPTY, pending: false };
   if (unaffected.length === files.length) return { files, pending: false };
-  const ready = !waiting && result?.files === files && result.providers === providers;
+  const ready = !waiting && result?.files === files && result.providers === providers && result.searchKey === searchKey;
   return { files: ready ? result.items : unaffected, pending: !ready };
 }

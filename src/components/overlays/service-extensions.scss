@@ -8,11 +8,11 @@
 .extension-settings__field { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; }
 .extension-settings__field--stacked { flex-direction: column; align-items: stretch; gap: 6px; font-size: 13px; color: var(--text-sec); }
 .extension-settings__select,
-.extension-settings__rating {
+.extension-settings__colored-options {
   max-width: 48vw;
 }
 
-.extension-settings__rating .moki-rating-label__text {
+.extension-settings__colored-options .moki-colored-option-label__text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

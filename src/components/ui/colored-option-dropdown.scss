@@ -1,17 +1,17 @@
-.moki-rating-label {
+.moki-colored-option-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   max-width: 100%;
 }
 
-.moki-rating-label__dot {
+.moki-colored-option-label__dot {
   flex: 0 0 8px;
   height: 8px;
   border-radius: 50%;
 }
 
-.moki-rating-trigger {
+.moki-colored-option-trigger {
   display: inline-flex;
   align-items: center;
   max-width: 100%;
@@ -26,7 +26,7 @@
   cursor: pointer;
 
   &:hover {
-    background: var(--moki-rating-hover);
+    background: var(--moki-colored-option-hover);
     color: var(--accent);
   }
 
@@ -36,7 +36,7 @@
   }
 }
 
-.moki-rating-dropdown.ant-dropdown {
+.moki-colored-option-dropdown.ant-dropdown {
   width: max-content;
   max-width: calc(100vw - 24px);
 
@@ -46,7 +46,7 @@
 
     &:hover,
     &.ant-dropdown-menu-item-active {
-      background: var(--moki-rating-hover);
+      background: var(--moki-colored-option-hover);
       color: var(--accent);
     }
   }

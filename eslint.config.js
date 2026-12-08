@@ -33,6 +33,8 @@ export default [
       // 本地构建/缓存产物（未纳入仓库），避免本地 `npm run ci` 把缓存算进来。
       'artifacts/**',
       'mokidown/**',
+      // 同级的 Android 伴侣工程，自成一个 Gradle/Jetpack 项目，不参与本应用的 lint。
+      'novelaiv5-android/**',
       'releases/**',
       '.dbg/**',
       // 本地探测脚本与跑 smoke 用的二进制（marksman.exe）都放在这里，

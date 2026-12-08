@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import useFileStore from '@store/useFileStore';
 import useConfigStore from '@store/useConfigStore';
 import useEditorStore from '@store/useEditorStore';
+import usePluginContributions from '@store/usePluginContributions';
 import { getBuffer, subscribe } from '@utils/editorBuffer';
 import { cancelSearch, searchFiles, isWebPath } from '@utils/tauriApi';
 import { isWebDemo } from '@utils/webDemo';
@@ -15,6 +16,11 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
   const workspace = useConfigStore((s) => s.workspacePath);
   const tabs = useEditorStore((s) => s.tabRenderList);
   const revision = useEditorStore((s) => s.tabsRevision);
+  const filePresentations = usePluginContributions((s) => s.filePresentations);
+  const presentationExtensions = useMemo(
+    () => [...new Set(filePresentations.flatMap((provider) => provider.extensions || []))],
+    [filePresentations],
+  );
   const [bufferRevision, setBufferRevision] = useState(0);
   const [state, setState] = useState({ results: [], loading: false, error: '', truncated: false, skippedFiles: 0 });
   const projectRoot = workspace || firstDir || currentDir;
@@ -50,7 +56,18 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
       ? candidates.relevantTabs.flatMap((tab) => contentSearchResults(tab, getBuffer(tab.id), trimmed, caseSensitive))
       : candidates.suggestions.flatMap((item) => {
         const score = fileSearchScore(item.name, relativeSearchPath(item.path, root), trimmed, caseSensitive);
-        return score === null ? [] : [{ ...item, score }];
+        if (score !== null) return [{ ...item, score, matchedByName: true }];
+        if (item.tabId && presentationExtensions.length) {
+          const ext = item.name?.split('.').at(-1)?.toLowerCase();
+          if (ext && presentationExtensions.includes(ext)) {
+            const header = getBuffer(item.tabId).slice(0, 4096);
+            const hit = caseSensitive
+              ? header.includes(trimmed)
+              : header.toLowerCase().includes(trimmed.toLowerCase());
+            if (hit) return [{ ...item, score: 50000 + item.name.length, matchedByName: false }];
+          }
+        }
+        return [];
       });
     const sort = (items) => mode === 'files' ? items.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name)) : items;
     setState({ results: sort(local).slice(0, 100), loading: effectiveScope !== 'open', error: '', truncated: local.length > 100, skippedFiles: 0 });
@@ -61,7 +78,10 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
     const timer = setTimeout(async () => {
       taskId = crypto.randomUUID();
       try {
-        const response = await searchFiles(root, trimmed, mode === 'content', 100, taskId, { caseSensitive, includeExcluded });
+        const searchOpts = mode === 'files' && presentationExtensions.length
+          ? { caseSensitive, includeExcluded, extraExtensions: presentationExtensions }
+          : { caseSensitive, includeExcluded };
+        const response = await searchFiles(root, trimmed, mode === 'content', 100, taskId, searchOpts);
         if (disposed) return;
         const disk = Array.isArray(response) ? response : response.results;
         // 已打开文件的内容以编辑缓冲为准，移除磁盘旧内容的命中。
@@ -73,7 +93,11 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
       } finally { taskId = null; }
     }, 180);
     return () => { disposed = true; clearTimeout(timer); if (taskId) cancelSearch(taskId).catch(() => {}); };
-  }, [open, trimmed, mode, effectiveScope, root, caseSensitive, includeExcluded, candidates, revision, bufferRevision]);
-  const presentation = usePluginPresentedFiles(state.results, open);
+  }, [open, trimmed, mode, effectiveScope, root, caseSensitive, includeExcluded, candidates, revision, bufferRevision, presentationExtensions]);
+  const searchContext = useMemo(
+    () => (trimmed ? { query: trimmed, mode, caseSensitive } : null),
+    [trimmed, mode, caseSensitive],
+  );
+  const presentation = usePluginPresentedFiles(state.results, open, searchContext);
   return { ...state, results: presentation.files, loading: open && (state.loading || presentation.pending), root, projectRoot, currentDir, effectiveScope };
 }

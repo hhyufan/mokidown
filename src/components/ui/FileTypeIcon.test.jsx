@@ -5,8 +5,7 @@ import { getFolderIconUrl } from '@utils/folderIcons';
 import { loadMaterialIcons } from '@utils/materialIcons';
 import usePluginContributions from '@store/usePluginContributions';
 import { sanitizePluginSvg } from '@/services/pluginSvg';
-import { NAIV5_FILE_ICON_SVG } from '../../../tests/fixtures/novelaiv5-prompt/src/icon.mjs';
-import novelaiManifest from '../../../tests/fixtures/novelaiv5-prompt/manifest.json';
+import exampleManifest from '../../../tests/fixtures/example-editor-plugin/manifest.json';
 import FileTypeIcon from './FileTypeIcon';
 
 globalThis.React = React;
@@ -134,24 +133,21 @@ describe('folder icon integration', () => {
     expect(container.querySelector('svg')).toHaveAttribute('data-tree-icon', 'true');
   });
 
-  it('renders the NovelAI prompt document icon with the same pen nib as the plugin brand', () => {
+  it('renders the SVG registered for a custom format', () => {
     actFallback(() => {
-      usePluginContributions.getState().addFileIcon('community.novelaiv5.prompt', {
-        id: 'novelaiv5.icon',
-        extensions: ['naiv5'],
+      usePluginContributions.getState().addFileIcon('example.editor', {
+        id: 'example.icon',
+        extensions: ['demo'],
         paths: [],
-        svg: sanitizePluginSvg(NAIV5_FILE_ICON_SVG),
+        svg: sanitizePluginSvg(exampleManifest.iconSvg),
       });
     });
-    const { container } = render(<FileTypeIcon fileName="cyberpunk.naiv5" size={18} />);
+    const { container } = render(<FileTypeIcon fileName="example.demo" size={18} />);
     const wrap = container.querySelector('.moki-plugin-file-icon');
     expect(wrap).toBeInTheDocument();
     expect(wrap).toHaveStyle({ width: '18px', height: '18px' });
-    expect(wrap.querySelector('path[fill="#5b5ce6"]')).toBeInTheDocument();
-    expect(wrap.querySelector('path[fill="#c4b5fd"]')).toBeInTheDocument();
-    expect(wrap.querySelector('path[stroke="#f3f1ff"]')).toBeInTheDocument();
-    const brandIcon = new DOMParser().parseFromString(novelaiManifest.iconSvg, 'image/svg+xml');
-    expect(wrap.querySelector('path[fill="#F5F3C2"]')).toHaveAttribute('d', brandIcon.querySelector('path').getAttribute('d'));
+    const brandIcon = new DOMParser().parseFromString(exampleManifest.iconSvg, 'image/svg+xml');
+    expect(wrap.querySelector('path[fill="#4A67A1"]')).toHaveAttribute('d', brandIcon.querySelector('path').getAttribute('d'));
   });
 });
 

@@ -3,7 +3,7 @@ import { compile } from 'monaco-editor/esm/vs/editor/standalone/common/monarch/m
 import usePluginContributions from '@store/usePluginContributions';
 import { getFileLanguage } from '@utils/fileLanguage';
 import { pluginTokenRules, syncPluginLanguagesToMonaco } from './monacoPluginLanguages';
-import { naiv5LanguageDefinition } from '../../tests/fixtures/novelaiv5-prompt/src/language.mjs';
+import { exampleLanguageDefinition } from '../../tests/fixtures/example-editor-plugin/language.mjs';
 
 afterEach(() => {
   usePluginContributions.setState({ languages: [], languageRevision: 0 });
@@ -11,20 +11,20 @@ afterEach(() => {
 
 describe('plugin custom language support', () => {
   it('resolves file extensions and builds light/dark token rules', () => {
-    usePluginContributions.getState().registerLanguage('community.novelaiv5.prompt', {
-      id: 'naiv5',
-      extensions: ['naiv5'],
-      aliases: ['NovelAI V5'],
+    usePluginContributions.getState().registerLanguage('example.editor', {
+      id: 'demo',
+      extensions: ['demo'],
+      aliases: ['Example'],
       monarch: { tokenizer: { root: [[{ __regex: '^#.*$', flags: '' }, 'comment']] } },
       tokenRules: [
-        { token: 'naiv5.section', lightForeground: '#1D4ED8', darkForeground: '#60A5FA', fontStyle: 'bold' },
+        { token: 'demo.section', lightForeground: '#1D4ED8', darkForeground: '#60A5FA', fontStyle: 'bold' },
       ],
       signature: 'v1',
     });
 
-    expect(getFileLanguage('portrait.naiv5')).toBe('naiv5');
-    expect(pluginTokenRules(false)).toEqual([{ token: 'naiv5.section', foreground: '1D4ED8', fontStyle: 'bold' }]);
-    expect(pluginTokenRules(true)).toEqual([{ token: 'naiv5.section', foreground: '60A5FA', fontStyle: 'bold' }]);
+    expect(getFileLanguage('portrait.demo')).toBe('demo');
+    expect(pluginTokenRules(false)).toEqual([{ token: 'demo.section', foreground: '1D4ED8', fontStyle: 'bold' }]);
+    expect(pluginTokenRules(true)).toEqual([{ token: 'demo.section', foreground: '60A5FA', fontStyle: 'bold' }]);
   });
 
   it('registers Monarch providers on Monaco and disposes on removal', () => {
@@ -40,9 +40,9 @@ describe('plugin custom language support', () => {
     };
     const refreshThemes = vi.fn();
 
-    usePluginContributions.getState().registerLanguage('community.novelaiv5.prompt', {
-      id: 'naiv5',
-      extensions: ['naiv5'],
+    usePluginContributions.getState().registerLanguage('example.editor', {
+      id: 'demo',
+      extensions: ['demo'],
       configuration: { comments: { lineComment: '#' } },
       monarch: { tokenizer: { root: [[{ __regex: '^#.*$', flags: '' }, 'comment']] } },
       tokenRules: [],
@@ -51,23 +51,23 @@ describe('plugin custom language support', () => {
 
     syncPluginLanguagesToMonaco(mockMonaco, refreshThemes);
     expect(mockMonaco.languages.register).toHaveBeenCalledWith({
-      id: 'naiv5',
-      extensions: ['.naiv5'],
-      aliases: ['naiv5'],
+      id: 'demo',
+      extensions: ['.demo'],
+      aliases: ['demo'],
     });
     const [, compiledMonarch] = mockMonaco.languages.setMonarchTokensProvider.mock.calls[0];
     expect(compiledMonarch.tokenizer.root[0][0]).toBeInstanceOf(RegExp);
     expect(refreshThemes).toHaveBeenCalledTimes(1);
 
-    usePluginContributions.getState().clearPlugin('community.novelaiv5.prompt');
+    usePluginContributions.getState().clearPlugin('example.editor');
     syncPluginLanguagesToMonaco(mockMonaco, refreshThemes);
     expect(disposeTokens).toHaveBeenCalledTimes(1);
     expect(disposeConf).toHaveBeenCalledTimes(1);
   });
 
-  it('compiles the naiv5 Monarch grammar with Monaco without attribute errors', () => {
-    const compiled = compile('naiv5', naiv5LanguageDefinition.monarch);
-    expect(compiled.languageId).toBe('naiv5');
-    expect(compiled.tokenizer.root.length).toBeGreaterThan(0);
+  it('compiles the demo Monarch grammar with Monaco without attribute errors', () => {
+    const compiled = compile('demo', exampleLanguageDefinition.monarch);
+    expect(compiled.languageId).toBe('demo');
+    expect(compiled.tokenizer.metadata.length).toBeGreaterThan(0);
   });
 });

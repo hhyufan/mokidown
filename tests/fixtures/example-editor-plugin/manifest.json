@@ -1,0 +1,41 @@
+{
+  "format": "mokidown-extension-v2",
+  "id": "example.editor",
+  "name": "Example Editor",
+  "iconSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path fill=\"#4A67A1\" d=\"M12 3 21 12 12 21 3 12Z\"/></svg>",
+  "version": "1.0.0",
+  "description": "Test fixture for extension settings and icons.",
+  "entry": "src/index.mjs",
+  "permissions": [
+    "languages",
+    "ui.fileIcons"
+  ],
+  "fileExtensions": [
+    "demo"
+  ],
+  "configuration": {
+    "groupLabel": "Display",
+    "help": "Choose a display density for example documents.",
+    "fields": [
+      {
+        "key": "density",
+        "label": "Display density",
+        "description": "Controls spacing in the document view.",
+        "type": "select",
+        "default": "compact",
+        "options": [
+          {
+            "label": "Compact",
+            "value": "compact",
+            "color": "#4A67A1"
+          },
+          {
+            "label": "Comfortable",
+            "value": "comfortable",
+            "color": "#3b82f6"
+          }
+        ]
+      }
+    ]
+  }
+}

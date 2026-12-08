@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useConfigStore from '@store/useConfigStore';
-import useEditorStore from '@store/useEditorStore';
+import useEditorStore, { useEditorViewMode } from '@store/useEditorStore';
 import NoteMarkColor from '@components/ui/NoteMarkColor';
 import { hsvToRgb, parseColor } from '@utils/color';
 import { noteLabelWidth, noteMarkBrush, normalizeNoteMarks } from '@utils/noteMarks';
@@ -186,7 +186,7 @@ export default function NoteLegendBar({ open = true }) {
   const backgroundImage = useConfigStore((state) => state.backgroundImage);
   const backgroundTransparency = useConfigStore((state) => state.backgroundTransparency);
   const darkBackgroundTransparency = useConfigStore((state) => state.darkBackgroundTransparency);
-  const viewMode = useEditorStore((state) => state.viewMode);
+  const viewMode = useEditorViewMode();
   const activeTab = useEditorStore((state) =>
     state.tabs.find((item) => item.id === state.activeTabId),
   );

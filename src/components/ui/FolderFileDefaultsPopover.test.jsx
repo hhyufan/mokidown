@@ -33,25 +33,25 @@ beforeEach(() => useFileStore.setState({ folderFileDefaults: {} }));
 afterEach(cleanup);
 
 it('leaves the filename empty with the new-file placeholder when only a suffix is configured', async () => {
-  useFileStore.getState().setFolderFileDefaults(directory, { stem: '', extension: '.naiv5' });
+  useFileStore.getState().setFolderFileDefaults(directory, { stem: '', extension: '.demo' });
   const extension = await show();
   const name = screen.getByPlaceholderText('sidebar.explorer.newFilePlaceholder');
   expect(name).toHaveValue('');
-  expect(extension).toHaveValue('naiv5');
+  expect(extension).toHaveValue('demo');
 });
 
 it('lets the user choose from the same presets and plugin extensions as the new-file field', async () => {
   const { fileIcons } = usePluginContributions.getState();
-  usePluginContributions.setState({ fileIcons: [{ extensions: ['naiv5'] }] });
+  usePluginContributions.setState({ fileIcons: [{ extensions: ['demo'] }] });
   try {
     const input = await show();
     fireEvent.mouseDown(input);
     await screen.findByText('json', { selector: '.ant-select-item-option-content' });
     fireEvent.change(input, { target: { value: 'nai' } });
-    fireEvent.click(await screen.findByText('naiv5', { selector: '.ant-select-item-option-content' }));
-    expect(input).toHaveValue('naiv5');
+    fireEvent.click(await screen.findByText('demo', { selector: '.ant-select-item-option-content' }));
+    expect(input).toHaveValue('demo');
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'file.folderDefaultName' }), { key: 'Enter' });
-    expect(getDefaults().extension).toBe('.naiv5');
+    expect(getDefaults().extension).toBe('.demo');
   } finally {
     usePluginContributions.setState({ fileIcons });
   }

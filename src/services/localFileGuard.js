@@ -1,3 +1,5 @@
+import { explorerPathKey } from '@utils/pathUtils';
+
 /**
  * Local working-copy guard.
  *
@@ -11,12 +13,13 @@ const fileOperations = new Map();
 
 /** Serialize disk reads and writes for a path across every editor/hook instance. */
 export function withFileOperation(path, operation) {
-  const previous = fileOperations.get(path) || Promise.resolve();
+  const key = explorerPathKey(path);
+  const previous = fileOperations.get(key) || Promise.resolve();
   const result = previous.catch(() => {}).then(operation);
   const settled = result.then(() => {}, () => {});
-  fileOperations.set(path, settled);
+  fileOperations.set(key, settled);
   settled.then(() => {
-    if (fileOperations.get(path) === settled) fileOperations.delete(path);
+    if (fileOperations.get(key) === settled) fileOperations.delete(key);
   });
   return result;
 }

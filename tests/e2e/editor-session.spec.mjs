@@ -56,6 +56,66 @@ test('startup opens the editor when the reader preference cannot be read or writ
   await expect(page.locator('#moki-startup-recovery')).toHaveCount(0);
 });
 
+test('a new preset document opens in source and reopens in the plugin preview', async ({ page }) => {
+  test.setTimeout(60000);
+  await installDesktopMocks(page);
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 25000 });
+  const path = '/notes/Sample.demo';
+  await page.evaluate(async (path) => {
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    const { default: files } = await import('/src/store/useFileStore.js');
+    const { default: plugins } = await import('/src/store/usePluginContributions.js');
+    plugins.getState().registerCustomEditor('example.editor', {
+      id: 'prompts', title: 'Prompt preview', kind: 'ui',
+      extensions: ['demo'], newFileMode: 'edit', defaultMode: 'preview',
+    });
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = (command, args) => {
+      if (command === 'check_file_exists') {
+        return Promise.resolve(localStorage.getItem(`session-file:${args.path}`) !== null);
+      }
+      if (command === 'write_file_content') {
+        localStorage.setItem(`session-file:${args.path}`, args.content);
+        return Promise.resolve();
+      }
+      return invoke(command, args);
+    };
+    files.setState({ currentDir: '/notes' });
+    files.getState().setFolderFileDefaults('/notes', { stem: 'Sample', extension: 'demo' });
+    editor.getState().setViewMode('split');
+    editor.getState().openFile({ path, name: 'Sample.demo', content: 'Deleted document' });
+  }, path);
+  const preview = page.locator('.plugin-custom-editor[aria-label="Prompt preview"]');
+  const source = page.locator('.editor-content__monaco-surface');
+  await expect(preview).toBeVisible();
+
+  await page.locator('.tabbar__new-tab').click();
+  await expect(source).toBeVisible();
+  await expect(preview).toBeHidden();
+  await expect.poll(() => page.evaluate(async (path) => {
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    return [editor.getState().getTabContent(path), localStorage.getItem(`session-file:${path}`)];
+  }, path)).toEqual(['', '']);
+  await expect(source.locator('.view-lines')).not.toContainText('Deleted document');
+
+  await page.locator('[data-tab-id="/notes/Sample.demo"] .tabbar__tab-close').click();
+  await expect(page.locator('.editor-content__welcome')).toBeVisible();
+  await page.evaluate(async (path) => {
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    editor.getState().openFile({
+      path, name: 'Sample.demo', content: localStorage.getItem(`session-file:${path}`),
+    });
+  }, path);
+  await expect(preview).toBeVisible();
+  await expect(source).toBeHidden();
+
+  expect(await page.evaluate(async () => {
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    return editor.getState().viewMode;
+  })).toBe('split');
+});
+
 test('startup opens every draft as a comparison and resolves them independently', async ({ page }) => {
   test.setTimeout(60000);
   const draft = {

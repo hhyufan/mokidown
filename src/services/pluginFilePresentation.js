@@ -31,7 +31,7 @@ async function readHeader(file, tab) {
   return header;
 }
 
-export async function presentPluginFiles(files, providers, isCurrent = () => true) {
+export async function presentPluginFiles(files, providers, isCurrent = () => true, searchContext = null) {
   if (!providers.length) return files;
   const results = [...files];
   const tabs = useEditorStore.getState().tabs;
@@ -66,10 +66,23 @@ export async function presentPluginFiles(files, providers, isCurrent = () => tru
       const queries = [];
       // Keep filesystem concurrency bounded independently of the message batch size.
       for (let i = 0; i < batch.length && isCurrent(); i += 6) {
-        queries.push(...await Promise.all(batch.slice(i, i + 6).map(async ({ file }) => ({
-          name: file.name,
-          header: await getHeader(file),
-        }))));
+        queries.push(...await Promise.all(batch.slice(i, i + 6).map(async ({ file }) => {
+          const entry = {
+            name: file.name,
+            header: await getHeader(file),
+          };
+          if (searchContext?.query) {
+            entry.search = {
+              query: searchContext.query,
+              mode: searchContext.mode || 'files',
+              caseSensitive: Boolean(searchContext.caseSensitive),
+              matchedByName: file.matchedByName !== undefined ? Boolean(file.matchedByName) : searchContext.mode !== 'content',
+              ...(file.matched_line != null ? { matchedLine: file.matched_line } : {}),
+              ...(file.line_number != null ? { lineNumber: file.line_number } : {}),
+            };
+          }
+          return entry;
+        })));
       }
       if (!isCurrent()) return files;
       const decisions = await executePluginCommand(provider.pluginId, `filePresentation:${provider.id}`, queries, 5000)

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useHorizontalDragScroll } from '@hooks/useHorizontalDragScroll';
 import { useTranslation } from 'react-i18next';
 import { Dropdown, Tooltip } from 'antd';
-import useEditorStore from '@store/useEditorStore';
+import useEditorStore, { useEditorViewMode } from '@store/useEditorStore';
 import useHistoryStore, { comparisonForTab, isMarkdownComparison } from '@store/useHistoryStore';
 import useUpdateStore from '@store/useUpdateStore';
 import usePluginContributions, { findCustomEditorForTab } from '@store/usePluginContributions';
@@ -83,11 +83,11 @@ function Footer() {
   const { t } = useTranslation();
   const {
     toggleSidebar,
-    viewMode,
     toggleEditPreview,
     setSidebarVisible,
     setSidebarView,
   } = useEditorStore();
+  const viewMode = useEditorViewMode();
   const pluginStatus = usePluginContributions((s) => s.statusBar);
   const pluginCustomEditors = usePluginContributions((s) => s.customEditors);
   const tabs = useEditorStore((s) => s.tabRenderList);

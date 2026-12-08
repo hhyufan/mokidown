@@ -96,20 +96,20 @@ describe('PluginUiBlocks', () => {
     const onAction = vi.fn();
     const viewModel = {
       blocks: [
-        { type: 'heading', level: 1, text: 'NovelAI V5' },
+        { type: 'heading', level: 1, text: 'Example Document' },
         {
           type: 'section',
-          title: 'Prompt',
+          title: 'Details',
           children: [
-            { type: 'inlineCodes', items: ['steps: 28', 'size: Portrait'] },
+            { type: 'inlineCodes', items: ['count: 28', 'layout: portrait'] },
             {
               type: 'codeBlock',
               title: 'Positive',
-              text: '1.3::rain::, 0.7::artist:demo::',
+              text: 'shape: circle, size: 7',
               tokens: [
-                { text: '1.3::rain::', dye: '#f59e0b' },
+                { text: 'shape: circle', dye: '#f59e0b' },
                 { text: ', ' },
-                { text: '0.7::artist:demo::', dye: '#8b5cf6' },
+                { text: 'size: 7', dye: '#8b5cf6' },
               ],
             },
           ],
@@ -136,20 +136,20 @@ describe('PluginUiBlocks', () => {
         { type: 'textarea', id: 'updateNote', value: 'bottom quote note', rows: 1 },
       ],
       legend: [
-        { color: '#f59e0b', label: 'Weight' },
-        { color: '#8b5cf6', label: 'Artist' },
+        { color: '#f59e0b', label: 'Shape' },
+        { color: '#8b5cf6', label: 'Size' },
       ],
     };
 
     const { container } = render(
-      <PluginUiBlocks viewModel={viewModel} documentPath="/tmp/demo.naiv5" onAction={onAction} />,
+      <PluginUiBlocks viewModel={viewModel} documentPath="/tmp/sample.demo" onAction={onAction} />,
     );
 
-    expect(container.querySelector('.md-preview > h1')).toHaveTextContent('NovelAI V5');
-    expect(screen.getByText('steps: 28').tagName).toBe('CODE');
-    expect(screen.getByText('1.3::rain::')).toHaveClass('moki-text-color');
+    expect(container.querySelector('.md-preview > h1')).toHaveTextContent('Example Document');
+    expect(screen.getByText('count: 28').tagName).toBe('CODE');
+    expect(screen.getByText('shape: circle')).toHaveClass('moki-text-color');
     expect(container.querySelector('.note-legend')).toBeInTheDocument();
-    expect(screen.getByText('Weight')).toBeInTheDocument();
+    expect(screen.getByText('Shape')).toBeInTheDocument();
 
     expect(container.querySelector('.plugin-ui-view__table-grid')).toBeInTheDocument();
     expect(container.querySelector('table.plugin-ui-view__image-table th')).toHaveTextContent('sample.png');
@@ -192,5 +192,21 @@ describe('PluginUiBlocks', () => {
     rerender(gallery([{ ...images[0], src: 'https://example.test/replacement.png' }, images[1]]));
     expect(wide.closest('table').style.getPropertyValue('--gallery-image-ratio')).toBe('');
     expect(tall.closest('table').style.getPropertyValue('--gallery-image-ratio')).toBe('0.5');
+  });
+
+  it('renders tagList pills for plugin metadata tags', () => {
+    const { container } = render(
+      <PluginUiBlocks
+        viewModel={{
+          blocks: [
+            { type: 'tagList', items: [{ label: 'Orchard' }, { label: 'River' }, { label: 'Field' }] },
+          ],
+        }}
+      />,
+    );
+    expect(container.querySelector('.plugin-ui-view__tag-list')).toBeInTheDocument();
+    expect(screen.getByText('#Orchard')).toBeInTheDocument();
+    expect(screen.getByText('#River')).toBeInTheDocument();
+    expect(screen.getByText('#Field')).toBeInTheDocument();
   });
 });

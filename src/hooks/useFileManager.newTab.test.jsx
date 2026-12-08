@@ -27,7 +27,7 @@ beforeEach(() => {
     if (command === 'check_file_exists') return disk.has(args.path);
     if (command === 'write_file_content') { disk.set(args.path, args.content); return; }
     if (command === 'save_file') { disk.set(args.filePath, args.content); return { success: true }; }
-    if (command === 'read_file_content') return { success: true, content: disk.get(args.filePath) || '', encoding: 'UTF-8' };
+    if (command === 'read_file_content') return { success: true, content: disk.get(args.path) || '', encoding: 'UTF-8' };
     if (command === 'get_directory_contents') return [];
     if (command === 'get_file_info') return { size: 0 };
     if (['history_capture', 'start_file_watching', 'stop_file_watching'].includes(command)) return;
@@ -140,6 +140,48 @@ it('uses the saved folder name and extension for collision checks independently 
   useFileStore.setState({ currentDir: 'C:\\other' });
   await act(async () => result.current.createNewTab());
   expect(disk.has('C:\\other\\Untitled.md')).toBe(true);
+});
+
+it('opens a fresh empty file when a deleted preset path still has an editor tab', async () => {
+  const path = '/notes/Draft.md';
+  useFileStore.setState({ currentDir: '/notes' });
+  useFileStore.getState().setFolderFileDefaults('/notes', { stem: 'Draft', extension: 'md' });
+  disk.set(path, 'old saved content');
+  const { result } = renderHook(useFileManager);
+  await act(async () => result.current.openFileFromPath(path, 'Draft.md'));
+  act(() => {
+    setBuffer(path, 'old unsaved changes');
+    useEditorStore.getState().markTabDirty(path);
+  });
+  disk.delete(path);
+
+  const written = Promise.withResolvers();
+  const finishCreate = Promise.withResolvers();
+  const perform = invoke.getMockImplementation();
+  invoke.mockImplementation(async (command, args) => {
+    const response = await perform(command, args);
+    if (command === 'write_file_content' && args.path === path) {
+      written.resolve();
+      await finishCreate.promise;
+    }
+    return response;
+  });
+  await act(async () => {
+    const creating = result.current.createNewTab();
+    await written.promise;
+    const savingOldTab = result.current.saveTab(path);
+    finishCreate.resolve();
+    await expect(creating).resolves.toMatchObject({ ok: true, path });
+    await expect(savingOldTab).resolves.toMatchObject({ ok: false, conflict: false });
+  });
+
+  const editor = useEditorStore.getState();
+  expect(disk.get(path)).toBe('');
+  expect(editor.getActiveTab()).toMatchObject({ path, content: '', modified: false });
+  expect(getBuffer(path)).toBe('');
+  const draft = editor.tabs.find((tab) => !tab.path);
+  expect(draft).toMatchObject({ name: 'Draft.md', modified: true });
+  expect(getBuffer(draft.id)).toBe('old unsaved changes');
 });
 
 it('creates unique temporary Markdown tabs without opening a dialog or writing files', async () => {

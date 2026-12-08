@@ -38,7 +38,7 @@ import { debounceByKey } from '@utils/debounce';
 import { hideMovedExplorerEntry, loadWorkspaceFiles, runWorkspaceCreate } from '@/services/workspaceFiles';
 import { presentPluginFiles } from '@/services/pluginFilePresentation';
 import { isAndroidRuntime } from '@utils/platform';
-import { moveDiskBaseline, rememberDiskBaseline } from '@/services/localFileGuard';
+import { moveDiskBaseline, rememberDiskBaseline, withFileOperation } from '@/services/localFileGuard';
 import { invoke } from '@utils/tauriInvoke';
 import { saveExistingFile } from '@/services/localFileOperations';
 import i18n from '@/i18n';
@@ -652,13 +652,20 @@ export function useFileManager() {
         void loadMilkdownEditor().catch(() => {});
       }
       try {
-        const result = await readFileContent(filePath);
+        // The exclusive create already established the new file's empty snapshot.
+        const result = options?.newlyCreated
+          ? { success: true, content: '' }
+          : await readFileContent(filePath);
         if (result.success) {
-          await rememberSavedDiskVersion(
-            filePath,
-            result.content || '',
-            await readFileMetadata(filePath),
-          );
+          if (options?.newlyCreated) {
+            rememberDiskBaseline(filePath, '');
+          } else {
+            await rememberSavedDiskVersion(
+              filePath,
+              result.content || '',
+              await readFileMetadata(filePath),
+            );
+          }
           const ext = fileName.split('.').pop() || '';
 
           const alreadyOpen = Boolean(useEditorStore.getState().getTabByPath(filePath));
@@ -673,7 +680,7 @@ export function useFileManager() {
           if (opened === false) return false;
           // 新打开的文件强制记录起始版本，即使与上次历史内容完全相同。
           // 已打开标签的重复选择不产生记录，定时/退出快照仍按内容去重。
-          if (!isAndroid && !alreadyOpen) {
+          if (!isAndroid && (options?.newlyCreated || !alreadyOpen)) {
             historyCapture(filePath, result.content || '', { force: true }).catch(() => {});
           }
           addRecentFile({ name: fileName, path: filePath, ext });
@@ -740,7 +747,6 @@ export function useFileManager() {
               ? { createdFiles: [...state.createdFiles, { ...entry, presentationProviders: providers }] } : state);
           }
         }
-        await openFileFromPath(path, trimmed, { activate, newlyCreated: true });
         const workspaceDir = projectDestination?.root || currentDir;
         if (entry && useFileStore.getState().currentDir === workspaceDir) {
           if (projectDestination) {
@@ -768,17 +774,24 @@ export function useFileManager() {
             notify('error', t('notification.error'), t('sidebar.explorer.invalidFileName'));
             return { ok: false };
           }
+          await withFileOperation(childUri, () =>
+            openFileFromPath(childUri, trimmed, { activate, newlyCreated: true }));
           return await completeCreate(childUri);
         }
 
         const targetPath = joinPath(currentDir, trimmed);
-        if (await checkFileExists(targetPath)) return nameTaken();
-        try {
-          await runWorkspaceCreate(targetPath, () => writeFileContent(targetPath, '', { createOnly: true }));
-        } catch (error) {
-          if (await checkFileExists(targetPath).catch(() => false)) return nameTaken();
-          throw error;
-        }
+        const created = await withFileOperation(targetPath, async () => {
+          if (await checkFileExists(targetPath)) return false;
+          try {
+            await runWorkspaceCreate(targetPath, () => writeFileContent(targetPath, '', { createOnly: true }));
+          } catch (error) {
+            if (await checkFileExists(targetPath).catch(() => false)) return false;
+            throw error;
+          }
+          await openFileFromPath(targetPath, trimmed, { activate, newlyCreated: true });
+          return true;
+        });
+        if (!created) return nameTaken();
         return await completeCreate(targetPath);
       } catch (err) {
         notify('error', t('notification.error'), String(err));

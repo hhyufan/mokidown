@@ -24,6 +24,8 @@ pub struct SearchOptions {
     #[serde(default)]
     include_folders: bool,
     recursive: Option<bool>,
+    #[serde(default)]
+    extra_extensions: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -36,6 +38,8 @@ pub struct SearchResult {
     column_number: Option<usize>,
     match_length: Option<usize>,
     score: u32,
+    #[serde(rename = "matchedByName", skip_serializing_if = "Option::is_none")]
+    matched_by_name: Option<bool>,
 }
 
 #[derive(Default, Serialize)]
@@ -101,6 +105,44 @@ fn read_text(path: &Path) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+fn read_header_text(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut file = fs::File::open(path).ok()?;
+    let mut buf = [0u8; 4096];
+    let n = file.read(&mut buf).ok()?;
+    let bytes = &buf[..n];
+    if let Some((encoding, _)) = Encoding::for_bom(bytes) {
+        let (text, _, _) = encoding.decode(bytes);
+        return Some(text.into_owned());
+    }
+    if bytes.contains(&0) {
+        return None;
+    }
+    Some(String::from_utf8_lossy(bytes).into_owned())
+}
+
+fn has_extra_extension(name: &str, options: &SearchOptions) -> bool {
+    if options.extra_extensions.is_empty() {
+        return false;
+    }
+    let Some((_, ext)) = name.rsplit_once('.') else {
+        return false;
+    };
+    let ext_lower = ext.to_lowercase();
+    options
+        .extra_extensions
+        .iter()
+        .any(|candidate| candidate.trim_start_matches('.').eq_ignore_ascii_case(&ext_lower))
+}
+
+fn header_matches(path: &Path, query: &str, case_sensitive: bool) -> bool {
+    let Some(header) = read_header_text(path) else {
+        return false;
+    };
+    let needle = normalized(query.trim(), case_sensitive);
+    !needle.is_empty() && normalized(&header, case_sensitive).contains(&needle)
+}
+
 // 保存大小写折叠后的字节位置到原文位置的映射，列号使用 Monaco 的 UTF-16 单位。
 fn match_range(line: &str, query: &str, sensitive: bool) -> Option<(usize, usize)> {
     if sensitive {
@@ -145,6 +187,7 @@ fn content_matches(
             path: path.to_string_lossy().into_owned(),
             is_dir: false,
             score: 0,
+            matched_by_name: None,
             matched_line: Some(format!(
                 "{}{}{}",
                 if preview_start > 0 { "…" } else { "" },
@@ -241,29 +284,43 @@ fn scan(
                         response.truncated = true;
                         return Ok(response);
                     }
-                } else if let Some(score) = file_score(
-                    &name,
-                    &path.strip_prefix(root).unwrap_or(&path).to_string_lossy(),
-                    query,
-                    options.case_sensitive,
-                ) {
-                    response.results.push(SearchResult {
-                        name,
-                        path: path.to_string_lossy().into_owned(),
-                        is_dir: false,
-                        matched_line: None,
-                        line_number: None,
-                        column_number: None,
-                        match_length: None,
-                        score,
+                } else {
+                    let name_score = file_score(
+                        &name,
+                        &path.strip_prefix(root).unwrap_or(&path).to_string_lossy(),
+                        query,
+                        options.case_sensitive,
+                    );
+                    let matched_by_name = name_score.is_some();
+                    let effective_score = name_score.or_else(|| {
+                        if has_extra_extension(&name, options)
+                            && header_matches(&path, query, options.case_sensitive)
+                        {
+                            Some(50_000 + name.chars().count().min(9999) as u32)
+                        } else {
+                            None
+                        }
                     });
-                    // 始终扫描后续目录，保证精确命中不会被前 100 条模糊结果挤掉。
-                    response
-                        .results
-                        .sort_by(|a, b| a.score.cmp(&b.score).then(a.path.cmp(&b.path)));
-                    if response.results.len() > limit {
-                        response.results.pop();
-                        response.truncated = true;
+                    if let Some(score) = effective_score {
+                        response.results.push(SearchResult {
+                            name,
+                            path: path.to_string_lossy().into_owned(),
+                            is_dir: false,
+                            matched_line: None,
+                            line_number: None,
+                            column_number: None,
+                            match_length: None,
+                            score,
+                            matched_by_name: Some(matched_by_name),
+                        });
+                        // 始终扫描后续目录，保证精确命中不会被前 100 条模糊结果挤掉。
+                        response
+                            .results
+                            .sort_by(|a, b| a.score.cmp(&b.score).then(a.path.cmp(&b.path)));
+                        if response.results.len() > limit {
+                            response.results.pop();
+                            response.truncated = true;
+                        }
                     }
                 }
             }
@@ -305,9 +362,13 @@ fn scan_names(
         }
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
-        if (kind.is_file() || (kind.is_dir() && options.include_folders))
-            && normalized(&name, options.case_sensitive).contains(&needle)
-        {
+        let name_hit = (kind.is_file() || (kind.is_dir() && options.include_folders))
+            && normalized(&name, options.case_sensitive).contains(&needle);
+        let header_hit = !name_hit
+            && kind.is_file()
+            && has_extra_extension(&name, options)
+            && header_matches(&path, query, options.case_sensitive);
+        if name_hit || header_hit {
             if response.results.len() == limit {
                 response.truncated = true;
                 break;
@@ -321,6 +382,7 @@ fn scan_names(
                 column_number: None,
                 match_length: None,
                 score: 0,
+                matched_by_name: Some(name_hit),
             });
         }
         let lower = name.to_lowercase();
@@ -617,5 +679,39 @@ mod tests {
             .len(),
             2
         );
+    }
+
+    #[test]
+    fn extra_extensions_match_headers_and_report_matched_by_name() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join("alpha.demo"),
+            "Summary: orchard\nLocation: near the river",
+        )
+        .unwrap();
+        fs::write(root.path().join("orchard.demo"), "Another document").unwrap();
+        fs::write(root.path().join("other.md"), "Summary: orchard").unwrap();
+
+        let options = SearchOptions {
+            extra_extensions: vec!["demo".into()],
+            ..SearchOptions::default()
+        };
+        let hits = scan(root.path(), "orchard", false, 20, &options, &AtomicBool::new(false)).unwrap();
+        assert_eq!(hits.results.len(), 2);
+        let by_name = hits.results.iter().find(|r| r.name == "orchard.demo").unwrap();
+        let by_header = hits.results.iter().find(|r| r.name == "alpha.demo").unwrap();
+        assert_eq!(by_name.matched_by_name, Some(true));
+        assert_eq!(by_header.matched_by_name, Some(false));
+        assert!(by_name.score < by_header.score);
+
+        let name_only = SearchOptions {
+            filename_only: true,
+            extra_extensions: vec!["demo".into()],
+            ..SearchOptions::default()
+        };
+        let explorer_hits = scan(root.path(), "river", false, 20, &name_only, &AtomicBool::new(false)).unwrap();
+        assert_eq!(explorer_hits.results.len(), 1);
+        assert_eq!(explorer_hits.results[0].name, "alpha.demo");
+        assert_eq!(explorer_hits.results[0].matched_by_name, Some(false));
     }
 }

@@ -7,7 +7,7 @@ import useThemeStore from '@store/useThemeStore';
 import ImageCopyIcon from '@components/ui/ImageCopyIcon';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import PluginBadge from '@components/ui/PluginBadge';
-import RatingDropdown from '@components/ui/RatingDropdown';
+import ColoredOptionDropdown from '@components/ui/ColoredOptionDropdown';
 import EditorImagePreviewHost from './EditorImagePreviewHost';
 import { loadMarkdownImageSrc } from '@utils/markdownAssets';
 import { normalizeTextColor } from '@utils/color';
@@ -242,7 +242,7 @@ function ImageGalleryCard({ item, block, documentPath, onAction }) {
         <tr>
           <th>
             <div className="plugin-ui-view__table-head-bar">
-              <RatingDropdown
+              <ColoredOptionDropdown
                 compact
                 value={item.rating}
                 options={options}
@@ -449,6 +449,24 @@ function renderBlock(block, index, context) {
       <div key={key} className="plugin-ui-view__inline-codes">
         {(block.items || []).map((item, idx) => (
           <code key={idx}>{item}</code>
+        ))}
+      </div>
+    );
+  }
+
+  if (block.type === 'tagList') {
+    const items = Array.isArray(block.items) ? block.items.filter((item) => item?.label) : [];
+    if (!items.length) return null;
+    return (
+      <div key={key} className="plugin-ui-view__tag-list">
+        {items.map((item, idx) => (
+          <span
+            key={idx}
+            className="plugin-ui-view__tag-pill"
+            style={item.color ? { '--plugin-tag-color': item.color } : undefined}
+          >
+            #{item.label}
+          </span>
         ))}
       </div>
     );

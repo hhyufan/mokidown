@@ -19,7 +19,9 @@ import { captureDocumentViewState, renameDocumentViewState } from '@utils/docume
 import { transitionEditorPane } from '@utils/editorPaneTransition';
 import { untitledFileName } from '@utils/untitledFileName';
 import { parsePreviewAddress, samePreview } from '@utils/previewAddress';
+import { explorerPathKey } from '@utils/pathUtils';
 import useHistoryStore, { comparisonForTab, isMarkdownComparison } from './useHistoryStore';
+import usePluginContributions, { findCustomEditorForTab } from './usePluginContributions';
 import { isMarkdownPath, loadMilkdownEditor } from '@utils/editorRendererBoot';
 
 let untitledCounter = 1;
@@ -27,6 +29,24 @@ let imageTabCounter = 1;
 const pluginDocsTabId = 'mokidown:plugin-docs';
 export const SETTINGS_TAB_ID = 'mokidown:settings';
 export const RECOVERY_TAB_PREFIX = 'mokidown:recovery:';
+
+function customEditorWithModes(tab, customEditors = usePluginContributions.getState().customEditors) {
+  const editor = findCustomEditorForTab(tab, customEditors);
+  return editor?.defaultMode || editor?.newFileMode ? editor : null;
+}
+
+export function getEditorViewMode(state, customEditors) {
+  const tab = state.tabs.find((item) => item.id === state.activeTabId);
+  const editor = customEditorWithModes(tab, customEditors);
+  if (!editor) return state.viewMode;
+  return tab.customViewMode ?? (tab.newlyCreated ? editor.newFileMode : null) ??
+    editor.defaultMode ?? state.viewMode;
+}
+
+export function useEditorViewMode() {
+  const customEditors = usePluginContributions((state) => state.customEditors);
+  return useEditorStore((state) => getEditorViewMode(state, customEditors));
+}
 
 /**
  * 编辑器主 store。
@@ -143,19 +163,30 @@ const useEditorStore = create(
         const { tabs, tabRenderList } = get();
         const replacement = tabs.find((tab) => tab.id === replaceComparisonId && tab.builtin === 'diff');
         if (replaceComparisonId && !replacement) return false;
-        const existing = tabs.find((t) => t.path === file.path);
-        if (existing) {
+        const existing = tabs.find((tab) => tab.path === file.path || (
+          newlyCreated && tab.path && explorerPathKey(tab.path) === explorerPathKey(file.path)
+        ));
+        if (existing && !newlyCreated) {
           set({
             ...(replacement ? {
               tabs: tabs.filter((tab) => tab.id !== replaceComparisonId),
               tabRenderList: tabRenderList.filter((tab) => tab.id !== replaceComparisonId),
             } : {}),
-            ...(active ? { activeTabId: existing.id, newlyCreatedTabId: newlyCreated ? existing.id : null } : {}),
+            ...(active ? { activeTabId: existing.id, newlyCreatedTabId: null } : {}),
           });
           return true;
         }
+        if (existing) {
+          // A deleted file can still have an open buffer. Preserve any unsaved edits
+          // in a draft before binding this tab to the newly created file.
+          flushEditorBuffer(existing.id);
+          const draft = get().getTabByPath(existing.path);
+          if (draft?.modified) get().createUntitledTab(draft, { activate: false });
+        }
+        const current = get();
+        const revision = Math.max(current.tabsRevision, existing?.contentRevision ?? 0) + 1;
         const newTab = {
-          id: file.path,
+          id: existing?.id ?? file.path,
           name: file.name,
           path: file.path,
           ext: file.name.split('.').pop() || '',
@@ -164,15 +195,24 @@ const useEditorStore = create(
           encoding: file.encoding || 'UTF-8',
           lineEnding: file.lineEnding || 'LF',
           modified: false,
+          ...(newlyCreated && { contentRevision: revision, newlyCreated: true }),
         };
+        const replaceId = existing?.id ?? replacement?.id;
+        const conflicts = newlyCreated ? new Map(current.externalFileConflicts) : null;
+        if (newlyCreated) {
+          clearMarkdownUndo(newTab.id);
+          conflicts.delete(file.path);
+          if (existing) conflicts.delete(existing.path);
+        }
         setBuffer(newTab.id, newTab.content);
         set({
-          tabs: replacement
-            ? tabs.map((tab) => tab === replacement ? newTab : tab)
-            : [...tabs, newTab],
-          tabRenderList: replacement
-            ? tabRenderList.map((tab) => tab.id === replaceComparisonId ? toTabMeta(newTab) : tab)
-            : [...tabRenderList, toTabMeta(newTab)],
+          tabs: replaceId
+            ? current.tabs.map((tab) => tab.id === replaceId ? newTab : tab)
+            : [...current.tabs, newTab],
+          tabRenderList: replaceId
+            ? current.tabRenderList.map((tab) => tab.id === replaceId ? toTabMeta(newTab) : tab)
+            : [...current.tabRenderList, toTabMeta(newTab)],
+          ...(newlyCreated && { tabsRevision: revision, externalFileConflicts: conflicts }),
           ...(active ? { activeTabId: newTab.id, newlyCreatedTabId: newlyCreated ? newTab.id : null } : {}),
         });
         return true;
@@ -385,8 +425,8 @@ const useEditorStore = create(
       /**
        * 创建未命名标签，初始内容只落在内存缓冲中，等待首次保存拿到真实路径。
        */
-      createUntitledTab: (file = null) => {
-        flushEditorBuffer(get().activeTabId);
+      createUntitledTab: (file = null, { activate = true } = {}) => {
+        if (activate) flushEditorBuffer(get().activeTabId);
         const { tabs } = get();
         const sequence = untitledCounter++;
         const id = `untitled-${Date.now()}-${sequence}`;
@@ -409,7 +449,7 @@ const useEditorStore = create(
         set({
           tabs: [...tabs, newTab],
           tabRenderList: [...get().tabRenderList, toTabMeta(newTab)],
-          activeTabId: id,
+          ...(activate && { activeTabId: id }),
         });
       },
 
@@ -769,27 +809,41 @@ const useEditorStore = create(
 
       /** ?????????? */
       setViewMode: (mode, meta = {}) => {
-        const { activeTabId: from, tabs, viewMode: previousMode } = get();
+        const state = get();
+        const { activeTabId: from, tabs } = state;
+        const previousMode = getEditorViewMode(state);
         if (mode === 'preview' && previousMode !== mode) {
           const tab = tabs.find(({ id }) => id === from);
           if (!tab?.builtin && isMarkdownPath(tab?.name)) void loadMilkdownEditor().catch(() => {});
         }
         const apply = () => {
-          const { activeTabId, viewMode } = get();
+          const state = get();
+          const { activeTabId } = state;
+          const viewMode = getEditorViewMode(state);
           if (meta.animate && activeTabId !== from) return false;
           if (viewMode !== mode) {
             flushEditorBuffer(activeTabId);
             // Capture folding before switching away from the source pane.
             captureDocumentViewState(activeTabId, 'monaco');
           }
-          set({ viewMode: mode, uiStateUpdatedAt: meta.updatedAt ?? Date.now() });
+          const tab = state.tabs.find((item) => item.id === activeTabId);
+          if (customEditorWithModes(tab)) {
+            set((current) => ({
+              tabs: current.tabs.map((item) =>
+                item.id === activeTabId ? { ...item, customViewMode: mode } : item),
+            }));
+          } else {
+            set({ viewMode: mode, uiStateUpdatedAt: meta.updatedAt ?? Date.now() });
+          }
           return viewMode !== mode;
         };
         if (meta.animate) transitionEditorPane(apply);
         else apply();
       },
       toggleEditPreview: () => {
-        const { activeTabId, tabRenderList, viewMode, setViewMode } = get();
+        const state = get();
+        const { activeTabId, tabRenderList, setViewMode } = state;
+        const viewMode = getEditorViewMode(state);
         const comparison = useHistoryStore.getState();
         const diff = comparisonForTab(comparison, activeTabId);
         if (diff) {
@@ -806,8 +860,8 @@ const useEditorStore = create(
       },
       /** ????????????????? */
       toggleSplit: () => {
-        const { viewMode, setViewMode } = get();
-        setViewMode(viewMode === 'split' ? 'edit' : 'split', { animate: true });
+        const state = get();
+        state.setViewMode(getEditorViewMode(state) === 'split' ? 'edit' : 'split', { animate: true });
       },
 
       toggleToolbar: () =>

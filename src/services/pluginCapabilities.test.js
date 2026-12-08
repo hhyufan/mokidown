@@ -18,35 +18,39 @@ it('gates and limits host notifications without exposing global settings',async(
 
 it('registers and clears custom languages, custom editors, and clipboard permissions',async()=>{
   const denied=bridge();
-  expect(await denied.request('language.register',{id:'naiv5',extensions:['naiv5']})).toMatchObject({code:'PERMISSION_DENIED'});
-  expect(await denied.request('customEditor.register',{id:'naiv5.view',extensions:['naiv5'],html:'<p>ok</p>'})).toMatchObject({code:'PERMISSION_DENIED'});
+  expect(await denied.request('language.register',{id:'demo',extensions:['demo']})).toMatchObject({code:'PERMISSION_DENIED'});
+  expect(await denied.request('customEditor.register',{id:'demo.view',extensions:['demo'],html:'<p>ok</p>'})).toMatchObject({code:'PERMISSION_DENIED'});
   expect(await denied.request('clipboard.writeText',{text:'hi'})).toMatchObject({code:'PERMISSION_DENIED'});
 
   const writeText=vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal('navigator',{clipboard:{writeText}});
   const f=bridge(['languages','ui.customEditors','clipboard.write','editor.read']);
   expect((await f.request('language.register',{
-    id:'naiv5',
-    extensions:['.naiv5'],
+    id:'demo',
+    extensions:['.demo'],
     monarch:{tokenizer:{root:[[{__regex:'^#.*$',flags:''},'comment']]}},
     tokenRules:[{token:'comment',lightForeground:'#112233',darkForeground:'#aabbcc'}],
   })).value).toBe(true);
   expect(usePluginContributions.getState().languages).toHaveLength(1);
-  expect(usePluginContributions.getState().languages[0].extensions).toEqual(['naiv5']);
+  expect(usePluginContributions.getState().languages[0].extensions).toEqual(['demo']);
 
-  expect((await f.request('customEditor.register',{id:'naiv5.view',extensions:['naiv5'],kind:'ui'})).value).toBe(true);
-  expect(usePluginContributions.getState().customEditors).toHaveLength(1);
-  expect((await f.request('customEditor.setViewModel',{viewId:'naiv5.view',documentId:'doc-1',viewModel:{blocks:[{type:'header',title:'Demo'}]}})).value).toBe(true);
-  expect(usePluginContributions.getState().customEditorModels['test.capabilities:naiv5.view:doc-1']).toEqual({blocks:[{type:'header',title:'Demo'}]});
+  expect((await f.request('customEditor.register', {
+    id: 'demo.view', extensions: ['demo'], kind: 'ui', newFileMode: 'edit', defaultMode: 'preview',
+  })).value).toBe(true);
+  expect(usePluginContributions.getState().customEditors).toMatchObject([
+    { id: 'demo.view', newFileMode: 'edit', defaultMode: 'preview' },
+  ]);
+  expect((await f.request('customEditor.setViewModel',{viewId:'demo.view',documentId:'doc-1',viewModel:{blocks:[{type:'header',title:'Demo'}]}})).value).toBe(true);
+  expect(usePluginContributions.getState().customEditorModels['test.capabilities:demo.view:doc-1']).toEqual({blocks:[{type:'header',title:'Demo'}]});
 
-  expect((await f.request('clipboard.writeText',{text:'novelaiv5 draw'})).value).toBe(true);
-  expect(writeText).toHaveBeenCalledWith('novelaiv5 draw');
+  expect((await f.request('clipboard.writeText',{text:'sample command'})).value).toBe(true);
+  expect(writeText).toHaveBeenCalledWith('sample command');
 
   const asset=await f.request('editor.readImageAsset',{documentId:'x',src:'https://example.com/a.png'});
   expect(asset.value).toEqual({dataUrl:'https://example.com/a.png',resolvedPath:'https://example.com/a.png'});
 
-  expect((await f.request('language.unregister',{id:'naiv5'})).value).toBe(true);
+  expect((await f.request('language.unregister',{id:'demo'})).value).toBe(true);
   expect(usePluginContributions.getState().languages).toEqual([]);
-  expect((await f.request('customEditor.unregister',{id:'naiv5.view'})).value).toBe(true);
+  expect((await f.request('customEditor.unregister',{id:'demo.view'})).value).toBe(true);
   expect(usePluginContributions.getState().customEditors).toEqual([]);
 });

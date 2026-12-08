@@ -19,17 +19,17 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const tick = async () => act(async () => { await vi.advanceTimersByTimeAsync(180); });
-it('applies plugin ratings to global results, including matched content', async () => {
-  const plugin = 'test.search-rating';
-  const secret = { path: 'C:/project/one.naiv5', name: 'one.naiv5', matched_line: 'needle' };
-  const shown = { path: 'C:/project/two.naiv5', name: 'two.naiv5', matched_line: 'needle' };
-  const badge = { text: 'R-15', color: '#f59e0b' };
+it('applies plugin file presentation to global results, including matched content', async () => {
+  const plugin = 'test.search-presentation';
+  const secret = { path: 'C:/project/one.demo', name: 'one.demo', matched_line: 'needle' };
+  const shown = { path: 'C:/project/two.demo', name: 'two.demo', matched_line: 'needle' };
+  const badge = { text: 'Review', color: '#f59e0b' };
   searchFiles.mockResolvedValue({ results: [secret, shown] });
   readFileHead.mockImplementation(async (path) => new TextEncoder().encode(path === secret.path ? 'hidden' : 'shown'));
   registerPluginSender(plugin, ({ requestId, args }) => finishPluginCommand(plugin, {
     requestId, value: args.map(({ header }) => header === 'hidden' ? { hidden: true } : { badge }),
   }));
-  usePluginContributions.getState().registerFilePresentation(plugin, { id: 'ratings', extensions: ['naiv5'] });
+  usePluginContributions.getState().registerFilePresentation(plugin, { id: 'display', extensions: ['demo'] });
   try {
     const { result } = renderHook(() => useWorkspaceSearch({ ...args, mode: 'content' }));
     await tick();
@@ -81,4 +81,29 @@ it('searches untitled buffers without a folder and exposes disk errors without e
   await act(async () => useFileStore.setState({ currentDir: 'C:/project', dirHistory: ['C:/project'] }));
   rerender({ ...args, mode: 'files' }); await tick();
   expect(result.current.error).toContain('Permission denied');
+});
+
+it('passes extraExtensions and search query context to filePresentation plugins', async () => {
+  const plugin = 'test.search-visibility';
+  const hiddenFile = { path: 'C:/project/secret.demo', name: 'secret.demo', matchedByName: false };
+  searchFiles.mockResolvedValue({ results: [hiddenFile] });
+  readFileHead.mockResolvedValue(new TextEncoder().encode('Summary: orchard'));
+  registerPluginSender(plugin, ({ requestId, args }) => finishPluginCommand(plugin, {
+    requestId,
+    value: args.map((entry) => ({
+      hidden: !entry.search?.query,
+      badge: { text: 'Ready', color: '#22c55e' },
+    })),
+  }));
+  usePluginContributions.getState().registerFilePresentation(plugin, { id: 'visibility', extensions: ['demo'] });
+  try {
+    const { result } = renderHook(() => useWorkspaceSearch({ ...args, query: 'orchard', mode: 'files' }));
+    await tick();
+    expect(searchFiles.mock.calls[0][5]).toMatchObject({ extraExtensions: ['demo'] });
+    expect(result.current.results).toHaveLength(1);
+    expect(result.current.results[0].name).toBe('secret.demo');
+  } finally {
+    act(() => usePluginContributions.getState().clearPlugin(plugin));
+    unregisterPluginSender(plugin);
+  }
 });

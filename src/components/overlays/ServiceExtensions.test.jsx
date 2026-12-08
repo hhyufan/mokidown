@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import useExtensionStore, { OFFICIAL_EXTENSIONS } from '@store/useExtensionStore';
 import ServiceExtensions from './ServiceExtensions';
 import i18n from '@/i18n';
-import novelaiManifest from '../../../tests/fixtures/novelaiv5-prompt/manifest.json';
+import exampleManifest from '../../../tests/fixtures/example-editor-plugin/manifest.json';
 
 globalThis.React = React;
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -37,12 +37,12 @@ it('starts a built-in package on demand and preserves the configured service whe
   expect(useExtensionStore.getState().installed[0].settings.endpoint).toBe('https://service.test');
 });
 
-it('renders the NovelAI identity icon while the plugin is disabled', async () => {
+it('renders a manifest-defined icon while the plugin is disabled', async () => {
   await i18n.changeLanguage('zh');
-  useExtensionStore.getState().install({ ...novelaiManifest, apiVersion: 1, assets: { script: '' } });
+  useExtensionStore.getState().install({ ...exampleManifest, apiVersion: 1, assets: { script: '' } });
   render(<ServiceExtensions />);
 
-  const icon = screen.getByText(novelaiManifest.name).parentElement.querySelector('img');
+  const icon = screen.getByText(exampleManifest.name).parentElement.querySelector('img');
   expect(icon).toHaveAttribute('width', '20');
-  expect(decodeURIComponent(icon.getAttribute('src'))).toContain('#F5F3C2');
+  expect(decodeURIComponent(icon.getAttribute('src'))).toContain('#4A67A1');
 });

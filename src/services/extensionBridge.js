@@ -314,6 +314,7 @@ export function createExtensionBridge(entry, port) {
         extensions,
         kind,
         defaultMode: ['edit', 'preview', 'split'].includes(args.defaultMode) ? args.defaultMode : null,
+        newFileMode: ['edit', 'preview', 'split'].includes(args.newFileMode) ? args.newFileMode : null,
         html: kind === 'html' ? args.html : '',
       });
       return true;

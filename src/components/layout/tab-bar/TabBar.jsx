@@ -8,7 +8,7 @@ import { useRef, useCallback, useMemo, useState, useLayoutEffect, useEffect } fr
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from 'antd';
 import { SettingOutlined } from '@ant-design/icons';
-import useEditorStore, { RECOVERY_TAB_PREFIX } from '@store/useEditorStore';
+import useEditorStore, { RECOVERY_TAB_PREFIX, useEditorViewMode } from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 
 import useFileStore, { selectNewFileDirectory } from '@store/useFileStore';
@@ -90,7 +90,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
   const renameTab = useEditorStore((s) => s.renameTab);
   const updateTabPath = useEditorStore((s) => s.updateTabPath);
   const reorderTabs = useEditorStore((s) => s.reorderTabs);
-  const viewMode = useEditorStore((s) => s.viewMode);
+  const viewMode = useEditorViewMode();
   const toggleSplit = useEditorStore((s) => s.toggleSplit);
   const toolbarVisible = useEditorStore((s) => s.toolbarVisible);
   const toggleToolbar = useEditorStore((s) => s.toggleToolbar);

@@ -22,3 +22,25 @@ it('reads only matching file headers and removes hidden entries from the virtual
   ], 5000);
   expect(files).toEqual([...entries.slice(0, 2), { ...entries[3], pluginBadge: { text: 'Shown', color: '#22c55e' } }]);
 });
+
+it('forwards search context metadata to filePresentation providers when searching', async () => {
+  const entries = [
+    { name: 'secret.demo', path: '/secret.demo', matchedByName: false },
+  ];
+  mocks.read.mockResolvedValue(new TextEncoder().encode('Summary: orchard'));
+  mocks.command.mockResolvedValue([{ hidden: false, badge: { text: 'Ready', color: '#22c55e', superscript: 'v2' } }]);
+  const files = await presentPluginFiles(
+    entries,
+    [{ pluginId: 'test.plugin', id: 'rating', extensions: ['demo'] }],
+    () => true,
+    { query: 'orchard', mode: 'files', caseSensitive: false },
+  );
+  expect(mocks.command).toHaveBeenCalledWith('test.plugin', 'filePresentation:rating', [
+    {
+      name: 'secret.demo',
+      header: 'Summary: orchard',
+      search: { query: 'orchard', mode: 'files', caseSensitive: false, matchedByName: false },
+    },
+  ], 5000);
+  expect(files[0].pluginBadge).toEqual({ text: 'Ready', color: '#22c55e', superscript: 'v2' });
+});

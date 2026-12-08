@@ -618,9 +618,30 @@ export async function searchFiles(
               response.skippedFiles++;
             }
           } else {
-            const score = fileSearchScore(child.name, relative, q, options.caseSensitive);
+            const nameScore = fileSearchScore(child.name, relative, q, options.caseSensitive);
+            let matchedByName = nameScore !== null;
+            let score = nameScore;
+            if (score === null && Array.isArray(options.extraExtensions) && options.extraExtensions.length && child.name?.includes('.')) {
+              const ext = child.name.split('.').at(-1).toLowerCase();
+              const allowed = options.extraExtensions.some((item) => String(item).replace(/^\./, '').toLowerCase() === ext);
+              if (allowed) {
+                try {
+                  const bytes = await readFileHead(child.path, 4096);
+                  const header = new TextDecoder().decode(bytes);
+                  const hit = options.caseSensitive
+                    ? header.includes(q)
+                    : header.toLowerCase().includes(q.toLowerCase());
+                  if (hit) {
+                    score = 50000 + Math.min([...child.name].length, 9999);
+                    matchedByName = false;
+                  }
+                } catch (_) {
+                  // Ignore unreadable headers during SAF metadata search.
+                }
+              }
+            }
             if (score === null) continue;
-            response.results.push({ name: child.name, path: child.path, is_dir: false, score });
+            response.results.push({ name: child.name, path: child.path, is_dir: false, score, matchedByName });
             response.results.sort((a, b) => a.score - b.score || a.path.localeCompare(b.path));
             if (response.results.length > maxResults) {
               response.results.pop();

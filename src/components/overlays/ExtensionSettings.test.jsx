@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import ExtensionSettings from './ExtensionSettings';
 import useExtensionStore from '@store/useExtensionStore';
 import { registerPluginSender, unregisterPluginSender } from '@utils/pluginBus';
-import novelaiManifest from '../../../tests/fixtures/novelaiv5-prompt/manifest.json';
+import exampleManifest from '../../../tests/fixtures/example-editor-plugin/manifest.json';
 globalThis.React=React;
 vi.mock('@tauri-apps/api/core',()=>({invoke:vi.fn()}));
 vi.mock('react-i18next', async (importOriginal) => ({ ...(await importOriginal()), useTranslation: () => ({ t: (key) => key }) }));
@@ -19,9 +19,9 @@ it('saves typed configuration fields independently and preserves the enabled plu
  expect(useExtensionStore.getState().installed[0].enabled).toBe(true);expect(screen.getByRole('status')).toHaveTextContent('extensions.configurationSaved');
 });
 
-it('groups the rating setting, quotes its help, and persists selections immediately', async () => {
-  const pkg = { ...novelaiManifest, apiVersion: 1, assets: { script: '' } };
-  const { groupLabel, help, fields: [rating] } = pkg.configuration;
+it('groups a colored select setting, quotes its help, and persists selections immediately', async () => {
+  const pkg = { ...exampleManifest, apiVersion: 1, assets: { script: '' } };
+  const { groupLabel, help, fields: [density] } = pkg.configuration;
   const store = useExtensionStore.getState();
   store.install(pkg);
   store.toggle(pkg.id, true);
@@ -30,25 +30,25 @@ it('groups the rating setting, quotes its help, and persists selections immediat
   try {
     render(<ExtensionSettings entry={useExtensionStore.getState().installed[0]} act={(action) => action()} />);
     expect(screen.getByText(groupLabel)).toHaveClass('settings-group__label');
-    expect(screen.getByText(rating.label)).toHaveClass('setting-row__label');
-    expect(screen.getByText(rating.description)).toHaveClass('setting-row__desc');
+    expect(screen.getByText(density.label)).toHaveClass('setting-row__label');
+    expect(screen.getByText(density.description)).toHaveClass('setting-row__desc');
     expect(screen.getByText(help, { selector: 'blockquote' })).toHaveClass('extension-settings__help');
     expect(screen.queryByRole('button', { name: 'extensions.saveConfiguration' })).toBeNull();
-    const select = screen.getByRole('button', { name: rating.label });
-    expect(select).toHaveAccessibleDescription(rating.description);
-    expect(select).toHaveClass('moki-rating-trigger');
-    expect(select.querySelector('.moki-rating-label__dot')).toBeInTheDocument();
+    const select = screen.getByRole('button', { name: density.label });
+    expect(select).toHaveAccessibleDescription(density.description);
+    expect(select).toHaveClass('moki-colored-option-trigger');
+    expect(select.querySelector('.moki-colored-option-label__dot')).toBeInTheDocument();
     fireEvent.click(select);
-    const option = await screen.findByRole('menuitem', { name: rating.options.find(({ value }) => value === 'R-18').label });
-    expect(option.closest('.ant-dropdown')).toHaveClass('moki-rating-dropdown');
+    const option = await screen.findByRole('menuitem', { name: density.options.find(({ value }) => value === 'comfortable').label });
+    expect(option.closest('.ant-dropdown')).toHaveClass('moki-colored-option-dropdown');
     fireEvent.click(option);
 
-    await waitFor(() => expect(useExtensionStore.getState().installed[0].settings).toEqual({ maxRatingLevel: 'R-18' }));
+    await waitFor(() => expect(useExtensionStore.getState().installed[0].settings).toEqual({ density: 'comfortable' }));
     expect(screen.queryByText('extensions.configurationSaved')).toBeNull();
     const persisted = JSON.parse(localStorage.getItem('mokidown-service-extensions'));
-    expect(persisted.state.installed[0].settings.maxRatingLevel).toBe('R-18');
+    expect(persisted.state.installed[0].settings.density).toBe('comfortable');
     expect(send).toHaveBeenCalledWith({
-      type: 'event', name: 'configurationChanged', payload: { maxRatingLevel: 'R-18' },
+      type: 'event', name: 'configurationChanged', payload: { density: 'comfortable' },
     });
   } finally {
     unregisterPluginSender(pkg.id);

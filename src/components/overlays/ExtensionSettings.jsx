@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { ApiOutlined, FolderOpenOutlined, SaveOutlined } from '@ant-design/icons';
 import { Tooltip, Button, Input, InputNumber, Select, Space, Switch } from 'antd';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
-import RatingDropdown from '@components/ui/RatingDropdown';
+import ColoredOptionDropdown from '@components/ui/ColoredOptionDropdown';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@utils/tauriInvoke';
@@ -162,8 +162,8 @@ export default function ExtensionSettings({ entry, act }) {
           return (
             <SettingRow key={field.key} label={field.label} desc={description} descriptionId={descriptionId}>
               {options.some(hasOptionColor) ? (
-                <div className="extension-settings__rating">
-                  <RatingDropdown
+                <div className="extension-settings__colored-options">
+                  <ColoredOptionDropdown
                     label={field.label}
                     descriptionId={descriptionId}
                     value={values[field.key]}

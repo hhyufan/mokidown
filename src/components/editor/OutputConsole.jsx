@@ -3,7 +3,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from 'antd';
 import { open } from '@tauri-apps/plugin-dialog';
-import useEditorStore from '@store/useEditorStore';
+import useEditorStore, { getEditorViewMode, useEditorViewMode } from '@store/useEditorStore';
 import useFileStore from '@store/useFileStore';
 import useScriptStore, { isScriptRunning } from '@store/useScriptStore';
 import { getScriptLanguage, scriptRunner } from '@/services/scriptRunner';
@@ -51,7 +51,7 @@ export default function OutputConsole() {
   const terminalEnabled = terminalSupported();
   const tabs = useEditorStore((s) => s.tabRenderList);
   const activeId = useEditorStore((s) => s.activeTabId);
-  const viewMode = useEditorStore((s) => s.viewMode);
+  const viewMode = useEditorViewMode();
   const folder = useFileStore((s) => s.currentDir);
   const active = tabs.find((tab) => tab.id === activeId);
   const outputEnabled = outputToolsAvailable(viewMode, active);
@@ -127,12 +127,12 @@ export default function OutputConsole() {
         // 后续切换到支持的文件时突然弹出控制台。
         const editor = useEditorStore.getState();
         const activeTab = editor.tabRenderList.find((tab) => tab.id === editor.activeTabId);
-        if (consoleAvailable(editor.viewMode, activeTab)) current.setOpen(!current.open);
+        if (consoleAvailable(getEditorViewMode(editor), activeTab)) current.setOpen(!current.open);
       } else if (action === 'showProblems') {
         event.preventDefault(); event.stopPropagation();
         const editor = useEditorStore.getState();
         const activeTab = editor.tabRenderList.find((tab) => tab.id === editor.activeTabId);
-        if (outputToolsAvailable(editor.viewMode, activeTab)) useScriptStore.getState().setToolTab('problems');
+        if (outputToolsAvailable(getEditorViewMode(editor), activeTab)) useScriptStore.getState().setToolTab('problems');
       }
     };
     window.addEventListener('keydown', shortcut, true);

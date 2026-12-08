@@ -18,7 +18,7 @@ import {
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from 'antd';
-import useEditorStore from '@store/useEditorStore';
+import useEditorStore, { getEditorViewMode, useEditorViewMode } from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 import useHistoryStore from '@store/useHistoryStore';
 import useSnapshotStore from '@store/useSnapshotStore';
@@ -341,7 +341,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
   useLayoutEffect(() => {
     if (snapshotPayload && !snapshotBelongsToTab) useSnapshotStore.getState().closeSnapshot();
   }, [snapshotPayload, snapshotBelongsToTab]);
-  const viewMode = useEditorStore((s) => s.viewMode);
+  const viewMode = useEditorViewMode();
   const noteLegendOpen = useEditorStore((s) => s.noteLegendOpen);
   const setNoteLegendOpen = useEditorStore((s) => s.setNoteLegendOpen);
   const hasNoteDye = useActiveTabHasDye();
@@ -849,8 +849,9 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
               resolve();
               return;
             }
-            const { activeTabId: id, viewMode: mode } = useEditorStore.getState();
-            Object.assign(pending, { id, mode });
+            const state = useEditorStore.getState();
+            const id = state.activeTabId;
+            Object.assign(pending, { id, mode: getEditorViewMode(state) });
             if (id !== previousTab) setHtmlPreviewTab(null);
           });
         });

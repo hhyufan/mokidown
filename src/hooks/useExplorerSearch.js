@@ -27,10 +27,15 @@ export default function useExplorerSearch({ root, recursive, onMatch, version, p
     let active = true, task;
     setState({ results: [], index: 0, loading: true, error: '', truncated: false });
     const timer = setTimeout(() => {
-      task = searchExplorerNames(root, query.trim(), { caseSensitive, recursive });
+      const extraExtensions = [...new Set(providers.flatMap((provider) => provider.extensions || []))];
+      task = searchExplorerNames(root, query.trim(), { caseSensitive, recursive, extraExtensions });
       void task.promise.then(async (result) => {
         if (!active) return;
-        const results = await presentPluginFiles(result.results, providers, () => active);
+        const results = await presentPluginFiles(result.results, providers, () => active, {
+          query: query.trim(),
+          mode: 'files',
+          caseSensitive,
+        });
         if (!active) return;
         setState({ ...result, results, index: 0, loading: false, error: '' });
         if (results[0]) void select(results[0]);
