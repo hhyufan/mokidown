@@ -200,10 +200,11 @@ export function bindMarkdownScroll(editor, preview) {
     direction = 1;
     schedule();
   };
-  // A wheel gesture during diagram layout takes precedence over the pending
-  // sync from Monaco. ResizeObserver will schedule it once geometry settles.
+  // A wheel event can precede both the scroll event and the resize callback.
+  // Do not let a queued Monaco frame overwrite the user's new position.
   const followPreview = () => {
-    if (resizeTimer !== null) direction = 1;
+    expectedPreview = undefined;
+    direction = 1;
   };
   const editorScroll = editor.onDidScrollChange((event) => {
     if (event.scrollHeightChanged) anchors = undefined;

@@ -20,6 +20,20 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, eager = fa
   const [error, setError] = useState(null);
   const [visible, setVisible] = useState(eager);
 
+  // Both engines emit SVGs with their own pixel or percentage widths. Use a
+  // shared intrinsic size so a typography change can scale them without a redraw.
+  useLayoutEffect(() => {
+    const svg = ref.current?.querySelector(':scope > svg');
+    if (!svg || !svg.closest('.md-preview')) return;
+    const width = svg.width.baseVal;
+    const natural = width.unitType === 1 ? width.value : svg.viewBox.baseVal.width;
+    if (natural > 0 && svg.viewBox.baseVal.height > 0) {
+      svg.style.setProperty('width', `calc(min(100%, ${natural}px) * var(--mermaid-zoom, 1))`, 'important');
+      svg.style.setProperty('max-width', 'none', 'important');
+      svg.style.setProperty('height', 'auto', 'important');
+    }
+  }, [result]);
+
   // Milkdown replaces offscreen code editors with a short <pre> after five
   // seconds. Keep the last measured height on the surviving node view.
   useLayoutEffect(() => {
@@ -90,7 +104,7 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, eager = fa
 
   if (error) {
     return (
-      <div className="md-preview__mermaid md-preview__mermaid--error">
+      <div ref={ref} className="md-preview__mermaid md-preview__mermaid--error">
         <Alert
           type="error"
           showIcon

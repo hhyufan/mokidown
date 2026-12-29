@@ -1,4 +1,5 @@
 import { useLayoutEffect } from 'react';
+import { observeMermaidLayout } from '@utils/mermaidScroll';
 import { getDocumentViewState, registerDocumentViewState, requestDocumentViewStateSave } from '@utils/documentViewState';
 
 // Rendered previews may gain height after worker analysis or image decoding.
@@ -26,6 +27,7 @@ export function useDocumentScrollState(ref, tabId, surface, ready = true) {
     const observer = new MutationObserver(apply);
     if (restoring) observer.observe(element, { childList: true, subtree: true });
     const cancelRestore = () => { restoring = false; observer.disconnect(); };
+    const stopDiagrams = surface === 'tree' ? undefined : observeMermaidLayout(element, cancelRestore);
     const save = () => {
       if (restoring || !element.clientHeight) return;
       readOffset();
@@ -39,6 +41,7 @@ export function useDocumentScrollState(ref, tabId, surface, ready = true) {
     element.addEventListener('load', apply, true);
     apply();
     return () => {
+      stopDiagrams?.();
       stopView(); observer.disconnect();
       element.removeEventListener('scroll', save);
       element.removeEventListener('wheel', cancelRestore);

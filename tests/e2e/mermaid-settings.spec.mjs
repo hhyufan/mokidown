@@ -359,6 +359,83 @@ test('late Mermaid rendering preserves the paragraph reached by scrolling', asyn
   expect(Math.abs(await top() - before)).toBeLessThan(3);
 });
 
+for (const action of ['fast wheel', 'outline jump', 'wheel after jump']) {
+  test(`multiple late diagrams preserve the reading position after ${action}`, async ({ page }) => {
+    let resume;
+    const delayed = new Promise((resolve) => { resume = resolve; });
+    await page.route('**/agentic-mermaid_browser_lazy.js*', async (route) => {
+      await delayed;
+      await route.continue();
+    });
+    const charts = Array.from({ length: 5 }, (_, i) =>
+      diagramFence(`flowchart TD\n A${i} --> B --> C --> D`));
+    const markdown = [...charts, ...Array(16).fill('Before'), '## Destination',
+      ...Array.from({ length: 80 }, (_, i) => `Paragraph ${i}`)].join('\n\n');
+    await page.goto(`/tests/milkdown-flow-harness.html?content=${encodeURIComponent(markdown)}`);
+    const pane = page.locator('.md-preview--milkdown');
+    await expect(pane.locator('.md-preview__mermaid[data-startup-pending]')).toHaveCount(5);
+    const heading = pane.locator('h2');
+    if (action !== 'fast wheel') {
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('outline:jump', {
+        detail: { type: 'heading', text: 'Destination', line: 58 },
+      })));
+      await expect(heading).toBeInViewport();
+      await expect.poll(() => heading.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const pane = el.closest('.md-preview').getBoundingClientRect();
+        return Math.abs(rect.top + rect.height / 2 - pane.top - pane.height / 2);
+      })).toBeLessThan(24);
+    }
+    if (action !== 'outline jump') {
+      await page.mouse.move(480, 420);
+      for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 220);
+      await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBeGreaterThan(1050);
+    }
+    const top = () => heading.evaluate((el) => el.getBoundingClientRect().top);
+    const before = await top();
+    resume();
+    await expect(pane.locator('.md-preview__mermaid > svg')).toHaveCount(5);
+    await page.waitForTimeout(300);
+    expect(Math.abs(await top() - before)).toBeLessThan(4);
+  });
+}
+
+test('Ctrl wheel over Mermaid scales the diagram in preview and split panes', async ({ page }) => {
+  test.setTimeout(80000);
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  const content = [diagramFence(flowchart), diagramFence('info'), ...Array(45).fill('Text')].join('\n\n');
+  await page.evaluate(async (content) => {
+    const { default: store } = await import('/src/store/useEditorStore.js');
+    const { default: config } = await import('/src/store/useConfigStore.js');
+    config.getState().setConfig('previewZoomSync', false);
+    store.getState().openFile({ path: '/zoom.md', name: 'zoom.md', content });
+    store.getState().setViewMode('preview');
+  }, content);
+  for (const mode of ['preview', 'split']) {
+    if (mode === 'split') await page.evaluate(async () => {
+      const { default: store } = await import('/src/store/useEditorStore.js');
+      store.getState().setViewMode('split');
+    });
+    const pane = page.locator(mode === 'preview' ? '.md-preview--milkdown' : '.editor-content__split-surfaces .md-preview');
+    await expect(pane).toBeVisible({ timeout: 20000 });
+    const charts = pane.locator('.md-preview__mermaid > svg');
+    await expect(charts).toHaveCount(2);
+    await expect(charts.first()).toBeVisible();
+    await expect(charts.last()).toBeVisible();
+    const sizes = () => charts.evaluateAll((nodes) => nodes.map((svg) => svg.getBoundingClientRect().width));
+    const before = await sizes();
+    await charts.first().hover();
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -120);
+    // The split pane's em-based folding gutter also grows with the preview font.
+    await expect.poll(async () => (await sizes()).map((w, i) => w > before[i] * 1.05)).toEqual([true, true]);
+    await page.mouse.wheel(0, 120);
+    await page.keyboard.up('Control');
+    await expect.poll(sizes).toEqual(before);
+  }
+});
+
 test('Mermaid diagrams render with shared frames and aligned labels across all presets and tones', async ({ page }) => {
   test.setTimeout(120000);
   await page.goto('/tests/milkdown-flow-harness.html');

@@ -36,9 +36,11 @@ import { lazyWithRetry } from '@utils/lazyWithRetry';
 import { hasWorkspaceBackground } from '@utils/workspaceBackground';
 import useActiveTabHasDye from '@hooks/useActiveTabHasDye';
 import {
+  isMarkdownTab,
   HtmlFilePreview, MarkdownPreview, MediaFilePreview, MilkdownEditor, PluginCustomEditorView, SettingsPage, TreeEditor, loadHistoryDiffView,
 } from '@utils/editorRendererBoot';
 import { registerEditorPaneTransition } from '@utils/editorPaneTransition';
+import { anchorMermaidZoom } from '@utils/mermaidScroll';
 import { externalLink, openEditorLink } from '@utils/editorLinks';
 import { createAppHotkeyHandlers } from '@utils/hotkeyCommands';
 import { reportReactError, reportRuntimeLog } from '@/services/runtimeLogs';
@@ -392,7 +394,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     [activeTabMeta, pluginCustomEditors],
   );
   const isCustomEditor = Boolean(activeCustomEditor);
-  const isMarkdown = !activeTabMeta?.image && /\.(md|markdown|mdx)$/i.test(activeTabMeta?.name || '');
+  const isMarkdown = isMarkdownTab(activeTabMeta);
   const isTree = !activeTabMeta?.image && activeTabMeta?.ext?.toLowerCase() === 'mgtree';
   const isHtml = !activeTabMeta?.builtin && !activeTabMeta?.image && /^(html?|xhtml)$/i.test(activeTabMeta?.ext || '');
   const isSvg = !activeTabMeta?.builtin && !activeTabMeta?.image && /^svg$/i.test(activeTabMeta?.ext || '');
@@ -589,7 +591,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     [isSplit, isMobileLayout],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = containerRef.current;
     const surface = surfaceRef.current;
     if (!container || !surface) return undefined;
@@ -613,7 +615,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
       event.preventDefault();
       event.stopPropagation();
 
-      wheelAccumulator += event.deltaY;
+      wheelAccumulator += event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * 16 : event.deltaY;
       if (wheelResetTimer) clearTimeout(wheelResetTimer);
       wheelResetTimer = setTimeout(() => {
         wheelAccumulator = 0;
@@ -625,6 +627,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
       const step = wheelAccumulator > 0 ? -1 : 1;
       const zoomTarget = resolveZoomTarget(event.target, { viewMode, isMarkdown: hasPreview });
       wheelAccumulator = 0;
+      anchorMermaidZoom(event);
       applyTypography(getNextTypographyUpdate(zoomTarget, step));
     };
 

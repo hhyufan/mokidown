@@ -1978,12 +1978,16 @@ function MilkdownInner(
   useLayoutEffect(() => {
     if (editorInfo.loading || (!isComparison && !active) || viewportReady) return undefined;
     const root = wrapperRef.current;
+    const editor = editorRef.current;
+    // Slow or unavailable lazy code views must not hide the whole document.
+    const deadline = performance.now() + 400;
     let frame = 0;
     const prepareViewport = () => {
-      if (!isComparison && root && hasPendingMilkdownCodeBlocks(root)) {
+      if (editorRef.current !== editor) return;
+      if (!isComparison && root && performance.now() < deadline && hasPendingMilkdownCodeBlocks(root)) {
         frame = requestAnimationFrame(prepareViewport);
       } else {
-        setReadyEditor(editorRef.current);
+        setReadyEditor(editor);
       }
     };
     prepareViewport();
@@ -2665,6 +2669,7 @@ function MilkdownInner(
       data-milkdown-starting={!isComparison && !viewportReady ? '' : undefined}
       style={{
         fontSize: `${fontSize || 14}px`,
+        '--mermaid-zoom': (fontSize || 14) / 14,
         lineHeight: (lineHeight || 24) / (fontSize || 14),
         '--moki-first-line-placeholder': JSON.stringify(t('editor.firstLinePlaceholder')),
       }}

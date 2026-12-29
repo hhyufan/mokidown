@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { anchorMarkdownJump } from '@utils/mermaidScroll';
 import '@styles/markdown-jump.scss';
 
 export const markdownJumpDuration = 4000;
@@ -10,6 +11,7 @@ export function useMarkdownJumpFeedback(documentId) {
     if (!job) return;
     cancelAnimationFrame(job.frame);
     clearTimeout(job.timer);
+    job.release?.();
     job.removeHighlight?.();
     pending.current = null;
   }, []);
@@ -46,7 +48,9 @@ export function useMarkdownJumpFeedback(documentId) {
       }
       if (scroll) {
         const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        resolve()?.scrollIntoView({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'center' });
+        const destination = resolve();
+        job.release = anchorMarkdownJump(destination);
+        destination?.scrollIntoView({ behavior: reduceMotion || job.release ? 'instant' : 'smooth', block: 'center' });
       }
       job.timer = setTimeout(clear, markdownJumpDuration);
     };

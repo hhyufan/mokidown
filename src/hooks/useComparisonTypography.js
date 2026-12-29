@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 
 const source = { fontSize: 13, lineHeight: 20 };
 const markdown = { fontSize: 14, lineHeight: 22 };
@@ -9,7 +9,7 @@ export default function useComparisonTypography(rootRef, comparison, rendered = 
   const [zoom, setZoom] = useState(null);
   const fontSize = clamp(base.fontSize + (zoom?.comparison === comparison ? zoom.offset : 0));
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
     let wheelDelta = 0;

@@ -529,17 +529,14 @@
   overflow-anchor: none;
   scroll-padding-bottom: var(--milkdown-caret-bottom-gap);
   padding-bottom: calc(var(--milkdown-caret-bottom-gap) + var(--editor-popup-space, 0px));
-
-  // Anchor to the reading position while diagrams above it gain or lose height.
-  // Milkdown retains the language decoration even with CodeMirror unmounted.
-  &:has(.milkdown-code-block[data-fold-language='mermaid' i]) {
-    overflow-anchor: auto;
-  }
 }
 
+// Explicit anchoring covers several simultaneous diagram resizes and prevents
+// Chromium from independently compensating a second time.
+.md-preview:has(.md-preview__mermaid) { overflow-anchor: none; }
+
 .milkdown-code-block[data-fold-language='mermaid' i] {
-  .preview-panel, .milkdown-code-block-placeholder { overflow-anchor: none; }
-  &:has(> .milkdown-code-block-placeholder, .md-preview__mermaid[data-startup-pending]) {
+  &:not(:has(.md-preview__mermaid:not([data-startup-pending]))) {
     box-sizing: border-box;
     height: var(--mermaid-block-height, auto);
   }

@@ -462,9 +462,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   const [imagePreview, setImagePreview] = useState(null);
   const [imagePreviewHost, setImagePreviewHost] = useState(null);
   useEffect(() => setImagePreview(null), [activeTabId]);
-  const activeTab = useMemo(() => {
-    return useEditorStore.getState().tabs.find((t) => t.id === activeTabId) || null;
-  }, [activeTabId]);
+  const activeTab = useEditorStore((s) => s.tabs.find((tab) => tab.id === s.activeTabId));
   const fallback = activeTab?.content || '';
   const documentPath = activeTab?.path || '';
   const taskCascade = useConfigStore((state) => state.markdownTaskCascade !== false);
@@ -1023,6 +1021,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
       className={`md-preview ${isStale ? 'md-preview--stale' : ''} ${className || ''}`}
       style={{
         fontSize: `${fontSize || 14}px`,
+        '--mermaid-zoom': (fontSize || 14) / 14,
         lineHeight: (lineHeight || 24) / (fontSize || 14),
       }}
     >
