@@ -1,5 +1,26 @@
 import { test, expect } from '@playwright/test';
 
+test('new floating surfaces inherit the workspace through a portal or a standard role', async ({ page }) => {
+  await page.goto('/tests/background-harness.html');
+  await page.waitForFunction(() => window.trial);
+  await page.evaluate(() => {
+    window.trial.apply({ theme: 'dark', background: true });
+    window.trial.showSurfaces();
+  });
+  for (const id of ['portal-probe', 'auto-probe']) {
+    const panel = page.locator('body > #' + id);
+    await expect(panel).toHaveCSS('background-image', /data:image/);
+    await expect(panel).not.toHaveCSS('box-shadow', 'none');
+    await expect(panel).toHaveCSS('--moki-popup-x', '36px');
+    await panel.evaluate(el => { el.style.left = '96px'; });
+    await expect(panel).toHaveCSS('--moki-popup-x', '96px');
+  }
+  await expect(page.locator('#inline-options')).not.toHaveAttribute('data-moki-popup-surface');
+  await page.evaluate(() => window.trial.apply({ theme: 'light', background: false }));
+  await expect(page.locator('#portal-probe')).toHaveCSS('background-image', 'none');
+  await expect(page.locator('#auto-probe')).toHaveCSS('background-image', 'none');
+});
+
 test('turning off the bundled wallpaper keeps the editor canvas and dividers in both themes', async ({
   page,
 }) => {

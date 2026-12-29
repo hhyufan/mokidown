@@ -1,5 +1,3 @@
-@use '../../assets/styles/background-popup';
-
 .note-mark-color-dot {
   flex: none;
   width: 14px;
@@ -39,8 +37,4 @@
   .moki-color-picker__panel {
     width: 100%;
   }
-}
-
-:root body .note-mark-color-panel {
-  @include background-popup.surface;
 }

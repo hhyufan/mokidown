@@ -21,6 +21,7 @@
       import Footer from '/src/components/layout/footer/Footer.jsx';
       import SearchDropdown from '/src/components/layout/title-bar/SearchDropdown.jsx';
       import FloatingToolbar from '/src/components/editor/FloatingToolbar.jsx';
+      import FloatingSurface from '/src/components/ui/FloatingSurface.jsx';
       import MonacoContextMenu from '/src/components/editor/MonacoContextMenu.jsx';
       import ThemedConfigProvider from '/src/antd/ThemedConfigProvider.jsx';
       import themeStore from '/src/store/useThemeStore.js';
@@ -123,6 +124,17 @@
         showContextMenu({ x: event.event.posx, y: event.event.posy });
       });
       window.trial = {
+        showSurfaces() {
+          const host = document.body.appendChild(document.createElement('div'));
+          const style = { position: 'fixed', top: 80, left: 36, width: 100 };
+          createRoot(host).render(React.createElement(FloatingSurface, {
+            id: 'portal-probe', portal: true, style,
+          }, 'Sample', React.createElement('div', { role: 'listbox', id: 'inline-options' })));
+          const menu = document.body.appendChild(document.createElement('div'));
+          menu.id = 'auto-probe';
+          menu.role = 'menu';
+          menu.style.cssText = 'position:fixed;top:160px;left:36px;width:100px;height:60px';
+        },
         apply({ theme, background }) {
           document.documentElement.dataset.theme = theme;
           themeStore.setState({ theme });

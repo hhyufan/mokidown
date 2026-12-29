@@ -1,4 +1,5 @@
 @use './control-surfaces';
+@use './editor-widgets';
 @use './fold-control' as fold;
 
 svg[data-moki-expanded] {

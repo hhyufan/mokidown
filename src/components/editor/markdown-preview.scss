@@ -1826,10 +1826,6 @@ html[data-theme='dark'] .md-preview {
   max-width: min(280px, calc(100vw - 16px));
   padding: 4px;
   overflow-y: auto;
-  background: var(--surface);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow);
 }
 
 .moki-math-completion__item {

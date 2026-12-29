@@ -16,6 +16,8 @@ import { MONACO_POPUPS } from '@hooks/useBackgroundSurfaces';
 
 // A sibling HWND sits above DOM content. Hide it while an editor popup covers its area.
 const OVERLAYS = [
+  '[data-moki-surface]',
+  '.cm-tooltip',
   '.ant-modal-mask',
   '.ant-modal-wrap',
   '.ant-drawer-content-wrapper',

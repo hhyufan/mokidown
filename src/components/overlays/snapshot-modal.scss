@@ -1,5 +1,4 @@
 @use '../../assets/styles/settings-segmented';
-@use '../../assets/styles/background-popup';
 @use './snapshot-markdown';
 
 .moki-snapshot-modal-root {
@@ -27,7 +26,7 @@
   font-family: var(--font-app);
 
   :root body & {
-    @include background-popup.surface;
+    background-color: var(--moki-workspace-surface);
     --surface: var(--moki-glass-surface);
     --hover: var(--moki-glass-hover);
   }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import FloatingSurface from '../ui/FloatingSurface';
 import { useTranslation } from 'react-i18next';
 import useNotificationStore from '@store/useNotificationStore';
 import { matchesMenuShortcut } from '@utils/contextMenuShortcuts';
@@ -53,7 +53,7 @@ export default function EditorContextMenu({ menu, onClose }) {
     };
   }, [menu, onClose, activate]);
   if (!menu) return null;
-  return createPortal(<div ref={ref} className="monaco-context-menu editor-context-menu" role="menu"
+  return <FloatingSurface portal ref={ref} className="monaco-context-menu editor-context-menu" role="menu"
     aria-label={t(`editor.menu.${menu.variant}`)} data-menu-variant={menu.variant}
     style={{ left: menu.x, top: menu.y }} onContextMenu={(event) => event.preventDefault()}>
     {menu.items.map((item) => item.separator
@@ -74,5 +74,5 @@ export default function EditorContextMenu({ menu, onClose }) {
         <span className="monaco-context-menu__label">{item.label}</span>
         {item.shortcut && <span className="monaco-context-menu__shortcut">{item.shortcut}</span>}
       </button>)}
-  </div>, document.body);
+  </FloatingSurface>;
 }

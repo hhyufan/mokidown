@@ -1,0 +1,9 @@
+// Shared by CodeMirror and Monaco, including widgets portaled outside the editor.
+:root {
+  --moki-widget-bg: color-mix(in srgb, var(--surface) 94%, var(--accent));
+  --moki-widget-edge: color-mix(in srgb, var(--border) 75%, var(--accent));
+  --moki-widget-selected: color-mix(in srgb, var(--moki-widget-bg) 83%, var(--accent));
+  --moki-widget-ink: color-mix(in srgb, var(--text) 70%, var(--accent));
+  --moki-widget-muted: color-mix(in srgb, var(--text-sec) 76%, var(--text));
+  --moki-widget-radius: 9px;
+}

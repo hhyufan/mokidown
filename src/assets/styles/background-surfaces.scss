@@ -122,14 +122,29 @@ html[data-theme='dark'] body :is(.md-preview, .mermaid-settings) {
   --md-code-bg: color-mix(in srgb, var(--md-tint, var(--accent)) 16%, var(--moki-glass-code));
 }
 
-// antd 浮层 portal 到 body：变量与底色都必须在 body 级适配，
-// 否则下拉/菜单会是一块与背景模式割裂的实色面板。
+// useBackgroundSurfaces 识别浮层并同步坐标。挂到 body 的浮窗和编辑器内的
+// 浮窗共用这一层，只透出工作区壁纸，不透出下方正文。
+:where([data-moki-surface], [data-moki-popup-surface='auto'], dialog, [popover],
+    .monaco-context-menu) {
+  box-sizing: border-box;
+  color: var(--text);
+  background-color: var(--moki-workspace-surface);
+  border: 1px solid var(--moki-widget-edge);
+  border-radius: var(--moki-widget-radius);
+  box-shadow: var(--shadow);
+}
+
+// Ant 的高优先级哈希类会将 Popover 底色设为透明，仅提高浮层自身的优先级。
+html:root body :is([data-moki-popup-surface], [data-moki-surface]),
+:root body .ant-popover-inner[data-moki-popup-surface] {
+  @include background-popup.surface;
+}
+
+body.moki-has-background [data-moki-popup-surface] {
+  --moki-widget-selected: var(--moki-glass-selected);
+}
+
 :root body {
-  // 所有弹窗重绘壁纸，遮住正文；内部组件沿用设置的半透明表面。
-  // 它是 portal 到 body 的，所以只能写在 body 级这块里——挂在 .app 上对它无效。
-  .ant-modal-root .ant-modal-content {
-    @include background-popup.surface;
-  }
   // 内部组件一律半透明：设置面板的底色都出自 --surface / --bg / --hover 三个令牌，
   // 在这里把它们重绑一次，所有控件（卡片、输入框、下拉、分段、开关、按钮）一起跟随，
   // 不必逐个补规则。用 --moki-background-base 而非自身，避免自定义属性自引用成环。
@@ -164,32 +179,6 @@ html[data-theme='dark'] body :is(.md-preview, .mermaid-settings) {
     }
   }
 
-  // 背景色完全遮住下层组件，图片及透明度与工作区一致。
-  // 不改定位、滚动容器或子元素层级，保留 antd 的布局与虚拟列表行为。
-  //
-  // antd 的 Select 弹层（改名后缀、搜索范围、设置等）与面包屑下拉同一套：
-  // 它 portal 到 body，所以必须写在 body 级这一份清单里，挂在 .app 上的那份对它无效。
-  .ant-select-dropdown,
-  .footer__dropdown,
-  .ant-popover-inner,
-  .knowledge-tree__header,
-  .sort-dropdown,
-  .ft,
-  .ft__heading-panel,
-  .ft__table-panel,
-  .monaco-color-popover,
-  .monaco-context-menu,
-  .task-panel,
-  .md-preview .md-preview__task-checkbox,
-  .md-preview--milkdown .milkdown-media-tools,
-  .milkdown-media-preview-editor,
-  .ant-dropdown .ant-dropdown-menu,
-  .ant-picker-dropdown .ant-picker-panel-container,
-  .moki-math-completion.moki-math-completion,
-  .language-picker .list-wrapper.list-wrapper {
-    @include background-popup.surface;
-  }
-
   // 公式补全与代码块语言菜单的选中行沿用玻璃令牌，不破坏"选中"语义。
   .moki-math-completion,
   .language-picker .list-wrapper {
@@ -197,17 +186,6 @@ html[data-theme='dark'] body :is(.md-preview, .mermaid-settings) {
   }
 
   .moki-monaco-surface.moki-monaco-surface {
-    @include background-popup.surface;
-    background-color: var(--moki-panel-base, var(--moki-workspace-surface)) !important;
-    --moki-monaco-control: var(--moki-control-surface);
-    --vscode-input-background: var(--moki-monaco-control);
-    --vscode-input-border: var(--moki-control-border);
-    --vscode-editorHoverWidget-statusBarBackground: var(--moki-monaco-control);
-    --vscode-toolbar-hoverBackground: var(--moki-glass-hover);
-    --vscode-toolbar-activeBackground: var(--moki-glass-hover);
-    --vscode-list-hoverBackground: var(--moki-glass-hover);
-    --vscode-editorSuggestWidget-selectedBackground: var(--moki-glass-hover);
-    --vscode-quickInputList-focusBackground: var(--moki-glass-hover);
     --vscode-peekViewEditor-background: transparent;
     --vscode-peekViewEditorGutter-background: transparent;
     --vscode-peekViewResult-background: transparent;
@@ -224,10 +202,8 @@ html[data-theme='dark'] body :is(.md-preview, .mermaid-settings) {
     }
   }
 
-  .editor-content__run,
-  .notif,
-  .ant-notification-notice,
-  .ant-message-notice-content {
+  [data-moki-popup-surface]:is(.editor-content__run, .notif, .ant-notification-notice,
+    .ant-message-notice-content) {
     @include background-popup.surface($tint: var(--moki-glass-surface));
   }
 
@@ -271,12 +247,8 @@ html:root body {
     --moki-tooltip-border-color: color-mix(in srgb, var(--border) 55%, transparent);
   }
 
-  .ant-tooltip .ant-tooltip-inner,
   .ant-tooltip.ant-tooltip .ant-tooltip-arrow::before {
     @include background-popup.surface;
-  }
-
-  .ant-tooltip.ant-tooltip .ant-tooltip-arrow::before {
     // The native arrow stays rotated. Its wallpaper is painted in viewport orientation.
     transform: rotate(var(--moki-tooltip-arrow-counter-rotation, 0deg));
   }

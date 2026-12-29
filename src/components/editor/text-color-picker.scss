@@ -1,5 +1,4 @@
 @use '../../assets/styles/markdown-block-style' as markdown;
-@use '../../assets/styles/background-popup';
 
 .ft__color-wrap {
   position: relative;
@@ -220,8 +219,4 @@ html[data-theme='dark'] .ft__color-panel {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
-}
-
-:root body .ft__color-panel {
-  @include background-popup.surface;
 }

@@ -1,18 +1,14 @@
 import { useLayoutEffect } from 'react';
 
-// 知识树的折叠箭头也在这里：它要一块和壁纸严格对位的底色来切断参考线，
-// 否则铺出来的是一块与底图错位的实色小方块，看着像箭头压着树枝。
-// 任务列表面板同理：它与面包屑下拉保持一致。条目上的关闭按钮在标题行里、
-// 背景透明，不压线，所以不需要对位底图。
-// 两套 toast 也走同一套重绘壁纸（叠加一层淡白），因此同样需要这里的坐标。
 export const MONACO_POPUPS = [
+  '.monaco-editor .editor-widget:not(.suggest-details-container)',
   '.monaco-editor .find-widget',
   '.monaco-editor .findOptionsWidget',
   '.suggest-widget',
   '.suggest-details-container .suggest-details',
   '.parameter-hints-widget',
   '.monaco-hover',
-  '.monaco-editor .rename-box',
+  '.monaco-editor.rename-box',
   '.peekview-widget',
   '.monaco-editor .zone-widget .marker-widget',
   '.monaco-editor .post-edit-widget',
@@ -25,7 +21,31 @@ export const MONACO_POPUPS = [
   '.quick-input-widget',
 ].join(', ');
 const MONACO_SURFACES = `${MONACO_POPUPS}, .monaco-editor .diff-hidden-lines > .center`;
-const POPUPS = `.notif, .ant-notification-notice, .ant-message-notice-content, .app--mobile .sidebar, .editor-scroll-edges, .note-legend, .note-mark-color-panel, .knowledge-tree__header, .footer__dropdown, .sort-dropdown, .search-dropdown__panel, .search-dropdown__scope-menu, .titlebar__search .ant-select-dropdown, .ant-popover-inner, .ant-select-dropdown, .ant-dropdown-menu, .ant-picker-panel-container, .ft, .ft__heading-panel, .ft__table-panel, .ft__color-panel, .monaco-color-popover, .moki-color-picker__popover, .moki-color-picker__hud, .ant-modal-content, .editor-content__run, .monaco-context-menu, .moki-tree__chevron, .task-panel, .milkdown-media-tools, .milkdown-media-preview-editor, .ant-tooltip-inner, .ant-tooltip-arrow, .md-preview__task-checkbox, .preview-wallpaper, .moki-math-completion, .moki-math-preview--inline, .moki-math-preview__arrow, .language-picker .list-wrapper, .snapshot-modal, ${MONACO_SURFACES}`;
+// Discover the surface once for both the shared wallpaper and its coordinates.
+// Standard floating controls need no component CSS. Use data-moki-surface for
+// an unlabelled custom portal. Nested lists inherit the containing surface.
+const PANELS = [
+  '[data-moki-surface]', 'dialog', '[popover]', '.cm-tooltip:not(.cm-completionInfo)',
+  '.ant-notification-notice', '.ant-message-notice-content', '.ant-popover-inner',
+  '.ant-select-dropdown', '.ant-dropdown-menu', '.ant-picker-panel-container',
+  '.ant-modal-content', '.ant-tooltip-inner',
+  '.notif', '.note-mark-color-panel', '.knowledge-tree__header', '.footer__dropdown',
+  '.sort-dropdown', '.search-dropdown__panel', '.search-dropdown__scope-menu',
+  '.ft', '.ft__heading-panel', '.ft__table-panel', '.ft__color-panel',
+  '.monaco-color-popover', '.moki-color-picker__popover', '.moki-color-picker__hud',
+  '.editor-content__run', '.monaco-context-menu', '.task-panel', '.milkdown-media-tools',
+  '.milkdown-media-preview-editor', '.md-preview__task-checkbox',
+  '.language-picker .list-wrapper', '.snapshot-modal', MONACO_SURFACES,
+].join(', ');
+const ROLES = ['menu', 'listbox', 'dialog', 'alertdialog', 'tooltip']
+  .map(role => '[role="' + role + '"]').join(', ');
+const CONTROLS = PANELS + ', ' + ROLES;
+// Arrows, scaled previews and masks paint on a pseudo-element or a scaled layer.
+const POSITION_ONLY = [
+  '.app--mobile .sidebar', '.editor-scroll-edges', '.note-legend',
+  '.ant-tooltip-arrow', '.preview-wallpaper', '.moki-math-preview--inline', '.moki-math-preview__arrow',
+].join(', ');
+const POPUPS = CONTROLS + ', ' + POSITION_ONLY;
 const POSITIONERS =
   '.ant-dropdown, .ant-picker-dropdown, .ant-popover, .ant-tooltip, .diff-hidden-lines-widget, .moki-math-completion-anchor, .language-picker';
 
@@ -36,19 +56,37 @@ function findSurfaces(node, selector) {
   return matches;
 }
 
-function trackMonacoSurfaces() {
+function markSurface(surface) {
+  if (surface.matches(POSITION_ONLY)) return true;
+  const automatic = !surface.matches(PANELS);
+  if (automatic) {
+    // Ignore inline listboxes, ARIA mirrors and the outer Ant dialog wrapper.
+    if (surface.matches('.ant-modal') || surface.closest('.cm-editor .cm-content, .monaco-list')
+      || !['absolute', 'fixed'].includes(getComputedStyle(surface).position)
+      || surface.parentElement?.closest(PANELS + ', [data-moki-popup-surface]')) return false;
+  }
+  surface.setAttribute('data-moki-popup-surface', automatic ? 'auto' : '');
+  if (surface.matches(MONACO_SURFACES)) surface.classList.add('moki-monaco-surface');
+  return true;
+}
+
+function unmarkSurface(surface) {
+  surface.removeAttribute('data-moki-popup-surface');
+  surface.classList.remove('moki-monaco-surface');
+}
+
+function trackPlainSurfaces() {
   const surfaces = new Set();
   const discover = (node) => {
-    for (const surface of findSurfaces(node, MONACO_SURFACES)) {
-      surface.classList.add('moki-monaco-surface');
-      surfaces.add(surface);
+    for (const surface of findSurfaces(node, CONTROLS)) {
+      if (markSurface(surface)) surfaces.add(surface);
     }
   };
   const observer = new MutationObserver((records) => {
     for (const record of records) record.addedNodes.forEach(discover);
     for (const surface of surfaces) {
       if (!surface.isConnected) {
-        surface.classList.remove('moki-monaco-surface');
+        unmarkSurface(surface);
         surfaces.delete(surface);
       }
     }
@@ -57,7 +95,7 @@ function trackMonacoSurfaces() {
   discover(document.body);
   return () => {
     observer.disconnect();
-    for (const surface of surfaces) surface.classList.remove('moki-monaco-surface');
+    for (const surface of surfaces) unmarkSurface(surface);
   };
 }
 
@@ -66,7 +104,7 @@ function trackMonacoSurfaces() {
 // containers, where background-attachment: fixed uses a different origin.
 export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSelector = '.app' }) {
   useLayoutEffect(() => {
-    if (!enabled || !imageUrl) return trackMonacoSurfaces();
+    if (!enabled || !imageUrl) return trackPlainSurfaces();
     const root = document.documentElement;
     const workspace = document.querySelector(workspaceSelector);
     if (!workspace) return undefined;
@@ -170,9 +208,8 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
     const discover = (node) => {
       const matches = findSurfaces(node, POPUPS);
       for (const popup of matches) {
-        if (!popups.has(popup)) {
+        if (!popups.has(popup) && markSurface(popup)) {
           popups.add(popup);
-          if (popup.matches(MONACO_SURFACES)) popup.classList.add('moki-monaco-surface');
           resize.observe(popup);
           if (popup.matches('.note-legend') && popup.parentElement) {
             resize.observe(popup.parentElement);
@@ -206,6 +243,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
       for (const popup of popups) {
         if (popup.isConnected) continue;
         popups.delete(popup);
+        unmarkSurface(popup);
         resize.unobserve(popup);
         const row = taskRows.get(popup);
         if (row) {
@@ -269,7 +307,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
       for (const popup of popups) {
         popup.style.removeProperty('--moki-popup-x');
         popup.style.removeProperty('--moki-popup-y');
-        popup.classList.remove('moki-monaco-surface');
+        unmarkSurface(popup);
       }
     };
   }, [enabled, imageUrl, workspaceSelector]);

@@ -1,4 +1,3 @@
-@use '../../assets/styles/background-popup';
 
 $checkerboard: repeating-conic-gradient(
     color-mix(in srgb, var(--text) 16%, transparent) 0 25%,
@@ -342,11 +341,4 @@ $checkerboard: repeating-conic-gradient(
 .moki-color-picker__hud-hint {
   color: var(--text-sec);
   font-size: 12px;
-}
-
-:root body {
-  .moki-color-picker__popover,
-  .moki-color-picker__hud {
-    @include background-popup.surface;
-  }
 }

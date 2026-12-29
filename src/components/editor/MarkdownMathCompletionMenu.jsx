@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import FloatingSurface from '../ui/FloatingSurface';
 import { useTranslation } from 'react-i18next';
 import { mathSymbolSnippets } from './milkdownMathSymbols';
 
@@ -101,7 +102,7 @@ export default function MarkdownMathCompletionMenu({ request, onClose }) {
   if (!visible) return null;
   return createPortal(
     <div ref={anchorRef} className="moki-math-completion-anchor" style={{ position: 'fixed', zIndex: 1050, visibility: 'hidden' }}>
-      <div className="moki-math-completion" role="listbox" aria-label={t('editor.mathCompletionMenu')} ref={listRef}>
+      <FloatingSurface className="moki-math-completion" role="listbox" aria-label={t('editor.mathCompletionMenu')} ref={listRef}>
         {items.map(([symbol, snippet], index) => (
           <div
             key={snippet}
@@ -117,7 +118,7 @@ export default function MarkdownMathCompletionMenu({ request, onClose }) {
             <span className="moki-math-completion__code">{snippet}</span>
           </div>
         ))}
-      </div>
+      </FloatingSurface>
     </div>,
     document.body,
   );
