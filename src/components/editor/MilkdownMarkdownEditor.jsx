@@ -1103,7 +1103,7 @@ function isInteractiveToolbarTarget(target) {
   return (
     target instanceof Element &&
     !!target.closest(
-      '.tools, .language-button, .preview-toggle-button, .language-picker, .lang-tag, .md-code-execution',
+        '.tools, .language-button, .preview-toggle-button, .language-picker, .lang-tag, .md-code-execution, .mermaid-diagnostic',
     )
   );
 }
@@ -1278,6 +1278,24 @@ function isNonEditablePreviewTarget(target) {
         ].join(', '),
       ))
   );
+}
+
+function locateMermaidError(element, { source, line, column, length }) {
+  const block = element.closest('.milkdown-code-block');
+  if (!block) return;
+  if (block.querySelector('.codemirror-host.hidden')) {
+    block.querySelector('.preview-toggle-button')?.click();
+  }
+  requestAnimationFrame(() => {
+    const host = block.querySelector('.codemirror-host:not(.hidden) .cm-editor');
+    const cm = host && CodeMirrorView.findFromDOM(host);
+    if (!cm || cm.state.doc.toString() !== source || line > cm.state.doc.lines) return;
+    const row = cm.state.doc.line(line);
+    const anchor = Math.min(row.to, row.from + (column ?? 1) - 1);
+    const head = column ? Math.min(row.to, anchor + (length ?? 1)) : row.to;
+    cm.dispatch({ selection: { anchor, head }, scrollIntoView: true });
+    cm.focus();
+  });
 }
 
 /**
@@ -2683,7 +2701,10 @@ function MilkdownInner(
       {inlinePreviews.map((entry) =>
         createPortal(
           entry.mermaid ? (
-            <MermaidRenderer code={entry.source} />
+            <MermaidRenderer
+              code={entry.source}
+              onLocate={readOnly ? undefined : diagnostic => locateMermaidError(entry.element, diagnostic)}
+            />
           ) : (
             <MarkdownTreeBlock source={entry.source} filePath={documentPath} onJump={jumpToCode} />
           ),

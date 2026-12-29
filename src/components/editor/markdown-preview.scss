@@ -290,25 +290,7 @@
 
   // 链接：常态无下划线，hover 时从中线向两侧展开 1px 下划线。
   a {
-    position: relative;
-    color: var(--accent);
-    text-decoration: none;
-
-    &::before {
-      content: '';
-      position: absolute;
-      bottom: -2px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 0;
-      height: 1px;
-      background-color: var(--accent);
-      transition: width var(--md-duration) var(--md-ease);
-    }
-
-    &:is(:hover, :focus-visible, [data-footnote-jump='reference'])::before {
-      width: 100%;
-    }
+    @include markdown.link;
 
     // 脚注引用与回引是点击驱动的装饰链接，不需要浏览器默认 focus 蓝框。
     &:focus-visible {
@@ -1143,6 +1125,7 @@
       margin: 0;
       padding: 0;
       border: 0;
+      border-radius: 0;
     }
 
     .tools {

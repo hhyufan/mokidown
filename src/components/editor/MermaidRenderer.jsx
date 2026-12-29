@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Alert } from 'antd';
+import MermaidDiagnostic from './MermaidDiagnostic';
+import { describeMermaidFailure } from '@/services/mermaidLanguage/editor';
 import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
 import { renderMermaid } from '@utils/renderMermaid';
@@ -11,8 +11,7 @@ import './mermaid-renderer.scss';
  * 负责接收 Markdown 中提取出的 Mermaid 源码，并根据当前明暗主题异步生成 SVG 预览；
  * 当渲染失败时，改为展示本地化错误提示，避免预览区域直接空白。
  */
-function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, eager = false, settingsPreview = false, surfaceRef }) {
-  const { t } = useTranslation();
+function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, eager = false, settingsPreview = false, surfaceRef }) {
   const { drawingStyle, palette, fallbackTheme, backdrop } = useConfigStore((state) => state.mermaid);
   const dark = useThemeStore((state) => isDark ?? state.theme === 'dark');
   const ref = useRef(null);
@@ -93,25 +92,22 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, eager = fa
         });
         if (!cancelled) { setResult(rendered); setError(null); }
       } catch (err) {
-        // 将底层渲染异常转换为可读提示，供预览区域直接展示。
-        if (!cancelled) { setError(err.message || t('preview.mermaidError')); setResult(null); }
+        if (cancelled) return;
+        const diagnostic = await describeMermaidFailure(code, err);
+        if (cancelled) return;
+        setError(diagnostic);
+        setResult(null);
       }
     })();
 
     // 异步渲染未完成时组件可能已卸载，用标记避免后续状态回写。
     return () => { cancelled = true; };
-  }, [code, dark, drawingStyle, engine, fallbackTheme, palette, settingsPreview, t, visible]);
+  }, [code, dark, drawingStyle, engine, fallbackTheme, palette, settingsPreview, visible]);
 
-  if (error) {
+  if (code && error) {
     return (
       <div ref={ref} className="md-preview__mermaid md-preview__mermaid--error">
-        <Alert
-          type="error"
-          showIcon
-          message={t('preview.mermaidErrorTitle')}
-          description={error}
-          style={{ background: 'transparent', border: 'none', padding: 0 }}
-        />
+        <MermaidDiagnostic diagnostic={error} dark={dark} onLocate={onLocate} />
       </div>
     );
   }

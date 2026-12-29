@@ -1,3 +1,6 @@
+@use '../../assets/styles/inline-code' as inline;
+@use '../../assets/styles/markdown-block-style' as markdown;
+
 [data-mermaid-backdrop] {
   --mermaid-grid-ink: color-mix(in srgb, var(--mermaid-ink, var(--text)) 22%, transparent);
 
@@ -33,10 +36,89 @@
 
   &--error {
     text-align: left;
-    color: var(--error);
-    font-size: 13px;
-    font-family: var(--font-editor);
-    white-space: pre-wrap;
+    white-space: normal;
     overflow-wrap: anywhere;
+  }
+}
+
+.mermaid-diagnostic {
+  --diagnostic-ink: color-mix(in srgb, var(--error) 68%, var(--text));
+  --diagnostic-muted: color-mix(in srgb, var(--text-sec) 70%, var(--text));
+  --diagnostic-inset: clamp(10px, 1.1em, 18px);
+  color: var(--text);
+  font: 13px/1.6 var(--font-app);
+  font-size: calc(13px * var(--mermaid-zoom, 1));
+  text-align: start;
+  user-select: text;
+
+  > [role='alert'] { padding: .22em 0 .72em; }
+  &__heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .2em .5em;
+    color: var(--diagnostic-ink);
+    font-weight: 600;
+    font-size: 1.05em;
+    > svg { flex: none; }
+  }
+
+  &__position {
+    margin-inline-start: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: 500 .89em/1.65 var(--font-app);
+    font-variant-numeric: tabular-nums;
+    color: var(--diagnostic-muted);
+  }
+  button.mermaid-diagnostic__position {
+    @include markdown.link;
+    cursor: pointer;
+    &:focus-visible { outline: none; }
+  }
+  &__reason { margin-top: .35em; line-height: 1.8; }
+  &__literal {
+    @include inline.inline-code;
+    white-space: break-spaces;
+    box-decoration-break: clone;
+  }
+
+  &__excerpt {
+    border-top: 1px solid var(--border-light);
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    font: 1.04em/1.85 var(--font-editor);
+    tab-size: 2;
+  }
+  &__lines {
+    display: grid;
+    grid-template-columns: minmax(3.5ch, auto) 1fr;
+    width: max-content;
+    min-width: 100%;
+    padding-top: .6em;
+  }
+  &__row {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    padding-inline-end: var(--diagnostic-inset);
+    &[data-error-line] {
+      background-color: color-mix(in srgb, var(--error) 9%, transparent);
+      .mermaid-diagnostic__number { color: var(--diagnostic-ink); font-weight: 600; }
+    }
+  }
+  &__number {
+    color: var(--diagnostic-muted);
+    text-align: right;
+    padding-inline: .5em 1.1em;
+    user-select: none;
+  }
+  &__code { white-space: pre; }
+  &__mark {
+    text-decoration: underline wavy var(--diagnostic-ink) 1px;
+    text-decoration-skip-ink: none;
+    text-underline-offset: .24em;
+    &:empty::after { content: '\00a0'; }
   }
 }

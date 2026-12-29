@@ -6,6 +6,7 @@ import { completeSpecial } from './special';
 import { completeZenUml, highlightZenUml } from './zenuml';
 
 export { inlineMarkdown, mermaidFences } from '@mermaid-js/language-service';
+export { parseMermaidDiagnostic } from './diagnostic';
 
 const service = createLanguageService();
 

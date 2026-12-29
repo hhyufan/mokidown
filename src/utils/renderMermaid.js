@@ -65,7 +65,11 @@ async function prepareAgentflow(source, start) {
   const body = source.slice(start);
   const { ast, model, diagnostics } = parseAgentflow(body);
   const error = diagnostics.find((entry) => entry.severity === 'error');
-  if (error) throw new Error(error.message);
+  if (error) {
+    const failure = new Error(error.message);
+    if (error.range) failure.range = { start: start + error.range.start, end: start + error.range.end };
+    throw failure;
+  }
 
   const vertices = new Map(model.vertices.map((node) => [node.id, node]));
   const edits = [];
@@ -271,7 +275,10 @@ async function prepareFlowchart(source) {
   const type = detectFlowchart(source);
   if (!type) return undefined;
   if (type !== 'flowchart-v2') return null;
-  const { ast, model } = parseFlowchart(source);
+  const { ast, model, diagnostics } = parseFlowchart(source);
+  // A recovered AST can merge two consecutive nodes into one multiline label.
+  // Give the original text to Mermaid before applying any drawing edits.
+  if (diagnostics.some(({ severity }) => severity === 'error')) return null;
   // Agentic applies assigned classes but ignores Mermaid's implicit default class.
   if (model.classes.some(({ id }) => id === 'default')) return null;
   const styled = new Set();

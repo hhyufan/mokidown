@@ -1,3 +1,27 @@
+// Shared by Markdown links and actions that jump to a source location.
+@mixin link {
+  position: relative;
+  color: var(--accent);
+  text-decoration: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    bottom: -2px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 1px;
+    background-color: var(--accent);
+    transition: width var(--md-duration, .2s) var(--md-ease, cubic-bezier(.65, .05, .36, 1));
+    @media (prefers-reduced-motion: reduce) { transition: none; }
+  }
+
+  &:is(:hover, :focus-visible, [data-footnote-jump='reference'])::before {
+    width: 100%;
+  }
+}
+
 @mixin headings {
   --md-heading-marker-gap: 6px;
   --md-hash: #f56c6c;

@@ -7,6 +7,6 @@
   margin: 0 var(--moki-inline-code-margin-x);
   padding: 2px var(--moki-inline-code-padding-x);
   border-radius: var(--md-radius-sm, 4px);
-  background: var(--md-tint-soft);
+  background: var(--md-tint-soft, color-mix(in srgb, var(--accent) 15%, transparent));
   color: inherit;
 }
