@@ -7,7 +7,9 @@ import { prepareMonacoRuntime } from '@utils/monacoRuntimeBoot';
 import { buildMonacoFontFamily, watchMonacoFonts } from '@utils/monacoFonts';
 import { installIndentRainbow } from '@utils/monacoIndentRainbow';
 import { attachMonacoColorDecorations } from '@components/editor/monacoColorDecorations';
+import { bindMonacoDiffFolds } from '@components/editor/monacoDiffFolds';
 import useComparisonTypography from '@hooks/useComparisonTypography';
+import '@components/editor/monaco-editor.scss';
 
 function countLines(content = '') {
   if (!content) return 1;
@@ -158,6 +160,7 @@ export default function MonacoConflictDiff({
         { interactive: false },
       );
       rainbowDisposersRef.current = [
+        bindMonacoDiffFolds(containerRef.current),
         installIndentRainbow(diffEditor.getOriginalEditor(), monaco),
         installIndentRainbow(diffEditor.getModifiedEditor(), monaco),
         watchMonacoFonts(monaco),

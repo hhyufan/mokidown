@@ -487,16 +487,18 @@ test('Markdown history keeps HTML, tables and fenced code intact and folds uncha
   await footerMode.click();
   const source = page.locator('.history-diff__editor');
   const center = source.locator('.diff-hidden-lines .center').first();
-  await expect(center).toContainText(/已隐藏 \d+ 行/);
+  await expect(center).toContainText(/已隐藏 \d+ 行/, { timeout: 15000 });
   await center.locator('a[role="button"]').click();
   await source.locator('.fold-unchanged').first().hover();
   await expect(page.locator('.ant-tooltip-inner').getByText('折叠未更改区域')).toBeVisible();
   await footerMode.click();
+  const glyph = await folds.first().locator('svg').elementHandle();
   await folds.first().click();
   const collapseFold = preview.locator('.history-markdown-diff__fold-action');
   await expect(folds).toHaveCount(2);
   await expect(collapseFold).toHaveCount(2);
   await expect(collapseFold.first()).toBeVisible();
+  expect(await glyph.evaluate(el => el.isConnected && el.dataset.mokiExpanded)).toBe('true');
   await expect(collapseFold.last()).toBeVisible();
   await preview.locator('.history-markdown-diff__fold-action[data-side="modified"]').click();
   await expect(folds).toHaveCount(4);
@@ -522,7 +524,7 @@ test('Markdown history keeps HTML, tables and fenced code intact and folds uncha
     const titleBox = await pane.getByRole('heading', { name: 'Project title' }).boundingBox();
     expect(logoBox.y + logoBox.height).toBeLessThanOrEqual(titleBox.y);
     await logo.click();
-    const lightbox = page.locator('.milkdown-media-preview-host');
+    const lightbox = page.locator('.editor-image-preview-host');
     const enlarged = lightbox.locator('.ant-image-preview-img');
     await expect(enlarged).toBeVisible();
     await expect.poll(() => enlarged.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);

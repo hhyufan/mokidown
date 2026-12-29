@@ -41,6 +41,7 @@ import MilkdownTooltips from '@components/editor/MilkdownTooltips';
 import MonacoContextMenu from '@components/editor/MonacoContextMenu';
 import { monacoEditingCommands, pasteMonacoClipboard } from '@components/editor/monacoImagePaste';
 import { bindMonacoBase64Folds } from '@components/editor/monacoBase64Folds';
+import { bindMonacoDiffFolds } from '@components/editor/monacoDiffFolds';
 import { attachMonacoColorDecorations } from '@components/editor/monacoColorDecorations';
 import MonacoColorPopover from '@components/editor/MonacoColorPopover';
 import '@components/editor/monaco-editor.scss';
@@ -226,6 +227,7 @@ function MonacoHistoryDiff({
           },
         });
         diffRef.current = diff;
+        listeners.push({ dispose: bindMonacoDiffFolds(containerRef.current) });
         const originalModel = monaco.editor.createModel(props.original, props.language);
         originalModelRef.current = originalModel;
         const modifiedModel = monaco.editor.createModel(props.modified, props.language);

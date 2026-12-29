@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from 'antd';
+import ChevronIcon from '@components/ui/ChevronIcon';
 import MarkdownComparisonEditor from './MarkdownComparisonEditor';
 import { useMarkdownComparisonAlignment } from './useMarkdownComparisonAlignment';
 
@@ -236,54 +237,35 @@ export default function MarkdownHistoryDiff({
     >
       <div className="history-markdown-draft__layout">
         {visible.map((row) => {
-          if (row.fold) {
-            const action = t('history.expandHiddenLines', { count: row.count });
-            return (
-              <div
-                className="history-markdown-diff__row"
-                key={row.key}
-                data-history-row={row.key}
-                data-fold
-              >
-                {comparisonSides.map((side) => (
-                  <button
-                    key={side}
-                    className="history-markdown-diff__fold"
-                    type="button"
-                    aria-label={action}
-                    aria-expanded={false}
-                    onClick={() => onToggleFold(row, true)}
-                  >
-                    <span className="codicon codicon-unfold" aria-hidden="true" />
-                    <span>{t('history.hiddenLines', { count: row.count })}</span>
-                  </button>
-                ))}
-              </div>
-            );
-          }
+          // Keep the same SVG and focus when a fold becomes its first visible line.
+          const fold = row.fold ? row : row.expandedFold;
           return (
             <div
               className="history-markdown-diff__row"
-              key={row.key}
+              key={fold?.key ?? row.key}
               data-history-row={row.key}
+              data-fold={row.fold || undefined}
               data-changed={row.changed || undefined}
             >
-              {row.expandedFold &&
+              {fold &&
                 comparisonSides.map((side) => (
                   <Tooltip
                     key={side}
-                    title={t('history.foldUnchangedRegion')}
+                    title={row.fold ? null : t('history.foldUnchangedRegion')}
                     mouseEnterDelay={0.3}
                   >
                     <button
                       type="button"
-                      className="history-markdown-diff__fold-action"
+                      className={row.fold ? 'history-markdown-diff__fold' : 'history-markdown-diff__fold-action'}
                       data-side={side}
-                      aria-label={t('history.foldUnchangedRegion')}
-                      aria-expanded={true}
-                      onClick={() => onToggleFold(row.expandedFold, false)}
+                      aria-label={row.fold
+                        ? t('history.expandHiddenLines', { count: row.count })
+                        : t('history.foldUnchangedRegion')}
+                      aria-expanded={!row.fold}
+                      onClick={() => onToggleFold(fold, Boolean(row.fold))}
                     >
-                      <span className="codicon codicon-fold" aria-hidden="true" />
+                      <ChevronIcon expanded={!row.fold} />
+                      {row.fold && <span>{t('history.hiddenLines', { count: row.count })}</span>}
                     </button>
                   </Tooltip>
                 ))}
@@ -293,7 +275,7 @@ export default function MarkdownHistoryDiff({
                   <DiffCell side="modified" row={row} />
                 </>
               )}
-              {onRevert && ['left', 'right'].map((direction) => {
+              {!row.fold && onRevert && ['left', 'right'].map((direction) => {
                 const actions = row.hunks.filter((hunk) => hunk.direction === direction);
                 const side = direction === 'right' ? 'original' : 'modified';
                 const label = t(

@@ -37,37 +37,34 @@
       position: absolute;
       inset-inline-start: 0;
       inset-block-start: 50%;
+      translate: 0 -50%;
       width: 0.85em;
       height: 0.85em;
-      background: currentColor;
-      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Cpath d='M704 514.368a52.864 52.864 0 0 1-15.808 37.888L415.872 819.2a55.296 55.296 0 0 1-73.984-2.752 52.608 52.608 0 0 1-2.816-76.512l233.6-228.928-233.6-228.992a52.736 52.736 0 0 1 2.816-76.512 55.296 55.296 0 0 1 73.984-2.816l272.32 266.88c9.92 9.792 15.616 23.04 15.808 36.8z'/%3E%3C/svg%3E") center / contain no-repeat;
-      transform: translateY(-50%) rotate(90deg);
+    }
+  }
+
+  .monaco-tl-twistie.codicon-tree-item-expanded,
+  .diff-hidden-lines .codicon-unfold,
+  .fold-unchanged.codicon-fold,
+  .moki-base64-toggle {
+    &::before {
+      @include fold.arrow;
       content: '';
+      background-color: currentColor;
+      opacity: 1;
     }
-
-    &.moki-base64-collapsed::before {
-      transform: translateY(-50%);
-    }
-
-    @media (prefers-reduced-motion: no-preference) {
-      &.moki-base64-rotating::before {
-        animation: moki-base64-open 160ms ease;
-      }
-
-      &.moki-base64-rotating.moki-base64-collapsed::before {
-        animation: moki-base64-close 160ms ease;
-      }
+    &.codicon::before {
+      display: block;
+      flex: none;
+      width: 16px;
+      height: 16px;
     }
   }
 
-  @keyframes moki-base64-open {
-    from { transform: translateY(-50%); }
-    to { transform: translateY(-50%) rotate(90deg); }
-  }
-
-  @keyframes moki-base64-close {
-    from { transform: translateY(-50%) rotate(90deg); }
-    to { transform: translateY(-50%); }
+  .monaco-tl-twistie.codicon-tree-item-expanded.collapsed::before,
+  .diff-hidden-lines .codicon-unfold::before,
+  .moki-base64-toggle.moki-base64-collapsed::before {
+    transform: rotate(-90deg);
   }
 
   .margin-view-overlays :is(.moki-fold-hovered, .moki-fold-rotating) {
@@ -107,16 +104,22 @@
     transform: rotate(-90deg);
   }
 
+  // Monaco replaces line nodes when a fold changes, so a transition on
+  // the previous glyph cannot run. Animate only the lines it marks.
   @media (prefers-reduced-motion: no-preference) {
+    .fold-unchanged.moki-diff-rotating::before,
+    .moki-base64-toggle.moki-base64-rotating::before,
     .margin-view-overlays
       :has(> .moki-fold-rotating)
       > :is(.codicon-folding-expanded, .codicon-folding-manual-expanded)::before {
-      animation: moki-fold-expand 160ms cubic-bezier(.2,.7,.3,1);
+      animation: moki-fold-expand fold.$duration fold.$easing;
     }
+    .codicon-unfold.moki-diff-rotating::before,
+    .moki-base64-toggle.moki-base64-rotating.moki-base64-collapsed::before,
     .margin-view-overlays
       :has(> .moki-fold-rotating)
       > :is(.codicon-folding-collapsed, .codicon-folding-manual-collapsed)::before {
-      animation: moki-fold-collapse 160ms cubic-bezier(.2,.7,.3,1);
+      animation: moki-fold-collapse fold.$duration fold.$easing;
     }
   }
 

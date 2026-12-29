@@ -783,7 +783,7 @@
     border: 0;
     text-align: start;
     white-space: nowrap;
-    .codicon {
+    svg[data-moki-expanded] {
       color: var(--accent);
       justify-self: center;
     }
