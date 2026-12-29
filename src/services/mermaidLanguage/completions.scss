@@ -1,0 +1,86 @@
+// CodeMirror mounts this outside the editor to escape clipped code blocks.
+// Keep all colors on the popup itself, including the documentation surface.
+.cm-tooltip.cm-tooltip-autocomplete.moki-mermaid-completions {
+  z-index: 1050;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(316px, calc(100vw - 20px));
+  overflow: hidden;
+  color: var(--text);
+  background-color: var(--moki-panel-base, var(--moki-widget-bg));
+  border: 1px solid var(--moki-widget-edge);
+  border-radius: var(--moki-widget-radius);
+  box-shadow: var(--shadow);
+  font: 13px/1.5 var(--font-app);
+
+  > ul {
+    box-sizing: border-box;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+    height: auto;
+    max-height: min(220px, 36vh);
+    padding: 4px;
+    font: inherit;
+    overscroll-behavior: contain;
+
+    > li {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 5px 8px;
+      color: var(--text);
+      line-height: 20px;
+      &:hover { background: var(--hover); }
+      &[aria-selected='true'] {
+        border-radius: 5px;
+        background: var(--moki-widget-selected);
+        color: var(--moki-widget-ink);
+      }
+    }
+  }
+
+  .cm-completionLabel, .cm-completionDetail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .cm-completionLabel { font-family: var(--font-editor); }
+  .cm-completionDetail {
+    max-width: 45%;
+    margin-left: auto;
+    font-size: 11px;
+    font-style: normal;
+    color: var(--moki-widget-muted);
+  }
+  .mermaid-completion-icon {
+    flex: 0 0 19px;
+    text-align: center;
+    color: color-mix(in srgb, var(--accent) 76%, var(--text));
+    font: 600 12px/19px var(--font-editor);
+    &[data-kind='keyword'], &[data-kind='class'] { color: #8652b5; }
+    &[data-kind='variable'], &[data-kind='snippet'] { color: #197960; }
+    [data-theme='dark'] & {
+      &[data-kind='keyword'], &[data-kind='class'] { color: #d2b2ee; }
+      &[data-kind='variable'], &[data-kind='snippet'] { color: #89d7c9; }
+    }
+  }
+
+  > .cm-tooltip.cm-completionInfo {
+    position: static;
+    box-sizing: border-box;
+    width: 100%;
+    max-height: min(116px, 20vh);
+    overflow: auto;
+    padding: 8px 12px;
+    background: var(--moki-control-surface);
+    color: var(--moki-widget-muted);
+    border: 0;
+    border-top: 1px solid var(--moki-widget-edge);
+    font: 12px/1.6 var(--font-app);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    overscroll-behavior: contain;
+    code { font: 12px/1.6 var(--font-editor); color: var(--moki-widget-ink); }
+  }
+}

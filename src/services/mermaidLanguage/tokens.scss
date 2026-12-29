@@ -1,0 +1,29 @@
+@use 'sass:list';
+
+// Match the One Light / One Dark code palette used by Milkdown and Shiki.
+// Scope colors to code spans so theme switches need no tokenization pass.
+$mermaid-colors: (
+  keyword: (#a626a4, #c678dd),
+  operator: (#0184bc, #56b6c2),
+  punctuation: (#54616f, #abb2bf),
+  string: (#327d31, #98c379),
+  number: (#986801, #d19a66),
+  value: (#986801, #d19a66),
+  enumMember: (#986801, #d19a66),
+  comment: (#737782, #828997),
+  variable: (#bd4139, #e06c75),
+  node: (#bd4139, #e06c75),
+  function: (#3266c9, #61afef),
+  property: (#3266c9, #61afef),
+  macro: (#3266c9, #61afef),
+  type: (#966906, #e5c07b),
+  class: (#966906, #e5c07b),
+  subgraph: (#966906, #e5c07b),
+);
+
+@each $name, $colors in $mermaid-colors {
+  :is(.cm-editor, .monaco-editor) .mermaid-token-#{$name} {
+    color: list.nth($colors, 1);
+    [data-theme='dark'] & { color: list.nth($colors, 2); }
+  }
+}

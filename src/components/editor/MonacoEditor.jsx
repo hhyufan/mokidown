@@ -56,6 +56,7 @@ import { useResponsiveLayout } from '@hooks/useResponsiveLayout';
 import { getResolvedHotkeys } from '@hooks/useHotkeys';
 import { configureMonacoHotkeys, disposeMonacoHotkeys } from '@/services/monacoHotkeys';
 import { bindMonacoMarkdownPairs } from './monacoMarkdownPairs';
+import { bindMermaidMonaco } from './mermaidMonaco';
 import MarkdownCodeLanguageMenu from './MarkdownCodeLanguageMenu';
 import './monaco-editor.scss';
 import { markdownFoldingRanges, sourceImageAt } from './markdownSections';
@@ -1111,6 +1112,10 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   useEffect(() => {
     if (!editorInstance) return;
     return bindMonacoMarkdownPairs(monaco, editorInstance, setCodeLanguageMenu);
+  }, [editorInstance]);
+
+  useEffect(() => {
+    if (editorInstance) return bindMermaidMonaco(monaco, editorInstance);
   }, [editorInstance]);
 
   useEffect(() => {

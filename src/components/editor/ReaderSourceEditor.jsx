@@ -4,6 +4,7 @@ import '@/monaco-worker';
 import { getFileLanguage } from '@utils/fileLanguage';
 import { initMonacoShiki, getMonacoThemeName } from '@utils/monacoShiki';
 import { installIndentRainbow } from '@utils/monacoIndentRainbow';
+import { bindMermaidMonaco } from './mermaidMonaco';
 import './monaco-editor.scss';
 
 /** One read-only model per reader, independent of tabs, plugins and editor buffers. */
@@ -43,6 +44,7 @@ export default function ReaderSourceEditor({
   useEffect(() => {
     let cancelled = false;
     let stopIndentRainbow = null;
+    let stopMermaid;
     let editor;
     let model;
     let cursor;
@@ -69,6 +71,9 @@ export default function ReaderSourceEditor({
         });
         instance.current = editor;
         stopIndentRainbow = installIndentRainbow(editor, monaco);
+        if (language === 'markdown' || language === 'mermaid') {
+          stopMermaid = bindMermaidMonaco(monaco, editor, true);
+        }
         cursor = editor.onDidChangeCursorPosition(({ position }) => {
           latest.current.onPositionChange(position);
         });
@@ -88,6 +93,7 @@ export default function ReaderSourceEditor({
       instance.current = null;
       cursor?.dispose();
       stopIndentRainbow?.();
+      stopMermaid?.();
       editor?.dispose();
       model?.dispose();
     };

@@ -108,6 +108,7 @@ import {
   syntaxHighlighting,
 } from '@codemirror/language';
 import { EditorView as CodeMirrorView } from '@codemirror/view';
+import { mermaidCodeLanguage } from './mermaidCodeMirror';
 import { tags } from '@lezer/highlight';
 import katex from 'katex';
 import remarkMath from 'remark-math';
@@ -1031,6 +1032,7 @@ function languageDescription(name, alias, parser) {
 }
 
 const codeLanguages = [
+  mermaidCodeLanguage,
   languageDescription('JavaScript', ['js', 'javascript', 'jsx'], javascript),
   languageDescription('TypeScript', ['ts', 'typescript', 'tsx'], typescript),
   languageDescription('JSON', ['json'], json),

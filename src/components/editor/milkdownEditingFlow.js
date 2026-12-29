@@ -4,6 +4,7 @@ import { closeHistory, redo, undo } from '@milkdown/kit/prose/history';
 import { Fragment } from '@milkdown/kit/prose/model';
 import { liftListItem } from '@milkdown/kit/prose/schema-list';
 import { EditorView as CodeMirrorView } from '@codemirror/view';
+import { completionStatus } from '@codemirror/autocomplete';
 import { $prose } from '@milkdown/kit/utils';
 import { isImeComposing } from '@utils/keyboard';
 import { matchesHotkey } from '@hooks/useHotkeys';
@@ -380,7 +381,7 @@ export function handleMilkdownBlockKeyDown(view, event) {
   const exitDirection = exitBlock === 'markdownExitBlockAbove' ? -1 : 1;
   if (cmDOM) {
     const cm = CodeMirrorView.findFromDOM(cmDOM);
-    if (!cm || !cm.state.selection.main.empty) return false;
+    if (!cm || !cm.state.selection.main.empty || completionStatus(cm.state) === 'active') return false;
     const codeDOM = cmDOM.closest('.milkdown-code-block');
     block = enclosingBlock(view.state.doc.resolve(view.posAtDOM(codeDOM, 0)));
     if (!block) return false;
