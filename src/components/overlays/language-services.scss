@@ -168,11 +168,8 @@
   &__status.is-enabled i {
     background: var(--success);
   }
-  &__status.is-error {
-    color: var(--error);
-  }
-  &__status.is-error i {
-    background: var(--error);
+  &__status[data-severity] i {
+    background: var(--plugin-feedback);
   }
   &__card-bottom {
     display: flex;
@@ -200,8 +197,7 @@
     color: var(--accent);
     font-size: 11px;
   }
-  &__notice,
-  &__error {
+  &__notice {
     padding: 9px 10px;
     border-radius: var(--radius-sm);
     font-size: 11px;
@@ -210,10 +206,6 @@
     margin: 8px 0;
     background: var(--bg);
     color: var(--text-sec);
-  }
-  &__error {
-    color: var(--error);
-    background: color-mix(in srgb, var(--error) 5%, var(--surface));
   }
   &__empty {
     text-align: center;
@@ -297,6 +289,24 @@
     line-height: 1.7;
     max-height: 180px;
     overflow-y: auto;
+  }
+  &__status[data-severity],
+  &__notice[data-severity],
+  &__log[data-severity] {
+    --plugin-feedback: var(--error);
+    &[data-severity='warning'] {
+      --plugin-feedback: #e89500;
+    }
+    color: color-mix(in srgb, var(--plugin-feedback) 45%, var(--text));
+  }
+  &__notice[data-severity],
+  &__log[data-severity] {
+    // Keep the tint legible even when the settings surface is translucent.
+    border: 1px solid color-mix(in srgb, var(--plugin-feedback) 45%, transparent);
+    background: color-mix(
+      in srgb, var(--plugin-feedback) 13%,
+      color-mix(in srgb, var(--moki-background-base) 92%, transparent)
+    );
   }
   &__add {
     display: flex;

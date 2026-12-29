@@ -93,3 +93,42 @@ it('downloads a selected service, exposes its details, disables it and uninstall
   await screen.findByRole('button', { name: /Install$/ });
   expect(useLspStore.getState().installed).toEqual([]);
 });
+
+it('shows a busy install as a warning in both views and a failed retry as an error', async () => {
+  render(<LanguageServices />);
+  await waitFor(() => expect(useLspStore.getState().loading).toBe(false));
+  const openPlugin = () => fireEvent.click(screen.getByText('Rust · rust-analyzer'));
+  openPlugin();
+  invoke.mockRejectedValueOnce('Plugin is busy');
+  fireEvent.click(screen.getByRole('button', { name: /Install$/ }));
+  const busy = await screen.findByText('Plugin is busy');
+  expect(busy).toHaveAttribute('data-severity', 'warning');
+  expect(busy).toHaveAttribute('role', 'status');
+  fireEvent.click(screen.getByRole('button', { name: /Back to plugins/ }));
+  expect(screen.getByText('Plugin is busy')).toHaveAttribute('data-severity', 'warning');
+
+  openPlugin();
+  invoke.mockRejectedValueOnce(new Error('Invalid plugin ID'));
+  fireEvent.click(screen.getByRole('button', { name: /Retry installation/ }));
+  const failed = await screen.findByRole('alert');
+  expect(failed).toHaveTextContent('Invalid plugin ID');
+  expect(failed).toHaveAttribute('data-severity', 'error');
+});
+
+it('matches feedback to the displayed message without recoloring progress logs', async () => {
+  const manifest = LANGUAGE_PLUGIN_CATALOG.find((plugin) => plugin.id === 'mde.rust');
+  invoke.mockResolvedValueOnce([{ manifest, enabled: true }]);
+  render(<LanguageServices />);
+  await waitFor(() => expect(useLspStore.getState().loading).toBe(false));
+  fireEvent.click(screen.getByText('Rust · rust-analyzer'));
+  act(() => useLspStore.getState().setStatus(manifest.id, 'error', 'Plugin is busy'));
+  expect(screen.getByText('Connection failed')).toHaveAttribute('data-severity', 'warning');
+  expect(screen.getByText('Plugin is busy')).toHaveAttribute('data-severity', 'warning');
+  act(() => useLspStore.getState().setStatus(manifest.id, 'error', 'Server exited'));
+  expect(screen.getByText('Server exited')).toHaveAttribute('data-severity', 'error');
+  act(() => useLspStore.setState({
+    operations: { [manifest.id]: { phase: 'installing', text: 'Installing package' } },
+  }));
+  expect(screen.getByText('Installing package')).not.toHaveAttribute('data-severity');
+  expect(screen.getByText('Installing package')).toHaveAttribute('role', 'status');
+});

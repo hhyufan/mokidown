@@ -73,6 +73,30 @@ const LANGUAGE_ICONS = {
 // 并排等大（JS 居左、TS 居右），共同代表二者。
 const TS_JS = 'TS_JS';
 
+function feedbackLevel(status, message) {
+  if (status === 'warning' || status === 'busy') return 'warning';
+  if (status !== 'error') return undefined;
+  // The native operation lock currently reports a plain string, without an
+  // error code. Only interpret that response on a failed operation or launch.
+  return message?.trim() === 'Plugin is busy' ? 'warning' : 'error';
+}
+
+function ServiceFeedback({ status, message, log = false }) {
+  if (!message) return null;
+  const level = feedbackLevel(status, message);
+  if (!log && !level) return null;
+  const Tag = log ? 'pre' : 'div';
+  return (
+    <Tag
+      className={log ? 'language-services__log' : 'language-services__notice'}
+      data-severity={level}
+      role={level === 'error' ? 'alert' : 'status'}
+    >
+      {message}
+    </Tag>
+  );
+}
+
 /**
  * 解析插件应使用的图标组件名。
  *
@@ -110,6 +134,8 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
     return text.includes(query.trim().toLowerCase());
   });
   const selected = plugins.find((plugin) => plugin.id === selectedId);
+  const operation = state.operations[selectedId];
+  const connection = state.statuses[selectedId];
   const officialIds = new Set(OFFICIAL_EXTENSIONS.map((entry) => entry.id));
   const extensionCards = [
     ...OFFICIAL_EXTENSIONS.map((descriptor) => ({
@@ -252,7 +278,8 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
     const running = state.statuses[plugin.id];
     return (
       <span
-        className={`language-services__status ${running?.status === 'error' ? 'is-error' : installed.enabled ? 'is-enabled' : ''}`}
+        className={`language-services__status${installed.enabled ? ' is-enabled' : ''}`}
+        data-severity={installed.enabled ? feedbackLevel(running?.status, running?.message) : undefined}
       >
         <i />
         {t(
@@ -286,11 +313,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
       {!desktop && (
         <div className="language-services__notice">{t('languageServices.desktopOnly')}</div>
       )}
-      {(error || state.loadError) && (
-        <div role="alert" className="language-services__error">
-          {error || state.loadError}
-        </div>
-      )}
+      <ServiceFeedback status="error" message={error || state.loadError} />
       {selectedExt ? (
         <div className="language-services__detail">
           <Button
@@ -357,16 +380,10 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                 entry={selectedExt.entry}
                 act={act}
               />
-              {extState.runtimeErrors[selectedExt.descriptor.id] && (
-                <p role="alert">{extState.runtimeErrors[selectedExt.descriptor.id]}</p>
-              )}
+              <ServiceFeedback status="error" message={extState.runtimeErrors[selectedExt.descriptor.id]} />
             </>
           )}
-          {(extState.error || error) && (
-            <p className="language-services__error" role="alert">
-              {extState.error || error}
-            </p>
-          )}
+          <ServiceFeedback status="error" message={extState.error} />
         </div>
       ) : !selected ? (
         <>
@@ -492,11 +509,10 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                   </span>
                   {actions(plugin)}
                 </div>
-                {state.operations[plugin.id]?.phase === 'error' && (
-                  <p className="language-services__error" role="alert">
-                    {state.operations[plugin.id].text}
-                  </p>
-                )}
+                <ServiceFeedback
+                  status={state.operations[plugin.id]?.phase}
+                  message={state.operations[plugin.id]?.text}
+                />
               </article>
             ))}
             {extensionCards.map(({ descriptor, entry, catalogItem }) => (
@@ -636,11 +652,11 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                 </div>
               );
             })}
-          {(state.operations[selected.id]?.text || state.statuses[selected.id]?.message) && (
-            <pre className="language-services__log" role="status">
-              {state.operations[selected.id]?.text || state.statuses[selected.id]?.message}
-            </pre>
-          )}
+          <ServiceFeedback
+            log
+            status={operation?.text ? operation.phase : connection?.status}
+            message={operation?.text || connection?.message}
+          />
         </div>
       )}
     </section>
