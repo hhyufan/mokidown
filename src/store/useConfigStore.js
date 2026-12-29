@@ -10,6 +10,7 @@ import { DEFAULT_HOTKEYS, HOTKEY_ACTION_MAP, conflictingHotkey, resolveHotkeys }
 import { validateKeybinding } from '@utils/keybinding';
 import { normalizeMarkdownPairSettings } from '@utils/markdownPairs';
 import { DEFAULT_NOTE_MARKS, normalizeNoteMarks } from '@utils/noteMarks';
+import { DEFAULT_MERMAID_PREFERENCES, normalizeMermaidPreferences } from '@utils/mermaidPreferences';
 import {
   DEFAULT_BACKGROUND_TRANSPARENCY,
   normalizeDefaultBackgroundTransparency,
@@ -81,6 +82,7 @@ const useConfigStore = create(
       openLinksInEditor: false,
       markdownTaskCascade: true,
       markdownFolding: true,
+      mermaid: DEFAULT_MERMAID_PREFERENCES,
       ...normalizeMarkdownPairSettings(),
       indentRainbowEnabled: true,
       renderWhitespaceEnabled: true,
@@ -124,7 +126,7 @@ const useConfigStore = create(
       setConfig: (key, value, meta = {}) =>
         set((state) => ({
           ...state,
-          [key]: value,
+          [key]: key === 'mermaid' ? normalizeMermaidPreferences(value) : value,
           configUpdatedAt: meta.updatedAt ?? Date.now(),
           settingsUpdatedAt: DEVICE_LOCAL_CONFIG_KEYS.has(key)
             ? state.settingsUpdatedAt
@@ -199,6 +201,9 @@ const useConfigStore = create(
           ...(config && 'noteMarks' in config
             ? { noteMarks: normalizeNoteMarks(config.noteMarks) }
             : {}),
+          ...(config && 'mermaid' in config
+            ? { mermaid: normalizeMermaidPreferences(config.mermaid) }
+            : {}),
           ...(hasHotkeys
             ? { hotkeys: migrateLegacyHotkeys(resolveHotkeys(config.hotkeys)) }
             : {}),
@@ -232,6 +237,7 @@ const useConfigStore = create(
           persisted?.defaultBackgroundTransparency,
         );
         merged.associatedOpenMode = merged.associatedOpenMode === 'reader' ? 'reader' : 'editor';
+        merged.mermaid = normalizeMermaidPreferences(merged.mermaid);
         Object.assign(merged, normalizeMarkdownPairSettings(persisted || {}, current));
         return merged;
       },

@@ -34,6 +34,7 @@ export function getLocalSettingsSnapshot({ includeDeviceLocal = false } = {}) {
     previewZoomSync: config.previewZoomSync,
     markdownTaskCascade: config.markdownTaskCascade !== false,
     markdownFolding: config.markdownFolding !== false,
+    mermaid: { ...config.mermaid },
     openLinksInEditor: config.openLinksInEditor === true,
     ...normalizeMarkdownPairSettings(config),
     insertSpaces: config.insertSpaces !== false,
@@ -108,6 +109,7 @@ export function applySettingsSnapshot(snapshot = {}, { includeDeviceLocal = true
           : snapshot.markdownTaskCascade !== false,
       markdownFolding:
         snapshot.markdownFolding ?? useConfigStore.getState().markdownFolding ?? true,
+      ...(snapshot.mermaid === undefined ? {} : { mermaid: snapshot.mermaid }),
       openLinksInEditor:
         typeof snapshot.openLinksInEditor === 'boolean'
           ? snapshot.openLinksInEditor

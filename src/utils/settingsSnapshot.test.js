@@ -3,6 +3,7 @@ import useConfigStore from '@store/useConfigStore';
 import useEditorStore from '@store/useEditorStore';
 import useThemeStore from '@store/useThemeStore';
 import { normalizeMarkdownPairs } from './markdownPairs';
+import { DEFAULT_MERMAID_PREFERENCES } from './mermaidPreferences';
 import { applySettingsSnapshot, getLocalSettingsSnapshot } from './settingsSnapshot';
 
 const DEVICE_LOCAL_STATE = {
@@ -18,6 +19,7 @@ function resetSettingsStores() {
     lineHeight: 24,
     previewLineHeight: 24,
     previewZoomSync: true,
+    mermaid: DEFAULT_MERMAID_PREFERENCES,
     markdownSmartPairsEnabled: true,
     markdownSmartPairs: normalizeMarkdownPairs(),
     tabSize: 2,
@@ -94,6 +96,23 @@ describe('device-local settings isolation', () => {
     expect(getLocalSettingsSnapshot()).not.toHaveProperty('startupAnimation');
     applySettingsSnapshot({ startupAnimation: true }, { includeDeviceLocal: false });
     expect(useConfigStore.getState().startupAnimation).toBe(false);
+  });
+
+  it('round-trips Mermaid settings and preserves them when importing an older snapshot', () => {
+    const mermaid = { drawingStyle: 'risograph', palette: 'nord-light', fallbackTheme: 'dark', backdrop: 'dots' };
+    applySettingsSnapshot({ mermaid });
+    expect(getLocalSettingsSnapshot().mermaid).toEqual(mermaid);
+    applySettingsSnapshot({ fontSize: 16 });
+    expect(getLocalSettingsSnapshot().mermaid).toEqual(mermaid);
+    applySettingsSnapshot({ mermaid: { palette: 'unknown' } });
+    expect(getLocalSettingsSnapshot().mermaid).toEqual(DEFAULT_MERMAID_PREFERENCES);
+  });
+
+  it('migrates the former Blueprint drawing style to the independent backdrop', () => {
+    applySettingsSnapshot({ mermaid: { drawingStyle: 'blueprint' } });
+    expect(getLocalSettingsSnapshot().mermaid).toMatchObject({ drawingStyle: 'crisp', backdrop: 'blueprint' });
+    applySettingsSnapshot({ mermaid: { drawingStyle: 'blueprint', backdrop: 'none' } });
+    expect(getLocalSettingsSnapshot().mermaid).toMatchObject({ drawingStyle: 'crisp', backdrop: 'none' });
   });
 
   it('preserves welcome preferences and retires legacy companion settings', () => {
