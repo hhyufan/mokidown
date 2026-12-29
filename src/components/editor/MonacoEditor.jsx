@@ -440,6 +440,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       fontSize,
       fontFamily,
       lineHeight,
+      suggestLineHeight: Math.max(30, lineHeight),
       lineNumbers: lineNumbers ? 'on' : 'off',
       wordWrap: wordWrap ? 'on' : 'off',
       wrappingStrategy: 'advanced',
@@ -1218,6 +1219,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         fontSize,
         fontFamily,
         lineHeight,
+        suggestLineHeight: Math.max(30, lineHeight),
       });
     }
   }, [fontSize, fontFamily, lineHeight]);

@@ -9,14 +9,14 @@
   overflow: hidden;
 }
 
-.monaco-editor,
+.monaco-editor:not(.rename-box),
 .monaco-editor .overflow-guard {
   outline: none !important;
   border: none !important;
 }
 
 .monaco-editor {
-  background: transparent !important;
+  &:not(.rename-box) { background: transparent !important; }
 
   .mtkoverflow,
   .mtkoverflow:hover {

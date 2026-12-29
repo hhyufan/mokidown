@@ -7,3 +7,167 @@
   --moki-widget-muted: color-mix(in srgb, var(--text-sec) 76%, var(--text));
   --moki-widget-radius: 9px;
 }
+
+// The transparent sash keeps the resize cursor and hit area without drawing
+// a vertical accent on find, hover, suggestion and other floating tools.
+:root :is(.monaco-editor, .moki-monaco-surface, .monaco-hover) .monaco-sash {
+  --vscode-sash-hoverBorder: transparent;
+  --vscode-editorWidget-resizeBorder: transparent;
+  background-color: transparent;
+}
+
+// Set the tokens on each surface. Monaco writes its own theme on editor
+// roots, and portals for actions and quick input have no editor ancestor.
+:root :is(.moki-monaco-surface, .monaco-editor .editor-widget, .monaco-hover,
+    .monaco-editor .rename-box, .quick-input-widget, .suggest-details, .action-widget) {
+  --vscode-editorWidget-background: var(--moki-widget-bg);
+  --vscode-editorWidget-foreground: var(--text);
+  --vscode-editorWidget-border: var(--moki-widget-edge);
+  --vscode-editorHoverWidget-background: var(--moki-widget-bg);
+  --vscode-editorHoverWidget-foreground: var(--text);
+  --vscode-editorHoverWidget-border: var(--moki-widget-edge);
+  --vscode-editorSuggestWidget-background: var(--moki-widget-bg);
+  --vscode-editorSuggestWidget-border: var(--moki-widget-edge);
+  --vscode-editorSuggestWidget-foreground: var(--text);
+  --vscode-editorSuggestWidget-selectedBackground: var(--moki-widget-selected);
+  --vscode-editorSuggestWidget-selectedForeground: var(--moki-widget-ink);
+  --vscode-editorSuggestWidget-highlightForeground: var(--accent);
+  --vscode-editorSuggestWidget-focusHighlightForeground: var(--accent);
+  --vscode-editorSuggestWidgetStatus-foreground: var(--moki-widget-muted);
+  --vscode-editorHoverWidget-statusBarBackground: var(--moki-control-surface);
+  --vscode-textLink-foreground: var(--accent);
+  --vscode-textCodeBlock-background: var(--moki-control-surface);
+  --vscode-quickInput-background: var(--moki-widget-bg);
+  --vscode-quickInput-foreground: var(--text);
+  --vscode-quickInputList-focusBackground: var(--moki-widget-selected);
+  --vscode-quickInputList-focusForeground: var(--moki-widget-ink);
+  --vscode-list-hoverBackground: var(--moki-control-hover);
+  --vscode-list-focusBackground: var(--moki-widget-selected);
+  --vscode-list-focusForeground: var(--moki-widget-ink);
+  --vscode-list-activeSelectionBackground: var(--moki-widget-selected);
+  --vscode-list-activeSelectionForeground: var(--moki-widget-ink);
+  --vscode-input-background: var(--moki-control-surface);
+  --vscode-input-foreground: var(--text);
+  --vscode-input-placeholderForeground: var(--text-sec);
+  --vscode-input-border: var(--moki-control-border);
+  --vscode-focusBorder: var(--accent);
+  --vscode-toolbar-hoverBackground: var(--moki-control-hover);
+  --vscode-toolbar-activeBackground: var(--moki-widget-selected);
+  --vscode-inputOption-activeBackground: var(--moki-widget-selected);
+  --vscode-inputOption-activeBorder: var(--moki-widget-edge);
+  --vscode-inputOption-activeForeground: var(--moki-widget-ink);
+}
+
+// Do not change measured widget dimensions, resize handles or list offsets.
+:root body :is(.moki-monaco-surface, .monaco-editor .suggest-widget,
+    .suggest-details-container .suggest-details, .monaco-hover, .quick-input-widget,
+    .monaco-editor .find-widget, .monaco-editor .parameter-hints-widget, .monaco-editor.rename-box,
+    .peekview-widget, .action-widget):not(.rename-candidate, .rename-candidate-list-container,
+    .diff-hidden-lines > .center) {
+  border-radius: var(--moki-widget-radius);
+  border-color: var(--moki-widget-edge);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  // Monaco writes the active editor theme directly onto some popup roots.
+  background-color: var(--moki-panel-base, var(--moki-widget-bg)) !important;
+}
+
+:root body :is(.suggest-widget, .quick-input-widget, .action-widget,
+    .rename-candidate-list-container, .peekview-widget) .monaco-list .monaco-list-row {
+  border-radius: 0;
+  &:hover { background-color: var(--moki-control-hover); }
+  &:is(.focused, .selected) {
+    border-radius: 5px;
+    background-color: var(--moki-widget-selected) !important;
+    color: var(--moki-widget-ink) !important;
+    outline: none;
+  }
+}
+
+:root .monaco-editor .suggest-widget .monaco-list {
+  border-radius: calc(var(--moki-widget-radius) - 1px);
+  .monaco-list-row {
+    margin-inline: 4px;
+    max-width: calc(100% - 8px);
+    padding-inline: 7px 10px;
+    align-items: center;
+    > .contents > .main .details-label { color: var(--moki-widget-muted); }
+    .suggest-icon {
+      align-self: center;
+      justify-content: center;
+      flex: 0 0 19px;
+      height: 19px;
+      margin-inline-end: 7px;
+      background: none;
+    }
+  }
+}
+
+:root body .monaco-editor.rename-box {
+  padding: 5px;
+  border-color: var(--moki-widget-edge) !important;
+  box-shadow: var(--shadow) !important;
+  .rename-input-with-button {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 5px 8px;
+  }
+}
+
+:root body .monaco-editor {
+  .parameter-hints-widget .signature { padding: 7px 11px; }
+  .parameter-hints-widget .signature.has-docs::after { padding-top: 7px; }
+  .parameter-hints-widget .docs { padding-inline: 11px; }
+  .suggest-details .body > .docs { padding: 8px 12px; }
+  .monaco-hover .hover-row .hover-contents { padding: 7px 11px; }
+}
+
+:root body :is(.monaco-hover, .suggest-details, .parameter-hints-widget, .peekview-widget) {
+  .hover-contents:not(.code), .docs, .documentation {
+    color: var(--moki-widget-muted);
+    font-family: var(--font-app);
+    font-size: 12px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+  .markdown-hover code, .docs code, .parameter-hints-signature {
+    font-family: var(--font-editor);
+    color: var(--moki-widget-ink);
+  }
+  .hover-row:not(:first-child), .docs, .documentation { border-color: var(--moki-widget-edge); }
+  .hover-row.status-bar, .hover-row:last-child { border-radius: 0 0 8px 8px; }
+}
+
+:root body .peekview-widget {
+  --vscode-peekViewTitle-background: var(--moki-control-surface);
+  --vscode-peekViewTitleLabel-foreground: var(--text);
+  --vscode-peekViewTitleDescription-foreground: var(--text-sec);
+  --vscode-peekViewResult-selectionBackground: var(--moki-widget-selected);
+  --vscode-peekViewResult-selectionForeground: var(--moki-widget-ink);
+  --vscode-peekView-border: var(--moki-widget-edge);
+  .head { border-radius: 8px 8px 0 0; }
+  .body { border-radius: 0 0 8px 8px; }
+}
+
+:root body :is(.monaco-editor, .quick-input-widget, .action-widget) {
+  .monaco-inputbox, .rename-input-with-button {
+    border-radius: 6px;
+    background-color: var(--moki-control-surface) !important;
+    color: var(--text) !important;
+    &:focus-within, &.synthetic-focus {
+      outline: 1px solid var(--accent) !important;
+      outline-offset: -1px;
+    }
+    :is(input, textarea) {
+      background-color: transparent !important;
+      color: var(--text) !important;
+      caret-color: var(--code-caret);
+    }
+  }
+  .rename-label, .matchesCount { color: var(--moki-widget-muted); }
+  .find-widget :is(.button, .monaco-custom-toggle), .rename-suggestions-button {
+    border-radius: 5px;
+    &:hover { background-color: var(--moki-control-hover); }
+    &.checked { background-color: var(--moki-widget-selected); }
+  }
+}

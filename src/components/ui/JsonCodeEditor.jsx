@@ -57,6 +57,7 @@ export default function JsonCodeEditor({
       theme: getMonacoThemeName(dark),
       fontSize,
       lineHeight,
+      suggestLineHeight: Math.max(30, lineHeight),
       fontFamily,
       tabSize,
       insertSpaces,
@@ -102,6 +103,7 @@ export default function JsonCodeEditor({
     editorRef.current?.updateOptions({
       fontSize,
       lineHeight,
+      suggestLineHeight: Math.max(30, lineHeight),
       fontFamily,
       tabSize,
       insertSpaces,

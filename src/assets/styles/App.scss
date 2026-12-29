@@ -54,7 +54,7 @@
   .history-diff__bar,
   .history-diff__files,
   .output-console { background: transparent; }
-  .monaco-editor,
+  .monaco-editor:not(.rename-box),
   .monaco-editor-background,
   .monaco-editor .margin,
   .monaco-editor .minimap,
