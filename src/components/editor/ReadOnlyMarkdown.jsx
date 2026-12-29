@@ -147,6 +147,11 @@ const ReadOnlyMarkdown = memo(function ReadOnlyMarkdown({
       h4: heading(4),
       h5: heading(5),
       h6: heading(6),
+      pre: ({ node, children, ...props }) => {
+        const isMermaid = node?.children.some((child) => child.tagName === 'code' &&
+          child.properties?.className?.includes('language-mermaid'));
+        return isMermaid ? children : <pre {...props}>{children}</pre>;
+      },
       code: ({ className, children, node: _node, ...props }) => {
         if (className?.includes('language-mermaid')) {
           return (

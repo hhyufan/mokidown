@@ -310,8 +310,7 @@ const CodeBlock = memo(function CodeBlock({ children, className, ...props }) {
   const code = String(children).replace(/\n$/, '');
 
   if (lang === 'mermaid') {
-    const isDark = document.documentElement.dataset.theme === 'dark';
-    return <MermaidRenderer code={code} isDark={isDark} />;
+    return <MermaidRenderer code={code} />;
   }
 
   if (!match) {

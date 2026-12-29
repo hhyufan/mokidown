@@ -55,9 +55,15 @@ body.moki-has-background,
   // 玻璃模式仍要保留 markdown 主题的淡蓝基调：原先这里把彩色层统一压成
   // --moki-glass-hover / --moki-glass-code 的中性灰，结果整个 markdown 区域灰成一团。
   // 现在改为在玻璃底里掺 --md-tint（.md-preview 定义、可继承），既透出底图又不丢色相。
-  .md-preview {
-    --md-code-bg: color-mix(in srgb, var(--md-tint) 6%, var(--moki-glass-code));
+  :is(.md-preview, .mermaid-settings) {
+    --md-code-bg: color-mix(
+      in srgb,
+      var(--md-tint, color-mix(in srgb, var(--accent) 45%, #fff)) 6%,
+      var(--moki-glass-code)
+    );
+  }
 
+  .md-preview {
     code,
     code[class*='language-'],
     .md-preview__math-source,
@@ -75,7 +81,7 @@ body.moki-has-background,
 
     pre,
     pre[class*='language-'],
-    .milkdown-code-block,
+    .milkdown-code-block:not([data-mermaid-backdrop]),
     .md-runnable-code {
       // 代码块：玻璃底里掺一点点蓝，整块偏灰但不失色相。
       background: var(--md-code-bg);
@@ -90,7 +96,6 @@ body.moki-has-background,
 
     // 表头不再走玻璃灰，交给 markdown 主题的 --md-table-head-* 令牌（主蓝填充）。
     // kbd 是深色键帽，同样保持主题自带样式。
-    .md-preview__mermaid,
     .lang-tag,
     .lang-tag:hover,
     .md-code-execution__result {
@@ -112,9 +117,9 @@ html[data-theme='dark'] body .md-preview blockquote {
   background: color-mix(in srgb, var(--md-tint) 30%, transparent);
 }
 
-html[data-theme='dark'] body .md-preview {
+html[data-theme='dark'] body :is(.md-preview, .mermaid-settings) {
   // Change the shared surface token, keeping nested pre/code transparent.
-  --md-code-bg: color-mix(in srgb, var(--md-tint) 16%, var(--moki-glass-code));
+  --md-code-bg: color-mix(in srgb, var(--md-tint, var(--accent)) 16%, var(--moki-glass-code));
 }
 
 // antd 浮层 portal 到 body：变量与底色都必须在 body 级适配，

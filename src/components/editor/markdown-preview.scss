@@ -529,6 +529,20 @@
   overflow-anchor: none;
   scroll-padding-bottom: var(--milkdown-caret-bottom-gap);
   padding-bottom: calc(var(--milkdown-caret-bottom-gap) + var(--editor-popup-space, 0px));
+
+  // Anchor to the reading position while diagrams above it gain or lose height.
+  // Milkdown retains the language decoration even with CodeMirror unmounted.
+  &:has(.milkdown-code-block[data-fold-language='mermaid' i]) {
+    overflow-anchor: auto;
+  }
+}
+
+.milkdown-code-block[data-fold-language='mermaid' i] {
+  .preview-panel, .milkdown-code-block-placeholder { overflow-anchor: none; }
+  &:has(> .milkdown-code-block-placeholder, .md-preview__mermaid[data-startup-pending]) {
+    box-sizing: border-box;
+    height: var(--mermaid-block-height, auto);
+  }
 }
 
 .md-preview--milkdown {
@@ -1110,9 +1124,29 @@
     margin: 1em 0;
     overflow: hidden;
     // 与预览代码块共用底色，工具栏留白与代码区只绘制一层。
-    background: var(--md-code-bg);
     border: 1px solid var(--border-light);
     border-radius: var(--radius-sm);
+
+    &:not([data-mermaid-backdrop]) {
+      background: var(--md-code-bg);
+    }
+
+    &[data-mermaid-backdrop] {
+      .tools :is(.language-button, .preview-toggle-button) {
+        color: var(--mermaid-ink);
+      }
+
+      .cm-content {
+        color: var(--mermaid-ink);
+        caret-color: var(--mermaid-ink);
+      }
+    }
+
+    .md-preview__mermaid {
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
 
     .tools {
       position: absolute;
@@ -1350,6 +1384,10 @@
       // 只想横向滚（宽表格）：CSS 里一侧 auto、另一侧 visible 时，visible 会被算成 auto，
       // 于是纵向也长出滚动条，表格再矮都出。这里显式关掉纵向。
       overflow-y: hidden;
+
+      &:has(.md-preview__mermaid) {
+        padding-top: 32px;
+      }
     }
 
     .preview-divider,
@@ -1550,46 +1588,6 @@
   }
   tr:last-child td {
     border-bottom: 0;
-  }
-}
-
-/* Mermaid 图表 */
-.md-preview__mermaid {
-  margin: 1em 0;
-  padding: 16px;
-  text-align: center;
-  background: var(--surface);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm);
-  overflow-x: auto;
-  // 只想横向滚（宽表格）：CSS 里一侧 auto、另一侧 visible 时，visible 会被算成 auto，
-  // 于是纵向也长出滚动条，表格再矮都出。这里显式关掉纵向。
-  overflow-y: hidden;
-
-  svg {
-    max-width: 100%;
-    height: auto;
-  }
-
-  // vitality：流程图节点填充主蓝透明、描边主蓝。
-  .node rect,
-  .node circle,
-  .node ellipse,
-  .node polygon,
-  .node path {
-    fill: var(--md-tint-soft) !important;
-    stroke: var(--accent) !important;
-  }
-
-  &--error {
-    text-align: left;
-    color: var(--error);
-    font-size: 13px;
-    font-family: var(--font-editor);
-
-    span {
-      font-weight: 600;
-    }
   }
 }
 

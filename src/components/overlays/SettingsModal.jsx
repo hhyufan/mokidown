@@ -59,6 +59,7 @@ import MokiSprite from '@components/moki/MokiSprite';
 import SettingsNavigation from './SettingsNavigation';
 import { SettingGroup, SettingRow, SettingsSearchProvider } from './SettingsFields';
 import NoteMarksSettings from './NoteMarksSettings';
+import MermaidSettings from './MermaidSettings';
 
 /** 画盘（渲染器）图标。 */
 function PaletteIcon() {
@@ -1005,7 +1006,10 @@ function SettingsPage({ side = false }) {
               )}
 
               {activeNav === 'notes' && (
-                <NoteMarksSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
+                <>
+                  <MermaidSettings />
+                  <NoteMarksSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
+                </>
               )}
 
               {activeNav === 'shortcuts' && (

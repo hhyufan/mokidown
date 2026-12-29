@@ -200,6 +200,11 @@ export function bindMarkdownScroll(editor, preview) {
     direction = 1;
     schedule();
   };
+  // A wheel gesture during diagram layout takes precedence over the pending
+  // sync from Monaco. ResizeObserver will schedule it once geometry settles.
+  const followPreview = () => {
+    if (resizeTimer !== null) direction = 1;
+  };
   const editorScroll = editor.onDidScrollChange((event) => {
     if (event.scrollHeightChanged) anchors = undefined;
     if (writingEditor || resizeTimer !== null) return;
@@ -222,11 +227,15 @@ export function bindMarkdownScroll(editor, preview) {
   mutations.observe(preview, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
   reobserve();
   preview.addEventListener('scroll', handlePreview, { passive: true });
+  preview.addEventListener('wheel', followPreview, { passive: true });
+  preview.addEventListener('touchmove', followPreview, { passive: true });
   sync();
   return () => {
     if (frame) cancelAnimationFrame(frame);
     clearTimeout(resizeTimer);
     preview.removeEventListener('scroll', handlePreview);
+    preview.removeEventListener('wheel', followPreview);
+    preview.removeEventListener('touchmove', followPreview);
     mutations.disconnect();
     geometryObserver?.disconnect();
     [editorScroll, layout, hidden, content].forEach((event) => event.dispose());

@@ -12,6 +12,7 @@ export default function MarkdownCodePre({ children, node, documentId, filePath, 
   const language = getCodeBlockLanguage(info);
   const text = (node) => node.value || node.children?.map(text).join('') || '';
   const source = text(code || {}).replace(/\n$/, '');
+  if (/^mermaid$/i.test(info)) return children;
   const isTree = /^(tree|mgtree)$/i.test(info);
   if (isTree) return <MarkdownTreeBlock source={source} filePath={filePath} onJump={onTreeJump} />;
   const attributes = { ...props, 'data-code-language': normalizeCodeLanguage(info), 'data-source-line': node?.position?.start?.line };

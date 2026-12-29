@@ -1075,16 +1075,6 @@ const editIconSvg = `
 </svg>`;
 
 /**
- * 将 Mermaid 输出包装为不可编辑的预览容器。
- *
- * @param {string} svg Mermaid 渲染得到的 SVG 文本。
- * @returns {string} 可直接注入预览区域的 HTML 字符串。
- */
-function wrapMermaidPreview(svg) {
-  return `<div class="md-preview__milkdown-mermaid-inline" contenteditable="false">${svg}</div>`;
-}
-
-/**
  * 将代码块语言标识转换为界面展示名称。
  *
  * @param {string} raw 原始语言标识。
@@ -1093,50 +1083,6 @@ function wrapMermaidPreview(svg) {
 function getLangDisplay(raw) {
   const key = (raw || '').toLowerCase();
   return LANG_DISPLAY[key] || key.charAt(0).toUpperCase() + key.slice(1);
-}
-
-// Milkdown 代码块预览协议要求这里同步返回：
-// - `null`：当前语言没有预览能力，界面上也不显示切换按钮；
-// - `undefined`：稍后通过 `applyPreview` 异步补入预览；
-// - 字符串或元素：立即可渲染的预览内容。
-// 若直接返回 Promise，Milkdown 会把它当成预览内容本身，导致预览面板异常。
-/**
- * 为支持的代码块语言生成预览内容。
- *
- * Milkdown 预览协议要求同步返回值仅使用 `null`、`undefined` 或立即可渲染
- * 的内容；异步结果需通过 `applyPreview` 回填。
- *
- * @param {string} language 代码块语言。
- * @param {string} content 代码块正文。
- * @param {(preview: string | Element) => void} applyPreview 异步回填预览内容的回调。
- * @returns {string | Element | null | undefined} 立即可用的预览结果或占位信号。
- */
-function renderCodeBlockPreview(language, content, applyPreview) {
-  if ((language || '').toLowerCase() !== 'mermaid') return null;
-
-  (async () => {
-    try {
-      const { default: mermaid } = await import('mermaid');
-      const isDark = document.documentElement.dataset.theme === 'dark';
-      mermaid.initialize({
-        startOnLoad: false,
-        theme: isDark ? 'dark' : 'default',
-        securityLevel: 'loose',
-        fontFamily: 'inherit',
-      });
-      const id = `milkdown-mermaid-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const { svg } = await mermaid.render(id, content);
-      applyPreview(wrapMermaidPreview(svg));
-    } catch (error) {
-      applyPreview(
-        wrapMermaidPreview(
-          `<pre class="md-preview__mermaid md-preview__mermaid--error"><span>Mermaid Error:</span> ${String(error?.message || error)}</pre>`,
-        ),
-      );
-    }
-  })();
-
-  return undefined;
 }
 
 /**
@@ -1501,7 +1447,6 @@ function renderMilkdownMath(root) {
 function enhanceCodeBlocks(container, { readOnly, mermaidRoots }) {
   if (!container || !readOnly) return;
   const notify = useNotificationStore.getState().notify;
-  const isDark = document.documentElement.dataset.theme === 'dark';
   const seenMermaid = new Set();
 
   container.querySelectorAll('pre').forEach((pre) => {
@@ -1534,7 +1479,7 @@ function enhanceCodeBlocks(container, { readOnly, mermaidRoots }) {
         root = createRoot(target);
         mermaidRoots.set(target, root);
       }
-      root.render(<MermaidRenderer code={code.textContent || ''} isDark={isDark} />);
+      root.render(<MermaidRenderer code={code.textContent || ''} />);
       seenMermaid.add(target);
       return;
     }
@@ -1639,7 +1584,7 @@ function MilkdownInner(
   const publishedMarkdownRef = useRef(null);
   const publishedDocumentRef = useRef(null);
   const mermaidRootsRef = useRef(new Map());
-  const [treePreviews, setTreePreviews] = useState([]);
+  const [inlinePreviews, setInlinePreviews] = useState([]);
   const [readyEditor, setReadyEditor] = useState(null);
   const [codeLanguageMenu, setCodeLanguageMenu] = useState(null);
   const closeCodeLanguageMenu = useCallback(() => setCodeLanguageMenu(null), []);
@@ -1683,8 +1628,9 @@ function MilkdownInner(
     window.addEventListener('mokidown:note-mark-color', recolour);
     return () => window.removeEventListener('mokidown:note-mark-color', recolour);
   }, [readOnly]);
-  const treePreviewId = useRef(0);
-  const treePreviewSources = useRef(new Map());
+  const inlinePreviewId = useRef(0);
+  const inlinePreviewSources = useRef(new Map());
+  const [renderTick, setRenderTick] = useState(0);
   const imageCleanupsRef = useRef([]);
   const mediaToolsRef = useRef(null);
   const getMediaView = useCallback(() => {
@@ -1694,7 +1640,6 @@ function MilkdownInner(
       return null;
     }
   }, []);
-  const [renderTick, setRenderTick] = useState(0);
   const contextMenuSelection = useRef(null);
   const { menu, openMenu, closeMenu } = useEditorContextMenu(`${activeTabId}:${contentRevision}`);
   useEffect(() => {
@@ -1847,14 +1792,15 @@ function MilkdownInner(
                 .getState()
                 .notify('success', i18n.t('preview.copiedToClipboard'), '', 2500),
             renderLanguage: (language) => getLangDisplay(language),
-            renderPreview: (language, source, applyPreview) => {
-              if (!/^(tree|mgtree)$/i.test(language || ''))
-                return renderCodeBlockPreview(language, source, applyPreview);
-              const id = ++treePreviewId.current;
-              treePreviewSources.current.set(String(id), source);
+            renderPreview: (language, source) => {
+              const mermaid = /^mermaid$/i.test(language || '');
+              if (!mermaid && !/^(tree|mgtree)$/i.test(language || '')) return null;
+              const id = String(++inlinePreviewId.current);
+              const className = mermaid ? 'md-preview__milkdown-mermaid-inline' : 'milkdown-knowledge-tree';
+              inlinePreviewSources.current.set(id, { source, mermaid });
               // Milkdown sanitizes and clones the preview HTML. Mount into the
               // actual placeholder after that clone reaches the editor DOM.
-              return `<div class="milkdown-knowledge-tree" data-tree-preview="${id}" contenteditable="false"></div>`;
+              return `<div class="${className}" data-inline-preview="${id}" contenteditable="false"></div>`;
             },
             previewToggleButton: (previewOnlyMode) =>
               previewOnlyMode ? editIconSvg : previewIconSvg,
@@ -2334,22 +2280,6 @@ function MilkdownInner(
     });
   }, [activeTabId, documentPath, editorInfo.loading, isComparison]);
 
-  // Prism 的代码块配色随应用样式表一起打包（见 `@styles/prism-theme.scss`）。
-  // 这里保留主题观察器，因为 Milkdown 需要重渲染才能把新主题传给 Mermaid 等渲染器，
-  // 但不再插入/移除 `<link id="prism-theme">`。
-  useEffect(() => {
-    const observer = new MutationObserver(() => {
-      setRenderTick((value) => value + 1);
-    });
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['data-theme'],
-    });
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
   useEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
@@ -2399,14 +2329,13 @@ function MilkdownInner(
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
     const refresh = () => {
-      const next = [...wrapper.querySelectorAll('.milkdown-knowledge-tree[data-tree-preview]')]
-        .map((element) => ({
-          element,
-          id: element.dataset.treePreview,
-          source: treePreviewSources.current.get(element.dataset.treePreview),
-        }))
-        .filter((entry) => entry.source !== undefined);
-      setTreePreviews((entries) => {
+      const next = [...wrapper.querySelectorAll('[data-inline-preview]')]
+        .flatMap((element) => {
+          const id = element.dataset.inlinePreview;
+          const preview = inlinePreviewSources.current.get(id);
+          return preview ? [{ element, id, ...preview }] : [];
+        });
+      setInlinePreviews((entries) => {
         if (
           entries.length === next.length &&
           entries.every((entry, index) => entry.element === next[index].element)
@@ -2414,7 +2343,7 @@ function MilkdownInner(
           return entries;
         for (const entry of entries)
           if (!next.some((item) => item.id === entry.id))
-            treePreviewSources.current.delete(entry.id);
+            inlinePreviewSources.current.delete(entry.id);
         return next;
       });
     };
@@ -2744,9 +2673,13 @@ function MilkdownInner(
       {isComparison && !editorInfo.loading && editorRef.current?.status !== 'Created' && (
         <p role="alert">{i18n.t('editor.loadFailed')}</p>
       )}
-      {treePreviews.map((entry) =>
+      {inlinePreviews.map((entry) =>
         createPortal(
-          <MarkdownTreeBlock source={entry.source} filePath={documentPath} onJump={jumpToCode} />,
+          entry.mermaid ? (
+            <MermaidRenderer code={entry.source} />
+          ) : (
+            <MarkdownTreeBlock source={entry.source} filePath={documentPath} onJump={jumpToCode} />
+          ),
           entry.element,
           entry.id,
         ),

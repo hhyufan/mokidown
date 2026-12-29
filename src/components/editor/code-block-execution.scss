@@ -1,6 +1,6 @@
 // 代码块只在外层绘制共享底色；背景模式通过 --md-code-bg 调整颜色。
 .md-preview .md-runnable-code,
-.md-preview .milkdown-code-block {
+.md-preview .milkdown-code-block:not([data-mermaid-backdrop]) {
   background: var(--md-code-bg);
 }
 
