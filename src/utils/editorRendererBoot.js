@@ -12,6 +12,12 @@ const HISTORY_MODULE_TIMEOUT_MS = 15000;
 export const isMarkdownPath = (path) =>
   typeof path === 'string' && /\.(?:md|markdown|mdx)$/i.test(path);
 
+// A restored tab or a virtual document may have a display name without a suffix.
+export const isMarkdownTab = (tab) => Boolean(
+  tab && !tab.builtin && !tab.image &&
+  (isMarkdownPath(tab.path) || isMarkdownPath(tab.name) || /^(?:md|markdown|mdx)$/i.test(tab.ext)),
+);
+
 const loadMarkdownPreview = () => importWithRetry(() => import('../components/editor/MarkdownPreview'));
 const loadTreeEditor = () => importWithRetry(() => import('../components/editor/TreeEditor'));
 const loadHtmlPreview = () => importWithRetry(() => import('../components/editor/HtmlFilePreview'));
@@ -30,7 +36,7 @@ export function prepareWorkspaceRenderer(tab, mode, settingsActive) {
   if (settingsActive) return loadSettingsPage();
   if (!tab) return Promise.resolve();
   if (tab.image) return loadMediaPreview();
-  const markdown = isMarkdownPath(tab.name);
+  const markdown = isMarkdownTab(tab);
   const tree = tab.ext?.toLowerCase() === 'mgtree';
   const html = /^(html?|xhtml)$/i.test(tab.ext || '');
   const svg = /^svg$/i.test(tab.ext || '');

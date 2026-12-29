@@ -22,7 +22,7 @@ import { parsePreviewAddress, samePreview } from '@utils/previewAddress';
 import { explorerPathKey } from '@utils/pathUtils';
 import useHistoryStore, { comparisonForTab, isMarkdownComparison } from './useHistoryStore';
 import usePluginContributions, { findCustomEditorForTab } from './usePluginContributions';
-import { isMarkdownPath, loadMilkdownEditor } from '@utils/editorRendererBoot';
+import { isMarkdownTab, loadMilkdownEditor } from '@utils/editorRendererBoot';
 
 let untitledCounter = 1;
 let imageTabCounter = 1;
@@ -78,9 +78,7 @@ function toTabMeta(tab) {
   };
 }
 
-const useEditorStore = create(
-  persist(
-    (set, get) => ({
+const createEditorState = (set, get) => ({
       tabs: [],
       tabRenderList: [],
       activeTabId: null,
@@ -662,7 +660,7 @@ const useEditorStore = create(
         const activate = () => {
           const { activeTabId, tabRenderList } = get();
           if (tabId === activeTabId) return false;
-          if (animate && (activeTabId !== from || !tabRenderList.some((tab) => tab.id === tabId)))
+          if ((animate && activeTabId !== from) || !tabRenderList.some((tab) => tab.id === tabId))
             return false;
           flushEditorBuffer(activeTabId);
           set({ activeTabId: tabId, newlyCreatedTabId: null });
@@ -814,7 +812,7 @@ const useEditorStore = create(
         const previousMode = getEditorViewMode(state);
         if (mode === 'preview' && previousMode !== mode) {
           const tab = tabs.find(({ id }) => id === from);
-          if (!tab?.builtin && isMarkdownPath(tab?.name)) void loadMilkdownEditor().catch(() => {});
+          if (isMarkdownTab(tab)) void loadMilkdownEditor().catch(() => {});
         }
         const apply = () => {
           const state = get();
@@ -907,7 +905,14 @@ const useEditorStore = create(
             uiStateUpdatedAt: meta.updatedAt ?? state.uiStateUpdatedAt ?? Date.now(),
           };
         }),
-    }),
+    });
+
+// A lazy editor can import a timestamped Vite URL while the tab bar is still
+// subscribed to the earlier module. Keep one live store across both imports.
+const hotData = import.meta.hot?.data;
+const useEditorStore = hotData?.editorStore ?? create(
+  persist(
+    createEditorState,
     {
       name: 'mokidown-editor',
       partialize: (state) => ({
@@ -922,5 +927,14 @@ const useEditorStore = create(
     },
   ),
 );
+
+if (hotData?.editorStore) {
+  // Refresh action implementations without replacing documents or subscriptions.
+  const fresh = createEditorState(useEditorStore.setState, useEditorStore.getState);
+  useEditorStore.setState(Object.fromEntries(
+    Object.entries(fresh).filter(([, value]) => typeof value === 'function'),
+  ));
+}
+if (hotData) hotData.editorStore = useEditorStore;
 
 export default useEditorStore;

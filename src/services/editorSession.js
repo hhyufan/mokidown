@@ -87,9 +87,11 @@ export function restoreEditorSession() {
         .getState()
         .restoreSessionTabs(tabs.filter(Boolean), savedAtBoot.activeTabId, initialTabs);
       if (savedAtBoot.settingsOpen) {
+        // The saved selection may have disappeared or a launch file may have taken priority.
+        const { activeTabId } = useEditorStore.getState();
         useEditorStore.getState().openSettingsTab();
-        if (!savedAtBoot.settingsActive && savedAtBoot.activeTabId) {
-          useEditorStore.getState().setActiveTab(savedAtBoot.activeTabId);
+        if (!savedAtBoot.settingsActive && activeTabId) {
+          useEditorStore.getState().setActiveTab(activeTabId);
         }
       }
     })().finally(() => {

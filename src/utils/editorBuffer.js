@@ -10,9 +10,12 @@
  * 或持久化时再读取这份内容。
  */
 
-const buffers = new Map();
-const listeners = new Set();
-const editorFlushers = new Set();
+// Keep unsaved text across Vite module replacement, never in localStorage.
+const hotData = import.meta.hot?.data;
+const buffers = hotData?.buffers ?? new Map();
+const listeners = hotData?.listeners ?? new Set();
+const editorFlushers = hotData?.editorFlushers ?? new Set();
+if (hotData) Object.assign(hotData, { buffers, listeners, editorFlushers });
 
 // Capture the real editor before a save/recovery takes its buffer snapshot.
 export function registerEditorBufferFlusher(getTabId, flushEditor) {

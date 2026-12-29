@@ -38,6 +38,18 @@ it('restores order, current tab and view state while skipping missing files and 
   expect(disk.read).toHaveBeenCalledTimes(3);
 });
 
+it('keeps a valid editor selected when settings and a missing document were open', async () => {
+  localStorage.setItem('mokidown-session', JSON.stringify({
+    version: 1, tabs: [tab('/a.md'), tab('/missing.md')], activeTabId: '/missing.md',
+    settingsOpen: true, settingsActive: false,
+  }));
+  const session = await import('./editorSession');
+  await session.restoreEditorSession();
+  expect(useEditorStore.getState().activeTabId).toBe('/a.md');
+  useEditorStore.getState().setActiveTab('/missing.md');
+  expect(useEditorStore.getState().activeTabId).toBe('/a.md');
+});
+
 it('skips blocked clean files while preserving legacy unsaved text without watching the blocked path', async () => {
   save([tab('/binary.md'), { ...tab('/draft.md'), modified: true, content: 'unsaved text' }, tab('/normal.md')], '/normal.md');
   disk.watch.mockClear();
