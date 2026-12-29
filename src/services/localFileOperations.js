@@ -188,9 +188,9 @@ export function restoreExternalDisk(conflict) {
   });
 }
 
-export function reconcileFileChange(path, { isCurrent, confirmMissing = false } = {}) {
+export function reconcileFileChange(path, { isCurrent = () => true, confirmMissing = false } = {}) {
   return withFileOperation(path, async () => {
-    const version = await inspectFile(path, isCurrent);
+    const version = await inspectFile(path, () => isCurrent() && !isInputComposing());
     if (!version) return 'superseded';
     const { state, tab, outcome, diskContent } = version;
     if (outcome === 'blocked') {
@@ -204,8 +204,10 @@ export function reconcileFileChange(path, { isCurrent, confirmMissing = false } 
     if (outcome === 'conflict') reportConflict(path, version);
     else if (outcome === 'external-only') reloadExternal(path, version);
     else {
-      rememberDiskBaseline(path, diskContent);
-      if (version.editorContent === diskContent) state.markTabSaved(tab.id, diskContent);
+      rememberDiskBaseline(path, diskContent, version.disk);
+      if (version.editorContent === diskContent && (
+        tab.content !== diskContent || tab.modified || state.tabRenderList.some((item) => item.id === tab.id && item.modified)
+      )) state.markTabSaved(tab.id, diskContent);
       clearConflict(path);
     }
     return outcome;
@@ -214,7 +216,8 @@ export function reconcileFileChange(path, { isCurrent, confirmMissing = false } 
 
 /** Coalesce atomic replace events; confirm missing files after the replace gap. */
 export function createFileChangeObserver({
-  delay = 300,
+  delay = 100,
+  maxWait = 400,
   isComposing = () => false,
   onError = console.warn,
 } = {}) {
@@ -224,12 +227,14 @@ export function createFileChangeObserver({
     if (disposed || !event?.path) return;
     const previous = pending.get(event.path);
     if (previous) clearTimeout(previous.timer);
-    const entry = {};
+    // Continuous writes must not postpone the first read indefinitely.
+    const entry = { deadline: previous?.deadline ?? Date.now() + maxWait };
     pending.set(event.path, entry);
     const isCurrent = () => !disposed && pending.get(event.path) === entry;
     const check = async (confirmMissing = false) => {
       if (!isCurrent()) return;
-      if (isComposing()) {
+      entry.deadline = null;
+      if (isComposing() || isInputComposing()) {
         entry.timer = setTimeout(() => check(confirmMissing), delay);
         return;
       }
@@ -239,7 +244,7 @@ export function createFileChangeObserver({
           confirmMissing,
         });
         if (!isCurrent()) return;
-        if (outcome === 'superseded' && isComposing()) {
+        if (outcome === 'superseded' && (isComposing() || isInputComposing())) {
           entry.timer = setTimeout(() => check(confirmMissing), delay);
         } else if (outcome === 'unavailable' && !confirmMissing) {
           entry.timer = setTimeout(() => check(true), delay);
@@ -249,7 +254,7 @@ export function createFileChangeObserver({
         onError(error);
       }
     };
-    entry.timer = setTimeout(() => check(), delay);
+    entry.timer = setTimeout(() => check(), Math.min(delay, Math.max(0, entry.deadline - Date.now())));
   };
   schedule.dispose = () => {
     disposed = true;

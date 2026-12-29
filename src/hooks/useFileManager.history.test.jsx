@@ -4,8 +4,8 @@ import { invoke } from '@tauri-apps/api/core';
 import useEditorStore from '@store/useEditorStore';
 import useFileStore from '@store/useFileStore';
 import { historyCapture, readFileContent } from '@utils/tauriApi';
-import { clearBuffer } from '@utils/editorBuffer';
-import { clearDiskBaselines } from '@/services/localFileGuard';
+import { clearBuffer, getBuffer, setBuffer } from '@utils/editorBuffer';
+import { clearDiskBaselines, getDiskBaseline } from '@/services/localFileGuard';
 import { useFileManager } from './useFileManager';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -17,7 +17,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   clearBuffer(path);
   clearDiskBaselines();
-  useEditorStore.setState({ tabs: [], tabRenderList: [], activeTabId: null });
+  useEditorStore.setState({ tabs: [], tabRenderList: [], activeTabId: null, externalFileConflicts: new Map() });
   useFileStore.setState({ currentDir: '' });
   invoke.mockImplementation(async (command) => {
     if (command === 'read_file_content') return { success: true, content: 'unchanged' };
@@ -48,6 +48,21 @@ it('forces the opening baseline once, and forces a new baseline after closing an
 it('keeps periodic and exit captures deduplicated by default', async () => {
   await historyCapture(path, 'unchanged');
   expect(invoke).toHaveBeenCalledWith('history_capture', { filePath: path, content: 'unchanged', force: false });
+});
+
+it.each([false, true])('rechecks external edits when reselecting a tab (dirty=%s)', async (dirty) => {
+  const { result } = renderHook(useFileManager);
+  await act(() => result.current.openFileFromPath(path, 'unchanged.txt'));
+  if (dirty) {
+    setBuffer(path, 'local');
+    useEditorStore.getState().markTabDirty(path);
+  }
+  invoke.mockImplementationOnce(async () => ({ success: true, content: 'external' }));
+  await act(() => result.current.openFileFromPath(path, 'unchanged.txt'));
+  expect(getBuffer(path)).toBe(dirty ? 'local' : 'external');
+  expect(getDiskBaseline(path).content).toBe(dirty ? 'unchanged' : 'external');
+  expect(useEditorStore.getState().externalFileConflicts.get(path)?.diskContent)
+    .toBe(dirty ? 'external' : undefined);
 });
 
 it.each(['binary', 'too-large', 'invalid-encoding', 'unreadable', 'not-file'])('rejects opening %s files without adding tabs, recents, history or watchers', async (kind) => {

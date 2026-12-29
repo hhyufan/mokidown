@@ -70,6 +70,22 @@ test('source editing keeps the last line visible across repeated Enter and wrapp
   })).toBe(true);
 });
 
+test('returning to the window refreshes active and background documents without switching tabs', async ({ page }) => {
+  await prepare(page, 'preview');
+  const heading = page.locator('.editor-content__editable-preview:not([data-inactive]) h1');
+  await expect(heading).toHaveText('Document A');
+  await page.evaluate(() => {
+    localStorage.setItem('session-file:/a.md', '# Changed A');
+    localStorage.setItem('session-file:/b.md', '# Changed B');
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(heading).toHaveText('Changed A');
+  await expect.poll(() => page.evaluate(async () => {
+    const { default: store } = await import('/src/store/useEditorStore.js');
+    return [store.getState().activeTabId, store.getState().getTabContent('/b.md')];
+  })).toEqual(['/a.md', '# Changed B']);
+});
+
 test('startup opens the editor when the reader preference cannot be read or written', async ({ page }) => {
   test.setTimeout(60000);
   await installDesktopMocks(page, true);

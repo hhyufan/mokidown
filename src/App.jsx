@@ -323,16 +323,22 @@ function App({ skipCliArgs = false, onStartupReady }) {
     const observer = createFileChangeObserver({
       isComposing: () => Boolean(composing?.isConnected),
     });
-    const checkActiveFile = () => {
-      if (!window.__TAURI_INTERNALS__) return;
-      const tab = useEditorStore.getState().getActiveTab();
-      const path = tab?.image ? null : tab?.path;
+    const checkFile = (tab) => {
+      const path = tab?.image || tab?.builtin ? null : tab?.path;
       if (path && !/^[a-z][a-z\d+.-]*:\/\//i.test(path)) observer({ path });
     };
+    const checkOpenFiles = () => {
+      if (!window.__TAURI_INTERNALS__ || document.hidden) return;
+      const { tabs, activeTabId } = useEditorStore.getState();
+      checkFile(tabs.find((tab) => tab.id === activeTabId));
+      for (const tab of tabs) if (tab.id !== activeTabId) checkFile(tab);
+    };
     const unsubscribe = useEditorStore.subscribe((state, previous) => {
-      if (state.activeTabId !== previous.activeTabId) checkActiveFile();
+      if (window.__TAURI_INTERNALS__ && state.activeTabId !== previous.activeTabId)
+        checkFile(state.tabs.find((tab) => tab.id === state.activeTabId));
     });
-    window.addEventListener('focus', checkActiveFile);
+    window.addEventListener('focus', checkOpenFiles);
+    document.addEventListener('visibilitychange', checkOpenFiles);
     const unlisten = onFileChanged(observer).catch((error) => {
       console.warn('[App] Failed to subscribe to file changes:', error);
       return () => {};
@@ -340,7 +346,8 @@ function App({ skipCliArgs = false, onStartupReady }) {
     return () => {
       observer.dispose();
       unsubscribe();
-      window.removeEventListener('focus', checkActiveFile);
+      window.removeEventListener('focus', checkOpenFiles);
+      document.removeEventListener('visibilitychange', checkOpenFiles);
       setLocalFileComposing(false);
       document.removeEventListener('compositionstart', compositionStart, true);
       document.removeEventListener('compositionend', compositionEnd, true);

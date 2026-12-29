@@ -380,7 +380,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
   const [monacoTextColor, setMonacoTextColor] = useState(null);
   const [milkdownTextColor, setMilkdownTextColor] = useState(null);
   const setConfig = useConfigStore((s) => s.setConfig);
-  const { triggerAutoSave } = useFileManager();
+  const { triggerAutoSave, openFileFromPath } = useFileManager();
   const { isMobileLayout } = useResponsiveLayout();
   const activeTabMeta = useMemo(
     () => tabs.find((item) => item.id === activeTabId) || null,
@@ -984,6 +984,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
               ref={monacoRef}
               className={`editor-content__editor${isSplit ? ' editor-content__editor--half' : ''}`}
               onEditorReady={setSplitEditor}
+              onOpenFile={openFileFromPath}
               onActiveTextColorChange={setMonacoTextColor}
               onAutoSave={triggerAutoSave}
               appHotkeyHandlers={appHotkeyHandlers}

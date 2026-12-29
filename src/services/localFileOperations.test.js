@@ -320,6 +320,31 @@ describe('local file save/watch coordination', () => {
     expect(diskContent).toBe('base');
   });
 
+  it('updates a background tab during sustained writes and delivers the final version', async () => {
+    vi.useFakeTimers();
+    const observer = createFileChangeObserver();
+    observers.push(observer);
+    const other = 'C:\\notes\\foreground.js';
+    useEditorStore.getState().openFile({ path: other, name: 'foreground.js', content: 'foreground' });
+    for (let index = 1; index <= 10; index++) {
+      diskContent = `version ${index}`;
+      observer({ path, kind: 'modified' });
+      await vi.advanceTimersByTimeAsync(50);
+    }
+    expect(getBuffer(path)).toBe('version 8');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(getBuffer(path)).toBe('version 10');
+    expect(useEditorStore.getState().getActiveTab()).toMatchObject({ id: other, content: 'foreground' });
+    clearBuffer(other);
+  });
+
+  it('does not republish unchanged clean tabs during focus checks', async () => {
+    const { tabs, tabRenderList } = useEditorStore.getState();
+    expect(await reconcileFileChange(path)).toBe('unchanged');
+    expect(useEditorStore.getState().tabs).toBe(tabs);
+    expect(useEditorStore.getState().tabRenderList).toBe(tabRenderList);
+  });
+
   it('reads current disk content for delayed events from earlier saves', async () => {
     setBuffer(path, 'first');
     await saveExistingFile(path, 'first', 'UTF-8', path);

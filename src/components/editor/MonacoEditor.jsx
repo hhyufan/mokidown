@@ -27,7 +27,6 @@ import { attachMonacoLsp } from '@/services/monacoLsp';
 import { languageSuggestionOptions } from '@/services/monacoLanguageServices';
 import { watchMonacoProblems } from '@/services/monacoProblems';
 import useProblemsStore from '@store/useProblemsStore';
-import { readFileContent } from '@utils/tauriApi';
 import { externalLink, openEditorLink } from '@utils/editorLinks';
 import { getFileLanguage } from '@utils/fileLanguage';
 import { initMonacoShiki, isMonacoShikiReady, getMonacoThemeName, refreshMonacoThemes } from '@utils/monacoShiki';
@@ -149,7 +148,7 @@ function horizontalScrollbarOptions(wrapped) {
  * 并对主题、字号、语言与自动保存等外部配置变化做增量响应。
  */
 const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
-  { className, onAutoSave, appHotkeyHandlers = {}, onEditorReady, onActiveTextColorChange, tabId },
+  { className, onAutoSave, onOpenFile, appHotkeyHandlers = {}, onEditorReady, onActiveTextColorChange, tabId },
   ref,
 ) {
   const containerRef = useRef(null);
@@ -406,6 +405,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
 
   const onAutoSaveRef = useRef(onAutoSave);
   onAutoSaveRef.current = onAutoSave;
+  const onOpenFileRef = useRef(onOpenFile);
+  onOpenFileRef.current = onOpenFile;
 
   // Monaco 实例只初始化一次，后续通过 model 与 options 更新内容和表现。
   useLayoutEffect(() => {
@@ -512,15 +513,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         if (resource.scheme === 'file') {
           if (resource.path.endsWith('/')) return false;
           try {
-            const result = await readFileContent(resource.fsPath);
-            if (!result.success) return false;
-            useEditorStore.getState().openFile({
-              path: resource.fsPath,
-              name: resource.path.split('/').pop(),
-              content: result.content,
-              encoding: result.encoding,
-            });
-            return true;
+            return await onOpenFileRef.current(resource.fsPath, resource.path.split('/').pop());
           } catch (_) {
             return false;
           }
@@ -1151,14 +1144,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       async openCodeEditor(_source, resource, selection) {
         if (resource.scheme !== 'file') return false;
         try {
-          const result = await readFileContent(resource.fsPath);
-          if (!result.success) return false;
-          useEditorStore.getState().openFile({
-            path: resource.fsPath,
-            name: resource.path.split('/').pop(),
-            content: result.content,
-            encoding: result.encoding,
-          });
+          if (!await onOpenFileRef.current(resource.fsPath, resource.path.split('/').pop())) return false;
           setTimeout(() => {
             const position = selection?.startLineNumber
               ? { lineNumber: selection.startLineNumber, column: selection.startColumn }

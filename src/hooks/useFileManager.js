@@ -40,7 +40,7 @@ import { presentPluginFiles } from '@/services/pluginFilePresentation';
 import { isAndroidRuntime } from '@utils/platform';
 import { moveDiskBaseline, rememberDiskBaseline, withFileOperation } from '@/services/localFileGuard';
 import { invoke } from '@utils/tauriInvoke';
-import { saveExistingFile } from '@/services/localFileOperations';
+import { reconcileFileChange, saveExistingFile } from '@/services/localFileOperations';
 import i18n from '@/i18n';
 import { untitledFileName } from '@utils/untitledFileName';
 import { DEFAULT_FILE_EXTENSION } from '@utils/newFileDefaults';
@@ -196,11 +196,6 @@ async function readFileMetadata(path) {
   } catch {
     return null;
   }
-}
-
-async function rememberSavedDiskVersion(path, content, metadata) {
-  const currentMetadata = metadata || (await readFileMetadata(path));
-  return rememberDiskBaseline(path, content, currentMetadata || {});
 }
 
 export function useFileManager() {
@@ -652,20 +647,15 @@ export function useFileManager() {
         void loadMilkdownEditor().catch(() => {});
       }
       try {
-        // The exclusive create already established the new file's empty snapshot.
+        // Re-selecting a tab must compare against its original baseline. Treating
+        // the latest disk text as already accepted would mask external edits.
+        const existing = !options?.newlyCreated && useEditorStore.getState().getTabByPath(filePath);
         const result = options?.newlyCreated
           ? { success: true, content: '' }
-          : await readFileContent(filePath);
+          : existing
+            ? { ...existing, success: true }
+            : await readFileContent(filePath);
         if (result.success) {
-          if (options?.newlyCreated) {
-            rememberDiskBaseline(filePath, '');
-          } else {
-            await rememberSavedDiskVersion(
-              filePath,
-              result.content || '',
-              await readFileMetadata(filePath),
-            );
-          }
           const ext = fileName.split('.').pop() || '';
 
           const alreadyOpen = Boolean(useEditorStore.getState().getTabByPath(filePath));
@@ -678,6 +668,11 @@ export function useFileManager() {
             lineEnding: result.line_ending || 'LF',
           }, options);
           if (opened === false) return false;
+          if (alreadyOpen && !options?.newlyCreated) {
+            await reconcileFileChange(filePath, { isCurrent: options?.isCurrent });
+          } else {
+            rememberDiskBaseline(filePath, result.content || '', result);
+          }
           // 新打开的文件强制记录起始版本，即使与上次历史内容完全相同。
           // 已打开标签的重复选择不产生记录，定时/退出快照仍按内容去重。
           if (!isAndroid && (options?.newlyCreated || !alreadyOpen)) {
@@ -1045,6 +1040,10 @@ export function useFileManager() {
 
           updateTabPath(tab.id, path, name);
           markTabSaved(path, tab.content);
+          if (!isAndroid) {
+            if (tab.path && tab.path !== path) void stopFileWatching(tab.path).catch(() => {});
+            void startFileWatching(path).catch(() => {});
+          }
           addRecentFile({ name, path, ext });
           broadcastToPlugins({ type: 'event', name: 'didSave', payload: { path, name } });
         }

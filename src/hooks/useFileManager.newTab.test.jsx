@@ -142,6 +142,19 @@ it('uses the saved folder name and extension for collision checks independently 
   expect(disk.has('C:\\other\\Untitled.md')).toBe(true);
 });
 
+it('moves the file watcher to the new path on Save As', async () => {
+  const { result } = renderHook(useFileManager);
+  const path = '/notes/old.txt';
+  const copy = '/notes/copy.txt';
+  disk.set(path, 'original');
+  await act(() => result.current.openFileFromPath(path, 'old.txt'));
+  save.mockResolvedValueOnce(copy);
+  await act(() => result.current.saveAsDialog());
+  expect(invoke).toHaveBeenCalledWith('stop_file_watching', { filePath: path });
+  expect(invoke).toHaveBeenCalledWith('start_file_watching', { filePath: copy });
+  expect(useEditorStore.getState().getActiveTab().path).toBe(copy);
+});
+
 it('opens a fresh empty file when a deleted preset path still has an editor tab', async () => {
   const path = '/notes/Draft.md';
   useFileStore.setState({ currentDir: '/notes' });
