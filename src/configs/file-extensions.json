@@ -39,6 +39,8 @@
   "md": "markdown",
   "markdown": "markdown",
   "mdx": "markdown",
+  "mmd": "mermaid",
+  "mermaid": "mermaid",
   "mgtree": "mgtree",
   "toml": "ini",
   "sh": "shell",

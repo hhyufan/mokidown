@@ -3,11 +3,11 @@ import { attrs, markBounds, svgMark } from './mermaidSvgTheme';
 
 // Mermaid reserves the first colon for the schedule. Escape only a known
 // prefix in the label, keeping date formats, clock times and data untouched.
-export function prepareGantt(source) {
+export function prepareGantt(source, escapedColon = '#58;') {
   return source.replace(/^([ \t]*)([a-z][\w-]*)(\([^()\r\n]+\))?(!?):([^\r\n]*)/gim,
     (line, indent, type, scope = '', breaking, rest) => {
       if (!commitDecoration(type) || !/\S/.test(rest.split(':')[0]) || !/(?<!\d):|:(?!\d)/.test(rest)) return line;
-      return indent + type + scope + breaking + '#58;' + rest;
+      return indent + type + scope + breaking + escapedColon + rest;
     });
 }
 

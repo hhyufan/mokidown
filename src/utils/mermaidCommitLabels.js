@@ -20,6 +20,7 @@ const commitTypes = {
   wip: ['M4 2.5v7M8 2.5v7', '#766219', '#e1ca70'],
 };
 const aliases = { bugfix: 'fix', hotfix: 'fix', doc: 'docs', tests: 'test', deps: 'build' };
+export const commitPrefixes = [...Object.keys(commitTypes), ...Object.keys(aliases)];
 const conventionalCommit = /^([a-z][a-z0-9-]*)(?:(\()([^()\r\n]+)(\)))?(!)?(:)([ \t]*)(\S[\s\S]*)$/i;
 
 export function commitDecoration(type, dark) {
