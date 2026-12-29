@@ -81,8 +81,10 @@ export default function ProjectExplorer({ active = true, onReady }) {
   const previousRows = useRef(null);
   const parentNavigation = useRef(null);
   const rememberRows = () => {
-    previousRows.current = new Map([...surface.current?.querySelectorAll('[data-path]') || []]
-      .map((element) => [element.dataset.path, element.getBoundingClientRect().top]));
+    // Virtual rows can move hundreds of pixels. Keep siblings at their final
+    // hit targets and only introduce the rows revealed by this toggle.
+    previousRows.current = new Set([...canvas.current?.querySelectorAll('[data-path]') || []]
+      .map((element) => element.dataset.path));
   };
   useLayoutEffect(() => {
     if (rootTransition.current && model) {
@@ -103,16 +105,15 @@ export default function ProjectExplorer({ active = true, onReady }) {
       return;
     }
     if (!previousRows.current || !model || model.disposed || loading) return;
-    const rows = surface.current?.querySelectorAll('[data-path]');
+    const rows = canvas.current?.querySelectorAll('[data-path]');
     if (!rows?.length) return;
+    if (canvas.current.querySelector('[aria-busy="true"][aria-expanded="true"]')) return;
     if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       for (const element of rows) {
-        const oldTop = previousRows.current.get(element.dataset.path);
-        const delta = oldTop == null ? -10 : oldTop - element.getBoundingClientRect().top;
-        if (delta && Math.abs(delta) < 600) element.animate?.([
-          { transform: `translateY(${delta}px)`, opacity: oldTop == null ? 0 : 1 },
-          { transform: 'translateY(0)', opacity: 1 },
-        ], { duration: 220, easing: 'cubic-bezier(.2,.7,.2,1)' });
+        if (previousRows.current.has(element.dataset.path)) continue;
+        // The current-file marker measures the icon during this animation.
+        element.animate?.([{ opacity: 0 }, { opacity: 1 }],
+          { duration: 150, easing: 'cubic-bezier(.2,.7,.3,1)' });
       }
     }
     previousRows.current = null;

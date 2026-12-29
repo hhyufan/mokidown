@@ -18,6 +18,7 @@ export function observeFoldDrawers(root) {
       height: `${element.getBoundingClientRect().height}px`,
       marginTop: style.marginTop, marginBottom: style.marginBottom,
       paddingTop: style.paddingTop, paddingBottom: style.paddingBottom,
+      opacity: style.opacity,
       display: style.display,
     };
   };
@@ -56,7 +57,9 @@ export function observeFoldDrawers(root) {
       if (!size || size.display === 'none' || !element.animate
         || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) continue;
       const { display: _display, ...expanded } = size;
-      const closed = { height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px' };
+      const closed = { height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px',
+        // The task connector belongs to the list and should remain solid.
+        opacity: hasTaskBranch ? size.opacity : '0' };
       const { display: _currentDisplay, ...interrupted } = current || {};
       const from = current ? interrupted : hidden ? expanded : closed;
       // Animation-only styles do not produce DOM mutations. Inline style changes
@@ -77,7 +80,9 @@ export function observeFoldDrawers(root) {
         frame(from, !current && !hidden, currentClip),
         frame(hidden ? closed : expanded, hidden),
       ], {
-        duration: 280, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'both',
+        duration: hasTaskBranch ? 210 : hidden ? 145 : 180,
+        easing: hidden ? 'cubic-bezier(.4,0,.6,1)' : 'cubic-bezier(.2,.7,.3,1)',
+        fill: 'both',
       });
       running.set(element, { animation });
       animation.onfinish = () => {

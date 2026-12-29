@@ -54,7 +54,7 @@
 .project-tree__toggle {
   width: 18px;
   height: 24px;
-  svg { transition: transform 120ms ease; }
+  svg { transition: transform 160ms cubic-bezier(.2,.7,.3,1); }
   &--expanded svg { transform: rotate(90deg); }
 }
 .project-tree__toggle-space { width: 18px; flex-shrink: 0; }

@@ -111,12 +111,12 @@
     .margin-view-overlays
       :has(> .moki-fold-rotating)
       > :is(.codicon-folding-expanded, .codicon-folding-manual-expanded)::before {
-      animation: moki-fold-expand 160ms ease;
+      animation: moki-fold-expand 160ms cubic-bezier(.2,.7,.3,1);
     }
     .margin-view-overlays
       :has(> .moki-fold-rotating)
       > :is(.codicon-folding-collapsed, .codicon-folding-manual-collapsed)::before {
-      animation: moki-fold-collapse 160ms ease;
+      animation: moki-fold-collapse 160ms cubic-bezier(.2,.7,.3,1);
     }
   }
 

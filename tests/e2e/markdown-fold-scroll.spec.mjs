@@ -216,6 +216,9 @@ test('Monaco and split Markdown share folds and synchronize scroll in both direc
     if (action === 'scroll') editor.setScrollTop(editor.getTopForLineNumber(line));
     else await editor.getAction(action).run({ selectionLines: [line] });
   }, { action, line });
+  // Mounting Monaco can replace the first, provisional preview tree.
+  const monacoPane = page.locator('.editor-content__editor--half .monaco-editor');
+  await expect(monacoPane).toBeVisible();
   await expect(heading).toBeVisible();
   const button = heading.getByRole('button');
   const details = preview.getByRole('heading', { name: 'Details', exact: true }).getByRole('button');
@@ -227,8 +230,6 @@ test('Monaco and split Markdown share folds and synchronize scroll in both direc
   });
   await expect.poll(async () => (await foldGeometry(button)).height).toBeGreaterThan(originalPreview.height);
   expectHeadingArrows(await foldGeometry(button), await foldGeometry(details));
-  const monacoPane = page.locator('.editor-content__editor--half .monaco-editor');
-  await expect(monacoPane).toBeVisible();
   const caret = monacoPane.locator('.cursors-layer > .cursor').first();
   await page.emulateMedia({ colorScheme: 'dark' });
   for (const [theme, color] of [['dark', 'rgb(82, 139, 255)'], ['light', 'rgb(82, 111, 255)']]) {
