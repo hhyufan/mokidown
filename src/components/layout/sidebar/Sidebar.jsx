@@ -24,6 +24,7 @@ import KnowledgeTree from '@components/editor/KnowledgeTree';
 import { useKnowledgeTreesState } from '@hooks/useKnowledgeTrees';
 import { useOpenTreeEditor } from '@hooks/useOpenTreeEditor';
 import { useEditorBufferContent } from '@hooks/useEditorBufferContent';
+import { isMarkdownTab } from '@utils/editorRendererBoot';
 import Timeline from '@components/history/Timeline';
 import GitFileTimeline from '@components/history/GitFileTimeline';
 import PluginPanel from './PluginPanel';
@@ -501,7 +502,7 @@ function Sidebar({ onOpenSettings }) {
   const setSidebarMinWidth = useEditorStore((s) => s.setSidebarMinWidth);
   const setSidebarWidth = useEditorStore((s) => s.setSidebarWidth);
   const source = useEditorBufferContent(activeTab?.id, activeTab?.content || '');
-  const isMarkdown = /\.(md|markdown|mdx)$/i.test(activeTab?.name || '');
+  const isMarkdown = isMarkdownTab(activeTab);
   const { trees, pending } = useKnowledgeTreesState(activeTab?.path || '', source, isMarkdown);
   const lastKnowledgeVisible = useRef(false);
   const knowledgeVisible =
@@ -648,7 +649,7 @@ function Sidebar({ onOpenSettings }) {
         {effectiveView === 'outline' && (
           <div className="sidebar__view">
             <OutlineToolbar />
-            <OutlineView />
+            <OutlineView key={activeTab.id} activeTabId={activeTab.id} content={source} />
           </div>
         )}
         {effectiveView === 'recent' && <RecentList />}

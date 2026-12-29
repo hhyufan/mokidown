@@ -1,8 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from 'antd';
-import useEditorStore from '@store/useEditorStore';
-import { useEditorBufferContent } from '@hooks/useEditorBufferContent';
 import { useMarkdownAnalysis } from '@hooks/useMarkdownAnalysis';
 import { useMarkdownJumpFeedback } from '@hooks/useMarkdownJumpFeedback';
 import { outlineRows } from '@utils/markdownOutline';
@@ -46,16 +44,10 @@ function groupChildren(rows, children, minLevel) {
  * 解析当前缓冲区中的标题与列表层级，支持折叠、展开以及与编辑区/预览区的
  * 双向跳转联动。
  */
-function OutlineView() {
+function OutlineView({ activeTabId, content }) {
   const { t } = useTranslation();
-  const activeTabId = useEditorStore((s) => s.activeTabId);
   const cascade = useConfigStore((s) => s.markdownTaskCascade !== false);
   const showJump = useMarkdownJumpFeedback(activeTabId);
-  const fallback = useMemo(() => {
-    const tab = useEditorStore.getState().tabs.find((t) => t.id === activeTabId);
-    return tab?.content || '';
-  }, [activeTabId]);
-  const content = useEditorBufferContent(activeTabId, fallback, 320);
   const [collapsed, setCollapsed] = useState({});
   const { value: items, pending } = useMarkdownAnalysis(activeTabId, content, 'outline');
 
@@ -239,4 +231,3 @@ function OutlineView() {
 }
 
 export default OutlineView;
-export { extractItems } from '@utils/markdownOutline';

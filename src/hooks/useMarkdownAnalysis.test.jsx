@@ -6,6 +6,15 @@ import { useMarkdownAnalysis } from './useMarkdownAnalysis';
 vi.mock('@/services/markdownAnalysis', () => ({ markdownAnalysis: { analyze: vi.fn() } }));
 afterEach(cleanup);
 
+it('finishes the visible outline even if a concurrent analysis evicted its result', async () => {
+  markdownAnalysis.analyze.mockResolvedValueOnce(null);
+  const content = '# Still open\n\n' + 'x'.repeat(200001);
+  const { result } = renderHook(() => useMarkdownAnalysis('current', content, 'outline'));
+  await act(async () => {});
+  expect(result.current.pending).toBe(false);
+  expect(result.current.value[0].text).toBe('Still open');
+});
+
 it('keeps the current preview while analyzing and rejects late results after switching documents', async () => {
   const requests = [];
   markdownAnalysis.analyze.mockImplementation(() => new Promise((resolve) => requests.push(resolve)));

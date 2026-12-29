@@ -27,10 +27,7 @@ async function openOutlineDocument(page) {
       '',
     ].join('\n');
     const { default: store } = await import('/src/store/useEditorStore.js');
-    const { default: cache } = await import('/src/store/useExternalDocsStore.js');
-    cache.getState().put('outline', { name: 'outline.md', content: text });
-    store.getState().openExternalFile({ fileId: 'outline', name: 'outline.md', content: text });
-    store.getState().setActiveTab('external-outline');
+    store.getState().openFile({ path: '/outline.md', name: 'outline.md', content: text });
     store.getState().setViewMode('preview');
     store.getState().setSidebarView('outline');
   });

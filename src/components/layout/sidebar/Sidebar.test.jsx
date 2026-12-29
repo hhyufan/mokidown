@@ -19,7 +19,6 @@ vi.mock('@hooks/useFileManager', () => ({
   useFileManager: () => ({ openFileFromPath: openFile, createNewTab, createFileWithDialog }),
 }));
 vi.mock('./explorer/FileTree', () => ({ default: () => null }));
-vi.mock('./outline/OutlineView', () => ({ default: () => null }));
 
 vi.mock('@components/ui/FileTypeIcon', () => ({ default: () => null }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -39,6 +38,17 @@ it('keeps recent-file identity and clicks correct when the list is reordered wit
   fireEvent.click(screen.getByText('second.kt'));
   expect(openFile).toHaveBeenCalledWith('C:/second.kt', 'second.kt');
   expect(errors.mock.calls.flat().join(' ')).not.toMatch(/unique.*key|same key|findDOMNode|Maximum update depth/);
+});
+
+it('updates the outline when an open Markdown tab receives content without changing its id', () => {
+  const tab = { id: 'late', name: 'Title', path: '/notes/Title.MD', content: '' };
+  useEditorStore.setState({ tabs: [tab], activeTabId: tab.id, sidebarView: 'outline', sidebarVisible: true });
+  const { container } = render(<Sidebar />);
+  const heading = () => container.querySelector('.outline__jump')?.textContent;
+  act(() => useEditorStore.setState({ tabs: [{ ...tab, content: '# First' }] }));
+  expect(heading()).toBe('First');
+  act(() => useEditorStore.setState({ tabs: [{ ...tab, path: '', ext: 'md', content: '# Second' }] }));
+  expect(heading()).toBe('Second');
 });
 
 it('shows outline only for Markdown and falls back to files when it becomes unavailable', () => {

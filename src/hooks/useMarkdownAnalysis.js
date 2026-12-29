@@ -15,7 +15,8 @@ export function useMarkdownAnalysis(documentId, content, type) {
     if (!large) return undefined;
     let cancelled = false;
     markdownAnalysis.analyze(documentId, content).then((result) => {
-      if (!cancelled && result) setSnapshot({ documentId, content, result: result[type] });
+      // Another consumer may evict this revision while this pane still needs it.
+      if (!cancelled) setSnapshot({ documentId, content, result: result?.[type] ?? analyze(content, type) });
     }).catch((error) => {
       if (cancelled) return;
       console.warn('[Markdown] Background analysis unavailable:', error);
@@ -23,7 +24,7 @@ export function useMarkdownAnalysis(documentId, content, type) {
     });
     return () => { cancelled = true; };
   }, [documentId, content, large, type]);
-  const currentDocument = snapshot?.documentId === documentId;
+  const currentDocument = snapshot && snapshot.documentId === documentId;
   return {
     // Keep this document's previous preview while analyzing; never render raw
     // large text first or expose another document's delayed result.

@@ -3,6 +3,7 @@ import { useHorizontalDragScroll } from '@hooks/useHorizontalDragScroll';
 import { useTranslation } from 'react-i18next';
 import { Dropdown, Tooltip } from 'antd';
 import useEditorStore, { useEditorViewMode } from '@store/useEditorStore';
+import { isMarkdownTab } from '@utils/editorRendererBoot';
 import useHistoryStore, { comparisonForTab, isMarkdownComparison } from '@store/useHistoryStore';
 import useUpdateStore from '@store/useUpdateStore';
 import usePluginContributions, { findCustomEditorForTab } from '@store/usePluginContributions';
@@ -22,7 +23,7 @@ import usePathContextMenu from '@hooks/usePathContextMenu';
 import EditorContextMenu from '@components/editor/EditorContextMenu';
 import './footer.scss';
 
-const PREVIEW_EXT = /^(md|markdown|mdx|mgtree|html?|xhtml|svg)$/i;
+const PREVIEW_EXT = /^(mgtree|html?|xhtml|svg)$/i;
 
 function EyeIcon() {
   return (
@@ -113,7 +114,8 @@ function Footer() {
   const hasCustomPreview = Boolean(findCustomEditorForTab(activeTab, pluginCustomEditors));
   const showModeToggle = comparing
     ? isMarkdownComparison(activeTab, historyDiff)
-    : activeTab && !activeTab.builtin && !activeTab.image && (PREVIEW_EXT.test(activeTab.ext) || hasCustomPreview) && viewMode !== 'split';
+    : activeTab && !activeTab.builtin && !activeTab.image &&
+      (isMarkdownTab(activeTab) || PREVIEW_EXT.test(activeTab.ext) || hasCustomPreview) && viewMode !== 'split';
   const editing = (comparing ? historyMode : viewMode) === 'edit';
   const modeLabel = t(editing ? 'footer.switchToPreview' : 'footer.switchToCode');
 

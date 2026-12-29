@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Tooltip } from 'antd';
 import { SettingOutlined } from '@ant-design/icons';
 import useEditorStore, { RECOVERY_TAB_PREFIX, useEditorViewMode } from '@store/useEditorStore';
+import { isMarkdownTab } from '@utils/editorRendererBoot';
 import useConfigStore from '@store/useConfigStore';
 
 import useFileStore, { selectNewFileDirectory } from '@store/useFileStore';
@@ -262,14 +263,14 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
     () => tabs.find((item) => item.id === activeTabId) || null,
     [tabs, activeTabId],
   );
-  const isMarkdown = useMemo(() => /^(md|markdown|mdx)$/i.test(activeTab?.ext || ''), [activeTab]);
+  const isMarkdown = isMarkdownTab(activeTab);
   const noteLegendOpen = useEditorStore((state) => state.noteLegendOpen);
   const toggleNoteLegend = useEditorStore((state) => state.toggleNoteLegend);
   const hasNoteDye = useActiveTabHasDye();
   const pluginCustomEditors = usePluginContributions((state) => state.customEditors);
   const canSplit =
     !activeTab?.builtin && !activeTab?.image && (
-      /^(md|markdown|mdx|mgtree|html?|xhtml|svg)$/i.test(activeTab?.ext || '') ||
+      isMarkdown || /^(mgtree|html?|xhtml|svg)$/i.test(activeTab?.ext || '') ||
       Boolean(findCustomEditorForTab(activeTab, pluginCustomEditors))
     );
   const canShowConsole = consoleAvailable(viewMode, activeTab);
