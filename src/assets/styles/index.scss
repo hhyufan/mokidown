@@ -307,6 +307,8 @@ body {
 }
 
 :root {
+  --moki-scrollbar-size: 6px;
+  --moki-scrollbar-radius: 3px;
   --moki-scrollbar-thumb: rgba(64, 145, 255, 0.25);
   --moki-scrollbar-thumb-hover: rgba(64, 145, 255, 0.42);
   --moki-scrollbar-thumb-active: rgba(64, 145, 255, 0.55);
@@ -357,13 +359,13 @@ html[data-theme='dark'] {
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: var(--moki-scrollbar-size);
+  height: var(--moki-scrollbar-size);
 }
 
 ::-webkit-scrollbar-thumb {
   background: var(--moki-scrollbar-color);
-  border-radius: 3px;
+  border-radius: var(--moki-scrollbar-radius);
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -388,13 +390,47 @@ html[data-theme='dark'] {
   background: transparent;
 }
 
-// Keep Monaco's own visibility and drag state in charge of hit testing.
-.monaco-scrollable-element > .scrollbar.visible {
-  transition-duration: var(--moki-scrollbar-fade-in);
+// Virtual lists draw their own thumbs. Limit only the cross axis so their
+// scroll offsets, drag calculations and zero-size hidden bars stay intact.
+:root .monaco-scrollable-element > .scrollbar,
+:root .xterm .xterm-scrollable-element > .scrollbar {
+  background-color: var(--moki-scrollbar-track) !important;
+  box-shadow: none !important;
+  &.vertical, &.vertical > .slider { max-width: var(--moki-scrollbar-size); }
+  &.horizontal, &.horizontal > .slider { max-height: var(--moki-scrollbar-size); }
+  &.visible { transition-duration: var(--moki-scrollbar-fade-in); }
+  &.invisible.fade { transition-duration: var(--moki-scrollbar-fade-out); }
+
+  > .slider {
+    background-color: var(--moki-scrollbar-thumb) !important;
+    border-radius: var(--moki-scrollbar-radius);
+    transition: none;
+    &:hover { background-color: var(--moki-scrollbar-thumb-hover) !important; }
+    &:is(.active, :active) { background-color: var(--moki-scrollbar-thumb-active) !important; }
+  }
 }
 
-.monaco-scrollable-element > .scrollbar.invisible.fade {
-  transition-duration: var(--moki-scrollbar-fade-out);
+// Ant Design's virtualized dropdowns use inline sizes and visibility.
+.rc-virtual-list-scrollbar {
+  --rc-virtual-list-scrollbar-bg: var(--moki-scrollbar-thumb);
+  visibility: visible !important;
+  background: var(--moki-scrollbar-track);
+  opacity: 0;
+  transition: opacity var(--moki-scrollbar-fade-out) linear;
+  &-vertical { max-width: var(--moki-scrollbar-size); }
+  &-horizontal { max-height: var(--moki-scrollbar-size); }
+  &-thumb {
+    border-radius: var(--moki-scrollbar-radius) !important;
+    &:hover { --rc-virtual-list-scrollbar-bg: var(--moki-scrollbar-thumb-hover); }
+    &:is(:active, .rc-virtual-list-scrollbar-thumb-moving) {
+      --rc-virtual-list-scrollbar-bg: var(--moki-scrollbar-thumb-active);
+    }
+  }
+  .rc-virtual-list:hover &, &:has(.rc-virtual-list-scrollbar-thumb-moving) {
+    opacity: 1;
+    transition-duration: var(--moki-scrollbar-fade-in);
+  }
+  @media (hover: none) { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

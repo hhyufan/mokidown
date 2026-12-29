@@ -63,6 +63,7 @@ function terminalTheme(element) {
     cursor: style.getPropertyValue('--code-caret').trim() || style.color,
     cursorAccent: style.getPropertyValue('--surface').trim(),
     selectionBackground: style.getPropertyValue('--selection-bg').trim() || '#4091ff54',
+    overviewRulerBorder: '#00000000',
   };
 }
 
@@ -76,6 +77,7 @@ export default function TerminalPane({ active, directory }) {
   useEffect(() => {
     const host = hostRef.current;
     const win = host.ownerDocument.defaultView;
+    const style = getComputedStyle(host);
     const term = new Terminal({
       allowTransparency: true,
       cursorBlink: true,
@@ -83,10 +85,12 @@ export default function TerminalPane({ active, directory }) {
       cursorWidth: 2,
       disableStdin: true,
       scrollback: 4000,
+      // xterm 6 and FitAddon both reserve the overview ruler's width for the scrollbar.
+      overviewRuler: { width: parseFloat(style.getPropertyValue('--moki-scrollbar-size')) || 6 },
       minimumContrastRatio: 4.5,
       fontSize: 13,
       lineHeight: 1.25,
-      fontFamily: getComputedStyle(host).fontFamily,
+      fontFamily: style.fontFamily,
       theme: terminalTheme(host),
       ...(/Windows/i.test(navigator.userAgent) ? { windowsPty: { backend: 'conpty' } } : {}),
     });

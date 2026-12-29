@@ -76,6 +76,47 @@ test('terminal lets the wallpaper through and follows the editor cursor colors',
   }
 });
 
+test('terminal scrollback uses the shared thumb and keeps xterm drag behavior', async ({ page }) => {
+  await page.goto('/tests/terminal-harness.html');
+  const viewport = page.locator('#terminal-panel .xterm-scrollable-element');
+  const bar = viewport.locator('> .scrollbar.vertical');
+  const thumb = bar.locator('> .slider');
+  await expect(page.locator('#terminal-panel').getByRole('status')).toHaveText('Local terminal');
+  await viewport.hover();
+  await expect(bar).toHaveCSS('opacity', '0');
+  await page.evaluate(() => window.terminalTrial.emit('line\r\n'.repeat(200)));
+  await expect(bar).toHaveCSS('opacity', '1');
+  await expect(bar).toHaveCSS('width', '6px');
+  await expect(thumb).toHaveCSS('width', '6px');
+  await expect(thumb).toHaveCSS('border-radius', '3px');
+
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((theme) => window.terminalTrial.theme(theme), theme);
+    await viewport.hover();
+    const [base, hover, active] = await viewport.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return ['', '-hover', '-active'].map((suffix) =>
+        style.getPropertyValue('--moki-scrollbar-thumb' + suffix).trim());
+    });
+    await expect(thumb).toHaveCSS('background-color', base);
+    await thumb.hover();
+    await expect(thumb).toHaveCSS('background-color', hover);
+    const start = await thumb.boundingBox();
+    await page.mouse.down();
+    try {
+      await expect(thumb).toHaveCSS('background-color', active);
+      await page.mouse.move(start.x + start.width / 2, start.y - 15, { steps: 4 });
+      await expect.poll(async () => (await thumb.boundingBox()).y).toBeLessThan(start.y);
+    } finally {
+      await page.mouse.up();
+    }
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.mouse.move(-10, -10);
+  await expect(bar).toHaveCSS('opacity', '0');
+  await expect(bar).toHaveCSS('transition-duration', '0s');
+});
+
 test('terminal URL text and OSC 8 links support browser, menu and modifier actions', async ({ page }) => {
   await page.goto('/tests/terminal-harness.html');
   const terminal = page.locator('#terminal-panel');

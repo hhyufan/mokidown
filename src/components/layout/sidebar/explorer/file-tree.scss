@@ -1,3 +1,5 @@
+@use '../../../../assets/styles/breadcrumb-scrollbar';
+
 /**
  * 文件树侧边栏样式，覆盖资源导航、空态提示与树节点交互表现。
  */
@@ -122,7 +124,7 @@
   overflow-x: auto;
   scrollbar-width: none;
   -ms-overflow-style: none;
-  padding: 6px 0 8px; // 额外底部留白，为滚动条预留空间
+  padding: 6px 0 calc(var(--moki-scrollbar-size) + 2px);
 
   &::-webkit-scrollbar { display: none; }
   &.is-clipped-end { mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
@@ -194,51 +196,10 @@
 
 // 自定义滚动条轨道，放在面包屑行底部
 .file-tree__breadcrumb-scrollbar {
-  position: absolute;
+  @include breadcrumb-scrollbar.track('.file-tree__breadcrumb');
   bottom: 2px;
   left: 32px; // 从图标后方开始
   right: 12px;
-  height: 6px; // 增大可点击区域高度
-  border-radius: 3px;
-  overflow: visible;
-  opacity: 1;
-  transition: opacity var(--moki-scrollbar-fade-out) linear;
-  pointer-events: none;
-
-  @media (hover: hover) {
-    opacity: 0;
-
-    .file-tree__breadcrumb:hover & {
-      opacity: 1;
-      transition-duration: var(--moki-scrollbar-fade-in);
-    }
-  }
-}
-
-.file-tree__breadcrumb-scrollbar-thumb {
-  position: absolute;
-  bottom: 0;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--moki-scrollbar-thumb);
-  transition: left 0.05s linear;
-  display: none;
-  cursor: grab;
-  pointer-events: none;
-
-  .file-tree__breadcrumb:hover & {
-    pointer-events: auto;
-  }
-
-  @media (hover: none) {
-    pointer-events: auto;
-  }
-
-  &:hover { background: var(--moki-scrollbar-thumb-hover); }
-  &:active {
-    cursor: grabbing;
-    background: var(--moki-scrollbar-thumb-active);
-  }
 }
 
 .file-tree__list {
@@ -250,14 +211,6 @@
 
   &[data-scrolling='fast'] .file-tree__item {
     transition: none;
-  }
-
-  &::-webkit-scrollbar {
-    width: 4px;
-    height: 4px;
-  }
-  &::-webkit-scrollbar-track {
-    background: transparent;
   }
 }
 

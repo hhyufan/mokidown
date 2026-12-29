@@ -1,0 +1,42 @@
+// The native scrollbar is hidden under these paths. Its draggable replacement
+// shares the global skin, including the touch and reduced-motion behavior.
+@mixin track($owner) {
+  position: absolute;
+  height: var(--moki-scrollbar-size);
+  border-radius: var(--moki-scrollbar-radius);
+  background: var(--moki-scrollbar-track);
+  pointer-events: none;
+  transition: opacity var(--moki-scrollbar-fade-out) linear;
+
+  @media (hover: hover) {
+    opacity: 0;
+
+    #{$owner}:hover &,
+    &:active {
+      opacity: 1;
+      transition-duration: var(--moki-scrollbar-fade-in);
+    }
+  }
+
+  &-thumb {
+    position: absolute;
+    bottom: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--moki-scrollbar-thumb);
+    display: none;
+    cursor: grab;
+    pointer-events: auto;
+
+    @media (hover: hover) {
+      pointer-events: none;
+      #{$owner}:hover & { pointer-events: auto; }
+    }
+
+    &:hover { background: var(--moki-scrollbar-thumb-hover); }
+    &:active {
+      cursor: grabbing;
+      background: var(--moki-scrollbar-thumb-active);
+    }
+  }
+}

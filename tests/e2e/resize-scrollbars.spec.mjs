@@ -1,5 +1,9 @@
 import { expect, test } from '@playwright/test';
 
+// Headless Chromium hides native scrollbars by default. Drag the actual
+// scrollbar, not the file row occupying the same point when it's hidden.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+
 test('scrollbar drags do not resize the sidebar or split editor; thin dividers still resize', async ({
   page,
 }) => {
@@ -64,7 +68,7 @@ test('scrollbar drags do not resize the sidebar or split editor; thin dividers s
       targetIsResize: Boolean(document.elementFromPoint(x, y)?.closest('.sidebar__resizer')),
     };
   });
-  console.log('scrollbar geometry', geometry);
+  expect(geometry.gutter).toBe(6);
   expect(geometry.gap).toBeGreaterThanOrEqual(-0.5);
   expect(geometry.targetIsResize).toBe(false);
   await page.mouse.move(geometry.x, geometry.y);

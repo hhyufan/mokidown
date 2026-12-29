@@ -1,3 +1,5 @@
+@use '../../../assets/styles/breadcrumb-scrollbar';
+
 /**
  * 底部状态栏样式，定义布局结构以及常用状态与操作入口的视觉表现。
  */
@@ -110,61 +112,18 @@
   &--overflow {
     justify-content: flex-start;
   }
-}
-
-// 页脚面包屑的自定义横向滚动条
-.footer__breadcrumb-scrollbar {
-  position: absolute;
-  bottom: 1px;
-  left: 8px;
-  right: 8px;
-  height: 6px; // 增大命中区域，让滑块更容易拖拽
-  border-radius: 3px;
-  overflow: visible; // 不裁剪滑块事件区域
-  opacity: 1;
-  transition: opacity var(--moki-scrollbar-fade-out) linear;
-  pointer-events: none; // 轨道本身不需要接收事件
-
-  @media (hover: hover) {
-    opacity: 0;
-
-    .footer__breadcrumb:hover & {
-      opacity: 1;
-      transition-duration: var(--moki-scrollbar-fade-in);
-    }
-  }
 
   &.is-clipped-end {
     mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
   }
 }
 
-.footer__breadcrumb-scrollbar-thumb {
-  position: absolute;
+// 页脚面包屑的自定义横向滚动条
+.footer__breadcrumb-scrollbar {
+  @include breadcrumb-scrollbar.track('.footer__breadcrumb');
   bottom: 0;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--moki-scrollbar-thumb);
-  transition: left 0.05s linear;
-  display: none;
-  cursor: grab;
-  pointer-events: none;
-
-  .footer__breadcrumb:hover & {
-    pointer-events: auto;
-  }
-
-  @media (hover: none) {
-    pointer-events: auto;
-  }
-
-  &:hover {
-    background: var(--moki-scrollbar-thumb-hover);
-  }
-  &:active {
-    cursor: grabbing;
-    background: var(--moki-scrollbar-thumb-active);
-  }
+  left: 8px;
+  right: 8px;
 }
 
 .footer__breadcrumb-item {
@@ -254,6 +213,11 @@
   container-type: inline-size;
   grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
   flex-shrink: 0;
+
+  .footer__breadcrumb:has(> .footer__breadcrumb-path--overflow) {
+    align-self: stretch;
+    padding-bottom: var(--moki-scrollbar-size);
+  }
 
   .footer__right {
     width: max-content;

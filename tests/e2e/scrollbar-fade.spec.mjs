@@ -129,3 +129,61 @@ test('touch devices retain visible native scrollbars without hover', async ({ br
   expect(await nativeThumbAlpha(page)).toBeGreaterThan(60);
   await context.close();
 });
+
+test('the virtual language provider picker uses the shared thumb while dragging in both themes', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(async () => {
+    const { default: plugins } = await import('/src/store/useLspStore.js');
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    plugins.setState({
+      installed: Array.from({ length: 64 }, (_, i) => ({
+        enabled: true,
+        manifest: { id: `test.p${i}`, name: `Provider ${i}`, languages: ['demo'] },
+      })),
+    });
+    editor.getState().openSettingsTab();
+  });
+  await page.getByRole('button', { name: /^(插件|Plugins)$/ }).click();
+  await page.locator('.language-services__summary').getByText('Provider 0', { exact: true }).click();
+  await page.locator('.language-services__provider').getByRole('combobox').press('ArrowDown');
+  const list = page.locator('.ant-select-dropdown:visible .rc-virtual-list');
+  const holder = list.locator('.rc-virtual-list-holder');
+  const bar = list.locator('.rc-virtual-list-scrollbar-vertical');
+  const thumb = bar.locator('.rc-virtual-list-scrollbar-thumb');
+  await expect(bar).toHaveCSS('width', '6px');
+  await expect(thumb).toHaveCSS('width', '6px');
+  await expect(thumb).toHaveCSS('border-radius', '3px');
+  await expect(bar).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const height = await holder.evaluate((node) => node.clientHeight);
+  await expect(bar).toHaveCSS('height', height + 'px');
+  expect((await thumb.boundingBox()).height).toBeLessThan(height);
+
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(async (mode) => {
+      (await import('/src/store/useThemeStore.js')).default.getState().setTheme(mode);
+    }, theme);
+    await list.hover();
+    await expect(bar).toHaveCSS('opacity', '1');
+    const [base, hover, active] = await page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      return ['', '-hover', '-active'].map(s => root.getPropertyValue('--moki-scrollbar-thumb' + s).trim());
+    });
+    await expect(thumb).toHaveCSS('background-color', base);
+    await thumb.hover();
+    await expect(thumb).toHaveCSS('background-color', hover);
+    const { x, y, width } = await thumb.boundingBox();
+    const before = await holder.evaluate((node) => node.scrollTop);
+    await page.mouse.down();
+    try {
+      await expect(thumb).toHaveCSS('background-color', active);
+      await page.mouse.move(x + width / 2, y + 65, { steps: 5 });
+      await expect.poll(() => holder.evaluate((node) => node.scrollTop)).toBeGreaterThan(before);
+    } finally {
+      await page.mouse.up();
+    }
+    await page.mouse.move(-10, -10);
+    await expect(bar).toHaveCSS('opacity', '0');
+  }
+});
