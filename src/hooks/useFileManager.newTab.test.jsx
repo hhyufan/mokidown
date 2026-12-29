@@ -5,6 +5,7 @@ import { open, save } from '@tauri-apps/plugin-dialog';
 import useEditorStore from '@store/useEditorStore';
 import useFileStore from '@store/useFileStore';
 import useConfigStore from '@store/useConfigStore';
+import useNotificationStore from '@store/useNotificationStore';
 import { clearBuffer, getBuffer, setBuffer } from '@utils/editorBuffer';
 import { clearDiskBaselines } from '@/services/localFileGuard';
 import { getNextNewFileName, useFileManager } from './useFileManager';
@@ -153,6 +154,56 @@ it('moves the file watcher to the new path on Save As', async () => {
   expect(invoke).toHaveBeenCalledWith('stop_file_watching', { filePath: path });
   expect(invoke).toHaveBeenCalledWith('start_file_watching', { filePath: copy });
   expect(useEditorStore.getState().getActiveTab().path).toBe(copy);
+});
+
+it('reports denied autosaves once and leaves the local draft dirty', async () => {
+  const { result } = renderHook(useFileManager);
+  const path = '/readonly/auto.md';
+  disk.set(path, 'original');
+  await act(() => result.current.openFileFromPath(path, 'auto.md'));
+  setBuffer(path, 'edited');
+  useEditorStore.getState().markTabDirty(path);
+  const normal = invoke.getMockImplementation();
+  invoke.mockImplementation(async (command, args) => command === 'save_file'
+    ? { success: false, message: '拒绝访问。 (os error 5)' } : normal(command, args));
+  useNotificationStore.setState({ notifications: [] });
+  vi.useFakeTimers();
+  try {
+    for (let i = 0; i < 2; i++) {
+      result.current.triggerAutoSave(path);
+      await vi.advanceTimersByTimeAsync(1100);
+    }
+    expect(useNotificationStore.getState().notifications).toHaveLength(1);
+    expect(useEditorStore.getState().getActiveTab()).toMatchObject({ modified: true, content: 'edited' });
+    expect(disk.get(path)).toBe('original');
+  } finally {
+    vi.useRealTimers();
+    useNotificationStore.setState({ notifications: [] });
+  }
+});
+
+it('offers Save As for the denied document even if the user switches tabs', async () => {
+  const { result } = renderHook(useFileManager);
+  const path = '/readonly/original.md';
+  const copy = '/notes/saved.md';
+  disk.set(path, 'original');
+  await act(() => result.current.openFileFromPath(path, 'original.md'));
+  setBuffer(path, 'edited');
+  const normal = invoke.getMockImplementation();
+  invoke.mockImplementation(async (command, args) => {
+    if (command === 'save_file' && args.filePath === path)
+      return { success: false, message: 'Access is denied. (os error 5)' };
+    return normal(command, args);
+  });
+  await act(async () => { expect(await result.current.saveTab(path)).toMatchObject({ ok: false }); });
+  const { action } = useNotificationStore.getState().notifications.at(-1);
+  expect(disk.get(path)).toBe('original');
+  expect(getBuffer(path)).toBe('edited');
+  await act(() => useEditorStore.getState().openFile({ path: '/other.md', name: 'other.md', content: 'other' }));
+  save.mockResolvedValueOnce(copy);
+  await act(() => action.run());
+  expect(disk.get(copy)).toBe('edited');
+  expect(useEditorStore.getState().activeTabId).toBe('/other.md');
 });
 
 it('opens a fresh empty file when a deleted preset path still has an editor tab', async () => {

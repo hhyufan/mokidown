@@ -328,6 +328,7 @@
   "unsaved.diskUnchanged": "The file on disk is unchanged",
   "error.readFailed": "Failed to read file: {{detail}}",
   "error.saveFailed": "Failed to save file: {{detail}}",
+  "error.saveAccessDenied": "Access denied to “{{path}}”. Your changes remain in the tab. Save a copy in a writable folder.",
   "error.safRead": "Failed to read the file (Android SAF)",
   "error.safWrite": "Failed to write the file (Android SAF)",
   "editor.loadFailed": "The Markdown WYSIWYG editor failed to load.",

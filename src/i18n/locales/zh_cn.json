@@ -328,6 +328,7 @@
   "unsaved.diskUnchanged": "磁盘文件未变化",
   "error.readFailed": "读取文件失败：{{detail}}",
   "error.saveFailed": "保存文件失败：{{detail}}",
+  "error.saveAccessDenied": "没有权限写入“{{path}}”。更改仍保留在标签页中，请另存到可写目录。",
   "error.safRead": "读取文件失败（Android SAF）",
   "error.safWrite": "写入文件失败（Android SAF）",
   "editor.loadFailed": "Markdown 所见即所得编辑器加载失败。",

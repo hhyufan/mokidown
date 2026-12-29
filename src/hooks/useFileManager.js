@@ -198,6 +198,10 @@ async function readFileMetadata(path) {
   }
 }
 
+function isWriteDenied(message) {
+  return /\bos error (?:5|13)\b|access is denied|permission denied|拒绝访问/i.test(message);
+}
+
 export function useFileManager() {
   const {
     openFile: openTab,
@@ -250,7 +254,7 @@ export function useFileManager() {
       return;
     }
     createUntitledTab();
-  }, []);
+  }, [createUntitledTab]);
 
   // Android 没有可直接复用的原生选目录对话框，而公共存储目录又依赖权限或 SAF。
   // 首次初始化时自动挂载应用私有 Documents 目录，让资源管理器和“保存”动作
@@ -273,61 +277,6 @@ export function useFileManager() {
       }
     })();
   }, [ensureAndroidDocsDir, isAndroid]);
-
-  /**
-   * 面向本地文件的防抖自动保存器。
-   *
-   * @returns {(filePath: string, content: string, encoding: string, meta?: object) => void} 防抖后的保存函数。
-   */
-  const debouncedAutoSave = useMemo(
-    () =>
-      debounceByKey(async (filePath, tabId, revision) => {
-        const live = getLiveTabById(tabId);
-        if (!useConfigStore.getState().autoSave || !live?.modified) return;
-        try {
-          await saveExistingFile(
-            filePath,
-            getBuffer(tabId, live.content ?? ''),
-            undefined,
-            tabId,
-            revision,
-          );
-        } catch (_) {
-          /* silent */
-        }
-      }, 1000),
-    [],
-  );
-
-  // 前者落盘并入同步队列，后者直接更新远端文档快照。
-
-  /**
-   * 保存指定标签；不传 id 时保存当前活动标签。延迟任务必须携带原文档 id。
-   *
-   * @returns {void}
-   */
-  const triggerAutoSave = useCallback(
-    (tabId) => {
-      const autoSave = useConfigStore.getState().autoSave;
-      if (!autoSave) return;
-      const tab =
-        typeof tabId === 'string'
-          ? getLiveTabById(tabId)
-          : useEditorStore.getState().getActiveTab();
-      if (!tab?.modified) return;
-
-      if (!tab.path) {
-        // Desktop drafts stay in memory until an explicit Save / Save As action.
-        if (!isAndroid) return;
-        const canSaveToExplorerDir = hasOpenExplorerDirectory();
-        if (!canSaveToExplorerDir && dismissedAutoSavePromptRef.current.has(tab.id)) return;
-        persistUntitledTab(tab, { allowDialog: !canSaveToExplorerDir, source: 'auto-save' });
-        return;
-      }
-      debouncedAutoSave(tab.path, tab.id, tab.contentRevision ?? 0);
-    },
-    [debouncedAutoSave, isAndroid],
-  );
 
   /**
    * 加载指定目录，并同步更新当前目录与文件列表。
@@ -519,6 +468,81 @@ export function useFileManager() {
   }, []);
 
   /**
+   * 触发“另存为”流程，为指定标签选择新的落点。
+   *
+   * @returns {Promise<void>}
+   */
+  const saveTabAs = useCallback(async (tabId) => {
+    flushEditorBuffer(tabId);
+    const tab = getLiveTabById(tabId);
+    if (!tab || tab.builtin || tab.image) return;
+
+    try {
+      // Android 没有统一可用的原生另存为对话框，因此回退到应用私有 Documents
+      // 目录，并对重名文件自动补上 “ (n)” 后缀，避免静默覆盖。
+      let path;
+      if (isAndroid) {
+        const dir = await ensureAndroidDocsDir();
+        if (!dir) return;
+        path = await buildUniqueUntitledPath(dir, ensureSuggestedFileName(tab));
+      } else {
+        path = await save({
+          defaultPath: ensureSuggestedFileName(tab),
+          filters: [
+            { name: 'Markdown', extensions: ['md'] },
+            { name: 'Text', extensions: ['txt'] },
+            { name: 'All Files', extensions: ['*'] },
+          ],
+        });
+      }
+      if (path) {
+        const result = await saveFile(path, tab.content, tab.encoding);
+        if (result.success) {
+          const name = path.split(/[\\/]/).pop();
+          const ext = name.split('.').pop() || '';
+
+          updateTabPath(tab.id, path, name);
+          markTabSaved(path, tab.content);
+          if (!isAndroid) {
+            if (tab.path && tab.path !== path) void stopFileWatching(tab.path).catch(() => {});
+            void startFileWatching(path).catch(() => {});
+          }
+          addRecentFile({ name, path, ext });
+          broadcastToPlugins({ type: 'event', name: 'didSave', payload: { path, name } });
+        } else {
+          notify('error', t('notification.error'), result.message);
+        }
+      }
+    } catch (err) {
+      notify('error', t('notification.error'), String(err));
+    }
+  }, [
+    addRecentFile,
+    buildUniqueUntitledPath,
+    ensureAndroidDocsDir,
+    isAndroid,
+    markTabSaved,
+    notify,
+    t,
+    updateTabPath,
+  ]);
+  const saveAsDialog = useCallback(
+    () => saveTabAs(useEditorStore.getState().activeTabId),
+    [saveTabAs],
+  );
+
+  const notifySaveFailure = useCallback((tab, path, message) => {
+    if (!isAndroid && isWriteDenied(message)) {
+      notify('error', t('notification.error'), t('error.saveAccessDenied', { path }), 10000, {
+        label: t('sync.conflict.saveAs'),
+        run: () => saveTabAs(tab.id),
+      });
+    } else {
+      notify('error', t('notification.error'), message);
+    }
+  }, [isAndroid, notify, saveTabAs, t]);
+
+  /**
    * 将未命名标签持久化为真实文件。
    *
    * @param {object} tab 待保存标签。
@@ -580,7 +604,7 @@ export function useFileManager() {
 
         const result = await saveFile(targetPath, content, tab.encoding);
         if (!result.success) {
-          notify('error', t('notification.error'), result.message);
+          notifySaveFailure(tab, targetPath, result.message);
           return null;
         }
 
@@ -614,7 +638,67 @@ export function useFileManager() {
         pendingUntitledSaveRef.current.delete(tab.id);
       }
     },
-    [buildUniqueUntitledPath, ensureAndroidDocsDir, finalizeSavedTab, isAndroid, notify, t],
+    [buildUniqueUntitledPath, ensureAndroidDocsDir, finalizeSavedTab, isAndroid, notify, notifySaveFailure, t],
+  );
+
+  /**
+   * 面向本地文件的防抖自动保存器。
+   *
+   * @returns {(filePath: string, content: string, encoding: string, meta?: object) => void} 防抖后的保存函数。
+   */
+  const debouncedAutoSave = useMemo(
+    () => {
+      const denied = new Set();
+      return debounceByKey(async (filePath, tabId, revision) => {
+        const live = getLiveTabById(tabId);
+        if (!useConfigStore.getState().autoSave || !live?.modified) return;
+        try {
+          const result = await saveExistingFile(
+            filePath,
+            getBuffer(tabId, live.content ?? ''),
+            undefined,
+            tabId,
+            revision,
+          );
+          if (result.success) denied.delete(filePath);
+          else if (!isAndroid && isWriteDenied(result.message) && !denied.has(filePath)) {
+            denied.add(filePath);
+            notifySaveFailure(live, filePath, result.message);
+          }
+        } catch (_) {
+          /* silent */
+        }
+      }, 1000);
+    },
+    [isAndroid, notifySaveFailure],
+  );
+
+  /**
+   * 保存指定标签；不传 id 时保存当前活动标签。延迟任务必须携带原文档 id。
+   *
+   * @returns {void}
+   */
+  const triggerAutoSave = useCallback(
+    (tabId) => {
+      const autoSave = useConfigStore.getState().autoSave;
+      if (!autoSave) return;
+      const tab =
+        typeof tabId === 'string'
+          ? getLiveTabById(tabId)
+          : useEditorStore.getState().getActiveTab();
+      if (!tab?.modified) return;
+
+      if (!tab.path) {
+        // Desktop drafts stay in memory until an explicit Save / Save As action.
+        if (!isAndroid) return;
+        const canSaveToExplorerDir = hasOpenExplorerDirectory();
+        if (!canSaveToExplorerDir && dismissedAutoSavePromptRef.current.has(tab.id)) return;
+        persistUntitledTab(tab, { allowDialog: !canSaveToExplorerDir, source: 'auto-save' });
+        return;
+      }
+      debouncedAutoSave(tab.path, tab.id, tab.contentRevision ?? 0);
+    },
+    [debouncedAutoSave, isAndroid, persistUntitledTab],
   );
 
   /**
@@ -978,7 +1062,7 @@ export function useFileManager() {
             previousContent: result.previousContent,
           };
         } else if (!result.conflict && !result.externalReloaded && !result.superseded) {
-          notify('error', t('notification.error'), result.message);
+          notifySaveFailure(tab, tab.path, result.message);
           return { ok: false, message: result.message };
         } else {
           return {
@@ -992,7 +1076,7 @@ export function useFileManager() {
         return { ok: false, message: err?.message || String(err) };
       }
     },
-    [notify, persistUntitledTab, t],
+    [notify, notifySaveFailure, persistUntitledTab, t],
   );
 
   /**
@@ -1003,64 +1087,6 @@ export function useFileManager() {
   const saveCurrentFile = useCallback(async () => {
     await saveTab();
   }, [saveTab]);
-
-  /**
-   * 触发“另存为”流程，为当前标签选择新的落点。
-   *
-   * @returns {Promise<void>}
-   */
-  const saveAsDialog = useCallback(async () => {
-    flushEditorBuffer(useEditorStore.getState().activeTabId);
-    const tab = useEditorStore.getState().getActiveTab();
-    if (!tab || tab.builtin || tab.image) return;
-
-    try {
-      // Android 没有统一可用的原生另存为对话框，因此回退到应用私有 Documents
-      // 目录，并对重名文件自动补上 “ (n)” 后缀，避免静默覆盖。
-      let path;
-      if (isAndroid) {
-        const dir = await ensureAndroidDocsDir();
-        if (!dir) return;
-        path = await buildUniqueUntitledPath(dir, ensureSuggestedFileName(tab));
-      } else {
-        path = await save({
-          defaultPath: ensureSuggestedFileName(tab),
-          filters: [
-            { name: 'Markdown', extensions: ['md'] },
-            { name: 'Text', extensions: ['txt'] },
-            { name: 'All Files', extensions: ['*'] },
-          ],
-        });
-      }
-      if (path) {
-        const result = await saveFile(path, tab.content, tab.encoding);
-        if (result.success) {
-          const name = path.split(/[\\/]/).pop();
-          const ext = name.split('.').pop() || '';
-
-          updateTabPath(tab.id, path, name);
-          markTabSaved(path, tab.content);
-          if (!isAndroid) {
-            if (tab.path && tab.path !== path) void stopFileWatching(tab.path).catch(() => {});
-            void startFileWatching(path).catch(() => {});
-          }
-          addRecentFile({ name, path, ext });
-          broadcastToPlugins({ type: 'event', name: 'didSave', payload: { path, name } });
-        }
-      }
-    } catch (err) {
-      notify('error', t('notification.error'), String(err));
-    }
-  }, [
-    addRecentFile,
-    buildUniqueUntitledPath,
-    ensureAndroidDocsDir,
-    isAndroid,
-    markTabSaved,
-    notify,
-    t,
-    updateTabPath,
-  ]);
 
   /**
    * 在系统文件管理器中定位目标路径。
