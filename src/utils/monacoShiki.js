@@ -39,6 +39,14 @@ const runtime = (monaco.editor[RUNTIME_KEY] ||= {
   create: monaco.editor.create,
   setTheme: monaco.editor.setTheme,
 });
+
+// The find drawer overlays the document. Monaco otherwise adds a view zone
+// above line one and moves all lines when Replace opens, even in a short file.
+// Register once across HMR for source, reader, embedded and both diff editors.
+runtime.findOverlay ??= monaco.editor.onDidCreateEditor?.(editor => {
+  editor.updateOptions({ find: { addExtraSpaceOnTop: false } });
+});
+
 function normalizeThemeName(name) {
   if ([LIGHT_THEME_NAME, 'vs', 'hc-light'].includes(name)) return LIGHT_THEME_NAME;
   if ([DARK_THEME_NAME, 'vs-dark', 'hc-black'].includes(name)) return DARK_THEME_NAME;

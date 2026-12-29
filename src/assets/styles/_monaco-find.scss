@@ -1,0 +1,156 @@
+@use './fold-control' as fold;
+
+@mixin stacked-rows {
+  > .find-part, > .replace-part {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  > .find-part {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    .monaco-findInput { flex: auto; }
+  }
+  .find-actions { min-width: 0; }
+  .find-actions .matchesCount { justify-content: start; padding-left: 8px; }
+}
+
+// Keep Monaco's inline width and max-width for the resize handle. Its built-in
+// narrow layout hides controls, so wrap them instead.
+:root body .monaco-editor .overlayWidgets > .find-widget {
+  container: moki-find / inline-size;
+  min-width: min(550px, 100% - 20px);
+  right: 10px !important;
+  height: auto !important;
+  padding: 8px 40px;
+  border: 0;
+  font: 13px/20px var(--font-app);
+
+  // Share the action column, including when a localized count grows wider.
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 0fr);
+  align-items: center;
+  gap: 0 10px;
+  &:not(.hiddenEditor) { display: grid; }
+  > .find-part { display: contents; }
+  &.replaceToggled {
+    grid-template-rows: auto minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  transition: none;
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform fold.$duration fold.$easing, grid-template-rows fold.$duration fold.$easing,
+      row-gap fold.$duration fold.$easing;
+  }
+  > .find-part, > .replace-part {
+    --options-width: 82px;
+    margin: 0;
+  }
+
+  > .replace-part {
+    --options-width: 30px;
+    // Leave Monaco's mirror at its intrinsic height. Only the clipped row
+    // changes height, so wrapping and editor scroll offsets stay measurable.
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: max-content;
+    align-self: stretch;
+    align-items: center;
+    min-height: 0;
+    overflow: clip;
+  }
+  &:not(.replaceToggled) > .replace-part {
+    visibility: hidden;
+    pointer-events: none;
+    @media (prefers-reduced-motion: no-preference) {
+      transition: visibility 0s linear fold.$duration;
+    }
+  }
+
+  .monaco-findInput {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto !important;
+    > .controls {
+      display: flex !important;
+      gap: 2px;
+      top: 4px;
+      right: 4px;
+    }
+  }
+
+  .monaco-inputbox {
+    min-height: 32px;
+    line-height: 20px;
+    .ibwrapper > :is(.input, .mirror) {
+      width: calc(100% - var(--options-width)) !important;
+      padding: 5px 8px !important;
+      font: 13px/20px var(--font-app);
+    }
+    @supports (field-sizing: content) {
+      textarea.input {
+        field-sizing: content;
+        height: auto !important;
+        min-height: 30px;
+        max-height: 118px;
+      }
+    }
+  }
+
+  .find-actions, .replace-actions {
+    gap: 4px;
+    height: auto;
+  }
+  .find-actions { min-width: 194px; }
+
+  .find-actions .matchesCount {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex: 1 0 auto;
+    min-width: 0 !important;
+    margin: 0;
+    padding: 0;
+    height: 26px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :is(.button, .monaco-custom-toggle) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    flex: none;
+    height: 26px;
+    width: 26px;
+    padding: 0;
+    margin: 0;
+  }
+  .controls .monaco-custom-toggle { width: 24px; height: 24px; }
+  > .button.toggle {
+    top: 11px;
+    left: 8px;
+    &.disabled { display: none; }
+    &::before {
+      @include fold.arrow;
+      content: '';
+      width: 16px;
+      height: 16px;
+      background-color: currentColor;
+      opacity: 1;
+    }
+    &[aria-expanded='false']::before { transform: rotate(-90deg); }
+  }
+  > .button.codicon-widget-close { top: 11px; right: 8px; }
+
+  // A manually resized widget may not receive Monaco's reduced layout class.
+  &.reduced-find-widget { @include stacked-rows; }
+  @container moki-find (width < 340px) { @include stacked-rows; }
+  @container moki-find (width < 232px) {
+    .find-actions { margin-inline: -20px; }
+  }
+}

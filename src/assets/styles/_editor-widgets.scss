@@ -1,3 +1,5 @@
+@use './monaco-find';
+
 // Shared by CodeMirror and Monaco, including widgets portaled outside the editor.
 :root {
   --moki-widget-bg: color-mix(in srgb, var(--surface) 94%, var(--accent));
