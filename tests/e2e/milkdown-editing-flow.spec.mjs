@@ -7,6 +7,38 @@ async function open(page, content) {
   await expect(page.locator('.milkdown-editor')).toBeVisible();
 }
 
+test('bottom typing follows wrapping and late layout changes until a manual scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 750, height: 390 });
+  await open(page, 'Line of text\n\n'.repeat(20) + 'end');
+  const pane = page.locator('.md-preview');
+  await pane.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+    window.trial.selectTextblock(20, 'end');
+  });
+  const gap = () => pane.evaluate((element) => {
+    const selection = getSelection();
+    if (!element.contains(document.activeElement) || !selection.rangeCount) return -Infinity;
+    const caret = selection.getRangeAt(0).getBoundingClientRect();
+    return caret.height ? element.getBoundingClientRect().bottom - caret.bottom : -Infinity;
+  });
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Enter');
+  await page.keyboard.insertText('继续输入'.repeat(80));
+  await expect.poll(gap).toBeGreaterThan(20);
+  await page.addStyleTag({ content: '.milkdown-editor > p:first-child { min-height: 230px }' });
+  await expect.poll(gap).toBeGreaterThan(20);
+  await page.setViewportSize({ width: 750, height: 300 });
+  await expect.poll(gap).toBeGreaterThan(20);
+  await page.keyboard.insertText('还在编辑');
+  await expect(page.locator('.milkdown-editor > p').last()).toContainText('还在编辑');
+  await pane.hover();
+  await page.mouse.wheel(0, -200);
+  await expect.poll(gap).toBeLessThan(0);
+  const top = await pane.evaluate((element) => element.scrollTop);
+  await page.addStyleTag({ content: '.milkdown-editor > p:first-child { min-height: 380px }' });
+  await pane.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await pane.evaluate((element) => element.scrollTop)).toBe(top);
+});
+
 test('reading and flushing while the view is pending preserves the latest Markdown buffer', async ({
   page,
 }) => {

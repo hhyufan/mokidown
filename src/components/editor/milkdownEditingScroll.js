@@ -7,34 +7,8 @@ const scrollKey = new PluginKey('moki-editing-scroll');
 export const milkdownCaretNavigation = 'moki-caret-navigation';
 export const milkdownPreserveScroll = 'moki-preserve-editing-scroll';
 const stablePaneSelector = '.md-preview--milkdown-stable-scroll';
-const growingNodes = new Set([
-  'code_block',
-  'html_block',
-  'html',
-  'image',
-  'table',
-  'table_source_block',
-  'math_block',
-  'math_source_block',
-]);
-
-function changesGrowingNode(transaction) {
-  return transaction.steps.some((step, index) => {
-    const doc = transaction.docs[index + 1] ?? transaction.doc;
-    // Attribute-only steps can change an image or preview without moving positions.
-    if (Number.isInteger(step.pos) && growingNodes.has(doc.nodeAt(step.pos)?.type.name))
-      return true;
-    let found = false;
-    transaction.mapping.maps[index].forEach((_oldFrom, _oldTo, from, to) => {
-      if (found || to <= from) return;
-      doc.nodesBetween(from, to, (node) => {
-        if (growingNodes.has(node.type.name)) found = true;
-        return !found;
-      });
-    });
-    return found;
-  });
-}
+const wheelScrolledPanes = new WeakSet();
+const codeScrollFrames = new WeakMap();
 
 const codeEdit = StateField.define({
   create: () => false,
@@ -59,23 +33,40 @@ function revealCaret(pane, caret, downOnly = false) {
 
 export const milkdownCodeEditingScroll = [
   codeEdit,
+  CodeMirrorView.updateListener.of(({ view, docChanged, selectionSet }) => {
+    if (!docChanged && !selectionSet) return;
+    const pane = view.dom.closest(stablePaneSelector);
+    if (pane) wheelScrolledPanes.delete(pane);
+  }),
   CodeMirrorView.scrollHandler.of((view, range) => {
     const pane = view.dom.closest(stablePaneSelector);
     if (!view.state.field(codeEdit) || !pane) return false;
+    if (wheelScrolledPanes.has(pane)) return true;
 
-    // Consume the request locally, then follow the caret at the document edge.
-    for (const box of [view.scrollDOM, view.dom.closest('.codemirror-host')]) {
-      if (!box || (box.scrollWidth <= box.clientWidth && box.scrollHeight <= box.clientHeight))
-        continue;
-      const caret = view.coordsAtPos(range.head);
-      if (!caret) continue;
-      const { top, left } = box.getBoundingClientRect();
-      box.scrollLeft +=
-        Math.max(0, caret.right - left - box.clientWidth) + Math.min(0, caret.left - left);
-      box.scrollTop +=
-        Math.max(0, caret.bottom - top - box.clientHeight) + Math.min(0, caret.top - top);
-    }
-    revealCaret(pane, view.coordsAtPos(range.head));
+    // CodeMirror calls this handler during its update. Read layout after that update.
+    const win = pane.ownerDocument.defaultView;
+    const previous = codeScrollFrames.get(view);
+    if (previous !== undefined) win.cancelAnimationFrame(previous);
+    const { doc, selection } = view.state;
+    const frame = win.requestAnimationFrame(() => {
+      codeScrollFrames.delete(view);
+      if (!view.dom.isConnected || !view.hasFocus || wheelScrolledPanes.has(pane)
+          || view.state.doc !== doc || !view.state.selection.eq(selection)) return;
+
+      for (const box of [view.scrollDOM, view.dom.closest('.codemirror-host')]) {
+        if (!box || (box.scrollWidth <= box.clientWidth && box.scrollHeight <= box.clientHeight))
+          continue;
+        const caret = view.coordsAtPos(range.head);
+        if (!caret) continue;
+        const { top, left } = box.getBoundingClientRect();
+        box.scrollLeft +=
+          Math.max(0, caret.right - left - box.clientWidth) + Math.min(0, caret.left - left);
+        box.scrollTop +=
+          Math.max(0, caret.bottom - top - box.clientHeight) + Math.min(0, caret.top - top);
+      }
+      revealCaret(pane, view.coordsAtPos(range.head));
+    });
+    codeScrollFrames.set(view, frame);
     return true;
   }),
 ];
@@ -95,27 +86,24 @@ export const milkdownEditingScroll = $prose(
     new Plugin({
       key: scrollKey,
       state: {
-        init: () => ({ editing: false, canGrow: false }),
+        init: () => false,
         apply(tr, previous) {
           const appendedTo = tr.getMeta('appendedTransaction');
           const root = appendedTo ?? tr;
-          const editing =
-            (tr.docChanged || (appendedTo && previous.editing)) &&
+          // ProseMirror may try to reveal a restored selection on first focus.
+          // A session can intentionally have the selection outside its viewport.
+          if (!tr.docChanged && tr.selectionSet && tr.getMeta(milkdownPreserveScroll)) return true;
+          return Boolean(
+            (tr.docChanged || (appendedTo && previous)) &&
             !root.getMeta(milkdownCaretNavigation) &&
-            !root.getMeta(milkdownPreserveScroll);
-          const paste = root.getMeta('paste') || root.getMeta('uiEvent') === 'paste';
-          return {
-            editing: Boolean(editing),
-            canGrow: Boolean(
-              editing && (paste || (appendedTo && previous.canGrow) || changesGrowingNode(tr)),
-            ),
-          };
+            !root.getMeta(milkdownPreserveScroll),
+          );
         },
       },
       props: {
         handleScrollToSelection(view) {
           return (
-            scrollKey.getState(view.state).editing && Boolean(view.dom.closest(stablePaneSelector))
+            scrollKey.getState(view.state) && Boolean(view.dom.closest(stablePaneSelector))
           );
         },
       },
@@ -123,7 +111,6 @@ export const milkdownEditingScroll = $prose(
         const pane = view.dom.closest(stablePaneSelector);
         if (!pane) return {};
         const win = pane.ownerDocument.defaultView;
-        let layout = view.dom.getBoundingClientRect();
         let pending = null;
         let nativeTop = null;
         let frame = 0;
@@ -143,10 +130,16 @@ export const milkdownEditingScroll = $prose(
             const active = pane.ownerDocument.activeElement;
             if (followCaret && active && view.dom.contains(active)) {
               revealCaret(pane, caretRect(view, active));
-              if (pending) pending.top = pane.scrollTop;
+              // Images, code previews and font loading above a plain paragraph
+              // can still move its caret after the input frame has painted.
+              pending = { selection: view.state.selection, top: pane.scrollTop };
             }
             followCaret = false;
           });
+        };
+        const onWheel = () => {
+          wheelScrolledPanes.add(pane);
+          clear();
         };
         const beforeInput = (event) => {
           const active = pane.ownerDocument.activeElement;
@@ -157,14 +150,9 @@ export const milkdownEditingScroll = $prose(
           scheduleFollow();
         };
         const onResize = () => {
-          const next = view.dom.getBoundingClientRect();
-          const grew = next.height > layout.height;
-          const reflowed = next.width !== layout.width;
-          layout = next;
-          if (reflowed) pending = null;
-          if (!pending || !grew || !view.state.selection.eq(pending.selection)) return;
+          if (followCaret || !pending || !view.state.selection.eq(pending.selection)) return;
           const active = pane.ownerDocument.activeElement;
-          if (!pane.contains(active) || Math.abs(pane.scrollTop - pending.top) > 1) {
+          if (!view.dom.contains(active) || Math.abs(pane.scrollTop - pending.top) > 1) {
             pending = null;
             return;
           }
@@ -189,8 +177,10 @@ export const milkdownEditingScroll = $prose(
           }
         };
         resize?.observe(view.dom);
-        for (const event of ['pointerdown', 'wheel', 'touchmove'])
+        resize?.observe(pane);
+        for (const event of ['pointerdown', 'touchmove'])
           pane.addEventListener(event, clear, true);
+        pane.addEventListener('wheel', onWheel, { capture: true, passive: true });
         pane.addEventListener('beforeinput', beforeInput);
         pane.addEventListener('scroll', releaseOffscreenCaret);
 
@@ -198,12 +188,11 @@ export const milkdownEditingScroll = $prose(
           update(next, previous) {
             const { doc, selection } = next.state;
             if (doc === previous.doc) {
-              if (!selection.eq(previous.selection)) clear();
+              if (!followCaret && !selection.eq(previous.selection)) clear();
               return;
             }
-            const { editing, canGrow } = scrollKey.getState(next.state);
-            pending = canGrow ? { selection, top: nativeTop ?? pane.scrollTop } : null;
-            if (editing) {
+            pending = null;
+            if (scrollKey.getState(next.state)) {
               followCaret = true;
               scheduleFollow();
             } else {
@@ -214,8 +203,10 @@ export const milkdownEditingScroll = $prose(
           destroy() {
             resize?.disconnect();
             if (frame) win.cancelAnimationFrame(frame);
-            for (const event of ['pointerdown', 'wheel', 'touchmove'])
+            for (const event of ['pointerdown', 'touchmove'])
               pane.removeEventListener(event, clear, true);
+            pane.removeEventListener('wheel', onWheel, true);
+            wheelScrolledPanes.delete(pane);
             pane.removeEventListener('beforeinput', beforeInput);
             pane.removeEventListener('scroll', releaseOffscreenCaret);
           },

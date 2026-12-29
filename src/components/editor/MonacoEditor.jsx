@@ -541,6 +541,29 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     let autoSaveTimer = null;
     const pendingAutoSave = new Map();
     let isComposing = false;
+    // A burst of new lines followed by a wrapped edit can finish after
+    // Monaco calculated its scroll destination for the previous layout.
+    let caretFrame = 0;
+    const cancelFollow = () => {
+      if (caretFrame) cancelAnimationFrame(caretFrame);
+      caretFrame = 0;
+    };
+    const followInput = () => {
+      if (caretFrame || !editor.hasTextFocus()) return;
+      caretFrame = requestAnimationFrame(() => {
+        caretFrame = 0;
+        const position = editor.getPosition();
+        if (!position || !editor.hasTextFocus() || !editor.getSelection()?.isEmpty()) return;
+        const bottom = editor.getTopForPosition(position.lineNumber, position.column)
+          + editor.getOption(monaco.editor.EditorOption.lineHeight);
+        const height = editor.getLayoutInfo().height;
+        if (height && bottom > editor.getScrollTop() + height - 16)
+          editor.setScrollTop(bottom - height + 16, monaco.editor.ScrollType.Immediate);
+      });
+    };
+    editor.onDidChangeModel(cancelFollow);
+    editor.onMouseDown(cancelFollow);
+    container.addEventListener('wheel', cancelFollow, { capture: true, passive: true });
 
     /**
      * 节流更新字符统计，降低频繁输入时的全局状态写入成本。
@@ -589,6 +612,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     });
     editor.onDidCompositionEnd(() => {
       isComposing = false;
+      followInput();
       // Monaco can emit its final content change after compositionend. Let
       // that event update the buffer before the pending save is dispatched.
       if (pendingAutoSave.size) scheduleAutoSave();
@@ -604,6 +628,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       const value = sourceModelValue(editor.getModel());
       // Expanding/collapsing the projection changes only Monaco's view text.
       if (value === getBuffer(tabId)) return;
+      if (!event.isFlush && !event.isUndoing && !event.isRedoing) followInput();
       const model = editor.getModel();
       if (!replayingHistoryRef.current && model?.getLanguageId() === 'markdown') {
         if (event.isUndoing || event.isRedoing) {
@@ -906,6 +931,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       window.removeEventListener('editor:jump-to-line', handleSearchJump);
       window.removeEventListener('unhandledrejection', handleUnhandledRejection);
       if (jumpDecorTimer) clearTimeout(jumpDecorTimer);
+      cancelFollow();
+      container.removeEventListener('wheel', cancelFollow, true);
       if (charCountTimer !== null) clearTimeout(charCountTimer);
       if (autoSaveTimer !== null) clearTimeout(autoSaveTimer);
       if (!isComposing) flushAutoSave();

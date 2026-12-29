@@ -222,7 +222,7 @@ import {
   handleMilkdownBlankPointerDown,
   persistentMilkdownDocument,
 } from './milkdownEditingFlow';
-import { milkdownCodeEditingScroll, milkdownEditingScroll } from './milkdownEditingScroll';
+import { milkdownCodeEditingScroll, milkdownEditingScroll, milkdownPreserveScroll } from './milkdownEditingScroll';
 import { milkdownMarkdownPaste } from './milkdownMarkdownPaste';
 import { htmlBlockSchema, htmlBlockView, sanitizeMilkdownHtml } from './milkdownHtmlBlock';
 import { configureEditingWhitespace, initialEditingSelection } from './milkdownWhitespace';
@@ -2180,7 +2180,7 @@ function MilkdownInner(
           view.state.doc.resolve(anchor),
           view.state.doc.resolve(head),
         );
-        view.dispatch(view.state.tr.setSelection(selection));
+        view.dispatch(view.state.tr.setSelection(selection).setMeta(milkdownPreserveScroll, true));
       }
       stopView = registerDocumentViewState(
         'milkdown',

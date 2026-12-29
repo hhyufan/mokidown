@@ -48,6 +48,28 @@ async function prepare(page, mode = 'edit') {
   }, mode);
 }
 
+test('source editing keeps the last line visible across repeated Enter and wrapped input', async ({ page }) => {
+  await prepare(page, 'edit');
+  await expect(page.locator('.monaco-editor .view-lines')).toBeVisible();
+  await page.evaluate(async () => {
+    const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+    const editor = monaco.editor.getEditors()[0];
+    const end = editor.getModel().getFullModelRange().getEndPosition();
+    editor.setPosition(end);
+    editor.revealPosition(end);
+    editor.focus();
+  });
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Enter');
+  await page.keyboard.insertText('继续输入'.repeat(80));
+  await expect.poll(() => page.evaluate(async () => {
+    const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+    const editor = monaco.editor.getEditors()[0];
+    const caret = editor.getScrolledVisiblePosition(editor.getPosition());
+    return editor.getValue().endsWith('继续输入') && caret && caret.top >= 0 &&
+      caret.top + caret.height <= editor.getLayoutInfo().height;
+  })).toBe(true);
+});
+
 test('startup opens the editor when the reader preference cannot be read or written', async ({ page }) => {
   test.setTimeout(60000);
   await installDesktopMocks(page, true);
