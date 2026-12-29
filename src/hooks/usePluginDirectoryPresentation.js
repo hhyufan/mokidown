@@ -24,11 +24,14 @@ export default function usePluginDirectoryPresentation(path, files, snapshotId, 
       .catch(() => { if (active) setResult({ path, providers, snapshotId, files, entries: [] }); });
     return () => { active = false; };
   }, [path, files, snapshotId, loading, providers, awaitingRegistration]);
-  const ready = result?.path === path && result.providers === providers &&
-    (result.entries !== null || (result.snapshotId === snapshotId && result.files === files));
+  const sameSource = result?.path === path && result.providers === providers;
+  const ready = sameSource && result.snapshotId === snapshotId && (snapshotId || result.files === files);
   return {
     providers,
     pending: Boolean(path && (awaitingRegistration || (providers.length && !ready))),
+    // Only reuse rows already classified for this directory and these providers.
+    // A registration or visibility rule change must hide the old result immediately.
+    refreshing: Boolean(path && providers.length && sameSource && !ready && !awaitingRegistration),
     entries: providers.length && ready ? result.entries : null,
   };
 }

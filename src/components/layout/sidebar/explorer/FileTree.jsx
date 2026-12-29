@@ -4,7 +4,7 @@
  * 该文件负责展示当前目录的文件树、面包屑导航与行内新建文件流程，并承接
  * Explorer 视图中的目录切换、删除与快速打开等交互。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from 'antd';
 import DeleteFileModal from '@components/overlays/DeleteFileModal';
@@ -71,7 +71,7 @@ function buildBreadcrumbPath(currentDir, index) {
  * 负责目录导航、面包屑滚动、文件排序、新建文件入口，以及目录项点击与删除等
  * 资源管理器层交互。
  */
-function FileTree() {
+function FileTree({ active = true, onReady }) {
   const { t } = useTranslation();
   const files = useFileStore((s) => s.files);
   const createdFiles = useFileStore((s) => s.createdFiles);
@@ -307,9 +307,10 @@ function FileTree() {
   }, [cancelRenaming, renameEntry, renamingExt, renamingPath, renamingStem]);
 
   useEffect(() => {
+    if (!active) return undefined;
     window.addEventListener('explorer:newFileRequest', startCreatingFile);
     return () => window.removeEventListener('explorer:newFileRequest', startCreatingFile);
-  }, [startCreatingFile]);
+  }, [active, startCreatingFile]);
 
   // 切换目录时重置新建文件状态，并恢复面包屑折叠态。
   useEffect(() => {
@@ -395,6 +396,10 @@ function FileTree() {
       />
     </div>
   ) : null;
+
+  useLayoutEffect(() => {
+    if (!currentDir || directoryError) onReady?.();
+  }, [currentDir, directoryError, onReady]);
 
   // 未打开目录时显示空状态占位。
   if (!currentDir) {
@@ -512,12 +517,14 @@ function FileTree() {
         footer={creatingRow}
         scrollTarget={scrollTarget?.directory && scrollTarget.directory !== currentDir ? null : scrollTarget}
         revealFooter={isCreatingFile && !presentation.pending}
+        retainRows={presentation.refreshing}
+        onReady={!presentation.pending && !directoryLoading ? onReady : undefined}
         key={`${currentDir}:${directoryIndex?.sortBy ?? sortBy}:${directoryIndex?.sortOrder ?? sortOrder}`}
         count={fileCount}
         dataVersion={directoryIndex?.id ?? presentation.entries}
         currentFilePath={activeTabId}
           onRangeChange={directoryIndex ? ensureDirectoryRange : undefined}
-        pinnedIndex={presentation.pending ? -1 : renamingEntry?.index}
+        pinnedIndex={renamingEntry?.index}
         isRowReady={(index) => !presentation.pending && Boolean(renamingEntry?.index === index || fileAt(index))}
         renderRow={(index, style, { deferDetails }) => {
           const file = renamingEntry?.index === index ? renamingEntry.file : fileAt(index);

@@ -27,7 +27,7 @@ import PluginBadge from '@components/ui/PluginBadge';
 import usePluginDirectoryPresentation from '@hooks/usePluginDirectoryPresentation';
 import './project-explorer.scss';
 
-export default function ProjectExplorer() {
+export default function ProjectExplorer({ active = true, onReady }) {
   const { t } = useTranslation();
   const currentDir = useFileStore((state) => state.currentDir);
   const snapshot = useFileStore((state) => state.directoryIndex);
@@ -75,6 +75,7 @@ export default function ProjectExplorer() {
   const canvas = useRef(null);
   const overlay = useRef(null);
   const activeController = useRef(null);
+  const visibleStart = useRef(0);
   const animations = useRef([]);
   const rootTransition = useRef(false);
   const previousRows = useRef(null);
@@ -117,7 +118,7 @@ export default function ProjectExplorer() {
     previousRows.current = null;
   }, [model, revision, loading]);
   const snapshotId = snapshot?.id;
-  const { providers, entries: presentedFiles, pending: presentationPending } = usePluginDirectoryPresentation(currentDir, files, snapshotId, loading);
+  const { providers, entries: presentedFiles, pending: presentationPending, refreshing } = usePluginDirectoryPresentation(currentDir, files, snapshotId, loading);
   const latestSnapshot = useRef(snapshot);
   latestSnapshot.current = snapshot;
   const items = useMemo(() => snapshotId && !presentedFiles ? [] : sortDirectoryContents(presentedFiles ?? files, { sortBy, sortOrder }),
@@ -173,8 +174,9 @@ export default function ProjectExplorer() {
         };
         await restoreExpanded(previousRoot.branches);
       }
-      const visibleRows = Math.ceil((canvas.current?.clientHeight || 640) / 32) + 50;
-      await controller.preload(0, visibleRows);
+      const visibleRows = Math.ceil((canvas.current?.clientHeight || 640) / FILE_ROW_HEIGHT);
+      const start = sameRoot ? Math.min(visibleStart.current, Math.max(0, controller.count - visibleRows)) : 0;
+      await controller.preload(start, start + visibleRows + 1);
       if (cancelled || controller.disposed) return;
       const previous = activeController.current;
       if (previous && previous.root.file.path !== currentDir && canvas.current && overlay.current) {
@@ -204,8 +206,11 @@ export default function ProjectExplorer() {
 
   const presentationReady = !presentationPending && model?.presentationProviders === providers &&
     (!providers.length || model?.presentedFiles === presentedFiles);
-  const displayModel = !presentationPending && (!providers.length || model?.presentationProviders === providers);
+  const displayModel = (!presentationPending || refreshing) && (!providers.length || model?.presentationProviders === providers);
   const ready = !loading && presentationReady && model?.root.file.path === currentDir && model?.root.source?.id === (presentedFiles ? undefined : snapshotId);
+  useLayoutEffect(() => {
+    if (ready || !currentDir || error || createError) onReady?.();
+  }, [ready, currentDir, error, createError, onReady]);
   useLayoutEffect(() => {
     if (model?.root.file.path === currentDir && model.presentationProviders === providers) {
       model.setAddedFiles(model.root, createdFiles.filter((file) => !file.projectParent && file.presentationProviders === providers));
@@ -254,6 +259,7 @@ export default function ProjectExplorer() {
   }, [model, revision]);
   useEffect(() => () => useFileStore.setState({ projectRootCollapsed: false, projectCreationFolder: null }), []);
   useEffect(() => {
+    if (!active) return undefined;
     let request = 0;
     let pending = false;
     const create = async (event) => {
@@ -297,8 +303,11 @@ export default function ProjectExplorer() {
       const state = useFileStore.getState();
       if (pending || state.currentDir !== model?.root.file.path || state.directoryLoading || state.explorerMode !== 'project') model?.cancelDraft();
     };
-  }, [ready, model, creationFolder, currentDir]);
-  const ensureRange = useCallback((start, end, motion) => { if (ready) model?.ensureRange(start, end, motion); }, [model, ready]);
+  }, [active, ready, model, creationFolder, currentDir]);
+  const ensureRange = useCallback((start, end, motion) => {
+    visibleStart.current = motion.visibleStart;
+    if (ready) model?.ensureRange(start, end, motion);
+  }, [model, ready]);
   const withAncestors = (row) => {
     const ancestors = [];
     for (let parent = row.parent; parent && parent !== model.root; parent = parent.parent) ancestors.unshift(parent.file.path);
@@ -310,7 +319,7 @@ export default function ProjectExplorer() {
     if (row.file.is_dir) {
       setCreationFolder(withAncestors(row));
       // Empty folders stay selectable but must not expand (no arrow, no IO).
-      const knownEmpty = row.node ? !row.node.loading && row.node.error === '' && row.node.total === 0
+      const knownEmpty = row.node ? !row.node.loading && row.node.error === '' && !row.node.total && !row.node.addedFiles.length
         : model.directoryStateOf(row.file) === 'empty';
       if (knownEmpty && row.depth > 0) return;
       rememberRows(); model.toggle(row);

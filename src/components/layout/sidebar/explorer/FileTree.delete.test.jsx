@@ -132,6 +132,33 @@ it.each([['file list', FileTree], ['project tree', ProjectExplorer]])('never pai
   }
 });
 
+it.each([['file list', FileTree], ['project tree', ProjectExplorer]])('retains the %s during same-directory classification without exposing new raw rows', async (_mode, Explorer) => {
+  const pluginId = 'test.refresh-presentation';
+  const send = vi.fn();
+  registerPluginSender(pluginId, send);
+  usePluginContributions.getState().registerFilePresentation(pluginId, { id: 'labels', extensions: ['custom'] });
+  readFileHead.mockResolvedValue(new TextEncoder().encode('header'));
+  try {
+    const { container } = render(<Explorer />);
+    const existing = () => container.querySelector('[data-path="/notes/test.md"]');
+    await waitFor(() => expect(existing()).toBeInTheDocument());
+    const original = existing();
+    const fresh = { name: 'secret.custom', path: '/notes/secret.custom' };
+    act(() => useFileStore.getState().setFiles([...useFileStore.getState().files, fresh]));
+    await waitFor(() => expect(send).toHaveBeenCalledOnce());
+    expect(existing()).toBe(original);
+    expect(container.querySelector('[data-path="/notes/secret.custom"]')).toBeNull();
+    expect(original.closest('[inert]')).not.toBeNull();
+    const { requestId } = send.mock.calls[0][0];
+    await act(async () => finishPluginCommand(pluginId, { requestId, value: [{ hidden: true }] }));
+    await waitFor(() => expect(existing().closest('[inert]')).toBeNull());
+    expect(existing()).toBe(original);
+    expect(container.querySelector('[data-path="/notes/secret.custom"]')).toBeNull();
+  } finally {
+    unregisterPluginSender(pluginId);
+  }
+});
+
 it('opens the new file draft without reloading or changing the current file rows', () => {
   useEditorStore.setState({ activeTabId: '/notes/test.md' });
   const { container } = render(<FileTree />);

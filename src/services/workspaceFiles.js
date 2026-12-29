@@ -199,6 +199,13 @@ function pagePlan(index, request, latency) {
   return result;
 }
 
+function isCurrentReader(reader) {
+  // A mounted explorer can inherit a valid snapshot without starting a build.
+  // Only a different in-progress index should block reads of the store snapshot.
+  return !reader.disposed && useFileStore.getState().directoryIndex?.id === reader.id &&
+    (!activeRequest || activeRequest.id === reader.id);
+}
+
 function currentPlan(reader) {
   const index = useFileStore.getState().directoryIndex;
   return !reader.disposed && index?.id === reader.id ? pagePlan(index, reader.request, reader.latency) : [];
@@ -209,7 +216,7 @@ function publishPages(reader) {
   reader.frame = requestAnimationFrame(() => {
     reader.frame = null;
     const index = useFileStore.getState().directoryIndex;
-    if (reader.disposed || index?.id !== reader.id || activeRequest?.id !== reader.id) return;
+    if (!isCurrentReader(reader)) return;
     const plan = currentPlan(reader);
     const wanted = new Set(plan.map(({ page }) => page));
     const pages = new Map(index.pages);
@@ -234,7 +241,7 @@ function publishPages(reader) {
 
 function pumpPages(reader) {
   const index = useFileStore.getState().directoryIndex;
-  if (reader.disposed || index?.id !== reader.id || activeRequest?.id !== reader.id) return;
+  if (!isCurrentReader(reader)) return;
   for (const item of currentPlan(reader)) {
     if (reader.inFlight.size >= 2) break;
     const { page, visible } = item;
@@ -247,7 +254,7 @@ function pumpPages(reader) {
     void (async () => {
       try {
         const rows = await readDirectoryPage(reader.id, page * index.pageSize, index.pageSize);
-        if (reader.disposed || activeRequest?.id !== reader.id) return;
+        if (!isCurrentReader(reader)) return;
         if (!Array.isArray(rows) || !rows.length) throw new Error('Could not read directory page');
         reader.latency = reader.latency * 0.75 + (performance.now() - started) * 0.25;
         if (currentPlan(reader).some((item) => item.page === page)) {
@@ -255,7 +262,7 @@ function pumpPages(reader) {
           publishPages(reader);
         }
       } catch (error) {
-        if (reader.disposed || activeRequest?.id !== reader.id) return;
+        if (!isCurrentReader(reader)) return;
         reader.failed.add(page);
         if (currentPlan(reader).some((item) => item.page === page && item.visible)) {
           reader.errors.set(page, String(error));

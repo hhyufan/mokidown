@@ -265,31 +265,20 @@
 }
 
 .explorer-mode {
+  position: relative;
+}
+.explorer-mode,
+.explorer-mode__pane {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  animation: explorer-mode-enter 180ms ease-out both;
-  transition: opacity 100ms ease;
-  &--leaving {
-    animation: none;
-    opacity: 0;
-    pointer-events: none;
-  }
+  min-width: 0;
 }
-@keyframes explorer-mode-enter {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .explorer-mode {
-    animation: none;
-    transition: none;
-  }
+.explorer-mode__pane[data-incoming] {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
 }
 
 .sidebar__toolbar {

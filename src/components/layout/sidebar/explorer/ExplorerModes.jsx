@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import useFileStore from '@store/useFileStore';
 import FileTree from './FileTree';
 import ProjectExplorer from './ProjectExplorer';
@@ -6,15 +6,17 @@ import ProjectExplorer from './ProjectExplorer';
 export default function ExplorerModes() {
   const mode = useFileStore((state) => state.explorerMode);
   const [displayed, setDisplayed] = useState(mode);
-  const [leaving, setLeaving] = useState(false);
-  useEffect(() => {
-    if (mode === displayed) { setLeaving(false); return undefined; }
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setDisplayed(mode); return undefined; }
-    setLeaving(true);
-    const timer = setTimeout(() => { setDisplayed(mode); setLeaving(false); }, 100);
-    return () => clearTimeout(timer);
-  }, [mode, displayed]);
-  return <div key={displayed} className={`explorer-mode explorer-mode--${displayed}${leaving ? ' explorer-mode--leaving' : ''}`}>
-    {displayed === 'project' ? <ProjectExplorer /> : <FileTree />}
+  // Measure the incoming list at its final size. Keep the previous viewport
+  // visible until the new mode has classified and loaded its first rows.
+  const switching = mode !== displayed;
+  return <div className="explorer-mode">
+    {(switching ? [displayed, mode] : [mode]).map((name) => {
+      const Explorer = name === 'project' ? ProjectExplorer : FileTree;
+      const incoming = name !== displayed;
+      return <div key={name} className="explorer-mode__pane" data-incoming={incoming || undefined}
+        inert={switching ? '' : undefined}>
+        <Explorer active={name === mode} onReady={incoming ? () => setDisplayed(name) : undefined} />
+      </div>;
+    })}
   </div>;
 }

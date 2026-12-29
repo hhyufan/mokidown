@@ -1,5 +1,29 @@
 import { expect, test } from '@playwright/test';
 
+test('switching modes with delayed page reads never paints an empty list', async ({ page }) => {
+  await page.goto('/tests/fixtures/project-explorer.html');
+  await expect(page.getByRole('treeitem', { name: 'src', exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === 'read_directory_page') await new Promise((resolve) => setTimeout(resolve, 180));
+      return invoke(command, args);
+    };
+    window.blankFrames = 0;
+    const sample = () => {
+      const row = document.querySelector('.explorer-mode__pane:not([data-incoming]) [data-path]');
+      if (!row || !row.checkVisibility({ opacityProperty: true, visibilityProperty: true })) window.blankFrames++;
+      requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  for (const role of ['list', 'tree', 'list']) {
+    await page.getByRole('button', { name: 'Toggle mode' }).click();
+    await expect(page.getByRole(role).locator('[data-path="/workspace/demo/src"]')).toBeVisible();
+  }
+  expect(await page.evaluate(() => window.blankFrames)).toBe(0);
+});
+
 test('search selection has one active row while the editor current file keeps a separate marker', async ({ page }) => {
   await page.goto('/tests/fixtures/project-explorer.html');
   const tree = page.getByRole('tree');
@@ -39,15 +63,15 @@ test('child directory indicators are ready when the parent expands and focus has
   const empty = tree.locator('[data-path="/workspace/demo/empty"]');
   const denied = tree.locator('[data-path="/workspace/demo/denied"]');
   await expect(empty).toBeVisible();
-  await expect(empty.getByRole('button')).toHaveCount(0);
-  await expect(denied.getByRole('button')).toHaveClass(/project-tree__toggle--error/);
+  await expect(empty.locator('button.project-tree__toggle')).toHaveCount(0);
+  await expect(denied.locator('button.project-tree__toggle')).toHaveClass(/project-tree__toggle--error/);
   await expect(denied).toHaveAttribute('aria-expanded', 'false');
   await tree.getByRole('treeitem', { name: 'src', exact: true }).click();
   const childEmpty = tree.locator('[data-path="/workspace/demo/src/empty"]');
   const childDenied = tree.locator('[data-path="/workspace/demo/src/denied"]');
   await expect(childEmpty).toBeVisible();
-  await expect(childEmpty.getByRole('button')).toHaveCount(0);
-  await expect(childDenied.getByRole('button')).toHaveClass(/project-tree__toggle--error/);
+  await expect(childEmpty.locator('button.project-tree__toggle')).toHaveCount(0);
+  await expect(childDenied.locator('button.project-tree__toggle')).toHaveClass(/project-tree__toggle--error/);
   await expect(childDenied).toHaveAttribute('aria-expanded', 'false');
   await tree.focus();
   const focus = await tree.evaluate((node) => ({ outline: getComputedStyle(node).outlineStyle, shadow: getComputedStyle(node).boxShadow }));

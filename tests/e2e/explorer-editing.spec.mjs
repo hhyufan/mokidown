@@ -148,7 +148,7 @@ test('new-file focus aligns horizontally with its parent folder instead of the t
   const input = tree.locator('.file-tree__name-input');
   await expect(input).toBeVisible(); await expect(input).toBeFocused();
   await expect.poll(() => tree.evaluate((node) => node.scrollLeft)).toBe(32);
-  const bounds = await tree.boundingBox(), toggle = await parent.getByRole('button').boundingBox();
+  const bounds = await tree.boundingBox(), toggle = await parent.locator('button.project-tree__toggle').boundingBox();
   expect(Math.abs(toggle.x - bounds.x - 8)).toBeLessThan(1);
   const label = await parent.locator('.project-tree__name').boundingBox(), name = await input.boundingBox();
   expect(Math.abs(name.x - label.x - 16)).toBeLessThan(1);
@@ -158,17 +158,17 @@ test('creating inside an initially empty folder restores its arrow even after co
   await page.goto('/tests/fixtures/project-explorer.html?features=1');
   const tree = page.getByRole('tree');
   const empty = tree.locator('[data-path="/workspace/demo/empty"]');
-  await expect(empty.getByRole('button')).toHaveCount(0);
+  await expect(empty.locator('button.project-tree__toggle')).toHaveCount(0);
   await empty.click();
   await page.getByRole('button', { name: 'New file', exact: true }).click();
   const input = tree.locator('.file-tree__name-input');
   await expect(input).toBeVisible();
   await input.fill('first'); await input.press('Enter');
   await expect(tree.getByRole('treeitem', { name: 'first.md', exact: true })).toBeVisible();
-  await expect(empty.getByRole('button')).toHaveCount(1);
+  await expect(empty.locator('button.project-tree__toggle')).toHaveCount(1);
   await empty.click();
   await expect(empty).toHaveAttribute('aria-expanded', 'false');
-  await expect(empty.getByRole('button')).toHaveCount(1);
+  await expect(empty.locator('button.project-tree__toggle')).toHaveCount(1);
 });
 
 test('empty-folder naming immediately opens the folder and cancelling restores its empty state', async ({ page }) => {
@@ -177,17 +177,17 @@ test('empty-folder naming immediately opens the folder and cancelling restores i
   await page.goto('/tests/fixtures/project-explorer.html?features=1');
   const tree = page.getByRole('tree'), empty = tree.locator('[data-path="/workspace/demo/empty"]');
   await empty.click();
-  await expect(empty.getByRole('button')).toHaveCount(0);
+  await expect(empty.locator('button.project-tree__toggle')).toHaveCount(0);
   await page.getByRole('button', { name: 'New file', exact: true }).click();
   const input = tree.locator('.file-tree__name-input');
   await expect(input).toBeVisible();
   await expect(empty).toHaveAttribute('aria-expanded', 'true');
-  await expect(empty.getByRole('button')).toHaveCount(1);
-  await expect(empty.getByRole('button')).toHaveClass(/project-tree__toggle--expanded/);
+  await expect(empty.locator('button.project-tree__toggle')).toHaveCount(1);
+  await expect(empty.locator('button.project-tree__toggle')).toHaveClass(/project-tree__toggle--expanded/);
   await input.press('Escape');
   await expect(tree.locator('.file-tree__name-field')).toHaveCount(0);
   await expect(empty).toHaveAttribute('aria-expanded', 'false');
-  await expect(empty.getByRole('button')).toHaveCount(0);
+  await expect(empty.locator('button.project-tree__toggle')).toHaveCount(0);
   await page.getByRole('button', { name: 'New file', exact: true }).click();
   await expect(input).toBeVisible();
   await input.press('Escape');
@@ -207,7 +207,7 @@ test('read and write permission failures leave no stale new-file input and allow
   await expect(page.locator('.project-tree > [role=alert]')).toContainText('Access denied');
   await expect(tree.locator('.file-tree__name-field')).toHaveCount(0);
   await expect(denied).toHaveAttribute('aria-expanded', 'false');
-  await expect(denied.getByRole('button')).toHaveClass(/--error/);
+  await expect(denied.locator('button.project-tree__toggle')).toHaveClass(/--error/);
   await tree.getByRole('treeitem', { name: 'src', exact: true }).click();
   await page.evaluate(() => { window.projectFixture.denyWrites = true; });
   await page.getByRole('button', { name: 'New file', exact: true }).click();

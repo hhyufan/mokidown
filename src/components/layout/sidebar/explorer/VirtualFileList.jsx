@@ -5,13 +5,15 @@ import SidebarFileTooltips from '../SidebarFileTooltips';
 import './virtual-file-list.scss';
 import CurrentFileIndicator from './CurrentFileIndicator';
 
-export default function VirtualFileList({ count, renderRow, onRangeChange, isRowReady, pinnedIndex = -1, dataVersion, role = 'list', ariaLabel, scrollTarget, resetKey, footer = null, revealFooter = false, currentFilePath = '' }) {
+export default function VirtualFileList({ count: nextCount, retainRows = false, onReady, renderRow, onRangeChange, isRowReady, pinnedIndex = -1, dataVersion, role = 'list', ariaLabel, scrollTarget, resetKey, footer = null, revealFooter = false, currentFilePath = '' }) {
   const element = useRef(null);
   const viewportLayer = useRef(null);
   const rowLayer = useRef(null);
   const [viewport, setViewport] = useState(320);
   const [motion, setMotion] = useState({ offset: 0, velocity: 0 });
   const [contentWidth, setContentWidth] = useState(0);
+  const resident = useRef(null);
+  const count = retainRows && resident.current ? resident.current.count : nextCount;
   const footerHeight = footer ? FILE_ROW_HEIGHT : 0;
   const windowState = fileWindow(count, viewport, motion.offset, FILE_ROW_HEIGHT, motion.velocity, footerHeight);
   const latest = useRef(windowState);
@@ -22,7 +24,6 @@ export default function VirtualFileList({ count, renderRow, onRangeChange, isRow
   const lastPaint = useRef({ offset: 0, time: performance.now() });
   const expectedScroll = useRef(null);
   const previousReset = useRef(resetKey);
-  const resident = useRef(null);
   const positioned = useRef(null);
   const revealed = useRef(null);
   const widthScope = useRef({ count, resetKey, dataVersion, viewportWidth: 0 });
@@ -207,12 +208,15 @@ export default function VirtualFileList({ count, renderRow, onRangeChange, isRow
   for (let index = windowState.start; index < windowState.end; index += 1) rows.push(index);
   // Keep an active rename input mounted (and visible) while the user scrolls.
   if (pinnedIndex >= 0 && pinnedIndex < count && !rows.includes(pinnedIndex)) rows.push(pinnedIndex);
-  let ready = true;
-  if (isRowReady) {
+  let ready = !retainRows;
+  if (ready && isRowReady) {
     for (let index = windowState.visibleStart; index < windowState.visibleEnd; index++) {
       if (!isRowReady(index)) { ready = false; break; }
     }
   }
+  useLayoutEffect(() => {
+    if (ready) onReady?.();
+  }, [ready, onReady]);
   // Keep the resident viewport while a new page is in flight. Never substitute
   // skeletons, stale clickable targets or an empty viewport during a wheel burst.
   const renderedRows = ready || !resident.current ? rows.map((index) => {
@@ -224,7 +228,7 @@ export default function VirtualFileList({ count, renderRow, onRangeChange, isRow
       })}
     </div>;
   }) : resident.current.rows.filter((row) => row.props['data-pinned'] !== 'true' || resident.current.pinnedIndex === pinnedIndex);
-  if (ready) resident.current = { geometry: windowState, rows: renderedRows, pinnedIndex };
+  if (ready) resident.current = { count, geometry: windowState, rows: renderedRows, pinnedIndex };
 
   return (
     <div
