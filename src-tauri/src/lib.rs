@@ -377,11 +377,13 @@ async fn open_settings_document(
         SettingsDocumentKind::ServicePlugins => "service-plugin-sources.jsonc",
         SettingsDocumentKind::LocalSettings => "local-settings.jsonc",
     };
-    let resolver = app.path();
-    let config_root = resolver.app_config_dir();
-    #[cfg(windows)]
+    #[cfg(all(windows, debug_assertions))]
+    let (default_root, mut previous_roots) = (editor_data_dir(&app), Vec::new());
+    #[cfg(not(all(windows, debug_assertions)))]
+    let config_root = app.path().app_config_dir();
+    #[cfg(all(windows, not(debug_assertions)))]
     let (default_root, mut previous_roots) = (
-        resolver.app_local_data_dir(),
+        app.path().app_local_data_dir(),
         config_root
             .ok()
             .map(|path| path.join("editor-settings"))
@@ -814,12 +816,22 @@ async fn save_file(
     }
 }
 
-/// 本地历史快照目录：`app_data_dir()/history/<文件绝对路径的 sha256>`。
+/// Windows development builds keep private state alongside the isolated
+/// WebView profile. User-selected documents always retain their actual paths.
+fn editor_data_dir(_app: &AppHandle) -> tauri::Result<PathBuf> {
+    #[cfg(all(windows, debug_assertions))]
+    {
+        Ok(development_cache_dir().join("desktop-data"))
+    }
+    #[cfg(not(all(windows, debug_assertions)))]
+    _app.path().app_data_dir()
+}
+
+/// 本地历史快照目录：同一文件按绝对路径的 sha256 分组。
 /// 每个文档一个子目录，避免路径转义与跨文件污染。
 fn history_directory(app: &AppHandle, file_path: &str) -> Result<PathBuf, String> {
     let hash = format!("{:x}", Sha256::digest(file_path.as_bytes()));
-    app.path()
-        .app_data_dir()
+    editor_data_dir(app)
         .map(|path| path.join("history").join(hash))
         .map_err(|error| format!("Failed to resolve history directory: {error}"))
 }
@@ -1103,9 +1115,7 @@ async fn stop_directory_watching(dir_path: String) -> Result<bool, String> {
 }
 
 fn recovery_directory(app_handle: &AppHandle) -> Result<PathBuf, String> {
-    app_handle
-        .path()
-        .app_data_dir()
+    editor_data_dir(app_handle)
         .map(|path| path.join("recovery"))
         .map_err(|error| format!("Failed to resolve recovery directory: {error}"))
 }
@@ -1224,9 +1234,7 @@ async fn clear_recovery_snapshot(app_handle: AppHandle) -> Result<(), String> {
 }
 
 fn diagnostic_directory(app_handle: &AppHandle) -> Result<PathBuf, String> {
-    let directory = app_handle
-        .path()
-        .app_data_dir()
+    let directory = editor_data_dir(app_handle)
         .map(|path| path.join("diagnostics"))
         .map_err(|error| format!("Failed to resolve diagnostics directory: {error}"))?;
     migrate_legacy_diagnostic_logs(&directory);
@@ -1999,6 +2007,16 @@ fn development_cache_dir() -> PathBuf {
         .join(".cache")
 }
 
+#[cfg(all(windows, debug_assertions))]
+#[tauri::command]
+fn development_extension_dir(app: AppHandle) -> Result<PathBuf, String> {
+    let directory = editor_data_dir(&app)
+        .map_err(|error| error.to_string())?
+        .join("extension-storage");
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    Ok(directory)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 /// 桌面端 `main()` 与移动端入口共用的 Tauri 启动逻辑。
 ///
@@ -2007,7 +2025,9 @@ fn development_cache_dir() -> PathBuf {
 pub fn run() {
     runtime_logs::init();
     // 必须在创建任何窗口之前执行，见 migrate_legacy_webview_profile 的说明。
-    migrate_legacy_webview_profile();
+    if !cfg!(all(windows, debug_assertions)) {
+        migrate_legacy_webview_profile();
+    }
 
     #[allow(unused_mut)]
     let mut context = tauri::generate_context!();
@@ -2070,7 +2090,9 @@ pub fn run() {
             }
         }
         // 品牌更名导致 app_data_dir() 指向新目录：先把旧目录里的本地历史与草稿搬过来。
-        migrate_legacy_app_data(app.handle());
+        if !cfg!(all(windows, debug_assertions)) {
+            migrate_legacy_app_data(app.handle());
+        }
         let main_window = app.get_webview_window("main");
         #[cfg(windows)]
         if let Some(window) = main_window.as_ref() {
@@ -2210,6 +2232,8 @@ pub fn run() {
             reader::reader_editor_handover,
             hotkeys::check_hotkey_available,
             get_app_documents_dir,
+            #[cfg(all(windows, debug_assertions))]
+            development_extension_dir,
             get_cli_args,
             open_external,
             history_list,

@@ -20,7 +20,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter};
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -220,9 +220,7 @@ pub fn validate(manifest: &PluginManifest) -> Result<(), String> {
     Ok(())
 }
 fn root(app: &AppHandle) -> Result<PathBuf, String> {
-    let root = app
-        .path()
-        .app_data_dir()
+    let root = crate::editor_data_dir(app)
         .map_err(|error| error.to_string())?
         .join("language-plugins");
     fs::create_dir_all(&root).map_err(|error| error.to_string())?;

@@ -245,6 +245,7 @@ export default defineConfig(async ({ mode }) => ({
       // Both engines and the syntax parser are discovered only on the first diagram.
       'agentic-mermaid/browser/lazy',
       'agentic-mermaid/svg/styles',
+      '@mermaid-js/diagram-agentflow/language',
       '@mermaid-js/diagram-flowchart/language',
       'mermaid',
     ],
@@ -258,6 +259,8 @@ export default defineConfig(async ({ mode }) => ({
   server: {
     port: 1420,
     strictPort: true,
+    // Keep the standard exclusions and prevent serving local drafts or WebView data.
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.cache/**'] },
     host: host || false,
     sourcemapIgnoreList: (sourcePath) => sourcePath.includes('node_modules'),
     hmr: host

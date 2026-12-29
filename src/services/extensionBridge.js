@@ -5,6 +5,7 @@ import { getPluginDocuments } from './pluginDocuments';
 import { finishPluginCommand } from '@utils/pluginBus';
 import { invoke } from '@utils/tauriInvoke';
 import { load } from '@tauri-apps/plugin-store';
+import { isWindowsTauri } from '@utils/platform';
 import useEditorStore from '@store/useEditorStore';
 import useHistoryStore from '@store/useHistoryStore';
 import useVersionListStore from '@store/useVersionListStore';
@@ -29,6 +30,15 @@ import {
 import { setPluginStyle, removePluginStyle, clearPluginStyles } from './pluginStyles';
 import { readPluginImageAsset, pickPluginImages } from './pluginAssets';
 import { sendToCustomEditorViews } from '@utils/pluginCustomEditorBus';
+
+async function loadExtensionStorage(id) {
+  const filename = `extension-${id}.json`;
+  if (import.meta.env.DEV && isWindowsTauri()) {
+    const directory = await invoke('development_extension_dir');
+    return load(`${directory}/${filename}`);
+  }
+  return load(filename);
+}
 
 export function createExtensionBridge(entry, port) {
   const { package: pkg, settings } = entry;
@@ -495,7 +505,7 @@ export function createExtensionBridge(entry, port) {
     }
     if (method.startsWith('storage.')) {
       permit('storage');
-      const store = await (storage ||= load(`extension-${pkg.id}.json`));
+      const store = await (storage ||= loadExtensionStorage(pkg.id));
       check();
       if (method === 'storage.keys')
         return (await store.keys()).filter((key) => /^[a-zA-Z0-9_.-]{1,80}$/.test(key));
