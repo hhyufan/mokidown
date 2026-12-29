@@ -242,6 +242,11 @@ export default defineConfig(async ({ mode }) => ({
       '@milkdown/kit/prose/tables',
       'prosemirror-state',
       'prosemirror-tables',
+      // Both engines and the syntax parser are discovered only on the first diagram.
+      'agentic-mermaid/browser/lazy',
+      'agentic-mermaid/svg/styles',
+      '@mermaid-js/diagram-flowchart/language',
+      'mermaid',
     ],
     // Monaco is intentionally served/processed as source: the highlight and
     // theme bootstrap must run against the same module instance the editor is

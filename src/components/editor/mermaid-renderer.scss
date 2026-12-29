@@ -1,0 +1,42 @@
+[data-mermaid-backdrop] {
+  --mermaid-grid-ink: color-mix(in srgb, var(--mermaid-ink, var(--text)) 22%, transparent);
+
+  background-color: var(--md-code-bg, color-mix(in srgb, var(--bg) 38%, transparent));
+
+  &[data-mermaid-backdrop='dots'] {
+    background-image: radial-gradient(circle, var(--mermaid-grid-ink) 1px, transparent 1px);
+    background-size: var(--mermaid-dot-spacing, 18px) var(--mermaid-dot-spacing, 18px);
+  }
+
+  &[data-mermaid-backdrop='blueprint'] {
+    background-image:
+      linear-gradient(to right, var(--mermaid-grid-ink) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--mermaid-grid-ink) 1px, transparent 1px);
+    background-size: var(--mermaid-grid-spacing, 24px) var(--mermaid-grid-spacing, 24px);
+  }
+}
+
+.md-preview__mermaid {
+  margin: 1em 0;
+  padding: 16px;
+  text-align: center;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+  overflow: auto hidden;
+
+  > svg {
+    display: block;
+    margin-inline: auto;
+    max-width: 100%;
+    height: auto;
+  }
+
+  &--error {
+    text-align: left;
+    color: var(--error);
+    font-size: 13px;
+    font-family: var(--font-editor);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
