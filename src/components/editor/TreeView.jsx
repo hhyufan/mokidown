@@ -1,6 +1,7 @@
 import { Tree, Tooltip } from 'antd';
 import { CodeOutlined, EditOutlined } from '@ant-design/icons';
 import TreeExpansionIcon from '@components/ui/TreeExpansionIcon';
+import ChevronIcon from '@components/ui/ChevronIcon';
 import { useTranslation } from 'react-i18next';
 import './tree-editor.scss';
 
@@ -47,5 +48,6 @@ export default function TreeView({ nodes, expandedKeys, onExpand, renderTitle, o
   });
   return <Tree treeData={nodes.map(renderNode)} expandedKeys={expandedKeys} onExpand={onExpand} onSelect={onSelect}
     selectedKeys={[]}
+    switcherIcon={({ expanded }) => <ChevronIcon className="ant-tree-switcher-line-icon" expanded={expanded} />}
     blockNode showIcon={false} showLine={{ showLeafIcon: false }} />;
 }

@@ -47,10 +47,10 @@ export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <ChevronIcon className="service-extensions__developer-chevron" />
+        <ChevronIcon className="service-extensions__developer-chevron" expanded={open} />
         <span>{t('extensions.developer')}</span>
       </button>
-      <div className="service-extensions__developer-body">
+      <div className="service-extensions__developer-body" inert={open ? undefined : ''}>
         <div className="service-extensions__developer-inner">
           <p>{t('extensions.developerHint')}</p>
           <Space.Compact size="small" style={{ width: '100%' }}>

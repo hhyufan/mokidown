@@ -719,10 +719,6 @@
   height: 12px;
 }
 
-/* Keep the plugin panel header on one line (12px chevron, ellipsized title). */
-
-/* Plugin panel reuses the timeline classes; only the chevron is scoped. */
-
 /* Generic sidebar panel fed by plugins (self-contained layout). */
 .plugin-panel {
   border-top: 1px solid var(--border);
@@ -746,26 +742,6 @@
 
 .plugin-panel__toggle:hover {
   background: var(--hover);
-}
-
-.plugin-panel__chevron {
-  flex: 0 0 12px;
-  width: 12px;
-  height: 12px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.15s ease;
-}
-
-.plugin-panel__chevron svg {
-  width: 12px;
-  height: 12px;
-  display: block;
-}
-
-.plugin-panel__chevron.is-open {
-  transform: rotate(90deg);
 }
 
 .plugin-panel__title {
@@ -965,11 +941,6 @@
 .plugin-panel__toggle svg {
   width: 12px;
   height: 12px;
-  transition: transform 0.15s ease;
-}
-
-.plugin-panel__toggle.is-open svg {
-  transform: rotate(90deg);
 }
 
 .plugin-panel__title {

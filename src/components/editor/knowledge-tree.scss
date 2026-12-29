@@ -30,7 +30,13 @@
 .knowledge-tree__list {
   display: flex; flex-direction: column; overflow: hidden; min-height: 0; flex: 1;
   > .knowledge-tree { flex: 1 1 0; min-height: 0; overflow: hidden; }
-  .knowledge-tree__header { position: relative; top: auto; flex-shrink: 0; }
+  // In the sidebar the header is outside the scroller and covers no text.
+  .knowledge-tree > .knowledge-tree__header {
+    position: relative;
+    top: auto;
+    flex-shrink: 0;
+    background-color: var(--moki-panel-base, transparent);
+  }
   .moki-tree__scroll { overflow: auto; min-height: 0; flex: 1; }
 }
 .md-preview .knowledge-tree { border: 1px solid var(--border); border-radius: 6px; margin: 16px 0; }

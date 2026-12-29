@@ -41,7 +41,7 @@ export default function PluginPanel() {
             aria-label={source.title}
             onClick={() => setExpanded(!expanded)}
           >
-            <ChevronIcon className="timeline__chevron" />
+            <ChevronIcon className="timeline__chevron" expanded={expanded} />
           </button>
         </Tooltip>
         <span className="timeline__label">{source.title}</span>

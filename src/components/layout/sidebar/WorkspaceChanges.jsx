@@ -165,7 +165,7 @@ function BranchSwitcher({ repository, onSwitch, busy }) {
           aria-label={t('workspaceDiff.switchBranch')}
           aria-expanded={open}
         >
-          <ChevronIcon className="workspace-changes__chevron" />
+          <ChevronIcon className="workspace-changes__chevron" expanded={open} />
           <BranchesOutlined />
           <span>{repository.branch || t('workspaceDiff.detached')}</span>
         </button>
@@ -665,7 +665,7 @@ export default function WorkspaceChanges({ directory }) {
                           setCollapsedLayers((state) => ({ ...state, index: expanded }))
                         }
                       >
-                        <ChevronIcon className="workspace-changes__chevron" />
+                        <ChevronIcon className="workspace-changes__chevron" expanded={expanded} />
                         <span>{t('workspaceDiff.index')}</span>
                         <span className="workspace-changes__count">{staged.length}</span>
                       </button>

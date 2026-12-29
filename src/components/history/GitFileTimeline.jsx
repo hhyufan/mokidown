@@ -153,7 +153,7 @@ export default function GitFileTimeline() {
           aria-label={t('workspaceDiff.fileHistory')}
           onClick={() => setExpanded(!expanded)}
         >
-          <ChevronIcon className="timeline__chevron" />
+          <ChevronIcon className="timeline__chevron" expanded={expanded} />
         </button>
         <span className="timeline__label">{t('workspaceDiff.fileHistory')}</span>
         {online && (

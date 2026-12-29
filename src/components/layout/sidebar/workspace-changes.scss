@@ -1,3 +1,5 @@
+@use '../../../assets/styles/fold-control' as fold;
+
 .workspace-changes {
   min-height: 0;
 
@@ -52,9 +54,7 @@
     grid-template-rows: 0fr;
     opacity: 0;
     flex-shrink: 0;
-    transition:
-      grid-template-rows 200ms ease,
-      opacity 160ms ease;
+    @include fold.drawer;
 
     &--open {
       grid-template-rows: 1fr;
@@ -126,10 +126,6 @@
     &:hover {
       background: transparent;
       color: var(--accent);
-    }
-
-    &[aria-expanded='true'] .workspace-changes__chevron {
-      transform: rotate(90deg);
     }
 
     > span {
@@ -207,12 +203,6 @@
     flex: none;
     width: 12px;
     height: 12px;
-    transition: transform 180ms ease;
-  }
-
-  &__branch[aria-expanded='true'] &__chevron,
-  &__group[data-expanded='true'] &__chevron {
-    transform: rotate(90deg);
   }
 
   &__hint {
@@ -301,9 +291,7 @@
     display: grid;
     grid-template-rows: 0fr;
     opacity: 0;
-    transition:
-      grid-template-rows 180ms ease,
-      opacity 140ms ease;
+    @include fold.drawer;
   }
 
   &__group[data-expanded='true'] &__drawer {
@@ -453,13 +441,6 @@ html[data-theme='dark'] .workspace-changes__status {
     justify-content: flex-end;
     gap: 4px;
     margin-top: 4px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace-changes__drawer,
-  .workspace-changes__chevron {
-    transition: none;
   }
 }
 

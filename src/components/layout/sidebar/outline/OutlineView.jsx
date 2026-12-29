@@ -6,6 +6,7 @@ import { useMarkdownJumpFeedback } from '@hooks/useMarkdownJumpFeedback';
 import { outlineRows } from '@utils/markdownOutline';
 import useConfigStore from '@store/useConfigStore';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
+import ChevronIcon from '@components/ui/ChevronIcon';
 import './outline.scss';
 
 const expandedOutline = {};
@@ -98,15 +99,7 @@ function OutlineView({ activeTabId, content }) {
           toggleCollapse(index);
         }}
       >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          aria-hidden="true"
-        >
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
+        <ChevronIcon expanded={!collapsed[index]} />
       </button>
     );
   }

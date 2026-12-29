@@ -54,8 +54,7 @@
 .project-tree__toggle {
   width: 18px;
   height: 24px;
-  svg { transition: transform 160ms cubic-bezier(.2,.7,.3,1); }
-  &--expanded svg { transform: rotate(90deg); }
+  svg { width: 14px; height: 14px; }
 }
 .project-tree__toggle-space { width: 18px; flex-shrink: 0; }
 .project-tree__icon { width: 16px; height: 16px; display: inline-flex; flex-shrink: 0; }
@@ -82,8 +81,6 @@
   span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button { border: 0; background: none; color: var(--accent); cursor: pointer; flex-shrink: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .project-tree__toggle svg { transition: none; } }
-
 /* Denied folders keep a red expand/collapse arrow after the node is collapsed. */
 .project-tree__toggle--error {
   color: #e53935;

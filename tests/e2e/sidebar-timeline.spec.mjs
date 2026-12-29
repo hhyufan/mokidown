@@ -163,7 +163,11 @@ test('Git, local history and plugin lists animate into view and expand to their 
   await expect.poll(() => page.evaluate(() => window.timelineEntrances.length)).toBe(3);
   for (const [panel, rows] of [[git, 1], [local, 6], [plugin, 1]]) {
     expect(await height(panel)).toBe(0);
+    const arrow = panel.locator('.timeline__toggle svg');
+    await expect(arrow).toHaveAttribute('data-moki-expanded', 'false');
     await panel.locator('.timeline__toggle').click();
+    await expect(arrow).toHaveAttribute('data-moki-expanded', 'true');
+    await expect(arrow).toHaveCSS('transition-duration', '0.16s');
     await expect(panel.locator('.timeline__body')).toHaveCSS('transition-property', 'height');
     await expect.poll(() => height(panel)).toBe(rows * 27);
   }
@@ -171,4 +175,5 @@ test('Git, local history and plugin lists animate into view and expand to their 
   await expect.poll(() => height(plugin)).toBe(3 * 27);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(plugin.locator('.timeline__body')).toHaveCSS('transition-duration', '0s');
+  await expect(plugin.locator('.timeline__toggle svg')).toHaveCSS('transition-duration', '0s');
 });

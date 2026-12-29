@@ -13,6 +13,7 @@ import { sortDirectoryContents } from '@utils/directoryContents';
 import { ProjectTreeModel } from '@utils/projectTreeModel';
 import { inspectProjectChildren, projectDirectoryProvider, projectRootSource } from '@/services/projectDirectories';
 import { isMovedExplorerEntry } from '@/services/workspaceFiles';
+import ChevronIcon from '@components/ui/ChevronIcon';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import VirtualFileList from './VirtualFileList';
@@ -473,7 +474,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
             className={`project-tree__toggle${expanded ? ' project-tree__toggle--expanded' : ''}${failed ? ' project-tree__toggle--error' : ''}`}
             aria-label={t(expanded ? 'sidebar.project.collapseFolder' : 'sidebar.project.expandFolder', { name: file.name })}
             onClick={(event) => { event.stopPropagation(); if (event.detail < 2) activate(row); }}
-          ><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>
+          ><ChevronIcon expanded={expanded} /></button>
             : <span className="project-tree__toggle-space" />}
           <span className="project-tree__icon"><ExplorerEntryIcon file={file} expanded={expanded && !empty} defer={deferDetails} /></span>
           {name}

@@ -152,10 +152,10 @@
     }
     @media (prefers-reduced-motion: no-preference) {
       &[data-fold-motion='expand']::before {
-        animation: md-fold-expand 160ms cubic-bezier(.2,.7,.3,1);
+        animation: md-fold-expand fold.$duration fold.$easing;
       }
       &[data-fold-motion='collapse']::before {
-        animation: md-fold-collapse 160ms cubic-bezier(.2,.7,.3,1);
+        animation: md-fold-collapse fold.$duration fold.$easing;
       }
     }
   }

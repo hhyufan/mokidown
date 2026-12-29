@@ -1,3 +1,4 @@
+@use '../../assets/styles/fold-control' as fold;
 @import 'monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css';
 
 /* 左侧资源管理器底部的历史时间线（VS Code Timeline 同款）。 */
@@ -43,7 +44,7 @@
   }
 
   .timeline__body {
-    transition: height 220ms cubic-bezier(.2, .75, .25, 1);
+    transition: height fold.$duration fold.$easing;
   }
 
   .timeline--open .timeline__list > li {
@@ -121,18 +122,9 @@
   }
 }
 
-/* 与大纲箭头同款：字形默认朝右（收起态），展开时旋转 90° 朝下。 */
 .timeline__chevron {
   width: 12px;
   height: 12px;
-  transition: transform 0.22s ease;
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-}
-
-.timeline--open .timeline__chevron {
-  transform: rotate(90deg);
 }
 
 .timeline__label {

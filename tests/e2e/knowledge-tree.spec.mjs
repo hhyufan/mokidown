@@ -3,9 +3,12 @@ import { expect, test } from '@playwright/test';
 async function expectAlignedSwitcher(tree) {
   const switcher = tree.locator('.ant-tree-switcher:not(.ant-tree-switcher-noop)').first();
   await switcher.hover();
-  const geometry = await switcher.evaluate((element) => {
+  const geometry = await switcher.evaluate(async (element) => {
+    const arrow = element.querySelector('.ant-tree-switcher-line-icon');
+    // A rotating square has a wider bounding box until it reaches its final angle.
+    await Promise.all(arrow.getAnimations().map((animation) => animation.finished));
     const box = element.getBoundingClientRect();
-    const icon = element.querySelector('.ant-tree-switcher-line-icon').getBoundingClientRect();
+    const icon = arrow.getBoundingClientRect();
     const background = getComputedStyle(element, '::before');
     const connector = getComputedStyle(element, '::after');
     return {
@@ -28,15 +31,25 @@ async function openDocument(page, mode = 'split') {
     const { default: store } = await import('/src/store/useEditorStore.js');
     const { default: config } = await import('/src/store/useConfigStore.js');
     config.getState().setConfig('autoSave', false);
+    const disk = new Map([
+      ['C:/notes/lesson.mgtree', 'Learning map\n  First example >js[1]\n  Second example >js++\n  Missing example >js[9]'],
+    ]);
+    // Switching tabs rechecks the disk, so seed it with each file's initial text.
+    const openFile = (file) => {
+      disk.set(file.path, file.content);
+      store.getState().openFile(file);
+    };
     let callback = 0;
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
       transformCallback: () => ++callback,
       unregisterCallback() {},
       invoke: async (command, args) => {
-        if (command === 'read_file_content') return args.path.replace(/\\/g, '/') === 'C:/notes/lesson.mgtree'
-          ? { success: true, content: 'Learning map\n  First example >js[1]\n  Second example >js++\n  Missing example >js[9]' }
-          : { success: false };
+        if (command === 'read_file_content') {
+          const path = args.path.replace(/\\/g, '/');
+          return disk.has(path) ? { success: true, content: disk.get(path) } : { success: false };
+        }
         if (command.startsWith('plugin:event|')) return 1;
         return [];
       },
@@ -44,10 +57,10 @@ async function openDocument(page, mode = 'split') {
     const content = '# Lesson\n\n```tree\nInline map\n  Inline second >javascript[2]\n```\n\n```js\nconsole.log("first");\n```\n\n'
       + Array.from({ length: 50 }, (_, n) => `Paragraph ${n}: example text.\n\n`).join('')
       + '```javascript\nconsole.log("second");\n```';
-    store.getState().openFile({ path: 'C:/notes/lesson.md', name: 'lesson.md', content });
+    openFile({ path: 'C:/notes/lesson.md', name: 'lesson.md', content });
     store.getState().setViewMode(mode);
     store.getState().setSidebarVisible(true);
-    window.treeTrial = { store };
+    window.treeTrial = { store, openFile };
   }, { mode });
 }
 
@@ -93,11 +106,11 @@ test('companion and inline trees navigate language indexes, and sidebar resizing
     background: getComputedStyle(element).backgroundColor,
     blur: getComputedStyle(element).backdropFilter,
   }))).toEqual({ background: 'rgba(0, 0, 0, 0)', blur: 'none' });
-  await expect(companion.locator('[data-icon="minus-square"]')).toBeVisible();
+  await expect(companion.locator('svg[data-moki-expanded="true"]')).toBeVisible();
   await expectAlignedSwitcher(companion);
   await expect(companion.locator('[data-icon="folder"], [data-icon="folder-open"], [data-icon="file-text"]')).toHaveCount(0);
   await companion.getByRole('button', { name: /Collapse all|全部折叠|折叠全部/ }).click();
-  await expect(companion.locator('[data-icon="plus-square"]')).toBeVisible();
+  await expect(companion.locator('svg[data-moki-expanded="false"]')).toBeVisible();
   await expect(companion.getByRole('button', { name: 'Second example', exact: true })).toHaveCount(0);
   await companion.getByRole('button', { name: /Expand all|全部展开|展开全部/ }).click();
   await expect(companion.getByRole('button', { name: 'Second example', exact: true })).toBeVisible();
@@ -105,7 +118,7 @@ test('companion and inline trees navigate language indexes, and sidebar resizing
   await expect(page.locator('.editor-content__preview.moki-tree')).toBeVisible();
   await page.locator('.editor-content__preview.moki-tree').getByRole('button', { name: /Expand all|全部展开|展开全部/ }).click();
   await expect(page.locator('.editor-content__preview .moki-tree__node--linked').first().locator('.moki-tree__reference')).toHaveText('js1');
-  await expect(page.locator('.editor-content__preview [data-icon="minus-square"]')).toBeVisible();
+  await expect(page.locator('.editor-content__preview svg[data-moki-expanded="true"]')).toBeVisible();
   await expectAlignedSwitcher(page.locator('.editor-content__preview.moki-tree'));
   await expect(page.locator('.editor-content__preview [data-icon="folder"], .editor-content__preview [data-icon="file-text"]')).toHaveCount(0);
 });
@@ -113,12 +126,15 @@ test('companion and inline trees navigate language indexes, and sidebar resizing
 test('collapsed root siblings retain their guides and tree icons scale with text', async ({ page }) => {
   await openDocument(page, 'preview');
   await page.evaluate(() => {
-    window.treeTrial.store.getState().openFile({ path: 'C:/notes/root-links.mgtree', name: 'root-links.mgtree',
+    window.treeTrial.openFile({ path: 'C:/notes/root-links.mgtree', name: 'root-links.mgtree',
       content: 'First\n  One >js[1]\nSecond\n  Two\nThird\n  Three' });
     window.treeTrial.store.getState().setViewMode('preview');
   });
   const tree = page.locator('.editor-content__preview.moki-tree');
-  await expect(tree.locator('[data-icon="plus-square"]')).toHaveCount(3);
+  await expect(tree.locator('svg[data-moki-expanded="false"]')).toHaveCount(3);
+  const arrow = tree.locator('.ant-tree-switcher-line-icon').first();
+  await expect(arrow).toHaveCSS('transition-property', 'transform');
+  await expect(arrow).toHaveCSS('transition-duration', '0.16s');
   const sizes = await tree.locator('.moki-tree__root > .ant-tree-switcher').evaluateAll((elements) => elements.map((element) => ({
     image: getComputedStyle(element).backgroundImage,
     size: getComputedStyle(element).backgroundSize,
@@ -130,6 +146,7 @@ test('collapsed root siblings retain their guides and tree icons scale with text
   await expectAlignedSwitcher(tree);
   const before = await tree.locator('.ant-tree-switcher-line-icon').first().boundingBox();
   await tree.getByRole('button', { name: /Expand all|全部展开|展开全部/ }).click();
+  await expect(arrow).toHaveAttribute('data-moki-expanded', 'true');
   const codeBefore = await tree.locator('.moki-tree__icon').first().boundingBox();
   await page.evaluate(async () => {
     const { default: config } = await import('/src/store/useConfigStore.js');
@@ -140,7 +157,9 @@ test('collapsed root siblings retain their guides and tree icons scale with text
   expect((await tree.locator('.moki-tree__icon').first().boundingBox()).width).toBeCloseTo(codeBefore.width * 2, 0);
   await expectAlignedSwitcher(tree);
   await tree.getByRole('button', { name: /Collapse all|全部折叠|折叠全部/ }).click();
-  await expect(tree.locator('[data-icon="plus-square"]')).toHaveCount(3);
+  await expect(tree.locator('svg[data-moki-expanded="false"]')).toHaveCount(3);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(arrow).toHaveCSS('transition-duration', '0s');
   await tree.screenshot({ path: '.cache/knowledge-tree-root-guides.png' });
 });
 
@@ -172,7 +191,7 @@ test('Milkdown inline and sidebar jumps highlight code without switching modes',
 test('nested branch and leaf guides stay connected through expanded and wrapped rows', async ({ page }) => {
   await openDocument(page, 'preview');
   await page.evaluate(() => {
-    window.treeTrial.store.getState().openFile({ path: 'C:/notes/nested.mgtree', name: 'nested.mgtree',
+    window.treeTrial.openFile({ path: 'C:/notes/nested.mgtree', name: 'nested.mgtree',
       content: 'Root A\n  Leaf A\n  Branch B\n    Nested leaf\n    Nested branch\n      Deep leaf\n    Another leaf\n  A deliberately long node title that wraps across several lines to verify continuous guides and aligned symbols >js[1]\nRoot B\n  Child B\nRoot C\n  Child C' });
     window.treeTrial.store.getState().setViewMode('preview');
   });
@@ -206,7 +225,7 @@ test('tree editing preserves rendered code, typography and independent jump meta
   await page.evaluate(async () => {
     const { default: config } = await import('/src/store/useConfigStore.js');
     config.getState().setConfig('previewFontSize', 24);
-    window.treeTrial.store.getState().openFile({ path: 'C:/notes/rename.mgtree', name: 'rename.mgtree',
+    window.treeTrial.openFile({ path: 'C:/notes/rename.mgtree', name: 'rename.mgtree',
       content: 'Use `Runtime.exec` to start a process >java++' });
     window.treeTrial.store.getState().setViewMode('preview');
   });
@@ -233,7 +252,7 @@ test('tree editing preserves rendered code, typography and independent jump meta
   await tree.screenshot({ path: '.cache/knowledge-tree-inline-rename.png' });
   await input.fill('Updated process');
   await input.press('Control+a');
-  await input.press('Control+e');
+  await input.press('Control+Backquote');
   await expect(input.locator('code')).toHaveText('Updated process');
   await input.press('Control+z');
   await expect(input.locator('code')).toHaveCount(0);
@@ -249,7 +268,7 @@ test('tree editing preserves rendered code, typography and independent jump meta
   })).toBe('`Updated process` >java++');
 });
 
-test('sidebar width stays fixed when file-type changes hide Outline and Knowledge tree', async ({ page }) => {
+test('sidebar fits visible tabs and restores its width when Outline and Knowledge tree return', async ({ page }) => {
   test.setTimeout(60000);
   await openDocument(page, 'preview');
   const list = page.getByRole('tablist');
@@ -267,21 +286,28 @@ test('sidebar width stays fixed when file-type changes hide Outline and Knowledg
   })).toBe(true);
   await list.getByRole('tab', { name: /Outline|大纲/ }).click();
   const sidebar = page.locator('.sidebar');
-  const width = (await sidebar.boundingBox()).width;
+  const divider = page.getByRole('separator', { name: /调整侧栏|Resize sidebar/ });
+  const minimum = async () => Number(await divider.getAttribute('aria-valuemin'));
+  const sidebarWidth = async () => (await sidebar.boundingBox()).width;
+  const width = await minimum();
+  await expect.poll(sidebarWidth).toBe(width);
   await page.evaluate(() => {
-    window.treeTrial.store.getState().openFile({ path: 'C:/notes/main.java', name: 'main.java', content: 'class Main {}' });
+    window.treeTrial.openFile({ path: 'C:/notes/main.java', name: 'main.java', content: 'class Main {}' });
   });
   await expect(list.getByRole('tab', { name: /Outline|大纲/ })).toHaveCount(0);
   await expect(list.getByRole('tab', { name: /Knowledge tree|知识树/ })).toHaveCount(0);
   await expect(list.getByRole('tab', { name: /Files|文件/ })).toHaveAttribute('aria-selected', 'true');
-  const hidden = page.locator('.sidebar__tab-slot--hidden');
+  const hidden = list.locator('.sidebar__tab-slot--hidden').filter({
+    has: page.getByRole('tab', { name: /^(Outline|大纲|Knowledge tree|知识树)$/, includeHidden: true }),
+  });
   await expect(hidden).toHaveCount(2);
-  expect((await sidebar.boundingBox()).width).toBe(width);
+  await expect.poll(minimum).toBeLessThan(width);
+  await expect.poll(sidebarWidth).toBe(await minimum());
   await page.evaluate(() => window.treeTrial.store.getState().setActiveTab('C:/notes/lesson.md'));
   await expect(list.getByRole('tab', { name: /Outline|大纲/ })).toBeVisible();
   await expect(knowledge).toBeVisible();
-  expect((await sidebar.boundingBox()).width).toBe(width);
-  const divider = page.getByRole('separator', { name: /调整侧栏|Resize sidebar/ });
+  await expect.poll(minimum).toBe(width);
+  await expect.poll(sidebarWidth).toBe(width);
   await divider.focus();
   await page.keyboard.press('Home');
   await expect.poll(() => list.getByRole('tab').evaluateAll((buttons) => buttons.every((button) => {
@@ -324,7 +350,7 @@ test('keeps the selected Knowledge tree tab mounted while another Markdown tree 
         ? pending : originalInvoke(command, args)
     );
     window.knowledgeTab = document.querySelector('.sidebar__tab--active');
-    window.treeTrial.store.getState().openFile({ path: 'C:/notes/next.md', name: 'next.md', content: '# Next' });
+    window.treeTrial.openFile({ path: 'C:/notes/next.md', name: 'next.md', content: '# Next' });
   });
   await expect(page.locator('.tabbar__tab--active')).toContainText('next.md');
   await expect(knowledge).toHaveAttribute('aria-selected', 'true');
@@ -339,7 +365,7 @@ test('keeps the selected Knowledge tree tab mounted while another Markdown tree 
 test('visual jump settings edit all reference modes without exposing title source', async ({ page }) => {
   await openDocument(page, 'preview');
   await page.evaluate(() => {
-    window.treeTrial.store.getState().openFile({ path: 'C:/notes/jumps.mgtree', name: 'jumps.mgtree', content: 'Run `demo` >java++' });
+    window.treeTrial.openFile({ path: 'C:/notes/jumps.mgtree', name: 'jumps.mgtree', content: 'Run `demo` >java++' });
     window.treeTrial.store.getState().setViewMode('preview');
   });
   const tree = page.locator('.editor-content__preview.moki-tree');
@@ -410,7 +436,7 @@ test('jump popups are exclusive and reuse the opaque wallpaper surface in both t
     const id = await saveBackgroundImage(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect width="800" height="600" fill="#82a8bc"/><circle cx="400" cy="300" r="240" fill="#bc9abd"/></svg>'], { type: 'image/svg+xml' }));
     config.getState().setConfig('backgroundImage', id);
     config.getState().setConfig('backgroundEnabled', true);
-    window.treeTrial.store.getState().openFile({ path: 'C:/notes/exclusive.mgtree', name: 'exclusive.mgtree', content: 'First >java++\nSecond >python[2]' });
+    window.treeTrial.openFile({ path: 'C:/notes/exclusive.mgtree', name: 'exclusive.mgtree', content: 'First >java++\nSecond >python[2]' });
     window.treeTrial.store.getState().setViewMode('preview');
   });
   await expect(page.locator('body')).toHaveClass(/moki-has-background/);
@@ -446,10 +472,9 @@ test('jump popups are exclusive and reuse the opaque wallpaper surface in both t
 test('knowledge headers stay outside the tree scrollbar and show aligned wallpaper', async ({ page }) => {
   await openDocument(page, 'preview');
   await page.evaluate(async () => {
-    const store = window.treeTrial.store.getState();
-    store.openFile({ path: 'C:/notes/lesson.mgtree', name: 'lesson.mgtree',
+    window.treeTrial.openFile({ path: 'C:/notes/lesson.mgtree', name: 'lesson.mgtree',
       content: 'Examples\n' + Array.from({ length: 100 }, (_, index) => `  Example ${index + 1} >js[1]`).join('\n') });
-    store.setActiveTab('C:/notes/lesson.md');
+    window.treeTrial.store.getState().setActiveTab('C:/notes/lesson.md');
   });
   await page.getByRole('tab', { name: /Knowledge tree|知识树/ }).click();
   const tree = page.locator('.sidebar .knowledge-tree').filter({ has: page.locator('.knowledge-tree__heading', { hasText: 'lesson.mgtree' }) });

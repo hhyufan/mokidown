@@ -1,4 +1,42 @@
 @use './control-surfaces';
+@use './fold-control' as fold;
+
+svg[data-moki-expanded] {
+  @include fold.motion;
+  transform: rotate(0deg);
+  &[data-moki-expanded='false'] { transform: rotate(-90deg); }
+}
+
+// The native summary marker is replaced on toggle and can't transition.
+details > summary:first-of-type {
+  list-style: none;
+  &::-webkit-details-marker { display: none; }
+  &::before {
+    @include fold.arrow;
+    content: '';
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-inline-end: .35em;
+    vertical-align: -.125em;
+    background-color: currentColor;
+  }
+}
+
+details:not([open]) > summary:first-of-type::before { transform: rotate(-90deg); }
+
+// Keep the summary visible while the native details content opens and closes.
+@supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+  @media (prefers-reduced-motion: no-preference) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      transition: block-size fold.$duration fold.$easing, content-visibility fold.$duration allow-discrete;
+    }
+    details[open]::details-content { block-size: auto; }
+  }
+}
 
 /**
  * 全局样式入口，定义应用级字体资源并汇总基础样式依赖。

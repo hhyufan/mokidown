@@ -1,3 +1,5 @@
+@use '../../../../assets/styles/fold-control' as fold;
+
 .file-tree__nav { flex-shrink: 0; }
 .file-tree__nav--project { padding-inline: 8px; gap: 1px; .file-tree__nav-btn { width: 26px; } .file-tree__nav-sep { margin-inline: 1px; } }
 .file-tree__nav-btn {
@@ -11,7 +13,7 @@
   grid-template-rows: 0fr;
   opacity: 0;
   flex-shrink: 0;
-  transition: grid-template-rows 200ms ease, opacity 160ms ease;
+  @include fold.drawer;
   &--open { grid-template-rows: 1fr; opacity: 1; }
   &__clip { min-height: 0; overflow: hidden; }
   &__bar {
@@ -30,4 +32,3 @@
   color: inherit;
   border-radius: 2px;
 }
-@media (prefers-reduced-motion: reduce) { .explorer-search { transition: none; } }

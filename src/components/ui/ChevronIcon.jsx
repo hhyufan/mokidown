@@ -1,13 +1,30 @@
 /**
  * 面包屑同款的圆角箭头。
  *
- * 目录面包屑、搜索范围选择器与本地历史折叠按钮共用这一枚字形，保证三处箭头
- * 的字重与圆角一致。字形默认指向右侧，需要朝下时由调用方通过样式旋转 90°。
+ * 传入 expanded 时用与编辑器折叠按钮一致的 SVG，切换时保留同一个节点。
+ * 面包屑等静态方向图标不传 expanded。
  *
- * @param {{ className?: string, style?: import('react').CSSProperties }} props
+ * @param {{ className?: string, expanded?: boolean, style?: import('react').CSSProperties }} props
  * @returns {JSX.Element} 箭头图标
  */
-export default function ChevronIcon({ className, style }) {
+export default function ChevronIcon({ className, style, expanded }) {
+  if (expanded != null) {
+    return (
+      <svg
+        className={className}
+        style={style}
+        data-moki-expanded={expanded}
+        viewBox="0 0 16 16"
+        width="1em"
+        height="1em"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path d="m4 6 4 4 4-4" fill="none" stroke="currentColor"
+          strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
   return (
     <svg
       className={className}

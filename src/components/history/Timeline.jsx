@@ -131,7 +131,7 @@ export default function Timeline() {
             aria-label={t('history.title')}
             onClick={() => setExpanded(!expanded)}
           >
-            <ChevronIcon className="timeline__chevron" />
+            <ChevronIcon className="timeline__chevron" expanded={expanded} />
           </button>
         </Tooltip>
         <span className="timeline__label">{t('history.title')}</span>

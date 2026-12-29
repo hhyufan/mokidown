@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import useNotificationStore from '@store/useNotificationStore';
 import { exportRuntimeLogs, startNativeLogPolling, startRuntimeLogSync, useRuntimeLogStore } from '@/services/runtimeLogs';
 import NotificationContainer from '@components/notification/NotificationContainer';
-import ChevronIcon from '@components/ui/ChevronIcon';
 import AppDialog from './AppDialog';
 import './runtime-logs.scss';
 
@@ -58,7 +57,6 @@ function RuntimeLogDialog({ onClose }) {
         {visible.map((entry) => (
           <details key={entry.id} className="runtime-logs__entry">
             <summary>
-              <ChevronIcon className="runtime-logs__chevron" />
               <span className={`runtime-logs__${entry.level}`}>{t(`runtimeLogs.${entry.level}`)}</span>
               {' · '}{entry.source}{' · '}
               <time dateTime={new Date(entry.timestamp).toISOString()}>{new Date(entry.timestamp).toLocaleTimeString()}</time>
