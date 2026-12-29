@@ -1,0 +1,158 @@
+.moki-segmented-switch {
+  --seg-pad: 3px;
+  --seg-radius: 10px;
+  --seg-thumb-radius: calc(var(--seg-radius) - var(--seg-pad));
+  --seg-thumb-bg: color-mix(in srgb, var(--moki-background-base) 95%, transparent);
+  --seg-thumb-border: color-mix(in srgb, var(--accent) 18%, var(--border-light));
+  --seg-thumb-shadow:
+    0 1px 3px color-mix(in srgb, #000 8%, transparent),
+    0 1px 1px color-mix(in srgb, #000 4%, transparent),
+    inset 0 0 0 1px var(--seg-thumb-border);
+  --seg-divider: color-mix(in srgb, var(--text) 11%, transparent);
+  --seg-active-text: color-mix(in srgb, var(--accent) 88%, var(--text));
+
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--segment-count, 3), minmax(0, 1fr));
+  align-items: stretch;
+  width: min(100%, 360px);
+  padding: var(--seg-pad);
+  border-radius: var(--seg-radius);
+  background: var(--moki-segmented-rail);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 7%, transparent);
+  user-select: none;
+  touch-action: pan-y;
+
+  &__thumb {
+    position: absolute;
+    z-index: 0;
+    inset-block: var(--seg-pad);
+    inset-inline-start: var(--seg-pad);
+    width: calc((100% - var(--seg-pad) * 2) / var(--segment-count, 3));
+    border-radius: var(--seg-thumb-radius);
+    background: var(--seg-thumb-bg);
+    box-shadow: var(--seg-thumb-shadow);
+    transform: translateX(calc(var(--segment-index, 0) * 100%));
+    transition:
+      transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms ease,
+      background-color 180ms ease;
+    pointer-events: none;
+  }
+
+  &:dir(rtl) &__thumb {
+    transform: translateX(calc(var(--segment-index, 0) * -100%));
+  }
+
+  &[data-dragging='true'] {
+    cursor: grabbing;
+
+    .moki-segmented-switch__thumb {
+      transition: none;
+    }
+
+    .moki-segmented-switch__option {
+      cursor: grabbing;
+    }
+  }
+
+  &__option {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 0;
+    height: 34px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--seg-thumb-radius);
+    background: transparent;
+    color: var(--text-sec);
+    font-family: var(--font-app);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color 160ms ease,
+      transform 120ms ease;
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline-start: 0;
+      top: 50%;
+      width: 1px;
+      height: 14px;
+      transform: translateY(-50%);
+      border-radius: 1px;
+      background: var(--seg-divider);
+      opacity: 1;
+      transition: opacity 160ms ease;
+      pointer-events: none;
+    }
+
+    &:first-of-type::before,
+    &[data-selected='true']::before,
+    &[data-selected='true'] + &::before,
+    &:hover::before,
+    &:hover + &::before {
+      opacity: 0;
+    }
+
+    &:hover:not([data-selected='true']) {
+      color: var(--text);
+    }
+
+    &:active {
+      transform: scale(0.975);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -1px;
+    }
+
+    &[data-selected='true'] {
+      color: var(--seg-active-text);
+      font-weight: 600;
+    }
+  }
+
+  &__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+html[data-theme='dark'] .moki-segmented-switch {
+  --seg-thumb-bg: color-mix(in srgb, var(--moki-background-base) 56%, rgba(255, 255, 255, 0.11));
+  --seg-thumb-border: color-mix(in srgb, var(--accent) 26%, rgba(255, 255, 255, 0.11));
+  --seg-thumb-shadow:
+    0 2px 6px color-mix(in srgb, #000 36%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 0 0 1px var(--seg-thumb-border);
+  --seg-divider: color-mix(in srgb, var(--text) 12%, transparent);
+  --seg-active-text: var(--accent);
+
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+body.moki-has-background .moki-segmented-switch {
+  --seg-thumb-bg: color-mix(in srgb, var(--moki-background-base) 76%, transparent);
+}
+
+html[data-theme='dark'] body.moki-has-background .moki-segmented-switch {
+  --seg-thumb-bg: color-mix(in srgb, var(--moki-background-base) 68%, rgba(255, 255, 255, 0.12));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moki-segmented-switch__thumb,
+  .moki-segmented-switch__option,
+  .moki-segmented-switch__option::before {
+    transition: none;
+  }
+}
