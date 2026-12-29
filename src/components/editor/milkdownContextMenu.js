@@ -218,7 +218,11 @@ export function milkdownContextItems({
   const restore = () => {
     if (!current()) return false;
     if (cm) { cm.dispatch({ selection }); cm.focus(); }
-    else { view.dispatch(view.state.tr.setSelection(selection)); view.focus(); }
+    else {
+      // Re-selecting the same formula would open its source and add an undo step.
+      if (!view.state.selection.eq(selection)) view.dispatch(view.state.tr.setSelection(selection));
+      view.focus();
+    }
     return true;
   };
   const edit = (text) => {
