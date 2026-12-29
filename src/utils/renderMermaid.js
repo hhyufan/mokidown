@@ -475,6 +475,16 @@ async function renderAgentic(source, id, isDark, { drawingStyle, palette }, sett
   };
 }
 
+// A document can open with invalid source, before any renderer supplies ink.
+export async function mermaidDrawingInk(preferences, isDark) {
+  try {
+    const { getStyle } = await importWithRetry(() => import('agentic-mermaid/svg/styles'));
+    return resolveDrawing(getStyle, preferences, isDark).colors.fg;
+  } catch {
+    return 'var(--text)';
+  }
+}
+
 export async function renderMermaid(source, {
   isDark = false, preferences, engine = 'auto', settingsPreview = false,
 } = {}) {

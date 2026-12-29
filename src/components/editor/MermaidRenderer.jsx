@@ -3,8 +3,16 @@ import MermaidDiagnostic from './MermaidDiagnostic';
 import { describeMermaidFailure } from '@/services/mermaidLanguage/editor';
 import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
-import { renderMermaid } from '@utils/renderMermaid';
+import { mermaidDrawingInk, renderMermaid } from '@utils/renderMermaid';
 import './mermaid-renderer.scss';
+
+// Milkdown replaces the inline preview portal on every edit. Keep only the
+// surface color on the surviving block, never the source or the previous SVG.
+const surfaceInks = new WeakMap();
+
+function getSurface(node, surfaceRef) {
+  return surfaceRef?.current ?? node?.closest('.milkdown-code-block') ?? node;
+}
 
 /**
  * Mermaid 图表渲染组件。
@@ -18,6 +26,7 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, 
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [visible, setVisible] = useState(eager);
+  const theme = [dark, drawingStyle, palette, fallbackTheme, engine].join('|');
 
   // Both engines emit SVGs with their own pixel or percentage widths. Use a
   // shared intrinsic size so a typography change can scale them without a redraw.
@@ -37,7 +46,7 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, 
   // seconds. Keep the last measured height on the surviving node view.
   useLayoutEffect(() => {
     const block = ref.current?.closest('.milkdown-code-block');
-    if (!result || !block || typeof ResizeObserver === 'undefined') return undefined;
+    if ((!result && !error) || !block || typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(([entry]) => {
       const height = entry.borderBoxSize?.[0]?.blockSize;
       if (height && ref.current?.getClientRects().length && !block.getAnimations().length) {
@@ -46,20 +55,23 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, 
     });
     observer.observe(block);
     return () => observer.disconnect();
-  }, [result]);
+  }, [result, error]);
 
+  // The surface belongs to the block, including its source and diagnostics.
+  // Do not tear it down on every keystroke or when the SVG disappears.
+  const ink = result?.ink || error?.ink;
   useLayoutEffect(() => {
-    if (!code || !result) return undefined;
-    const node = ref.current;
-    const surface = surfaceRef?.current ?? node?.closest('.milkdown-code-block') ?? node;
+    const surface = getSurface(ref.current, surfaceRef);
     if (!surface) return undefined;
+    const previous = surfaceInks.get(surface);
+    const pendingInk = previous?.theme === theme ? previous.color : 'var(--text)';
     surface.dataset.mermaidBackdrop = backdrop;
-    surface.style.setProperty('--mermaid-ink', result.ink);
+    surface.style.setProperty('--mermaid-ink', ink || pendingInk);
     return () => {
       delete surface.dataset.mermaidBackdrop;
       surface.style.removeProperty('--mermaid-ink');
     };
-  }, [backdrop, code, result, surfaceRef]);
+  }, [backdrop, ink, theme, surfaceRef]);
 
   useEffect(() => {
     if (result || error || !code) onRendered?.();
@@ -77,32 +89,42 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, 
         observer.disconnect();
       }
     }, { rootMargin: '300px' });
-    observer.observe(node);
+    // A pending preview can be clipped entirely by the block's saved height
+    // after the user expands the source. The block itself is still visible.
+    observer.observe(node.closest('.milkdown-code-block') ?? node);
     return () => observer.disconnect();
   }, [code, eager]);
 
   useEffect(() => {
     if (!code || !visible) return undefined;
     let cancelled = false;
+    const preferences = { drawingStyle, palette, fallbackTheme };
+    const surface = getSurface(ref.current, surfaceRef);
 
     (async () => {
       try {
-        const rendered = await renderMermaid(code, {
-          isDark: dark, preferences: { drawingStyle, palette, fallbackTheme }, engine, settingsPreview,
-        });
-        if (!cancelled) { setResult(rendered); setError(null); }
+        const rendered = await renderMermaid(code, { isDark: dark, preferences, engine, settingsPreview });
+        if (cancelled) return;
+        if (surface) surfaceInks.set(surface, { theme, color: rendered.ink });
+        setResult(rendered);
+        setError(null);
       } catch (err) {
         if (cancelled) return;
-        const diagnostic = await describeMermaidFailure(code, err);
+        const previous = surfaceInks.get(surface);
+        const [diagnostic, color] = await Promise.all([
+          describeMermaidFailure(code, err),
+          previous?.theme === theme ? previous.color : mermaidDrawingInk(preferences, dark),
+        ]);
         if (cancelled) return;
-        setError(diagnostic);
+        if (surface) surfaceInks.set(surface, { theme, color });
+        setError({ ...diagnostic, ink: color });
         setResult(null);
       }
     })();
 
     // 异步渲染未完成时组件可能已卸载，用标记避免后续状态回写。
     return () => { cancelled = true; };
-  }, [code, dark, drawingStyle, engine, fallbackTheme, palette, settingsPreview, visible]);
+  }, [code, dark, drawingStyle, engine, fallbackTheme, palette, settingsPreview, visible, theme, surfaceRef]);
 
   if (code && error) {
     return (

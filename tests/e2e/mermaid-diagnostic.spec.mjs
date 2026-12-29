@@ -94,6 +94,54 @@ test('read-only diagram errors show text only and keep the code frame local', as
   await expect(panel.locator('.mermaid-diagnostic__position')).toHaveText('第 1 行，第 1 列');
 });
 
+async function backdropStyle(block) {
+  return block.evaluate(node => {
+    const style = getComputedStyle(node);
+    return [style.backgroundImage, style.backgroundSize, style.backgroundColor, style.backgroundPosition];
+  });
+}
+
+test('an invalid direction keeps the same surface while editing, fixing and breaking the diagram', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 950, height: 720 });
+  const panel = await failure(page, 'flowchart LRr\n  A[打开文档] --> B{有未保存修改?}\n  B -->|有| C[保存]\n  B -->|无| D[关闭]\n  C --> D');
+  const block = page.locator('.milkdown-code-block');
+  const preview = block.locator('.md-preview__mermaid');
+  await expect(panel.locator('.mermaid-diagnostic__reason code').first()).toHaveText('LRr');
+  await panel.getByRole('button', { name: '第 1 行，第 11 列' }).click();
+  const editor = block.locator('.cm-content');
+  await expect(editor).toBeFocused();
+  await page.mouse.move(0, 0);
+  for (const [theme, pattern] of [['dark', 'dots'], ['dark', 'blueprint'], ['light', 'blueprint'], ['light', 'dots']]) {
+    await setAppearance(page, theme, pattern);
+    await expect(block).toHaveAttribute('data-mermaid-backdrop', pattern);
+    await expect(block).toHaveCSS('background-image', pattern === 'dots' ? /^radial-gradient/ : /^linear-gradient/);
+    await expect(preview).toHaveCSS('background-image', 'none');
+    await expect(panel).toHaveAttribute('data-tone', theme);
+    await editor.press('End');
+    await editor.press('Backspace');
+    await expect(block.locator('.md-preview__mermaid > svg')).toBeVisible({ timeout: 15000 });
+    const valid = await backdropStyle(block);
+    await editor.press('r');
+    await editor.press('Home');
+    await expect(panel).toBeVisible();
+    await expect.poll(() => backdropStyle(block)).toEqual(valid);
+    await block.screenshot({ path: testInfo.outputPath(pattern + '-' + theme + '.png') });
+  }
+  await setAppearance(page, 'light', 'none');
+  await expect(block).toHaveCSS('background-image', 'none');
+});
+
+test('standalone previews retain the configured pattern when the first render fails', async ({ page }) => {
+  const content = '\x60\x60\x60mermaid\nflowchart LRr\n  A --> B\n\x60\x60\x60';
+  await page.goto('/tests/preview-harness.html?content=' + encodeURIComponent(content));
+  const preview = page.locator('.md-preview__mermaid');
+  await expect(preview.locator('.mermaid-diagnostic')).toBeVisible({ timeout: 15000 });
+  await setAppearance(page, 'dark', 'blueprint');
+  await expect(preview).toHaveCSS('background-image', /^linear-gradient/);
+  await setAppearance(page, 'dark', 'dots');
+  await expect(preview).toHaveCSS('background-image', /^radial-gradient/);
+});
+
 test('the column stays visible inside a long line without scrolling the page', async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 560 });
   const panel = await failure(page, 'flowchart LR\n  ' + 'LongName'.repeat(24) + '[打开文档');
