@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { expect, it, vi } from 'vitest';
 import {
   markdownLinkContext,
@@ -9,6 +10,14 @@ import {
 import { resolveMarkdownLinkPath } from '@utils/markdownAssets';
 
 const document = { uri: 'file:///C:/workspace/sub/main.md', rootUri: 'file:///C:/workspace' };
+it('真实服务器验证脚本可在 Node 中直接加载路径工具，无需 Vite 别名或页面环境', () => {
+  // 使用原生模块解析，避免 Vitest 在测试中替应用解析路径别名。
+  const paths = createRequire(import.meta.url)('./markdownLspPaths.js');
+  expect(paths.markdownLinkContext).toBeTypeOf('function');
+  expect(paths.normalizeMarkdownPathItems).toBeTypeOf('function');
+  expect(paths.markdownDirectoryItems).toBeTypeOf('function');
+});
+
 function context(prefix, suffix = ')') {
   const source = `[Read](${prefix}${suffix}`;
   return markdownLinkContext(

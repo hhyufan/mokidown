@@ -1,11 +1,14 @@
 import { LspConnection } from './lspConnection';
+import i18n from '@/i18n';
 import useLspStore, { selectLanguagePlugin } from '@store/useLspStore';
 import useProblemsStore, { problemDocumentKey, problemPathKey } from '@store/useProblemsStore';
 import { disableBundledLanguageServices } from './monacoLanguageServices';
 import { invoke } from '@utils/tauriInvoke';
 import { markdownLinkContext, normalizeMarkdownPathItems, markdownDirectoryItems, markdownDocumentLinks } from './markdownLspPaths';
 
+/** 将 Monaco 的行列位置换算成从 0 起算的 LSP 位置，列仍按 UTF-16 计数。 */
 export const toPosition = ({ lineNumber, column }) => ({ line: lineNumber - 1, character: column - 1 });
+/** 将 LSP 的起止位置换算为从 1 起算的 Monaco 选区，保留末端不包含的语义。 */
 export const toRange = (range) => ({
   startLineNumber: range.start.line + 1, startColumn: range.start.character + 1,
   endLineNumber: range.end.line + 1, endColumn: range.end.character + 1,
@@ -20,13 +23,22 @@ const dynamicCapabilities = {
   'textDocument/signatureHelp': 'signatureHelpProvider', 'textDocument/formatting': 'documentFormattingProvider',
 };
 
+/**
+ * 将单个 LSP 补全项转换成 Monaco 候选，兼容列表级默认值、代码片段和附加编辑。
+ * 替换范围优先使用候选自己的编辑，其次使用列表默认范围，否则替换光标前的当前词。
+ * @param {object} monaco 编辑器命名空间，提供补全枚举。
+ * @param {object} model 请求补全的文档模型。
+ * @param {object} position 请求时的 Monaco 光标位置。
+ * @param {object} item 服务端返回的候选或本地文件候选。
+ * @param {object} [defaults] 补全列表中的 itemDefaults。
+ */
 export function completionItem(monaco, model, position, item, defaults = {}) {
   const word = model.getWordUntilPosition(position);
   const edit = item.textEdit;
   const fallback = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber,
     startColumn: word.startColumn, endColumn: word.endColumn };
   const range = edit?.range || edit?.replace || defaults.editRange?.replace || defaults.editRange;
-  // LSP and Monaco use different enum orderings.
+  // LSP 与 Monaco 中的枚举值顺序不同，需按名称转换。
   const kinds = ['Text', 'Method', 'Function', 'Constructor', 'Field', 'Variable', 'Class', 'Interface',
     'Module', 'Property', 'Unit', 'Value', 'Enum', 'Keyword', 'Snippet', 'Color', 'File', 'Reference',
     'Folder', 'EnumMember', 'Constant', 'Struct', 'Event', 'Operator', 'TypeParameter'];
@@ -46,7 +58,12 @@ export function completionItem(monaco, model, position, item, defaults = {}) {
   };
 }
 
-/** Bind the active Monaco model to one local server; providers are disposed with it. */
+/**
+ * 为当前模型绑定选中的本地语言服务，异步启动连接并注册对应的编辑器能力。
+ * 切换插件时立即撤销提供器并清理诊断。常规解绑只释放监听器、提供器和连接。
+ * @returns {{dispose: Function, save?: Function}} 切换模型时调用 dispose，文件保存后可调用 save 通知服务端。
+ * 没有原生环境或匹配插件时只提供空的 dispose。
+ */
 export function attachMonacoLsp(monaco, model, tab) {
   disableBundledLanguageServices(monaco);
   const store = useLspStore.getState();
@@ -126,7 +143,7 @@ export function attachMonacoLsp(monaco, model, tab) {
     if (!syncKind()) return changeQueue;
     const params = { textDocument: { uri: document.uri, version }, contentChanges };
     changeQueue = changeQueue.then(() => connection.notify('textDocument/didChange', params));
-    // Observe failures even when a timer, rather than a provider, initiated the flush.
+    // 定时器触发时没有外层调用方等待，仍需捕获同步失败并更新服务状态。
     changeQueue.catch((error) => { if (!disposed) setStatus('error', error.message); });
     return changeQueue;
   }
@@ -141,14 +158,14 @@ export function attachMonacoLsp(monaco, model, tab) {
         if (report?.kind === 'full' && currentVersion === version) connection.onNotification('textDocument/publishDiagnostics', {
           uri: document.uri, version, diagnostics: report.items,
         });
-      } catch (_) { /* A provider may be dynamically removed while a request is pending. */ }
+      } catch (_) { /* 请求尚未结束时，语言服务提供者可能已被动态移除。 */ }
     }, 350);
   }
   const changed = model.onDidChangeContent((event) => {
     version += 1;
     monaco.editor.setModelMarkers(model, 'lsp', []);
     useProblemsStore.getState().clearDocument(problemDocumentKey({ filePath: tab.path, tabId: tab.id }));
-    // Monaco reports edits against the same original document; apply from the end.
+    // 同批 Monaco 编辑的偏移都以修改前的原文为准，因此从末尾开始应用。
     if (opened) changes.push(...[...event.changes].sort((a, b) => b.rangeOffset - a.rangeOffset).map((change) => ({
       range: { start: toPosition({ lineNumber: change.range.startLineNumber, column: change.range.startColumn }),
         end: toPosition({ lineNumber: change.range.endLineNumber, column: change.range.endColumn }) }, text: change.text,
@@ -157,8 +174,7 @@ export function attachMonacoLsp(monaco, model, tab) {
     flushTimer = setTimeout(flush, 120);
     if (opened) pullDiagnostics();
   });
-  // Revoke contributions synchronously, including while start/initialize is in flight.
-  // Disposal must not depend on an editor component's delayed rebind or a native exit event.
+  // 同步撤销插件能力，即使服务仍处于启动或初始化阶段也不能等到编辑器重绑或原生进程退出。
   unwatch = useLspStore.subscribe((state) => {
     if (selectLanguagePlugin(state, language)?.manifest.id !== key) dispose(true);
   });
@@ -235,8 +251,10 @@ export function attachMonacoLsp(monaco, model, tab) {
       const currentVersion = version;
       const pathContext = key === 'mde.marksman' ? markdownLinkContext(model, position) : null;
       const result = await request('completionProvider', 'textDocument/completion', position, { context: { triggerKind: 1 } }, token);
-      const local = document && pathContext ? await markdownDirectoryItems(pathContext, document,
-        (dirPath) => invoke('get_directory_contents', { dirPath })) : [];
+      const local = document && pathContext ? await markdownDirectoryItems(
+        pathContext, document, (dirPath) => invoke('get_directory_contents', { dirPath }),
+        i18n.t('editor.continuePathSuggest'),
+      ) : [];
       if (disposed || currentVersion !== version || token?.isCancellationRequested) return { suggestions: [] };
       const items = Array.isArray(result) ? result : result?.items || [];
       const normalized = document && pathContext ? normalizeMarkdownPathItems(items, document, pathContext) : items;
@@ -291,7 +309,7 @@ export function attachMonacoLsp(monaco, model, tab) {
       const save = typeof capabilities.textDocumentSync === 'object' && capabilities.textDocumentSync.save;
       if (disposed || !opened || !save) return;
       try { await flush(); await connection.notify('textDocument/didSave', { textDocument: { uri: document.uri }, ...(save.includeText ? { text: model.getValue() } : {}) }); }
-      catch (_) { /* A save remains successful if the server has stopped. */ }
+      catch (_) { /* 保存已完成，语言服务器停止不影响保存结果。 */ }
     },
     dispose: () => dispose(),
   };

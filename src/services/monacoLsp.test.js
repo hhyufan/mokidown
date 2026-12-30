@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import i18n from '@/i18n';
 import { attachMonacoLsp, completionItem, toRange, toPosition } from './monacoLsp';
 import useLspStore from '@store/useLspStore';
 import useProblemsStore, { collectProblems } from '@store/useProblemsStore';
@@ -92,7 +93,9 @@ it('completes the current directory and makes the accepted Markdown link clickab
   expect(invoke).toHaveBeenCalledWith('get_directory_contents', { dirPath: 'C:/notes/sub/' });
   expect(result.suggestions.map((item) => item.insertText)).toContain('./notes.md');
   expect(result.suggestions.map((item) => item.insertText)).not.toContain('../parent.md');
-  expect(result.suggestions.find((item) => item.insertText === './child/').command.id).toBe('editor.action.triggerSuggest');
+  expect(result.suggestions.find((item) => item.insertText === './child/').command).toEqual({
+    id: 'editor.action.triggerSuggest', title: i18n.t('editor.continuePathSuggest'),
+  });
   model.getValue = () => '[Read](./notes.md)';
   expect(await providers.Link.provideLinks(model)).toMatchObject({ links: [{ url: 'file:///C:/notes/sub/notes.md' }] });
 });
