@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test('one save shortcut in Monaco produces one saved notification and one save operation', async ({ page }) => {
+test('Monaco 每次按下保存快捷键只保存一次，成功后不弹通知', async ({ page }) => {
   test.setTimeout(60000);
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
@@ -13,30 +13,44 @@ test('one save shortcut in Monaco produces one saved notification and one save o
     config.getState().setConfig('autoSave', false);
     config.getState().setConfig('hotkeys', {});
     notices.setState({ notifications: [] });
-    window.saveReads = 0;
+    // 先激活标签，再挂接磁盘，避免把切换标签时的外部变更核对算成保存操作。
+    let content = 'saved content';
+    editor.getState().openFile({ path: '/save.md', name: 'save.md', content });
+    editor.getState().setViewMode('edit');
+    window.saveReads = [];
+    window.saveWrites = [];
     window.__TAURI_INTERNALS__ = {
-      invoke: async (command) => {
+      invoke: async (command, args) => {
         if (command === 'history_list') return [];
         if (command === 'read_file_content') {
-          window.saveReads++;
-          return { success: true, content: 'saved content', encoding: 'UTF-8' };
+          if (args.path !== '/save.md') return { success: false };
+          window.saveReads.push(content);
+          return { success: true, content, encoding: 'UTF-8' };
+        }
+        if (command === 'save_file') {
+          content = args.content;
+          window.saveWrites.push({ path: args.filePath, content });
         }
         return { success: true };
       },
       transformCallback: () => 1,
       unregisterCallback: () => {},
     };
-    editor.getState().openFile({ path: '/save.md', name: 'save.md', content: 'saved content' });
-    editor.getState().setViewMode('edit');
   });
   const input = page.locator('.monaco-editor textarea').first();
   await expect(input).toBeVisible();
   await input.focus();
-  await page.keyboard.press('Control+s');
-  await expect(page.locator('.notif--success .notif__title', { hasText: 'File saved' })).toHaveCount(1);
-  await expect.poll(() => page.evaluate(() => window.saveReads)).toBe(1);
-  // A second deliberate save is still allowed; this must not be a toast deduper.
-  await page.keyboard.press('Control+s');
-  await expect(page.locator('.notif--success .notif__title', { hasText: 'File saved' })).toHaveCount(2);
-  await expect.poll(() => page.evaluate(() => window.saveReads)).toBe(2);
+  await page.keyboard.press('Control+End');
+  const expected = [];
+  let content = 'saved content';
+  for (const suffix of ['1', '2']) {
+    await page.keyboard.insertText(suffix);
+    await page.keyboard.press('Control+s');
+    content += suffix;
+    expected.push({ path: '/save.md', content });
+    await expect.poll(() => page.evaluate(() => window.saveWrites)).toEqual(expected);
+    await expect(page.locator('.tabbar__tab-dot')).toHaveCount(0);
+    expect(await page.evaluate(() => window.saveReads)).toEqual(['saved content', ...expected.slice(0, -1).map(item => item.content)]);
+    await expect(page.locator('.notif--success .notif__title', { hasText: 'File saved' })).toHaveCount(0);
+  }
 });

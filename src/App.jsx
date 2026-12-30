@@ -4,7 +4,8 @@
  * 该文件负责组装主界面框架、全局快捷键、窗口关闭保护、拖拽投放以及
  * 各类顶层浮层的懒加载入口，是桌面端与 Web 容器共同使用的根级协调层。
  */
-import { lazy, Suspense, useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { Bounds } from '@components/ui/Primitives';
+import { lazy, Suspense, useEffect, useState, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { listen } from '@tauri-apps/api/event';
 import {
@@ -32,13 +33,14 @@ import {
 import useThemeStore from '@store/useThemeStore';
 import useEditorStore, { RECOVERY_TAB_PREFIX } from '@store/useEditorStore';
 import useHistoryStore from '@store/useHistoryStore';
-import { flushEditorBuffer, getBuffer } from '@utils/editorBuffer';
+import { getBuffer } from '@utils/editorBuffer';
 
 import useFileStore from '@store/useFileStore';
 import useConfigStore from '@store/useConfigStore';
 import useLspStore from '@store/useLspStore';
 import ExtensionHost from '@components/overlays/ExtensionHost';
 import { useFileManager } from '@hooks/useFileManager';
+import { useDocumentClose } from '@hooks/useDocumentClose';
 import { useWorkspaceDirectory } from '@hooks/useWorkspaceDirectory';
 import { hideMovedExplorerEntry } from '@/services/workspaceFiles';
 import { useResponsiveLayout } from '@hooks/useResponsiveLayout';
@@ -53,12 +55,9 @@ import { createFullscreenController } from '@utils/windowFullscreen';
 import {
   restoreEditorSession,
   startEditorSessionTracking,
-  flushEditorSession,
 } from '@/services/editorSession';
 import {
-  discardRecoverySnapshot,
   finishRecoveryReview,
-  flushRecoverySnapshot,
   loadRecoveryCandidates,
   startRecoveryTracking,
 } from '@/services/recoveryService';
@@ -90,12 +89,7 @@ import '@styles/App.scss';
  * 负责串起主题与认证初始化、目录恢复、全局快捷键、窗口关闭保护、
  * Tauri/浏览器双通道拖拽投放，以及所有顶层浮层的懒加载挂载。
  */
-// 顶层浮层默认都不会在首屏出现，因此统一使用懒加载，避免把较重的依赖
-// 提前打进入口包。
-// ConflictDialog owns a second Monaco entry point (the diff editor). Gate it
-// behind the same complete runtime bootstrap as the main editor so a restored
-// conflict cannot race localization, token providers or theme registration.
-
+// 关闭未保存文档或拖入重名文件时再加载确认弹窗。
 const UnsavedChangesModal = lazy(() => import('@components/overlays/UnsavedChangesModal'));
 const FileDropConflict = lazy(() => import('@components/overlays/FileDropConflict'));
 
@@ -138,8 +132,6 @@ function App({ skipCliArgs = false, onStartupReady }) {
   const tabs = useEditorStore((s) => s.tabRenderList);
   const activeTabId = useEditorStore((s) => s.activeTabId);
 
-  const autoSave = useConfigStore((s) => s.autoSave);
-
   const backgroundConfigured = useConfigStore(hasWorkspaceBackground);
   const backgroundTransparency = useConfigStore(selectBackgroundTransparency);
   const theme = useThemeStore((s) => s.theme);
@@ -162,10 +154,6 @@ function App({ skipCliArgs = false, onStartupReady }) {
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
 
-  const [unsavedPromptOpen, setUnsavedPromptOpen] = useState(false);
-  const [unsavedPromptSaving, setUnsavedPromptSaving] = useState(false);
-  const [pendingCloseTabIds, setPendingCloseTabIds] = useState(null);
-  const savedCloseTabIds = useRef(new Map());
   const [recoveryDrafts, setRecoveryDrafts] = useState([]);
   const [recoveryReady, setRecoveryReady] = useState(false);
   const openedRecoveryOnStartup = useRef(false);
@@ -176,11 +164,10 @@ function App({ skipCliArgs = false, onStartupReady }) {
     const path = s.tabRenderList.find((tab) => tab.id === s.activeTabId)?.path;
     return s.externalFileConflicts.get(path);
   });
-  const [selectedUnsavedTabIds, setSelectedUnsavedTabIds] = useState([]);
   const [fileDrop, setFileDrop] = useState(null);
   const [dropConflict, setDropConflict] = useState(null);
   const transferQueue = useRef(Promise.resolve());
-  // Native handover emits only after the real editor window is shown.
+  // 原生层在编辑器窗口实际显示后才发送进入工作区的事件。
   const [crtBoot, setCrtBoot] = useState(false);
   const finishWorkspaceEntry = useCallback(() => setCrtBoot(false), []);
   useEffect(() => {
@@ -195,7 +182,6 @@ function App({ skipCliArgs = false, onStartupReady }) {
     };
   }, [skipCliArgs]);
   const lastDragPositionRef = useRef(null);
-  const allowWindowCloseRef = useRef(false);
   const cliArgsOpenedRef = useRef(false);
   const viewport = useResponsiveLayout();
   const { isMobileLayout, isAndroid } = viewport;
@@ -216,77 +202,18 @@ function App({ skipCliArgs = false, onStartupReady }) {
   } = useFileManager();
   // 应用级快捷键的匹配入口：键位来自注册表，可在「设置 → 快捷键」中改绑。
   const { matchAction: matchHotkey } = useHotkeys();
-  const unsavedTabs = useMemo(
-    () => (autoSave ? [] : tabs.filter((tab) => tab.modified)),
-    [autoSave, tabs],
-  );
-  const promptedUnsavedTabs = useMemo(
-    () =>
-      pendingCloseTabIds
-        ? tabs.filter(
-            (tab) =>
-              pendingCloseTabIds.includes(tab.id) && tab.modified && (!autoSave || !tab.path),
-          )
-        : unsavedTabs,
-    [autoSave, pendingCloseTabIds, tabs, unsavedTabs],
-  );
-
-  /**
-   * 打开未保存变更确认弹窗，并预选当前待处理标签。
-   *
-   * @param {Array<object>} [pendingTabs=unsavedTabs] 需要参与关闭确认的未保存标签集合。
-   * @param {string[]|null} [tabIds=null] 待关闭标签；null 表示关闭窗口。
-   */
-  const openUnsavedClosePrompt = useCallback(
-    (pendingTabs = unsavedTabs, tabIds = null) => {
-      savedCloseTabIds.current.clear();
-      setSelectedUnsavedTabIds(pendingTabs.map((tab) => tab.id));
-      setPendingCloseTabIds(tabIds);
-      setUnsavedPromptOpen(true);
-    },
-    [unsavedTabs],
-  );
-
-  /**
-   * 请求关闭标签；关闭自动保存时，脏标签必须先由用户确认。
-   *
-   * @param {string[]} tabIds 目标标签 id。
-   */
-  const requestTabsClose = useCallback(
-    (tabIds) => {
-      const editor = useEditorStore.getState();
-      if (tabIds.includes(editor.activeTabId)) flushEditorBuffer(editor.activeTabId);
-      const targets = useEditorStore
-        .getState()
-        .tabRenderList.filter((item) => tabIds.includes(item.id));
-      if (!targets.length) return;
-      if (targets.length === 1 && targets[0].builtin === 'diff' && targets[0].id === editor.activeTabId) {
-        const history = useHistoryStore.getState();
-        const comparison = history.comparisons[targets[0].id];
-        if (comparison) {
-          history.closeComparison(comparison, openFileFromPath);
-          return;
-        }
-      }
-      const dirty = targets.filter((tab) => tab.modified && (!autoSave || !tab.path));
-      if (dirty.length) {
-        openUnsavedClosePrompt(
-          dirty,
-          targets.map(({ id }) => id),
-        );
-        return;
-      }
-      closeTabs(targets.map(({ id }) => id));
-    },
-    [autoSave, closeTabs, openFileFromPath, openUnsavedClosePrompt],
-  );
+  const { requestTabsClose, requestWindowClose, unsavedPrompt } = useDocumentClose({
+    isDesktopWindow,
+    saveTab,
+    openFileFromPath,
+  });
   const requestTabClose = useCallback((tabId) => requestTabsClose([tabId]), [requestTabsClose]);
   const openSettings = useCallback(() => useEditorStore.getState().openSettingsTab(), []);
 
   useEffect(() => {
     useLspStore.getState().refresh();
     let cancelled = false;
-    void loadSettingsDocuments().finally(() => {
+    void loadSettingsDocuments({ includeLocalSettings: false }).finally(() => {
       if (!cancelled) setSettingsReady(true);
     });
     const directory = useFileStore.getState().currentDir;
@@ -305,8 +232,8 @@ function App({ skipCliArgs = false, onStartupReady }) {
     return () => (window.cancelIdleCallback || clearTimeout)(task);
   }, [loadFilesOnly]);
 
+  // 文件队列在核对磁盘后也要避开输入法组词。Android 不监听外部文件，仍需要这层保护。
   useEffect(() => {
-    if (isAndroid) return undefined;
     let composing = null;
     const compositionStart = (event) => {
       composing = event.target;
@@ -320,9 +247,17 @@ function App({ skipCliArgs = false, onStartupReady }) {
     document.addEventListener('compositionstart', compositionStart, true);
     document.addEventListener('compositionend', compositionEnd, true);
     document.addEventListener('focusout', compositionEnd, true);
-    const observer = createFileChangeObserver({
-      isComposing: () => Boolean(composing?.isConnected),
-    });
+    return () => {
+      if (composing) setLocalFileComposing(false);
+      document.removeEventListener('compositionstart', compositionStart, true);
+      document.removeEventListener('compositionend', compositionEnd, true);
+      document.removeEventListener('focusout', compositionEnd, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isAndroid) return undefined;
+    const observer = createFileChangeObserver();
     const checkFile = (tab) => {
       const path = tab?.image || tab?.builtin ? null : tab?.path;
       if (path && !/^[a-z][a-z\d+.-]*:\/\//i.test(path)) observer({ path });
@@ -348,16 +283,11 @@ function App({ skipCliArgs = false, onStartupReady }) {
       unsubscribe();
       window.removeEventListener('focus', checkOpenFiles);
       document.removeEventListener('visibilitychange', checkOpenFiles);
-      setLocalFileComposing(false);
-      document.removeEventListener('compositionstart', compositionStart, true);
-      document.removeEventListener('compositionend', compositionEnd, true);
-      document.removeEventListener('focusout', compositionEnd, true);
       unlisten.then((fn) => fn()).catch(console.error);
     };
   }, [isAndroid]);
 
-  // 每隔 1 分钟对正在编辑的本地文档做一次快照：即使自动保存未触发
-  // （例如持续输入没有停顿），时间线也能保持稳定粒度。内容未变时自动跳过。
+  // 每分钟独立检查一次本地文档的历史快照，关闭自动保存也能保留时间线，内容未变时跳过。
   useEffect(() => {
     if (isAndroid) return undefined;
     const timer = setInterval(() => {
@@ -394,7 +324,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
     historyCapture(tab.path, getBuffer(prevId, tab.content || '')).catch(() => {});
   }, [activeTabId]);
 
-  // 背景模式下把标记同步到 body：antd 弹层（Select / Dropdown / Picker）会
+  // 背景模式下把标记同步到 body：MokiDown UI 弹层（Select / Dropdown / Picker）会
   // portal 到 body，不在 .app--background 子树内，只有 body 级才能让它们
   // 继承 --moki-glass-* 变量并参与玻璃化适配。
   useEffect(() => {
@@ -410,6 +340,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
     let stopSessionTracking = () => {};
     (async () => {
       try {
+        // 工作区恢复期间不要写会话快照。先恢复原标签，再对照磁盘检查待处理的草稿。
         await restoreEditorSession();
         if (cancelled) return;
         stopSessionTracking = startEditorSessionTracking();
@@ -508,7 +439,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
         .catch((error) => console.error('[reader] Could not return document to editor:', error));
     };
     const subscription = listen('reader:open-in-editor', drain);
-    // Register before draining: native queues requests while the editor imports or restores its session.
+    // 编辑器加载和恢复会话期间，原生层会暂存请求。先订阅新请求，再取出已排队的文档。
     void subscription
       .then(drain)
       .catch((error) => console.error('[reader] Could not register handover:', error));
@@ -684,8 +615,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
       }
       if (runHotkeyAction(action.id)) {
         e.preventDefault();
-        // This capture listener already handled the action. Do not deliver the
-        // same keydown to Monaco's command binding and save a second time.
+        // 捕获阶段已经执行保存，阻止同一次按键继续触发 Monaco 的保存命令。
         e.stopPropagation();
       }
     },
@@ -715,65 +645,6 @@ function App({ skipCliArgs = false, onStartupReady }) {
     window.addEventListener(HOTKEY_COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(HOTKEY_COMMAND_EVENT, onCommand);
   }, [runHotkeyAction]);
-
-  /**
-   * 请求关闭窗口；若存在未保存标签，则先转入确认流程。
-   *
-   * @returns {void}
-   */
-  const requestWindowClose = useCallback(async () => {
-    if (unsavedTabs.length > 0) {
-      openUnsavedClosePrompt(unsavedTabs);
-      return;
-    }
-    if (!isDesktopWindow) return;
-    flushEditorSession();
-    await flushRecoverySnapshot().catch(console.error);
-    allowWindowCloseRef.current = true;
-    appWindow.close();
-  }, [isDesktopWindow, openUnsavedClosePrompt, unsavedTabs]);
-
-  useEffect(() => {
-    if (!isDesktopWindow || typeof appWindow.onCloseRequested !== 'function') return undefined;
-
-    const unlisten = appWindow.onCloseRequested(async (event) => {
-      if (allowWindowCloseRef.current) return;
-      event.preventDefault();
-      flushEditorSession();
-      await flushRecoverySnapshot().catch((error) => {
-        console.warn('[App] Failed to flush recovery snapshot before close:', error);
-      });
-      const shouldPrompt =
-        !useConfigStore.getState().autoSave &&
-        useEditorStore.getState().tabRenderList.some((tab) => tab.modified);
-      if (shouldPrompt) {
-        openUnsavedClosePrompt(
-          useEditorStore.getState().tabRenderList.filter((tab) => tab.modified),
-        );
-        return;
-      }
-      // 应用正常退出时，为当前活动文档捕获终态（等价于一次“退出编辑”）。
-      const { activeTabId, tabs } = useEditorStore.getState();
-      const activeTab = tabs.find((item) => item.id === activeTabId);
-      if (
-        activeTab &&
-        !activeTab.image &&
-        activeTab.path &&
-        !/^[a-z][a-z\d+.-]*:\/\//i.test(activeTab.path) &&
-        !activeTab.path.startsWith('content://')
-      ) {
-        historyCapture(activeTab.path, getBuffer(activeTab.id, activeTab.content || '')).catch(
-          () => {},
-        );
-      }
-      allowWindowCloseRef.current = true;
-      appWindow.close();
-    });
-
-    return () => {
-      unlisten.then((fn) => fn()).catch(console.error);
-    };
-  }, [isDesktopWindow, openUnsavedClosePrompt]);
 
   const handleResolveRecovery = useCallback(
     async (recoveryId, restore) => {
@@ -806,8 +677,8 @@ function App({ skipCliArgs = false, onStartupReady }) {
     )
       return;
     if (typeof externalConflict.diskContent === 'string') {
-      // Acknowledge the observed disk side. The next explicit save may replace
-      // it without reopening the same conflict for duplicate watcher events.
+      // 记住已确认的磁盘版本，避免重复的文件监听事件再次弹出同一冲突。
+      // 用户下次主动保存时可以覆盖这个版本。
       rememberDiskBaseline(externalConflict.path, externalConflict.diskContent, externalConflict);
     }
     store.clearExternalFileConflict(externalConflict.path, externalConflict);
@@ -829,94 +700,6 @@ function App({ skipCliArgs = false, onStartupReady }) {
     if (!externalConflict) return;
     if (useEditorStore.getState().activeTabId === externalConflict.tabId) await saveAsDialog();
   }, [externalConflict, saveAsDialog]);
-
-  /**
-   * 保存已勾选的未保存标签，并在成功后关闭目标标签或窗口。
-   *
-   * @returns {Promise<void>}
-   */
-  const handleSaveAndContinueClose = useCallback(async () => {
-    const selectedIds = new Set(selectedUnsavedTabIds);
-    const tabsToSave = promptedUnsavedTabs.filter((tab) => selectedIds.has(tab.id));
-    setUnsavedPromptSaving(true);
-    for (const tab of tabsToSave) {
-      const result = await saveTab(tab.id);
-      if (!result?.ok) {
-        setUnsavedPromptSaving(false);
-        return;
-      }
-      savedCloseTabIds.current.set(tab.id, result.tabId || tab.id);
-    }
-    setUnsavedPromptSaving(false);
-
-    if (pendingCloseTabIds) {
-      closeTabs(pendingCloseTabIds.map((id) => savedCloseTabIds.current.get(id) || id));
-      setPendingCloseTabIds(null);
-      setUnsavedPromptOpen(false);
-      await flushRecoverySnapshot().catch(console.error);
-      return;
-    }
-
-    await flushRecoverySnapshot().catch(console.error);
-    flushEditorSession();
-    if (!isDesktopWindow) {
-      setUnsavedPromptOpen(false);
-      return;
-    }
-    allowWindowCloseRef.current = true;
-    appWindow.close();
-  }, [
-    closeTabs,
-    isDesktopWindow,
-    pendingCloseTabIds,
-    promptedUnsavedTabs,
-    saveTab,
-    selectedUnsavedTabIds,
-  ]);
-
-  /**
-   * 放弃未保存修改并关闭目标标签或窗口。
-   *
-   * @returns {void}
-   */
-  const handleDiscardAndContinueClose = useCallback(async () => {
-    if (pendingCloseTabIds) {
-      closeTabs(pendingCloseTabIds.map((id) => savedCloseTabIds.current.get(id) || id));
-      setPendingCloseTabIds(null);
-      setUnsavedPromptOpen(false);
-      await flushRecoverySnapshot().catch(console.error);
-      return;
-    }
-
-    await discardRecoverySnapshot().catch(console.error);
-    flushEditorSession();
-    if (!isDesktopWindow) {
-      setUnsavedPromptOpen(false);
-      return;
-    }
-    allowWindowCloseRef.current = true;
-    appWindow.close();
-  }, [closeTabs, isDesktopWindow, pendingCloseTabIds]);
-
-  const handleCancelUnsavedClose = useCallback(() => {
-    setPendingCloseTabIds(null);
-    setUnsavedPromptOpen(false);
-  }, []);
-
-  /**
-   * 在关闭确认弹窗中切换某个未保存标签是否参与保存。
-   *
-   * @param {object} tab 待切换的标签对象。
-   * @param {boolean} checked 当前复选状态。
-   */
-  const handleToggleUnsavedTab = useCallback((tab, checked) => {
-    setSelectedUnsavedTabIds((prev) => {
-      if (checked) {
-        return prev.includes(tab.id) ? prev : [...prev, tab.id];
-      }
-      return prev.filter((id) => id !== tab.id);
-    });
-  }, []);
 
   const getDropRegion = useCallback((position, physical = false) => {
     if (!position) return null;
@@ -1110,15 +893,10 @@ function App({ skipCliArgs = false, onStartupReady }) {
         consolePanel={<OutputConsole />}
         footer={<Footer />}
         dragOverlay={fileDrop && (
-          <div
+          <Bounds
             className={`drag-overlay drag-overlay--${fileDrop.kind}`}
             aria-hidden="true"
-            style={{
-              left: fileDrop.rect.left,
-              top: fileDrop.rect.top,
-              width: fileDrop.rect.width,
-              height: fileDrop.rect.height,
-            }}
+            rect={fileDrop.rect}
           />
         )}
       />
@@ -1132,18 +910,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
         )}
         <ExtensionHost />
 
-        {unsavedPromptOpen && (
-          <UnsavedChangesModal
-            open={unsavedPromptOpen}
-            tabs={promptedUnsavedTabs}
-            selectedTabIds={selectedUnsavedTabIds}
-            onToggleTab={handleToggleUnsavedTab}
-            onSaveSelected={handleSaveAndContinueClose}
-            onDiscard={handleDiscardAndContinueClose}
-            onCancel={handleCancelUnsavedClose}
-            loading={unsavedPromptSaving}
-          />
-        )}
+        {unsavedPrompt.open && <UnsavedChangesModal {...unsavedPrompt} />}
       </Suspense>
       <TaskList />
       <VersionList />

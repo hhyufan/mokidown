@@ -17,8 +17,8 @@ function installDisk() {
       if (command === 'read_recovery_snapshot') return JSON.parse(localStorage.getItem('trial-recovery') || 'null');
       if (command === 'write_recovery_snapshot') { localStorage.setItem('trial-recovery', JSON.stringify(args.snapshot)); return; }
       if (command === 'clear_recovery_snapshot') { localStorage.removeItem('trial-recovery'); return; }
-      if (['history_list', 'list_language_plugins', 'get_cli_args', 'get_directory_contents'].includes(command)) return [];
-      if (command === 'get_refresh_credential') return null;
+      if (['history_list', 'list_language_plugins', 'get_cli_args', 'get_directory_contents', 'reader_editor_handover'].includes(command)) return [];
+      if (command === 'get_refresh_credential' || command === 'reader_bootstrap') return null;
       if (command.startsWith('plugin:event|')) return 1;
       if (command.includes('is_')) return false;
       return true;
@@ -27,6 +27,33 @@ function installDisk() {
 }
 
 for (const mode of ['edit', 'preview']) {
+  test(`${mode} 自动保存尚未触发就关闭时，先写入刚输入的最后一段`, async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+    await page.evaluate(installDisk);
+    await page.evaluate(async (viewMode) => {
+      const { default: store } = await import('/src/store/useEditorStore.js');
+      const { default: config } = await import('/src/store/useConfigStore.js');
+      config.getState().setConfig('autoSave', true);
+      localStorage.setItem('trial-save-disk', 'base\n');
+      store.getState().openFile({ path: '/closing.md', name: 'closing.md', content: 'base\n' });
+      store.getState().setViewMode(viewMode);
+    }, mode);
+    if (mode === 'edit') {
+      const input = page.locator('.monaco-editor textarea').first();
+      await expect(input).toBeVisible();
+      await input.focus();
+      await page.keyboard.press('Control+End');
+    } else {
+      await page.locator('.milkdown-editor > p').click();
+      await page.keyboard.press('End');
+    }
+    await page.keyboard.insertText('关闭前最后一笔');
+    await page.keyboard.press('Control+F4');
+    await expect(page.locator('.editor-content__welcome')).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('trial-save-disk'))).toContain('关闭前最后一笔');
+  });
+
   test(`startup recovery replaces an already mounted ${mode} editor without writing to disk`, async ({ page }) => {
     test.setTimeout(60000);
     const path = '/startup-recovery.md';
@@ -47,15 +74,21 @@ for (const mode of ['edit', 'preview']) {
     ] } });
     await page.addInitScript(installDisk);
     await page.reload();
-    const dialog = page.getByRole('dialog', { name: /恢复未保存内容|Restore unsaved content/ });
+    const recovery = page.locator('[data-recovery-tab]').filter({ hasText: name });
+    const review = page.locator('.editor-content__history-diff');
     const text = page.locator(mode === 'preview'
       ? '.editor-content__workspace .milkdown-editor' : '.editor-content__workspace .monaco-editor .view-lines');
-    await expect(dialog).toBeVisible({ timeout: 30000 });
+    // 启动恢复会选中独立比较标签，先切回源文件确认编辑器仍展示磁盘内容。
+    await expect(recovery).toHaveClass(/tabbar__tab--active/, { timeout: 30000 });
+    await expect(review.locator('.history-diff__title')).toHaveText(/恢复未保存内容|Restore unsaved content/);
+    await page.locator('.tabbar__tab:not([data-recovery-tab])').filter({ hasText: name }).click();
     await expect(text).toContainText(disk.trim(), { timeout: 20000 });
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('trial-recovery'))?.tabs[0]?.content)).toBe(draft);
-    await dialog.getByRole('button', { name: /恢复所选|Restore selected/ }).click();
-    await expect(dialog).toBeHidden();
+    await recovery.click();
+    await review.getByRole('button', { name: /恢复草稿|Restore draft/ }).click();
+    await expect(recovery).toHaveCount(0);
+    await expect(review).toBeHidden();
     await expect(text).toContainText(draft.trim());
     await expect(text).not.toContainText(disk.trim());
     await expect(page.locator('.tabbar__tab')).toHaveCount(1);
@@ -133,7 +166,7 @@ for (const first of ['edit', 'preview']) {
       }, mode);
       if (mode === 'edit') {
         const input = page.locator('.monaco-editor textarea').first();
-        await expect(input).toBeVisible();
+        await expect(input).toBeVisible({ timeout: 15000 });
         await input.focus();
         await page.keyboard.press('Control+Home');
         await page.keyboard.press('End');
@@ -163,6 +196,9 @@ for (const first of ['edit', 'preview']) {
     await page.keyboard.press('Control+Shift+z');
     await expect(body).toContainText('base first second');
     await page.keyboard.press('Control+z');
+    // 跨模式撤销会重新发布文档，等待内容和选区一起恢复后再移动光标。
+    await expect(body).toContainText('base first');
+    await expect(body).not.toContainText('second');
     await page.keyboard.press('End');
     await page.keyboard.type(' branch');
     body = await focusMode(second);
@@ -205,7 +241,7 @@ test('focus catches a missed disk event and using disk content refreshes the liv
   const dialog = page.getByRole('dialog', { name: 'File changed outside the editor' });
   await expect(dialog.locator('.editor.modified .view-lines')).toContainText('reviewed version');
   await page.evaluate(() => document.body.classList.add('moki-has-background'));
-  for (const selector of ['.conflict-dialog__pane-labels', '.monaco-editor-background', '.ant-modal-footer', '.ant-btn-default']) {
+  for (const selector of ['.conflict-dialog__pane-labels', '.monaco-editor-background', '.moki-ui-modal-footer', '.moki-ui-btn-default']) {
     const alpha = await dialog.locator(selector).first().evaluate((element) => {
       const canvas = document.createElement('canvas');
       const context = canvas.getContext('2d');

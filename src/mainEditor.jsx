@@ -26,11 +26,23 @@ installTooltipHygiene();
 useThemeStore.getState().initTheme();
 
 const Root = import.meta.env.DEV ? React.StrictMode : React.Fragment;
+// 界面模块与会话恢复并行启动。两者都就绪后才挂载，避免首帧先显示空工作区。
 const appModule = import('./App');
-const workspace = import('@/services/editorSession').then(({ restoreEditorSession }) =>
-  restoreEditorSession(),
-);
+const workspace = Promise.all([
+  import('@/services/editorSession'),
+  import('@/services/settingsDocuments'),
+]).then(async ([session, settings]) => {
+  // 先让会话模块取出旧版标签快照，再应用本地设置。恢复开关和视图模式必须在
+  // 首次读文档和选择渲染器之前生效，插件和图床仍由 App 在挂载后并行加载。
+  try {
+    await settings.loadSettingsDocument('localSettings');
+  } catch (error) {
+    console.warn('[startup] Could not read local settings:', error);
+  }
+  await session.restoreEditorSession();
+});
 
+/** 挂载主编辑器，在活动视图和首屏资源就绪后通知原生窗口完成启动交接。 */
 export async function mountEditor() {
   const [{ default: App }] = await Promise.all([appModule, workspace]);
   let complete = false;
@@ -40,7 +52,7 @@ export async function mountEditor() {
     const frame = waitForVisibleAssets(background);
     announceMainWindowReady(frame);
     void frame.then(() => {
-      // On the welcome screen, warm the first editor after the initial paint.
+      // 欢迎页先完成首屏绘制，空闲时再为首次打开文件预热编辑器。
       const idle = window.requestIdleCallback ?? ((callback) => setTimeout(callback, 50));
       idle(() => {
         void useUpdateStore.getState().check({ startup: true });

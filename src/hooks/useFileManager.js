@@ -38,18 +38,19 @@ import { debounceByKey } from '@utils/debounce';
 import { hideMovedExplorerEntry, loadWorkspaceFiles, runWorkspaceCreate } from '@/services/workspaceFiles';
 import { presentPluginFiles } from '@/services/pluginFilePresentation';
 import { isAndroidRuntime } from '@utils/platform';
-import { moveDiskBaseline, rememberDiskBaseline, withFileOperation } from '@/services/localFileGuard';
+import { rememberDiskBaseline, withFileMove, withFileOperation } from '@/services/localFileGuard';
+import { applyWorkspaceMove, hasOpenDestination } from '@/services/workspaceMoves';
 import { invoke } from '@utils/tauriInvoke';
 import { reconcileFileChange, saveExistingFile } from '@/services/localFileOperations';
 import i18n from '@/i18n';
 import { untitledFileName } from '@utils/untitledFileName';
+import { explorerPathKey, splitFileName } from '@utils/pathUtils';
 import { DEFAULT_FILE_EXTENSION } from '@utils/newFileDefaults';
 import { isMarkdownPath, loadMilkdownEditor } from '@utils/editorRendererBoot';
 import { decodeTextBytes, MAX_TEXT_BYTES, TextFileError } from '@utils/textFilePolicy';
 import { rasterImageType, rasterImageTypes } from '@utils/imageFileTypes';
 
-// Marketing-site demo builds (VITE_WEB_DEMO=1) may pick files through the
-// browser File System Access API; the desktop build compiles these branches away.
+// 站点体验版可通过浏览器的文件系统访问接口选取文件，桌面构建会移除这些分支。
 const webDemo = typeof __MOKI_WEB_DEMO__ !== 'undefined' && __MOKI_WEB_DEMO__;
 const webImageTypes = Object.entries({ ...rasterImageTypes, svg: 'image/svg+xml' })
   .reduce((types, [ext, mime]) => {
@@ -98,6 +99,10 @@ function joinPath(dirPath, fileName) {
   return `${dirPath.replace(/[\\/]+$/, '')}${sep}${fileName}`;
 }
 
+/**
+ * 从指定序号查找未被占用的默认文件名。本地文件分批并发检测，SAF 按顺序查询文档提供方。
+ * 创建前调用方仍须检查文件是否刚被其他进程占用。
+ */
 export async function getNextNewFileName(directory, { stem, extension = DEFAULT_FILE_EXTENSION, startIndex = 1 }) {
   const candidate = (index) => {
     const name = untitledFileName(index, extension, stem);
@@ -117,34 +122,6 @@ export async function getNextNewFileName(directory, { stem, extension = DEFAULT_
     const available = exists.findIndex((occupied) => !occupied);
     if (available >= 0) return batch[available];
   }
-}
-
-/**
- * 规范化路径文本，用于大小写不敏感的等值比较。
- *
- * @param {string} path 原始路径。
- * @returns {string} 去掉尾部分隔符并转小写后的路径。
- */
-function normalizePath(path) {
-  const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '');
-  return /^(?:[a-z]:|\/\/)/i.test(normalized) ? normalized.toLowerCase() : normalized;
-}
-
-/**
- * 将文件名拆分为基础名和扩展名。
- *
- * @param {string} fileName 完整文件名。
- * @returns {{base: string, ext: string}} 拆分结果。
- */
-function splitFileName(fileName) {
-  const dotIndex = fileName.lastIndexOf('.');
-  if (dotIndex <= 0) {
-    return { base: fileName, ext: '' };
-  }
-  return {
-    base: fileName.slice(0, dotIndex),
-    ext: fileName.slice(dotIndex),
-  };
 }
 
 /**
@@ -180,6 +157,29 @@ function getLiveTabById(tabId) {
 }
 
 /**
+ * 为一次自动保存跟踪原标签和内容版本。无论是定时写入还是关闭前补存，
+ * 等待磁盘期间切换开关、关闭标签、重载或出现冲突都要让旧请求失效。
+ * 调用方结束时也要 abort，以解除两个订阅。
+ */
+function watchAutoSave(path, tabId, revision) {
+  const controller = new AbortController();
+  const stopConfig = useConfigStore.subscribe(state => {
+    if (!state.autoSave) controller.abort();
+  });
+  const stopEditor = useEditorStore.subscribe((state, previous) => {
+    if (state.tabs === previous.tabs && state.externalFileConflicts === previous.externalFileConflicts) return;
+    const tab = state.tabs.find(item => item.id === tabId);
+    if (!tab?.modified || tab.path !== path || (tab.contentRevision ?? 0) !== revision ||
+        state.externalFileConflicts.has(path)) controller.abort();
+  });
+  controller.signal.addEventListener('abort', () => {
+    stopConfig();
+    stopEditor();
+  }, { once: true });
+  return controller;
+}
+
+/**
  * 判断当前界面是否正处于已打开目录的资源管理器视图。
  *
  * @returns {boolean} 当前存在可直接保存的 Explorer 目录时返回 `true`。
@@ -202,6 +202,20 @@ function isWriteDenied(message) {
   return /\bos error (?:5|13)\b|access is denied|permission denied|拒绝访问/i.test(message);
 }
 
+/** 等待目标路径上已开始的移动，在持有写入队列时检查标签归属，防止覆盖刚刚迁入的文档。 */
+function writeSaveAsTarget(tab, path, content) {
+  return withFileOperation(path, () => {
+    if (hasOpenDestination(path, tab.id)) {
+      return { success: false, message: i18n.t('sidebar.explorer.fileExists') };
+    }
+    return saveFile(path, content, tab.encoding, { operationHeld: true });
+  });
+}
+
+/**
+ * 连接编辑器、文件树和系统文件接口，提供打开、保存、创建、改名及拖放处理。
+ * 延迟保存绑定原始标签，触发时重新读取实时缓冲区，防止切换标签后写错文档。
+ */
 export function useFileManager() {
   const {
     openFile: openTab,
@@ -210,7 +224,7 @@ export function useFileManager() {
     createUntitledTab,
     updateTabPath,
   } = useEditorStore.getState();
-  const { addRecentFile, replaceRecentFilePath, replaceBookmarkPath } = useFileStore.getState();
+  const { addRecentFile } = useFileStore.getState();
   const notify = useNotificationStore.getState().notify;
   const t = useMemo(() => i18n.t.bind(i18n), []);
   const isAndroid = isAndroidRuntime();
@@ -437,7 +451,7 @@ export function useFileManager() {
    * @returns {Promise<string>} 可直接用于保存的唯一路径或子文档 URI。
    */
   const buildUniqueUntitledPath = useCallback(async (dirPath, fileName) => {
-    const { base, ext } = splitFileName(fileName);
+    const { stem: base, extension: ext } = splitFileName(fileName);
 
     // SAF tree URI 不能像普通路径那样直接拼出子 URI。这里先用 `safChildExists`
     // 探测候选文件名，再创建一个空文档，拿到真正可写的 `content://...` 子 URI。
@@ -496,7 +510,7 @@ export function useFileManager() {
         });
       }
       if (path) {
-        const result = await saveFile(path, tab.content, tab.encoding);
+        const result = await writeSaveAsTarget(tab, path, tab.content);
         if (result.success) {
           const name = path.split(/[\\/]/).pop();
           const ext = name.split('.').pop() || '';
@@ -572,8 +586,7 @@ export function useFileManager() {
           const suggestedName = ensureSuggestedFileName(tab);
           targetPath = await buildUniqueUntitledPath(dir, suggestedName);
         } else if (webDemo && !window.__TAURI_INTERNALS__) {
-          // Browser demo: save through the File System Access API. Auto-save
-          // cannot open a picker without a user gesture, so it stays a draft.
+          // 浏览器必须在用户手势中打开保存选择器，自动保存无法弹出时保留草稿。
           if (!options.allowDialog || !window.showSaveFilePicker) return null;
           const handle = await window.showSaveFilePicker({
             suggestedName: ensureSuggestedFileName(tab),
@@ -602,7 +615,7 @@ export function useFileManager() {
           return null;
         }
 
-        const result = await saveFile(targetPath, content, tab.encoding);
+        const result = await writeSaveAsTarget(tab, targetPath, content);
         if (!result.success) {
           notifySaveFailure(tab, targetPath, result.message);
           return null;
@@ -624,7 +637,7 @@ export function useFileManager() {
           targetPath,
           options.source === 'auto-save' ? 'auto-save' : 'save-as',
         );
-        // Save-as also counts as a save for plugins (e.g. sync the new file).
+        // 另存为成功后也通知插件，便于同步新文件。
         broadcastToPlugins({
           type: 'event',
           name: 'didSave',
@@ -641,37 +654,56 @@ export function useFileManager() {
     [buildUniqueUntitledPath, ensureAndroidDocsDir, finalizeSavedTab, isAndroid, notify, notifySaveFailure, t],
   );
 
-  /**
-   * 面向本地文件的防抖自动保存器。
-   *
-   * @returns {(filePath: string, content: string, encoding: string, meta?: object) => void} 防抖后的保存函数。
-   */
-  const debouncedAutoSave = useMemo(
-    () => {
-      const denied = new Set();
-      return debounceByKey(async (filePath, tabId, revision) => {
-        const live = getLiveTabById(tabId);
-        if (!useConfigStore.getState().autoSave || !live?.modified) return;
-        try {
-          const result = await saveExistingFile(
-            filePath,
-            getBuffer(tabId, live.content ?? ''),
-            undefined,
-            tabId,
-            revision,
-          );
-          if (result.success) denied.delete(filePath);
-          else if (!isAndroid && isWriteDenied(result.message) && !denied.has(filePath)) {
-            denied.add(filePath);
-            notifySaveFailure(live, filePath, result.message);
-          }
-        } catch (_) {
-          /* silent */
+  // 普通输入仍在停顿一秒后保存。连续输入最多等五秒，各文档独立计时。
+  const autoSaveQueue = useMemo(() => {
+    const jobs = new Map();
+    const save = debounceByKey(async (path, job) => {
+      const { tabId, revision, controller: { signal } } = job;
+      // 慢盘写入期间可能再次到期，只保留一次补存意图，不在文件队列里堆积整篇正文。
+      if (job.saving) {
+        job.retry = true;
+        return;
+      }
+      const live = getLiveTabById(tabId);
+      if (signal.aborted || !live?.modified || !useConfigStore.getState().autoSave) return;
+      job.saving = true;
+      try {
+        const result = await saveExistingFile(path, live.content, undefined, tabId, revision, { signal });
+        if (signal.aborted) return;
+        // 截止时间恰逢输入法组词时，保留任务，下次再读取提交后的最新缓冲区。
+        if (result.composing) job.retry = true;
+        else if (!result.success && !isAndroid && isWriteDenied(result.message) && !job.denied) {
+          job.denied = true;
+          notifySaveFailure(live, path, result.message);
         }
-      }, 1000);
-    },
-    [isAndroid, notifySaveFailure],
-  );
+      } catch {
+        // 自动保存失败时保留未保存状态，用户仍可手动保存。
+      } finally {
+        job.saving = false;
+        if (job.retry && !signal.aborted) {
+          job.retry = false;
+          save(path, job);
+        }
+      }
+    }, 1000, 5000);
+
+    const schedule = (path, tabId, revision) => {
+      if (useEditorStore.getState().externalFileConflicts.has(path)) return;
+      if (!jobs.has(path)) {
+        // 仅监听待保存文档。关闭后重开同一路径、手动保存或切换开关，
+        // 都不能复用上一轮的截止时间或已排队的写入。
+        const controller = watchAutoSave(path, tabId, revision);
+        controller.signal.addEventListener('abort', () => {
+          save.cancel(path);
+          jobs.delete(path);
+        }, { once: true });
+        jobs.set(path, { tabId, revision, controller, saving: false, retry: false });
+      }
+      save(path, jobs.get(path));
+    };
+    return { schedule, dispose: () => jobs.forEach(job => job.controller.abort()) };
+  }, [isAndroid, notifySaveFailure]);
+  useEffect(() => autoSaveQueue.dispose, [autoSaveQueue]);
 
   /**
    * 保存指定标签；不传 id 时保存当前活动标签。延迟任务必须携带原文档 id。
@@ -689,16 +721,16 @@ export function useFileManager() {
       if (!tab?.modified) return;
 
       if (!tab.path) {
-        // Desktop drafts stay in memory until an explicit Save / Save As action.
+        // 桌面端未命名草稿留在内存中，等用户主动保存或另存为。
         if (!isAndroid) return;
         const canSaveToExplorerDir = hasOpenExplorerDirectory();
         if (!canSaveToExplorerDir && dismissedAutoSavePromptRef.current.has(tab.id)) return;
         persistUntitledTab(tab, { allowDialog: !canSaveToExplorerDir, source: 'auto-save' });
         return;
       }
-      debouncedAutoSave(tab.path, tab.id, tab.contentRevision ?? 0);
+      autoSaveQueue.schedule(tab.path, tab.id, tab.contentRevision ?? 0);
     },
-    [debouncedAutoSave, isAndroid, persistUntitledTab],
+    [autoSaveQueue, isAndroid, persistUntitledTab],
   );
 
   /**
@@ -731,8 +763,7 @@ export function useFileManager() {
         void loadMilkdownEditor().catch(() => {});
       }
       try {
-        // Re-selecting a tab must compare against its original baseline. Treating
-        // the latest disk text as already accepted would mask external edits.
+        // 重新选中标签时必须对照上次确认的磁盘版本，否则会漏掉后台发生的外部修改。
         const existing = !options?.newlyCreated && useEditorStore.getState().getTabByPath(filePath);
         const result = options?.newlyCreated
           ? { success: true, content: '' }
@@ -742,7 +773,9 @@ export function useFileManager() {
         if (result.success) {
           const ext = fileName.split('.').pop() || '';
 
-          const alreadyOpen = Boolean(useEditorStore.getState().getTabByPath(filePath));
+          const alreadyOpen = useEditorStore.getState().getTabByPath(filePath);
+          // 读盘时可能已从另一个入口打开同一文档。监听与版本核对必须沿用标签的真实路径。
+          if (!options?.newlyCreated && alreadyOpen) filePath = alreadyOpen.path;
           if (options?.isCurrent?.() === false) return false;
           const opened = openTab({
             name: fileName,
@@ -754,6 +787,8 @@ export function useFileManager() {
           if (opened === false) return false;
           if (alreadyOpen && !options?.newlyCreated) {
             await reconcileFileChange(filePath, { isCurrent: options?.isCurrent });
+            // 核对期间文档可能已经移动或关闭，过期回执不能重新注册旧路径。
+            if (useEditorStore.getState().getTabByPath(filePath)?.id !== alreadyOpen.id) return false;
           } else {
             rememberDiskBaseline(filePath, result.content || '', result);
           }
@@ -898,7 +933,7 @@ export function useFileManager() {
     });
   }, [createFileInCurrentDir, notify, t]);
 
-  // The tab-bar + creates immediately; Explorer's New File keeps its naming field.
+  // 标签栏加号直接创建，文件树新建操作保留可编辑的名称输入框。
   const createNewTab = useCallback(() => {
     const state = useFileStore.getState();
     const directory = selectNewFileDirectory(state);
@@ -991,32 +1026,28 @@ export function useFileManager() {
   }, [isAndroid, notify, openFileFromPath, t]);
 
   /**
-   * 手动保存入口。
-   *
-   * 统一处理本地标签、外部云文档和未命名标签三类情况，让调用方不必感知
-   * 底层的保存落点和同步分支差异。
-   */
-  /**
-   * 保存指定标签或当前活动标签。
+   * 保存指定标签或当前活动标签。首次另存会改变标签标识，关闭前还要按新标识复核修改状态。
    *
    * @param {string} [tabId] 目标标签 id；省略时保存当前活动标签。
-   * @param {{replacement?: string}} [options] 成功落盘后应用到标签的正文。
-   * @returns {Promise<{ok: boolean, tabId?: string, cancelled?: boolean}>} 保存结果。
+   * @param {{replacement?: string, automatic?: boolean}} [options] 差异替换正文，或在关闭前立即执行一次有路径的自动保存。
+   * @returns {Promise<{ok: boolean, tabId?: string, cancelled?: boolean, conflict?: boolean, externalReloaded?: boolean}>} 是否完成保存及需要调用方处理的中止原因。
    */
   const saveTab = useCallback(
-    async (tabId, { replacement } = {}) => {
-      // 实时正文保存在 editorBuffer 中，`tab.content` 只是上一次持久化的快照。
-      // 这里统一通过 getLiveTabById 取最新缓冲内容，避免把过期正文落盘/推云
-
+    async (tabId, { replacement, automatic = false } = {}) => {
+      // tab.content 是上一次持久化的快照，保存前先收回编辑器中尚未发布的输入。
       const activeId = useEditorStore.getState().activeTabId;
       flushEditorBuffer(tabId || activeId);
       const tab = getLiveTabById(tabId || activeId);
       if (!tab || tab.builtin || tab.image) return { ok: false };
 
+      if (automatic) {
+        if (!tab.path || !useConfigStore.getState().autoSave) return { ok: false };
+        if (useEditorStore.getState().externalFileConflicts.has(tab.path)) return { ok: false, conflict: true };
+        if (!tab.modified) return { ok: true, tabId: tab.id };
+      }
+
       if (!tab.path) {
-        // 而不是再次触发整篇内容回推同步。
-        // Android 会自动把标签落到应用私有 Documents 目录；桌面端则弹出
-        // 保存对话框。两条路径最终都会写入真实文件，不再停留在“只有草稿”的死胡同。
+        // 只有用户主动保存时才允许打开文件选择器。关闭前补存不能替草稿决定路径。
         dismissedAutoSavePromptRef.current.delete(tab.id);
         const targetPath = await persistUntitledTab(tab, {
           allowDialog: true,
@@ -1034,17 +1065,29 @@ export function useFileManager() {
           : { ok: false, cancelled: true };
       }
 
+      const controller = automatic ? watchAutoSave(tab.path, tab.id, tab.contentRevision ?? 0) : null;
       try {
         const result = await saveExistingFile(
           tab.path,
           tab.content,
-          tab.encoding,
+          undefined, // 普通保存沿用刚核对的磁盘编码，避免用旧标签的编码覆盖外部转码。
           tab.id,
           tab.contentRevision ?? 0,
-          { replacement },
+          { replacement, signal: controller?.signal },
         );
+        // 另一个实例的定时保存可能排在本次补存前面，成功后会取消重复请求。
+        if (automatic && result.superseded) {
+          const current = getLiveTabById(tab.id);
+          return {
+            ok: !!current && !current.modified && current.path === tab.path &&
+              current.contentRevision === tab.contentRevision &&
+              !useEditorStore.getState().externalFileConflicts.has(tab.path),
+            tabId: tab.id,
+          };
+        }
         if (result.success) {
-          // Ctrl+S path: tell plugins a save happened (cloud sync reacts to it).
+          if (automatic) return { ok: true, tabId: tab.id };
+          // 手动保存成功后通知订阅保存事件的插件。
           try {
             broadcastToPlugins({
               type: 'event',
@@ -1074,6 +1117,8 @@ export function useFileManager() {
       } catch (err) {
         notify('error', t('notification.error'), String(err));
         return { ok: false, message: err?.message || String(err) };
+      } finally {
+        controller?.abort();
       }
     },
     [notify, notifySaveFailure, persistUntitledTab, t],
@@ -1245,46 +1290,28 @@ export function useFileManager() {
           let name = null;
           let result;
           do {
-            result = await invoke('transfer_dropped_entry', {
-              source: sourcePath,
-              directory,
-              name,
-              effect,
+            const target = joinPath(directory, name || sourcePath.split(/[\\/]/).pop());
+            result = await withFileMove([sourcePath, target], async () => {
+              const samePath = explorerPathKey(sourcePath) === explorerPathKey(target);
+              if ((!samePath || effect === 'copy') && hasOpenDestination(target, sourcePath, true)) {
+                return { status: 'conflict', path: target };
+              }
+              const transfer = await invoke('transfer_dropped_entry', {
+                source: sourcePath,
+                directory,
+                name,
+                effect,
+              });
+              if (transfer.status === 'finished' && transfer.moved) {
+                hideMovedExplorerEntry(sourcePath);
+                applyWorkspaceMove(sourcePath, transfer.path);
+              }
+              return transfer;
             });
             if (result.status !== 'conflict') break;
+            // 等待用户选择时释放读写队列，重试再使用新的目标路径。
             name = await resolveConflict?.(sourcePath, result.path);
-            if (!name) break;
           } while (name);
-          if (result.status !== 'finished' || !result.moved) continue;
-          hideMovedExplorerEntry(sourcePath);
-          const from = sourcePath.replace(/[\\/]+$/, '');
-          const source = normalizePath(from);
-          const store = useFileStore.getState();
-          const tabs = useEditorStore.getState().tabs.filter(({ path }) => path);
-          const referenced = new Set(
-            [
-              ...[...tabs, ...store.recentFiles].map(({ path }) => path),
-              ...store.bookmarkedPaths.map((entry) =>
-                typeof entry === 'string' ? entry : entry.path,
-              ),
-            ].filter(Boolean),
-          );
-          for (const path of referenced) {
-            const current = normalizePath(path);
-            if (current !== source && (!result.directory || !current.startsWith(`${source}/`)))
-              continue;
-            const target = current === source ? result.path : result.path + path.slice(from.length);
-            const fileName = target.split(/[\\/]/).pop();
-            const tab = tabs.find((entry) => entry.path === path);
-            if (tab) {
-              moveDiskBaseline(path, target);
-              updateTabPath(tab.id, target, fileName);
-              void stopFileWatching(path).catch(() => {});
-              if (!tab.image) void startFileWatching(target).catch(() => {});
-            }
-            replaceRecentFilePath(path, target, fileName);
-            replaceBookmarkPath(path, target);
-          }
         } catch (err) {
           notify('error', t('notification.error'), String(err));
         }
@@ -1293,7 +1320,7 @@ export function useFileManager() {
       const currentDir = useFileStore.getState().currentDir;
       if (currentDir) await loadFilesOnly(currentDir);
     },
-    [loadFilesOnly, notify, replaceBookmarkPath, replaceRecentFilePath, t, updateTabPath],
+    [loadFilesOnly, notify, t],
   );
 
   /**
@@ -1316,51 +1343,35 @@ export function useFileManager() {
         return { ok: false };
       }
 
-      const sourceName = sourcePath.split(/[\\/]/).pop();
+      const saf = isSafUri(sourcePath);
+      const sourceName = saf ? safDisplayName(sourcePath) : sourcePath.split(/[\\/]/).pop();
       if (trimmed === sourceName) return { ok: true, path: sourcePath };
 
-      const parentDir =
-        currentDir || sourcePath.slice(0, Math.max(0, sourcePath.length - sourceName.length));
-      const targetPath = joinPath(parentDir, trimmed);
-
+      // 文件树所在目录与正被重命名的标签可能毫无关系。改名始终保留原父目录。
+      const parent = sourcePath.slice(0, -sourceName.length);
+      const targetPath = saf ? trimmed : parent + trimmed;
       try {
-        if (await checkFileExists(targetPath)) {
-          notify('error', t('notification.error'), t('sidebar.explorer.fileExists'));
-          return { ok: false };
+        const result = await withFileMove(saf ? [sourcePath] : [sourcePath, targetPath], async () => {
+          if (!saf && (hasOpenDestination(targetPath, sourcePath, true) || await checkFileExists(targetPath))) {
+            return { ok: false, message: t('sidebar.explorer.fileExists') };
+          }
+          const renamed = await renameFile(sourcePath, targetPath);
+          if (!renamed?.success) return { ok: false, message: renamed?.message };
+          const path = renamed.file_path || (saf ? sourcePath : targetPath);
+          applyWorkspaceMove(sourcePath, path, trimmed);
+          return { ok: true, path };
+        });
+        if (!result.ok) notify('error', t('notification.renameFailed'), result.message || '');
+        else if (currentDir && currentDir === useFileStore.getState().currentDir) {
+          await loadDirectory(currentDir);
         }
-
-        const result = await renameFile(sourcePath, targetPath);
-        if (!result.success) {
-          notify('error', t('notification.error'), result.message);
-          return { ok: false };
-        }
-
-        // 标签、监听、最近文件与书签都要从旧路径迁到新路径。
-        const existingTab = useEditorStore.getState().getTabByPath(sourcePath);
-        if (existingTab) {
-          updateTabPath(existingTab.id, targetPath, trimmed);
-          stopFileWatching(sourcePath).catch(() => {});
-          if (!isAndroid && !existingTab.image) startFileWatching(targetPath).catch(() => {});
-        }
-        replaceRecentFilePath(sourcePath, targetPath, trimmed);
-        replaceBookmarkPath(sourcePath, targetPath);
-
-        if (currentDir) await loadDirectory(currentDir);
-        return { ok: true, path: targetPath };
+        return result;
       } catch (error) {
-        notify('error', t('notification.error'), String(error));
+        notify('error', t('notification.renameFailed'), String(error));
         return { ok: false };
       }
     },
-    [
-      isAndroid,
-      loadDirectory,
-      notify,
-      replaceBookmarkPath,
-      replaceRecentFilePath,
-      t,
-      updateTabPath,
-    ],
+    [loadDirectory, notify, t],
   );
 
   return {
