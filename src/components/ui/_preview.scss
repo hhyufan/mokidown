@@ -1,0 +1,274 @@
+// 缩略图蒙版、图片控制和相册导航共用的预览样式。
+@mixin glass {
+  color: #fff;
+  background: rgb(16 21 33 / 56%);
+  backdrop-filter: blur(12px);
+}
+
+.moki-ui-image {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  position: relative;
+  &-interactive {
+    cursor: zoom-in;
+  }
+  &-img {
+    max-width: 100%;
+    height: auto;
+    vertical-align: middle;
+  }
+  &-overlay {
+    position: fixed;
+    z-index: 20;
+    pointer-events: none;
+    border-radius: var(--md-radius, var(--radius-sm));
+  }
+  &-mask {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    overflow: hidden;
+    border-radius: inherit;
+    opacity: 0;
+    container-type: inline-size;
+    background: rgb(12 17 30 / 44%);
+    color: white;
+    transition: opacity 0.16s ease-out;
+  }
+  &-mask-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+    font: 500 14px/1.5 var(--font-app, system-ui, sans-serif);
+    .moki-ui-icon {
+      font-size: 17px;
+    }
+  }
+  &-overlay &-mask,
+  &:focus-visible &-mask {
+    opacity: 1;
+  }
+  @media (hover: hover) {
+    &-interactive:hover &-mask {
+      opacity: 1;
+    }
+  }
+  @container (max-width: 76px) {
+    &-mask-info > span:last-child {
+      display: none;
+    }
+  }
+}
+
+.editor-image-preview-host {
+  position: fixed;
+  z-index: 1100;
+  contain: layout paint;
+  pointer-events: none;
+  .moki-ui-image-preview-mask,
+  .moki-ui-image-preview-wrap {
+    position: absolute;
+    pointer-events: auto;
+  }
+}
+
+.moki-ui-image-preview {
+  position: absolute;
+  inset: 0;
+  outline: none;
+  user-select: none;
+  &-mask,
+  &-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+  }
+  &-mask {
+    background: rgb(8 12 23 / 54%);
+    pointer-events: none;
+  }
+  &-wrap {
+    overflow: hidden;
+    outline: none;
+    overscroll-behavior: contain;
+  }
+  &-stage,
+  &-operations-wrapper,
+  &-img-wrapper {
+    position: absolute;
+    inset: 0;
+  }
+  &-stage {
+    container-type: inline-size;
+  }
+  &-img-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    overflow: hidden;
+  }
+  &-img {
+    max-width: 100%;
+    max-height: 70%;
+    object-fit: contain;
+    vertical-align: middle;
+    cursor: grab;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    touch-action: none;
+    -webkit-user-drag: none;
+  }
+  &-moving &-img {
+    transition: none;
+    cursor: grabbing;
+  }
+  &-operations-wrapper {
+    pointer-events: none;
+    color: #fff;
+  }
+  &-footer {
+    position: absolute;
+    bottom: max(24px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    pointer-events: auto;
+  }
+  &-message,
+  &-progress {
+    color: white;
+    font: 14px/22px var(--font-app);
+    font-variant-numeric: tabular-nums;
+  }
+  &-message {
+    pointer-events: none;
+    position: absolute;
+  }
+  &-progress {
+    margin-bottom: 8px;
+  }
+  &-operations,
+  &-close,
+  &-switch-left,
+  &-switch-right {
+    @include glass;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    border: 0;
+    font-size: 20px;
+    padding: 0;
+  }
+  &-operations {
+    position: relative;
+    gap: 2px;
+    padding: 4px 12px;
+    border-radius: 24px;
+  }
+  &-operations-operation-flipY .moki-ui-icon {
+    transform: rotate(90deg);
+  }
+  &-close,
+  &-switch-left,
+  &-switch-right {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+  }
+  &-close {
+    top: 16px;
+    right: 16px;
+  }
+  &-switch-left,
+  &-switch-right {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  &-switch-left {
+    left: 16px;
+  }
+  &-switch-right {
+    right: 16px;
+  }
+  &-extra {
+    display: flex;
+    align-items: center;
+    margin-left: 4px;
+    padding-left: 4px;
+    border-left: 1px solid rgb(255 255 255 / 24%);
+  }
+  &-operations-operation,
+  &-extra > button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 20px;
+  }
+  &-operations-operation,
+  &-close,
+  &-switch-left,
+  &-switch-right,
+  &-extra > button {
+    cursor: pointer;
+    transition:
+      opacity 0.15s,
+      color 0.15s;
+    &:not(:disabled):hover {
+      color: color-mix(in srgb, var(--accent) 42%, white);
+    }
+    &:disabled {
+      opacity: 0.32;
+      cursor: not-allowed;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+  }
+  @container (max-width: 510px) {
+    &-operations {
+      flex-wrap: wrap;
+      max-width: calc(100cqw - 16px);
+      width: max-content;
+      gap: 0;
+      padding: 3px 8px;
+    }
+    &-operations-operation,
+    &-extra > button {
+      width: 32px;
+      height: 34px;
+      font-size: 17px;
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moki-ui-image-overlay {
+    animation: moki-image-reveal 0.16s ease-out;
+  }
+  @keyframes moki-image-reveal {
+    from {
+      opacity: 0;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .moki-ui-image-mask,
+  .moki-ui-image-preview-img {
+    transition: none;
+  }
+}

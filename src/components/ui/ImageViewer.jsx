@@ -1,0 +1,274 @@
+/** @file 图片预览对话框、交互画布和工具栏。图集按当前索引隔离手势与加载状态。 */
+
+import { useContext, useEffect, useState } from 'react';
+import Dialog from 'rc-dialog';
+import { useTranslation } from 'react-i18next';
+import { cn } from '../../utils/classNames';
+import { Tooltip } from './Popups';
+import { imageTransformProps, initialTransform } from './imageTransform';
+import { useImageGestures } from './useImageGestures';
+import ImagePreviewHost from './ImagePreviewHost';
+import { ImagePreviewBounds } from './imagePreviewBounds';
+import {
+  CloseOutlined,
+  SwapOutlined,
+  ReloadOutlined,
+  LeftOutlined,
+  RightOutlined,
+  RotateLeftOutlined,
+  RotateRightOutlined,
+  ZoomInOutlined,
+  ZoomOutOutlined,
+} from './icons';
+
+const prefix = 'moki-ui-image-preview';
+/** 工具栏按数组顺序渲染，每项依次指定翻译键后缀、图标和对应的手势操作名。 */
+const operations = [
+  ['flipY', SwapOutlined, 'onFlipY'],
+  ['flipX', SwapOutlined, 'onFlipX'],
+  ['rotateLeft', RotateLeftOutlined, 'onRotateLeft'],
+  ['rotateRight', RotateRightOutlined, 'onRotateRight'],
+  ['zoomOut', ZoomOutOutlined, 'onZoomOut'],
+  ['zoomIn', ZoomInOutlined, 'onZoomIn'],
+  ['reset', ReloadOutlined, 'onReset'],
+];
+
+/**
+ * 为图标按钮提供一致的悬停提示和无障碍名称。
+ * @param {Object} props 其余属性转交原生 button。
+ * @param {string} props.label 按钮描述。
+ * @param {import('react').ReactNode} props.children 按钮图标。
+ */
+function ViewerButton({ label, children, ...props }) {
+  return (
+    <Tooltip title={label} mouseEnterDelay={0.35}>
+      <button type="button" aria-label={label} {...props}>
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
+/**
+ * 渲染当前图片，协调地址回退、缩放手势、快捷键与翻页。
+ * @param {Object} props 画布属性。
+ * @param {{src:string,alt?:string,fallback?:string}} props.item 当前预览图片。
+ * @param {Object|boolean} props.options 预览选项，可用 imageRender、toolbarRender 和 countRender 替换默认内容。
+ * @param {number} props.current 从零开始的索引，传给 countRender 的序号从一开始。
+ * @param {number} props.count 图片总数。
+ * @param {(index: number) => void} [props.onChange] 切换到有效索引时通知图集，首尾不循环。
+ * @param {() => void} props.onClose 请求关闭预览。
+ * @param {boolean} [props.grouped] 图集显示当前序号与总数。
+ */
+function ViewerCanvas({ item, options, current, count, onChange, onClose, grouped }) {
+  const { t } = useTranslation();
+  const { image, viewport, transform, actions, handlers, dragging, minScale, maxScale } =
+    useImageGestures(options);
+  const [loaded, setLoaded] = useState(null);
+  const [failed, setFailed] = useState(null);
+  const [showLoading, setShowLoading] = useState(false);
+  const failedSource = failed !== null && failed.source === item.src;
+  const src = failedSource && item.fallback ? item.fallback : item.src;
+  const error = failedSource && failed.url === src;
+  const loading = !error && loaded !== src;
+  const { toolbarRender, imageRender, countRender } = options;
+
+  useEffect(() => {
+    if (!loading) return undefined;
+    const timer = setTimeout(() => setShowLoading(true), 250);
+    return () => clearTimeout(timer);
+  }, [loading, src]);
+
+  /** 按从零开始的索引切换，越界或重复选择时不通知图集。 */
+  const navigate = (index) => {
+    if (index < 0 || index >= count || index === current) return;
+    options.onTransform?.({
+      transform: initialTransform,
+      action: index < current ? 'prev' : 'next',
+    });
+    onChange(index);
+  };
+  useEffect(() => {
+    /** 跳过输入法合成、查看器内的文本编辑以及带系统修饰键的快捷键。 */
+    const handleKey = (event) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      if (
+        event.target.closest?.('.moki-ui-image-preview-stage') &&
+        event.target.closest('input, textarea, [contenteditable="true"]')
+      )
+        return;
+      const command = {
+        ArrowLeft: () => navigate(current - 1),
+        ArrowRight: () => navigate(current + 1),
+        '+': actions.onZoomIn,
+        '=': actions.onZoomIn,
+        '-': actions.onZoomOut,
+        0: actions.onReset,
+        1: actions.onActualSize,
+        Escape: onClose,
+      }[event.key];
+      if (!command || event.metaKey || event.ctrlKey || event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      command();
+    };
+    window.addEventListener('keydown', handleKey, true);
+    return () => window.removeEventListener('keydown', handleKey, true);
+  });
+
+  const info = { image: { url: item.src, alt: item.alt }, current, total: count, transform };
+  const picture = (
+    <img
+      className={prefix + '-img'}
+      ref={image}
+      draggable={false}
+      src={src}
+      alt={item.alt || ''}
+      {...imageTransformProps(transform)}
+      {...handlers}
+      onLoad={() => {
+        setLoaded(src);
+        setShowLoading(false);
+      }}
+      onError={() => setFailed({ source: item.src, url: src })}
+    />
+  );
+  const buttons = {};
+  const toolbar = (
+    <div className={prefix + '-operations'} role="group" aria-label={t('media.imagePreview')}>
+      {operations.map(([name, Icon, action]) => {
+        const disabled =
+          error ||
+          (name === 'zoomOut' && transform.scale <= minScale) ||
+          (name === 'zoomIn' && transform.scale >= maxScale);
+        const base = prefix + '-operations-operation';
+        const control = (
+          <ViewerButton
+            key={name}
+            className={cn(base, base + '-' + name, disabled && base + '-disabled')}
+            disabled={disabled}
+            label={t(`media.${name}`)}
+            onClick={actions[action]}
+          >
+            <Icon />
+          </ViewerButton>
+        );
+        buttons[name + 'Icon'] = control;
+        return control;
+      })}
+      {options.toolbarExtra && <div className={prefix + '-extra'}>{options.toolbarExtra}</div>}
+    </div>
+  );
+  return (
+    <div
+      className={cn(prefix + '-stage', dragging && prefix + '-moving')}
+      onClick={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+    >
+      <div
+        ref={viewport}
+        className={prefix + '-img-wrapper'}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onClose();
+        }}
+      >
+        {(error || (loading && showLoading)) && (
+          <span className={prefix + '-message'} role="status">
+            {t(error ? 'media.imageLoadFailed' : 'media.loadingPreview')}
+          </span>
+        )}
+        {!error && (imageRender ? imageRender(picture, info) : picture)}
+      </div>
+      <div className={prefix + '-operations-wrapper'}>
+        {options.closeIcon !== null && (
+          <ViewerButton className={prefix + '-close'} label={t('topbar.close')} onClick={onClose}>
+            {options.closeIcon || <CloseOutlined />}
+          </ViewerButton>
+        )}
+        {count > 1 && (
+          <>
+            <ViewerButton
+              label={t('media.previousImage')}
+              disabled={!current}
+              className={prefix + '-switch-left'}
+              onClick={() => navigate(current - 1)}
+            >
+              <LeftOutlined />
+            </ViewerButton>
+            <ViewerButton
+              label={t('media.nextImage')}
+              disabled={current === count - 1}
+              className={prefix + '-switch-right'}
+              onClick={() => navigate(current + 1)}
+            >
+              <RightOutlined />
+            </ViewerButton>
+          </>
+        )}
+        <div className={prefix + '-footer'}>
+          {grouped && (
+            <div className={prefix + '-progress'} aria-live="polite">
+              {countRender ? countRender(current + 1, count) : current + 1 + ' / ' + count}
+            </div>
+          )}
+          {toolbarRender
+            ? toolbarRender(toolbar, {
+                ...info,
+                icons: buttons,
+                actions: { ...actions, onClose, onActive: navigate },
+              })
+            : toolbar}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 在指定容器内打开查看器。优先使用 options.boundsRef，其次使用上下文中的窗格边界。
+ * 指定边界后等待挂载节点定位完成，再显示对话框，避免先覆盖整个窗口。
+ * @param {Object} props 其余图集属性传给画布。
+ * @param {{src:string,alt?:string,fallback?:string}} props.item 当前图片及备用地址。
+ * @param {number} [props.current=0] 图集索引，改变索引会重建画布。
+ * @param {number} props.count 图片总数，多于一张时提供翻页操作。
+ * @param {boolean} [props.grouped] 图集模式下显示序号。
+ * @param {(index: number) => void} [props.onChange] 有多张图片时需提供，接收目标索引。
+ * @param {Object|boolean} props.options 预览配置，无窗格边界时可通过 getContainer 指定容器。
+ * @param {() => void} props.onClose 通知调用方关闭查看器，此前会报告变换已复位。
+ */
+export default function ImageViewer({ item, current = 0, options, onClose, ...props }) {
+  const parentBounds = useContext(ImagePreviewBounds);
+  const boundsRef = options.boundsRef ?? parentBounds;
+  const [host, setHost] = useState(null);
+  const close = () => {
+    options.onTransform?.({ transform: initialTransform, action: 'close' });
+    onClose();
+  };
+  return (
+    <>
+      {boundsRef && <ImagePreviewHost boundsRef={boundsRef} onHost={setHost} />}
+      {(!boundsRef || host) && (
+        <Dialog
+          visible
+          prefixCls={prefix}
+          getContainer={host ? () => host : options.getContainer}
+          zIndex={options.zIndex}
+          rootClassName={options.rootClassName}
+          closable={false}
+          keyboard={false}
+          onClose={close}
+        >
+          {/* 本地图片打开后可能换成 Blob 地址。仅在翻页时重建画布，保留当前手势和变换。 */}
+          <ViewerCanvas
+            key={current}
+            item={item}
+            current={current}
+            options={options}
+            onClose={close}
+            {...props}
+          />
+        </Dialog>
+      )}
+    </>
+  );
+}

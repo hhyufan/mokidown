@@ -20,4 +20,5 @@ export {
 export const Typography = Object.freeze({ Text, Paragraph });
 export { AutoComplete, Input, InputNumber, Select } from './Fields';
 export { Dropdown, Modal, Popover, Tooltip } from './Popups';
+export { Image } from './Image';
 export { Tree } from './Tree';

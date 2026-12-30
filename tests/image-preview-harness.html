@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <title>Image preview</title>
+  <style>
+    #pane { position: fixed; inset: 58px 48px 86px 238px; contain: layout paint; }
+    #root img { width: 160px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <div id="pane"></div>
+  <script type="module">
+    import { createElement as h } from 'react';
+    import { createRoot } from 'react-dom/client';
+    import { Image } from '/src/components/ui/index.js';
+    import '/src/i18n/index.js';
+    import '/src/assets/styles/index.scss';
+
+    window.transforms = [];
+    const preview = {
+      getContainer: () => document.getElementById('pane'),
+      onTransform: (value) => window.transforms.push(value),
+    };
+    const photos = ['#5789d9', '#26867e'].map((color, index) => {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1200"><rect width="1800" height="1200" fill="' + color + '"/><circle cx="530" cy="400" r="230" fill="white"/></svg>';
+      return h(Image, { key: color, alt: 'Photo ' + index, src: 'data:image/svg+xml,' + encodeURIComponent(svg) });
+    });
+    createRoot(document.getElementById('root')).render(h(Image.PreviewGroup, { preview }, photos));
+  </script>
+</body>
+</html>
