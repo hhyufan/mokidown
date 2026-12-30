@@ -1,14 +1,17 @@
 /** @file 图片预览对话框、交互画布和工具栏。图集按当前索引隔离手势与加载状态。 */
 
-import { useContext, useEffect, useState } from 'react';
+import { Suspense, useContext, useEffect, useState } from 'react';
 import Dialog from 'rc-dialog';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../utils/classNames';
 import { Tooltip } from './Popups';
-import { imageTransformProps, initialTransform } from './imageTransform';
+import useNotificationStore from '@store/useNotificationStore';
+import { hasImageOrientationChange, imageTransformProps, initialTransform } from './imageTransform';
 import { useImageGestures } from './useImageGestures';
 import ImagePreviewHost from './ImagePreviewHost';
 import { ImagePreviewBounds } from './imagePreviewBounds';
+import { ToolButton, ToolStrip } from './imageEditor/Tools';
+import { lazyWithRetry } from '@utils/lazyWithRetry';
 import {
   CloseOutlined,
   SwapOutlined,
@@ -22,6 +25,7 @@ import {
 } from './icons';
 
 const prefix = 'moki-ui-image-preview';
+const ImageEditor = lazyWithRetry(() => import('./imageEditor/ImageEditor'));
 /** 工具栏按数组顺序渲染，每项依次指定翻译键后缀、图标和对应的手势操作名。 */
 const operations = [
   ['flipY', SwapOutlined, 'onFlipY'],
@@ -67,11 +71,36 @@ function ViewerCanvas({ item, options, current, count, onChange, onClose, groupe
   const [loaded, setLoaded] = useState(null);
   const [failed, setFailed] = useState(null);
   const [showLoading, setShowLoading] = useState(false);
+  const [session, setSession] = useState(null);
   const failedSource = failed !== null && failed.source === item.src;
-  const src = failedSource && item.fallback ? item.fallback : item.src;
+  // 写回后正文和预览会换成新的 Blob 地址，当前标注仍须叠在最初的底图上。
+  const src = session?.src ?? (failedSource && item.fallback ? item.fallback : item.src);
+  const original = !failedSource && options.editable !== false ? options.original : null;
+  const [writing, setWriting] = useState(false);
   const error = failedSource && failed.url === src;
   const loading = !error && loaded !== src;
   const { toolbarRender, imageRender, countRender } = options;
+  const editing = session && !error;
+  const disabledTools = loading || error || writing || options.originalPending;
+  const canSave = original && !disabledTools && hasImageOrientationChange(transform);
+
+  async function saveOrientation() {
+    if (!canSave) return;
+    const currentImage = image.current;
+    const notify = useNotificationStore.getState().notify;
+    setWriting(true);
+    try {
+      const { overwriteTransformedImage } = await import('./imageEditor/file');
+      if (await overwriteTransformedImage(original, currentImage, transform)) {
+        actions.onReset();
+        notify('success', t('imageEditor.overwritten'));
+      } else notify('error', t('imageEditor.changed'));
+    } catch {
+      notify('error', t('imageEditor.saveFailed'));
+    } finally {
+      setWriting(false);
+    }
+  }
 
   useEffect(() => {
     if (!loading) return undefined;
@@ -89,6 +118,7 @@ function ViewerCanvas({ item, options, current, count, onChange, onClose, groupe
     onChange(index);
   };
   useEffect(() => {
+    if (editing) return undefined;
     /** 跳过输入法合成、查看器内的文本编辑以及带系统修饰键的快捷键。 */
     const handleKey = (event) => {
       if (event.defaultPrevented || event.isComposing) return;
@@ -97,6 +127,17 @@ function ViewerCanvas({ item, options, current, count, onChange, onClose, groupe
         event.target.closest('input, textarea, [contenteditable="true"]')
       )
         return;
+      if (
+        original &&
+        (event.ctrlKey || event.metaKey) &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === 's'
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        void saveOrientation();
+        return;
+      }
       const command = {
         ArrowLeft: () => navigate(current - 1),
         ArrowRight: () => navigate(current + 1),
@@ -135,27 +176,45 @@ function ViewerCanvas({ item, options, current, count, onChange, onClose, groupe
   );
   const buttons = {};
   const toolbar = (
-    <div className={prefix + '-operations'} role="group" aria-label={t('media.imagePreview')}>
-      {operations.map(([name, Icon, action]) => {
-        const disabled =
-          error ||
-          (name === 'zoomOut' && transform.scale <= minScale) ||
-          (name === 'zoomIn' && transform.scale >= maxScale);
-        const base = prefix + '-operations-operation';
-        const control = (
-          <ImagePreviewButton
-            key={name}
-            className={cn(base, base + '-' + name, disabled && base + '-disabled')}
-            disabled={disabled}
-            label={t(`media.${name}`)}
-            onClick={actions[action]}
-          >
-            <Icon />
-          </ImagePreviewButton>
-        );
-        buttons[name + 'Icon'] = control;
-        return control;
-      })}
+    <div
+      className={prefix + '-operations'}
+      role="group"
+      aria-label={t('media.imagePreview')}
+      data-moki-surface=""
+    >
+      {options.editable !== false && (
+        <ToolStrip
+          disabled={disabledTools}
+          select={(tool) => {
+            if (image.current?.naturalWidth)
+              setSession({ image: image.current, src, original, tool, transform });
+          }}
+        />
+      )}
+      <div className={prefix + '-transforms'}>
+        {operations.map(([name, Icon, action]) => {
+          const disabled =
+            writing ||
+            error ||
+            (name === 'zoomOut' && transform.scale <= minScale) ||
+            (name === 'zoomIn' && transform.scale >= maxScale);
+          const base = prefix + '-operations-operation';
+          const control = (
+            <ImagePreviewButton
+              key={name}
+              className={cn(base, base + '-' + name, disabled && base + '-disabled')}
+              disabled={disabled}
+              label={t(`media.${name}`)}
+              onClick={actions[action]}
+            >
+              <Icon />
+            </ImagePreviewButton>
+          );
+          buttons[name + 'Icon'] = control;
+          return control;
+        })}
+        {original && <ToolButton name="overwrite" disabled={!canSave} onClick={saveOrientation} />}
+      </div>
       {options.toolbarExtra && <div className={prefix + '-extra'}>{options.toolbarExtra}</div>}
     </div>
   );
@@ -179,47 +238,71 @@ function ViewerCanvas({ item, options, current, count, onChange, onClose, groupe
         )}
         {!error && (imageRender ? imageRender(picture, info) : picture)}
       </div>
-      <div className={prefix + '-operations-wrapper'}>
-        {options.closeIcon !== null && (
-          <ImagePreviewButton className={prefix + '-close'} label={t('topbar.close')} onClick={onClose}>
-            {options.closeIcon || <CloseOutlined />}
-          </ImagePreviewButton>
-        )}
-        {count > 1 && (
-          <>
+      {editing ? (
+        <Suspense
+          fallback={
+            <span className={prefix + '-message'} role="status">
+              {t('media.loadingPreview')}
+            </span>
+          }
+        >
+          <ImageEditor
+            session={session}
+            name={item.alt}
+            onBack={() => {
+              if (session.src !== item.src) actions.onReset();
+              setSession(null);
+            }}
+            onClose={onClose}
+          />
+        </Suspense>
+      ) : (
+        <div className={prefix + '-operations-wrapper'}>
+          {options.closeIcon !== null && (
             <ImagePreviewButton
-              label={t('media.previousImage')}
-              disabled={!current}
-              className={prefix + '-switch-left'}
-              onClick={() => navigate(current - 1)}
+              className={prefix + '-close'}
+              label={t('topbar.close')}
+              onClick={onClose}
             >
-              <LeftOutlined />
+              {options.closeIcon || <CloseOutlined />}
             </ImagePreviewButton>
-            <ImagePreviewButton
-              label={t('media.nextImage')}
-              disabled={current === count - 1}
-              className={prefix + '-switch-right'}
-              onClick={() => navigate(current + 1)}
-            >
-              <RightOutlined />
-            </ImagePreviewButton>
-          </>
-        )}
-        <div className={prefix + '-footer'}>
-          {grouped && (
-            <div className={prefix + '-progress'} aria-live="polite">
-              {countRender ? countRender(current + 1, count) : current + 1 + ' / ' + count}
-            </div>
           )}
-          {toolbarRender
-            ? toolbarRender(toolbar, {
-                ...info,
-                icons: buttons,
-                actions: { ...actions, onClose, onActive: navigate },
-              })
-            : toolbar}
+          {count > 1 && (
+            <>
+              <ImagePreviewButton
+                label={t('media.previousImage')}
+                disabled={!current}
+                className={prefix + '-switch-left'}
+                onClick={() => navigate(current - 1)}
+              >
+                <LeftOutlined />
+              </ImagePreviewButton>
+              <ImagePreviewButton
+                label={t('media.nextImage')}
+                disabled={current === count - 1}
+                className={prefix + '-switch-right'}
+                onClick={() => navigate(current + 1)}
+              >
+                <RightOutlined />
+              </ImagePreviewButton>
+            </>
+          )}
+          <div className={prefix + '-footer'}>
+            {grouped && (
+              <div className={prefix + '-progress'} aria-live="polite">
+                {countRender ? countRender(current + 1, count) : current + 1 + ' / ' + count}
+              </div>
+            )}
+            {toolbarRender
+              ? toolbarRender(toolbar, {
+                  ...info,
+                  icons: buttons,
+                  actions: { ...actions, onClose, onActive: navigate },
+                })
+              : toolbar}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

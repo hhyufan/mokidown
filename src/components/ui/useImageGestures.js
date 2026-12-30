@@ -28,6 +28,8 @@ function gesture(points, viewport) {
  * @param {boolean} [options.movable=true] 是否允许拖动平移，禁用后仍可双指缩放。
  * @param {boolean} [options.wheel=true] 是否启用滚轮缩放，预览仍会拦截滚轮以避免滚动正文。
  * @param {Function} [options.onTransform] 接收包含操作名称 action 和约束后变换 transform 的对象。
+ * @param {Object} [options.initialView] 进入编辑时复用预览的位置与比例，旋转和翻转已绘入画布。
+ * @param {Object} [options.linkedViewport] 与主窗格同尺寸的第二窗格，共享缩放和平移。
  * @returns {Object} viewport 与 image 绑定到窗格和图片，handlers 绑定图片，actions 供工具栏调用。
  */
 export function useImageGestures({
@@ -37,13 +39,19 @@ export function useImageGestures({
   movable = true,
   wheel = true,
   onTransform,
+  initialView,
+  linkedViewport,
 }) {
   const viewport = useRef(null);
   const image = useRef(null);
   const points = useRef(new Map());
   const size = useRef({});
-  const live = useRef(initialTransform);
-  const [transform, setTransform] = useState(initialTransform);
+  const [transform, setTransform] = useState(() => {
+    if (!initialView) return initialTransform;
+    const { x, y, scale } = initialView;
+    return { ...initialTransform, x, y, scale };
+  });
+  const live = useRef(transform);
   const [dragging, setDragging] = useState(false);
   /** 将候选变换 next 限制在窗格内，更新后通过 action 标识本次操作。 */
   const update = useCallback(
@@ -67,12 +75,13 @@ export function useImageGestures({
 
   useEffect(() => {
     const node = viewport.current;
+    const linked = linkedViewport?.current;
     /** 按滚动距离调整步幅，单次滚动最多缩放一步。 */
     const handleWheel = (event) => {
       event.preventDefault();
       event.stopPropagation();
       if (!wheel || !event.deltaY) return;
-      const rect = node.getBoundingClientRect();
+      const rect = event.currentTarget.getBoundingClientRect();
       const point = {
         x: event.clientX - rect.left - rect.width / 2,
         y: event.clientY - rect.top - rect.height / 2,
@@ -81,10 +90,17 @@ export function useImageGestures({
       zoom(live.current.scale * (event.deltaY < 0 ? step : 1 / step), point, 'wheel');
     };
     node.addEventListener('wheel', handleWheel, { passive: false });
+    linked?.addEventListener('wheel', handleWheel, { passive: false });
     // 使用 contentRect 获取布局尺寸，避免缩放、旋转及过渡帧影响边界计算。
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        size.current[entry.target === node ? 'pane' : 'image'] = entry.contentRect;
+        if (entry.target === node) size.current.pane = entry.contentRect;
+        else {
+          // 矢量画布用实际布局宽度缩放以保持清晰，手势约束使用缩放前的尺寸。
+          const scale = Number(entry.target.dataset.zoom) || 1;
+          const { width, height } = entry.contentRect;
+          size.current.image = { width: width / scale, height: height / scale };
+        }
       }
       update(live.current, 'dragRebound');
     });
@@ -92,15 +108,20 @@ export function useImageGestures({
     if (image.current) observer.observe(image.current);
     return () => {
       node.removeEventListener('wheel', handleWheel);
+      linked?.removeEventListener('wheel', handleWheel);
       observer.disconnect();
     };
-  }, [scaleStep, update, wheel, zoom]);
+  }, [scaleStep, update, wheel, zoom, linkedViewport]);
 
   /** 释放事件对应的指针，双指操作只抬起一指时可继续拖动。 */
   const finish = (event) => {
     if (!points.current.delete(event.pointerId) || points.current.size) return;
     setDragging(false);
   };
+  const paneOf = (event) =>
+    linkedViewport?.current?.contains(event.currentTarget)
+      ? linkedViewport.current
+      : viewport.current;
   const handlers = {
     /** 捕获最多两个指针，使指针移出图片后也能继续本次操作。 */
     onPointerDown(event) {
@@ -120,9 +141,9 @@ export function useImageGestures({
     onPointerMove(event) {
       const active = points.current;
       if (!active.has(event.pointerId)) return;
-      const before = gesture(active, viewport.current);
+      const before = gesture(active, paneOf(event));
       active.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      const after = gesture(active, viewport.current);
+      const after = gesture(active, paneOf(event));
       let next = live.current;
       if (active.size === 2 && before.distance) {
         next = zoomAt(
@@ -142,7 +163,7 @@ export function useImageGestures({
     onLostPointerCapture: finish,
     /** 双击在适配尺寸与局部放大之间切换，保留已做的旋转和翻转。 */
     onDoubleClick(event) {
-      const rect = viewport.current.getBoundingClientRect();
+      const rect = paneOf(event).getBoundingClientRect();
       const point = {
         x: event.clientX - rect.left - rect.width / 2,
         y: event.clientY - rect.top - rect.height / 2,
@@ -168,8 +189,9 @@ export function useImageGestures({
     onReset: () => update(initialTransform, 'reset'),
     onActualSize: () => {
       const img = image.current;
-      if (img?.naturalWidth && img.offsetWidth)
-        zoom(img.naturalWidth / img.offsetWidth, null, 'zoomIn');
+      const naturalWidth = img?.naturalWidth || Number(img?.dataset.naturalWidth);
+      const width = size.current.image?.width || img?.offsetWidth;
+      if (naturalWidth && width) zoom(naturalWidth / width, null, 'zoomIn');
     },
   };
   return { viewport, image, transform, actions, handlers, dragging, minScale, maxScale };

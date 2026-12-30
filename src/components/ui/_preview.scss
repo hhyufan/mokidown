@@ -168,9 +168,26 @@
   }
   &-operations {
     position: relative;
-    gap: 2px;
-    padding: 4px 12px;
-    border-radius: 24px;
+    width: max-content;
+    max-width: calc(100cqw - 20px);
+    flex-wrap: wrap;
+    gap: 3px;
+    padding: 5px 8px;
+    color: var(--text);
+    border: 1px solid var(--moki-widget-edge, var(--border));
+    border-radius: 13px;
+    box-shadow: var(--shadow-lg);
+    background: var(--surface);
+  }
+  &-transforms {
+    display: flex;
+    align-items: center;
+  }
+  &-operations .image-tools__group + &-transforms,
+  &-extra {
+    margin-left: 3px;
+    padding-left: 6px;
+    border-left: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
   }
   &-operations-operation-flipY .moki-ui-icon {
     transform: rotate(90deg);
@@ -201,23 +218,24 @@
   &-extra {
     display: flex;
     align-items: center;
-    margin-left: 4px;
-    padding-left: 4px;
-    border-left: 1px solid rgb(255 255 255 / 24%);
   }
   &-operations-operation,
   &-extra > button {
     display: grid;
     place-items: center;
     flex: none;
-    width: 40px;
-    height: 40px;
+    width: 35px;
+    height: 35px;
+    border-radius: 7px;
     padding: 0;
     margin: 0;
     border: none;
     background: transparent;
     color: inherit;
-    font-size: 20px;
+    font-size: 18px;
+    &:not(:disabled):hover {
+      background: var(--moki-colored-option-hover);
+    }
   }
   &-operations-operation,
   &-close,
@@ -229,7 +247,7 @@
       opacity 0.15s,
       color 0.15s;
     &:not(:disabled):hover {
-      color: color-mix(in srgb, var(--accent) 42%, white);
+      color: var(--accent);
     }
     &:disabled {
       opacity: 0.32;
@@ -240,7 +258,7 @@
       outline-offset: -2px;
     }
   }
-  @container (max-width: 550px) {
+  @container (max-width: 700px) {
     &-operations {
       flex-wrap: wrap;
       max-width: calc(100cqw - 16px);
@@ -250,9 +268,20 @@
     }
     &-operations-operation,
     &-extra > button {
-      width: 32px;
-      height: 34px;
+      width: 30px;
+      height: 32px;
       font-size: 17px;
+    }
+  }
+  @container (max-width: 620px) {
+    &-operations .image-tools__group {
+      flex-basis: 100%;
+      justify-content: center;
+    }
+    &-operations .image-tools__group + &-transforms {
+      margin-left: 0;
+      padding-left: 0;
+      border-left: 0;
     }
   }
 }

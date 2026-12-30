@@ -18,6 +18,11 @@ export const initialTransform = Object.freeze({
   flipX: false,
   flipY: false,
 });
+/** 仅旋转和翻转会改变导出的像素，查看位置和缩放不写入图片。 */
+export function hasImageOrientationChange({ rotate, flipX, flipY }) {
+  return flipX !== flipY || (rotate + (flipX ? 180 : 0)) % 360 !== 0;
+}
+
 export const MIN_SCALE = 0.7;
 export const MAX_SCALE = 50;
 
