@@ -1,11 +1,27 @@
-# MokiDown 插件 SDK 1.5（API 1）
+# MokiDown 插件 SDK 2.0（API 1）
 
 完整网页文档：官网 `/docs/plugins/`；编辑器「语言服务 → 插件开发 → 插件开发文档」可离线打开。执行 `npm run plugin:docs` 从同一份能力清单生成网页，执行 `npm run plugin:docs:sync` 同步到同级 mde-server。
 
-## 本机开发
+## 远程开发工具
+
+在任意目录使用 `npx --yes github:hhyufan/create-mokidown-plugin` 或 `npm create --yes github:hhyufan/mokidown-plugin` 启动向导。需要 Node.js 22.13+、npm 和 Git。免 Git 方式见[插件工坊](https://github.com/hhyufan/create-mokidown-plugin)。
 
 ```sh
-npm run plugin:create -- ./my-plugins/reading example.reading
+npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -t starter
+cd studio
+npm install
+npm run check
+npm run dev
+```
+
+连接本机开发地址，打开 `example.mnote` 验证视图和命令。停止服务后执行 `npm run build`。项目通过 GitHub Release 安装配套 SDK 和构建命令，换一台机器后可用 `npm ci` 恢复依赖。已有插件也可以直接运行 `npx --yes github:hhyufan/create-mokidown-plugin build ./studio` 或 `npx --yes github:hhyufan/create-mokidown-plugin dev ./studio`。
+
+## 本机源码开发
+
+运行 `npm run plugin:create` 打开终端向导。默认的[官方模板](_template/README.md)包含 TypeScript、TSX、共享服务、命令和原生视图。[模块组合与迁移示例](sdk/README.md)介绍了如何组织复杂插件。下面以阅读助手为例。
+
+```sh
+npm run plugin:create -- ./my-plugins/reading example.reading -t reading
 npm run plugin:dev -- ./my-plugins/reading
 ```
 
@@ -51,20 +67,16 @@ npm run plugin:pack -- ./my-plugin ./releases/my-plugin
 打包器内置 `@mokidown/sdk` 别名，使用 esbuild 将本地模块和 npm 依赖合并成单文件 IIFE，不需要自行配置构建工具。独立项目使用的 npm 依赖先在该项目安装。纯样式插件省略 entry 即可，参见 [Markdown 样式示例](examples/markdown-style)。CSS 在 manifest.styles 中声明，不使用 JS import CSS。
 
 ```js
-import { definePlugin } from '@mokidown/sdk';
+import { command, plugin } from '@mokidown/sdk';
 
-definePlugin(async (sdk) => {
-  await sdk.commands.register('reading.quote', '插入引用', async () => {
-    const doc = await sdk.editor.getActiveDocument();
-    if (!doc) return;
-    await sdk.editor.applyEdits(doc.id, doc.checksum, [
-      { from: 0, to: 0, text: '> 阅读笔记\n\n' },
-    ]);
-  });
-  await sdk.styles.setMarkdown('headings', 'h1, h2 { color: #647eea; }');
-  const timer = setInterval(() => {}, 10000);
-  sdk.onDispose(() => clearInterval(timer));
+const quote = command('reading.quote', '插入引用', async ({ api }) => {
+  const doc = await api.editor.getActiveDocument();
+  if (doc) await api.editor.editDocument(doc.id, () => [
+    { from: 0, to: 0, text: '> 阅读笔记\n\n' },
+  ]);
 });
+
+export default plugin(quote);
 ```
 
 ## 可用接口与权限
@@ -136,6 +148,14 @@ v2 包使用 `apiVersion:1`、`assets.script`、`assets.styles`；包内包含 `
 
 `npm run plugin:pack -- <directory> [output-directory]` 打包独立插件。官方服务端与业务插件位于独立仓库，主项目只保留通用宿主、SDK、开发工具与资源描述。不要将服务端或同步策略导回编辑器。
 
+## 从 SDK 1.x 升级到 2.0
+
+保持 API 1 和 v2 包格式。旧的函数入口、位置参数命令和 HTML 消息接口仍可使用。新工程默认导出 `plugin(...features)`，可将 `service`、`command`、`on`、`view` 和自定义异步函数拆分到独立文件，停用时由 SDK 清理订阅和注册。定时器等外部资源交给 `onDispose`，旧版对象入口可声明 `deactivate`。
+
+原生视图用 `customEditors.registerView`。在 `render` 中返回模型，按 `onAction` 的 `documentId` 处理控件操作。SDK 会接收注册回执之前的首帧，丢弃被新渲染取代的旧结果。配置变化后可调用 `refreshView(viewId, documentId)` 主动刷新，此时 `content` 缺省。
+
+读写同一份正文可使用 `editor.editDocument`，需要读写两项授权。构建器返回空数组或 null 就跳过写入。若正文已变，重新读取后再决定如何处理。选区编辑仍使用选区自带的校验值。
+
 ## SDK 1.3 新能力
 
 | 接口 | 权限与约束 |
@@ -158,7 +178,7 @@ v2 包使用 `apiVersion:1`、`assets.script`、`assets.styles`；包内包含 `
 
 ## 注册、并发与卸载
 
-- 调用 `definePlugin` 一次。宿主在 12 秒内等待握手，声明 `ui.filePresentation` 的插件还需在此期间成功注册至少一个文件展示提供者。之后可按需注销。正式插件启动失败会停用，开发会话会等待修复后的构建。
+- 组合入口由打包工具自动握手，旧版入口调用 `definePlugin` 一次。宿主在 12 秒内等待握手，声明 `ui.filePresentation` 的插件还需在此期间成功注册至少一个文件展示提供者。之后可按需注销。正式插件启动失败会停用，开发会话会等待修复后的构建。
 - 命令、语言、文件展示提供者和自定义编辑器的 `register` 异步返回注销函数。同类型同 ID 的操作依次提交，宿主拒绝替换时保留前一个有效注册。调用旧注销函数不会移除新版本。命令和文件展示必须提供回调。
 - SDK 在调用 `register` 时保存定义快照。首次注册超时后，SDK 会请求撤销该注册。替换或注销超时后，SDK 会重发上一次成功注册的定义。恢复请求先于后续同名操作发送，不延长原请求的等待时间。SDK 只尝试恢复一次，失败时记录错误，停用后不再发送。
 - 事件订阅同步返回取消订阅函数。同一事件重复订阅同一个函数只保留最后一次，旧的取消函数不会移除新订阅。回调可能并发执行，写入前应校验文档 ID 和最新校验和。命令的返回值应可通过结构化克隆传输。
@@ -178,7 +198,7 @@ v2 包使用 `apiVersion:1`、`assets.script`、`assets.styles`；包内包含 `
 
 ## SDK 1.5 的原生控件和文件展示
 
-`sdk.ui.components` 列出可用的宿主控件，`sdk.ui.component(name, props, children)` 生成可序列化的视图节点。声明 `ui.customEditors` 后，先监听 `customEditors.onDidReceiveMessage`，再注册 `kind: 'ui'` 视图。当 `message.payload.type === 'viewReady'` 时，按消息里的 `viewId` 和 `documentId` 调用 `setViewModel`。当 `message.payload.type === 'uiAction'` 时，控件的 `id` 对应 `message.payload.actionId`，新值在 `message.payload.value`。参见[完整示例](sdk/examples/summary.ts)。
+`sdk.ui.components` 列出可用的宿主控件，`sdk.ui.component(name, props, children)` 生成可序列化的视图节点。新工程推荐 `view` 配合 TSX。手动处理消息时，声明 `ui.customEditors` 后先监听 `customEditors.onDidReceiveMessage`，再注册 `kind: 'ui'` 视图。当 `message.payload.type === 'viewReady'` 时，按消息里的 `viewId` 和 `documentId` 调用 `setViewModel`。当 `message.payload.type === 'uiAction'` 时，控件的 `id` 对应 `message.payload.actionId`，新值在 `message.payload.value`。参见[完整示例](sdk/examples/summary.tsx)。
 
 视图注册后，可以为已打开的后台标签更新模型。切换标签或更新同名 UI 视图会保留数据。关闭文档会回收它的所有视图模型，注销视图或将其改为 HTML 视图会回收该视图的所有模型。若文档已关闭，或当前插件没有注册对应的 UI 视图，`setViewModel` 返回 `false`。异步操作结束时应使用最初收到的 `documentId`，避免把结果写入另一个标签。
 
@@ -206,4 +226,3 @@ const stop = await sdk.filePresentation.register(
 );
 sdk.onDispose(stop);
 ```
-

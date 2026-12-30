@@ -1,18 +1,26 @@
 {
   "name": "@mokidown/sdk",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "license": "GPL-3.0-only",
   "type": "module",
   "exports": {
     ".": {
       "types": "./index.d.ts",
       "import": "./index.mjs"
+    },
+    "./jsx-runtime": {
+      "types": "./jsx-runtime.d.ts",
+      "import": "./jsx-runtime.mjs"
     }
   },
   "files": [
     "index.mjs",
     "runtime.mjs",
+    "views.mjs",
+    "composition.mjs",
+    "jsx-runtime.mjs",
+    "jsx-runtime.d.ts",
     "index.d.ts",
-    "examples/summary.ts"
+    "examples/summary.tsx"
   ]
 }

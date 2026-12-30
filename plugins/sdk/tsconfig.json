@@ -2,6 +2,8 @@
   "compilerOptions": {
     "target": "ES2022",
     "module": "NodeNext",
+    "jsx": "react-jsx",
+    "jsxImportSource": "@mokidown/sdk",
     "lib": ["ES2022", "DOM"],
     "types": [],
     "strict": true,
@@ -10,5 +12,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["index.d.ts", "examples/*.ts", "types.test.ts"]
+  "include": ["*.d.ts", "examples/*.tsx", "types.test.ts"]
 }

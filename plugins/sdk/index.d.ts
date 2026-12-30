@@ -182,7 +182,7 @@ export interface PluginContext {
   workspaceId: string;
   /** 早期宿主使用的协议版本字段。新插件应读取 apiVersion。 */
   version?: 1;
-  /** 消息协议版本。SDK 1.5 仍使用 API 1。 */
+  /** 消息协议版本。SDK 2 仍使用 API 1。 */
   apiVersion: 1;
   /** 宿主实现的 SDK 版本。插件打包时的版本见 PluginApi.sdkVersion。 */
   sdkVersion: string;
@@ -559,6 +559,19 @@ export type PluginUiMessage =
       meta?: unknown;
     };
 
+/** 原生视图直接返回模型，函数仅保留在插件沙箱内。主动刷新时 content 缺省。 */
+export interface PluginView extends Omit<CustomEditorDefinition, 'kind' | 'html'> {
+  /** 根据文档生成模型。返回 null 时保留现有界面。 */
+  render(input: {
+    documentId: string;
+    content?: string;
+  }): PluginUiViewModel | null | Promise<PluginUiViewModel | null>;
+  /** 接收控件消息和所属文档标识，避免标签切换时修改错误的文档。 */
+  onAction?(
+    action: Extract<PluginUiMessage, { type: 'uiAction' }> & { documentId: string },
+  ): unknown;
+}
+
 /** 图片引用的解析结果。本地文件由宿主读取，已有图片数据地址和 HTTP(S) 地址直接返回。 */
 export interface ImageAssetResult {
   /** 可供图片组件使用的地址。远程图片保留原始 URL，宿主不会在解析时下载它。 */
@@ -788,6 +801,11 @@ export interface PluginApi {
       expectedChecksum: string,
       edits: TextEdit[],
     ): Promise<{ documentId: string; checksum: string }>;
+    /** 读取目标文档，按本次快照构建并提交编辑。需要 editor.read 和 editor.write。空编辑或文档已关闭时返回 null，冲突不自动重试。 */
+    editDocument(
+      documentId: string,
+      buildEdits: (doc: PluginDocument) => TextEdit[] | null | Promise<TextEdit[] | null>,
+    ): Promise<{ documentId: string; checksum: string } | null>;
     /** 需要 editor.read。相对地址优先按文档目录解析。本地图片超过 16 MiB 时拒绝读取，远程图片地址原样返回。 */
     readImageAsset(documentId: string, src: string): Promise<ImageAssetResult>;
     /**
@@ -817,6 +835,10 @@ export interface PluginApi {
   };
   /** 管理宿主 UI 或隔离 HTML 视图，需要 ui.customEditors 权限。建议先订阅消息再注册，避免错过首次渲染。 */
   customEditors: {
+    /** 注册带 render 和可选 onAction 的原生视图，自动分派首帧与控件事件。同一文档只提交最新一轮渲染结果。 */
+    registerView(definition: PluginView): Promise<Unsubscribe>;
+    /** 重新调用指定视图的 render，回调可用 documentId 获取最新内容。未注册、已关闭或结果过期时返回 false。 */
+    refreshView(viewId: string, documentId: string): Promise<boolean>;
     /** 注册或替换视图，成功返回注销函数。同名 UI 视图更新保留文档模型，改为 HTML 时释放该视图的全部模型。 */
     register(definition: CustomEditorDefinition): Promise<Unsubscribe>;
     /** 注销当前插件的指定视图并释放对应模型，重复移除仍返回 true。 */
@@ -874,6 +896,13 @@ export interface PluginApi {
   };
   /** 注册供本插件的状态栏、任务或对比操作调用的命令，需要 commands 权限。 */
   commands: {
+    /** 将命令标识、标题和本地处理器一起声明。仅标识和标题发送到宿主。 */
+    register<Args = unknown>(command: {
+      id: string;
+      title: string;
+      /** 执行本地命令。宿主请求回执时，返回值须可结构化克隆。 */
+      run(args: Args): unknown;
+    }): Promise<Unsubscribe>;
     /**
      * 注册命令并返回注销函数。命令标识遵循 StatusAction.id 的格式，回调可同步返回或返回 Promise。
      * 宿主请求回执时，结果必须可结构化克隆。抛出异常或拒绝 Promise 会使本次命令失败。
@@ -955,10 +984,75 @@ export interface PluginClientOptions {
 /** 接管已有 MessagePort 并开始接收消息，供协议测试或集成使用。完成后由调用方执行 dispose 关闭端口。 */
 export function createPluginClient(port: MessagePort, options?: PluginClientOptions): PluginApi;
 
+/** 入口生命周期。停用时先中止 signal，按逆序清理已登记资源，最后调用 deactivate。 */
+export interface PluginDefinition {
+  /** 获得独立客户端，可返回停用时调用的清理函数。 */
+  activate(api: PluginApi): void | PluginCleanup | Promise<void | PluginCleanup>;
+  deactivate?: PluginCleanup;
+}
+
 /**
  * 声明插件入口。每个沙箱只调用一次，SDK 会接收父窗口传来的首个插件端口并执行激活函数。
  * 激活函数可同步或异步返回清理函数。激活失败会向宿主报告错误并释放客户端，页面卸载时也会执行清理。
  */
-export function definePlugin(
-  activate: (api: PluginApi) => void | PluginCleanup | Promise<void | PluginCleanup>,
-): void;
+export function definePlugin(definition: PluginDefinition | PluginDefinition['activate']): void;
+
+/** 每个插件实例的服务和清理函数相互隔离。服务按声明顺序创建。 */
+export interface PluginScope {
+  readonly api: PluginApi;
+  readonly signal: AbortSignal;
+  /** 返回当前实例已经启动的服务，未注册时抛出异常。 */
+  get<T>(token: Service<T>): T;
+  /** 在停用或启动失败时逆序调用，已停用时立即执行。 */
+  onDispose(cleanup: PluginCleanup): void;
+}
+
+/** 服务定义也是注入键。工厂可异步获取依赖，名称仅用于诊断。 */
+export interface Service<T> {
+  readonly kind: 'service';
+  readonly name: string;
+  readonly create: (scope: PluginScope) => T | Promise<T>;
+}
+
+/** 初始化一个模块，可异步运行并返回清理函数。 */
+export type FeatureSetup = (
+  scope: PluginScope,
+) => void | PluginCleanup | Promise<void | PluginCleanup>;
+/** 组合入口支持服务、初始化函数及其嵌套数组。 */
+export type PluginFeature = Service<unknown> | FeatureSetup | readonly PluginFeature[];
+
+/** 作为入口的默认导出。打包工具负责挂载，模块导入时不会发送握手。 */
+export function plugin(...features: PluginFeature[]): {
+  readonly kind: 'mokidown.plugin';
+  /** 依次启动各模块并返回整个实例的清理函数，由打包入口调用。 */
+  activate(api: PluginApi): Promise<Unsubscribe>;
+};
+/** 可异步初始化。消费者通过 scope.get(token) 获取本次激活的实例。 */
+export function service<T>(name: string, create: Service<T>['create']): Service<T>;
+/** 注册本地命令。 */
+export function command<T = unknown>(
+  id: string,
+  title: string,
+  run: (scope: PluginScope, args: T) => unknown,
+): FeatureSetup;
+/** 按事件名推断载荷类型。 */
+export function on<K extends keyof PluginEvents>(
+  event: K,
+  handler: (scope: PluginScope, payload: PluginEvents[K]) => unknown,
+): FeatureSetup;
+/** 视图可以返回完整模型、单个控件、控件数组，或用 null 跳过本次刷新。 */
+export type ViewResult = PluginUiViewModel | PluginUiBlock | PluginUiBlock[] | null;
+/** 组合视图、JSX 控件和按标识分派的本地操作。 */
+export function view(
+  definition: Omit<CustomEditorDefinition, 'kind' | 'html'> & {
+    /** 使用当前实例的服务和文档快照生成视图，同一文档仅提交最新结果。 */
+    render(
+      scope: PluginScope,
+      input: Parameters<PluginView['render']>[0],
+    ): ViewResult | Promise<ViewResult>;
+    actions?: Record<
+      string,
+      (scope: PluginScope, action: Parameters<NonNullable<PluginView['onAction']>>[0]) => unknown
+    >;
+  },
+): FeatureSetup;

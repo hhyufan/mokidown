@@ -1,3 +1,4 @@
+import { SDK_VERSION } from '../../shared/plugin-api.mjs';
 import { afterEach, expect, it, vi } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { createExtensionBridge } from './extensionBridge';
@@ -69,7 +70,7 @@ function bridge(permissions = []) {
 it('discovers only granted capabilities and never returns secrets in public configuration', async () => {
   const f = bridge(['editor.read']);
   const context = (await f.request('context')).value;
-  expect(context.sdkVersion).toBe('1.5.0');
+  expect(context.sdkVersion).toBe(SDK_VERSION);
   expect(context.capabilities).toContain('editor.selection');
   expect(context.capabilities).not.toContain('editor.edit');
   expect(context).not.toHaveProperty('credential');

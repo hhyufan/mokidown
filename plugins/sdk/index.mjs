@@ -1,8 +1,10 @@
+import { createCustomEditors } from './views.mjs';
 import { connect, errorMessage } from './runtime.mjs';
 
 export { PluginError } from './runtime.mjs';
+export { plugin, service, command, on, view } from './composition.mjs';
 
-export const SDK_VERSION = '1.5.0';
+export const SDK_VERSION = '2.0.0';
 
 /** 只生成可通过消息端口传递的视图描述。具体控件和交互由宿主负责。 */
 export const ui = Object.freeze({
@@ -66,7 +68,7 @@ function serializeLanguagePayload(value) {
   return value;
 }
 
-/** 使用已连接的 MessagePort 创建独立客户端。普通插件入口使用 definePlugin。 */
+/** 使用已连接的 MessagePort 创建独立客户端。组合入口由打包工具自动连接。 */
 export function createPluginClient(port, { timeoutMs = 35000 } = {}) {
   const { rpc, registrations, signal, on, onDispose, dispose } = connect(port, timeoutMs);
   const capabilities = async () => (await rpc('context')).capabilities || [];
@@ -108,7 +110,13 @@ export function createPluginClient(port, { timeoutMs = 35000 } = {}) {
     },
     net: { request: (path, options = {}) => rpc('net.request', { path, ...options }) },
     commands: {
-      register: (id, title, callback) => registrations.register('command', { id, title }, callback),
+      register(id, title, callback) {
+        if (id && typeof id === 'object') {
+          const { id: commandId, title: label, run } = id;
+          return registrations.register('command', { id: commandId, title: label }, run);
+        }
+        return registrations.register('command', { id, title }, callback);
+      },
     },
     statusBar: {
       set: (id, item) => rpc('statusBar.addItem', { id, ...item }),
@@ -148,6 +156,15 @@ export function createPluginClient(port, { timeoutMs = 35000 } = {}) {
       showDiff: (options) => rpc('editor.showDiff', options),
       showVersions: (options) => rpc('editor.showVersions', options),
       reloadDocument: (documentId) => rpc('editor.reloadDocument', { documentId }),
+      async editDocument(documentId, buildEdits) {
+        const doc = await rpc('editor.getDocument', { documentId });
+        if (!doc) return null;
+        const expectedChecksum = doc.checksum;
+        const edits = await buildEdits(doc);
+        if (edits == null || (Array.isArray(edits) && !edits.length)) return null;
+        if (!Array.isArray(edits)) throw new TypeError('Expected an array of text edits');
+        return rpc('editor.applyEdits', { documentId, expectedChecksum, edits });
+      },
       applyEdits: (documentId, expectedChecksum, edits) =>
         rpc('editor.applyEdits', { documentId, expectedChecksum, edits }),
       readImageAsset: (documentId, src) => rpc('editor.readImageAsset', { documentId, src }),
@@ -161,18 +178,7 @@ export function createPluginClient(port, { timeoutMs = 35000 } = {}) {
         registrations.register('language', serializeLanguagePayload(definition)),
       remove: (id) => registrations.remove('language', id),
     },
-    customEditors: {
-      register: (definition) => registrations.register('customEditor', definition),
-      remove: (id) => registrations.remove('customEditor', id),
-      setViewModel: (viewId, documentId, viewModel) =>
-        rpc('customEditor.setViewModel', { viewId, documentId, viewModel }),
-      postMessage: (viewId, documentId, payload) => {
-        const args =
-          viewId && typeof viewId === 'object' ? viewId : { viewId, documentId, payload };
-        return rpc('customEditor.postMessage', args);
-      },
-      onDidReceiveMessage: (callback) => on('customEditorMessage', callback),
-    },
+    customEditors: createCustomEditors({ rpc, registrations, on, signal }),
     clipboard: { writeText: (text) => rpc('clipboard.writeText', { text }) },
     styles: {
       setMarkdown: (id, css) => rpc('styles.set', { id, target: 'markdown', css }),
@@ -185,7 +191,12 @@ export function createPluginClient(port, { timeoutMs = 35000 } = {}) {
  * 仅接受父窗口传来的第一个端口。页面卸载或激活失败时统一释放客户端，
  * 宿主负责撤销该插件的界面贡献并停止其网络请求。
  */
-export function definePlugin(activate) {
+export function definePlugin(definition) {
+  const { activate, deactivate } =
+    typeof definition === 'function' ? { activate: definition } : definition;
+  if (typeof activate !== 'function' || (deactivate != null && typeof deactivate !== 'function'))
+    throw new TypeError('Invalid plugin lifecycle');
+
   const host = window.parent;
   let client;
   function stop() {
@@ -206,6 +217,7 @@ export function definePlugin(activate) {
       once: true,
     });
     try {
+      if (deactivate) client.onDispose(deactivate);
       const cleanup = await activate(client);
       if (typeof cleanup === 'function') client.onDispose(cleanup);
     } catch (error) {

@@ -99,6 +99,9 @@ function createRegistrations(rpc, signal) {
       };
     },
     remove: (type, id) => change(type, id),
+    view(id) {
+      return owners.get('customEditor:' + id)?.callback;
+    },
     command(id) {
       const key = id.startsWith('filePresentation:') ? id : 'command:' + id;
       return owners.get(key)?.callback;

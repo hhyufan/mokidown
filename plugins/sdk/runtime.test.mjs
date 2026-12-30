@@ -410,3 +410,94 @@ test('激活失败即释放本地资源，宿主不必额外回执', async (t) =
   assert.equal(getEventListeners(frame, 'message').length, 0);
   assert.equal(getEventListeners(frame, 'pagehide').length, 0);
 });
+
+test('对象入口和命令只发送可克隆的数据，停用时按顺序释放资源', async (t) => {
+  const { frame, host, attach } = pluginWindow(t);
+  const port = testPort();
+  const actions = [];
+  definePlugin({
+    async activate(sdk) {
+      sdk.onDispose(() => actions.push('cleanup'));
+      return sdk.commands.register({
+        id: 'test.run',
+        title: 'Test',
+        run: (arg) => actions.push(arg),
+      });
+    },
+    deactivate: () => actions.push('stop'),
+  });
+  attach(host, port);
+  assert.deepEqual(port.sent[0].args, { id: 'test.run', title: 'Test' });
+  port.reply(port.sent[0]);
+  await nextTurn();
+  port.receive({ type: 'command', id: 'test.run', args: 'run' });
+  await nextTurn();
+  frame.dispatchEvent(new Event('pagehide'));
+  assert.deepEqual(actions, ['run', 'cleanup', 'stop']);
+});
+
+test('原生视图接收首帧，异步渲染只提交各文档最新结果，注销后不再分派', async (t) => {
+  const { sdk, port, sent } = setup(t);
+  const slow = Promise.withResolvers();
+  const action = t.mock.fn();
+  const register = sdk.customEditors.registerView({
+    id: 'test.view',
+    extensions: ['abc'],
+    async render({ content }) {
+      if (content === 'old') await slow.promise;
+      return { blocks: [{ type: 'quote', text: content ?? 'refresh' }] };
+    },
+    onAction: action,
+  });
+  const message = (documentId, payload) =>
+    port.receive({
+      type: 'event',
+      name: 'customEditorMessage',
+      payload: { viewId: 'test.view', documentId, payload },
+    });
+  message('a', { type: 'viewReady', content: 'old' });
+  message('b', { type: 'viewReady', content: 'other' });
+  await nextTurn();
+  assert.equal(sent[1].args.documentId, 'b');
+  port.reply(sent[1]);
+  port.reply(sent[0]);
+  const stop = await register;
+  message('a', { type: 'viewReady', content: 'new' });
+  message('a', { type: 'uiAction', documentId: 'wrong', actionId: 'copy' });
+  await nextTurn();
+  assert.equal(sent[2].args.viewModel.blocks[0].text, 'new');
+  assert.equal(action.mock.calls[0].arguments[0].documentId, 'a');
+  port.reply(sent[2]);
+  slow.resolve();
+  await nextTurn();
+  assert.equal(sent.length, 3);
+  const refresh = sdk.customEditors.refreshView('test.view', 'b');
+  await nextTurn();
+  assert.equal(sent[3].args.viewModel.blocks[0].text, 'refresh');
+  port.reply(sent[3]);
+  assert.equal(await refresh, true);
+  stop();
+  message('b', { type: 'uiAction', actionId: 'copy' });
+  await nextTurn();
+  port.reply(sent[4]);
+  assert.equal(action.mock.callCount(), 1);
+  assert.equal(await sdk.customEditors.refreshView('test.view', 'b'), false);
+});
+
+test('快捷编辑绑定原文档和校验值，空结果不写入', async (t) => {
+  const { sdk, port, sent } = setup(t);
+  const edits = [{ from: 0, to: 0, text: 'abc' }];
+  const change = sdk.editor.editDocument('a', (doc) => {
+    doc.checksum = 'changed';
+    return edits;
+  });
+  port.reply(sent[0], { id: 'a', checksum: 'origin' });
+  await nextTurn();
+  assert.deepEqual(sent[1].args, { documentId: 'a', expectedChecksum: 'origin', edits });
+  port.reply(sent[1], { documentId: 'a', checksum: 'new' });
+  assert.equal((await change).checksum, 'new');
+  const noop = sdk.editor.editDocument('b', () => []);
+  port.reply(sent[2], { id: 'b', checksum: 'b' });
+  assert.equal(await noop, null);
+  assert.equal(sent.length, 3);
+});

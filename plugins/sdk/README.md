@@ -1,21 +1,35 @@
-# @mokidown/sdk
+# @mokidown/sdk 2
 
-插件通过 `definePlugin` 接收独立的 API 1 客户端。项目的 `manifest.json` 声明入口和权限，MokiDown 打包工具会将 SDK 与入口代码打进同一个文件。下例需要 `commands`、`editor.read` 与 `ui.notifications`。
+在 MokiDown 仓库根目录运行 `npm run plugin:create`，选择 TypeScript + TSX。生成项目包含示例文档、本地 SDK 依赖、开发服务和打包命令。以下最小示例使用 `commands`、`editor.read` 与 `ui.notifications` 权限。
 
 ```js
-import { definePlugin } from '@mokidown/sdk';
+import { plugin, service, command } from '@mokidown/sdk';
 
-definePlugin(async (sdk) => {
-  const unregister = await sdk.commands.register('reading.count', '统计字符', async () => {
-    const document = await sdk.editor.getActiveDocument();
-    if (!document || sdk.signal.aborted) return;
-    const count = Array.from(document.content).length;
-    await sdk.notifications.show(document.name + ' 共 ' + count + ' 个字符');
-    return { count };
-  });
-  return unregister;
+const stats = service('stats', () => ({
+  count: source => Array.from(source).length,
+}));
+
+const showCount = command('reading.count', '统计字符', async ({ api, get }) => {
+  const doc = await api.editor.getActiveDocument();
+  if (!doc) return;
+  const count = get(stats).count(doc.content);
+  await api.notifications.show(doc.name + ' 共 ' + count + ' 个字符');
 });
+
+export default plugin(stats, showCount);
 ```
+
+## 组合模块
+
+- `plugin(...features)` 按声明顺序启动模块，可传入嵌套数组。由配套打包器加载默认导出。每次激活使用独立的服务表和清理栈。
+- `service(name, create)` 支持异步工厂。用 `get(stats)` 取得已启动的服务。服务对象本身是键，同名服务也可以独立工作。
+- `command(id, title, run)` 和 `on(event, handler)` 的回调先接收作用域，再接收参数或事件。模块也可以直接写成 `async ({ api, get, signal, onDispose }) => { … }`，用于定时器、异步加载或动态注册。
+- 自定义模块可返回清理函数，也可调用 `onDispose`。停用或初始化失败时按逆序调用。将异步任务绑定到 `signal`。
+- `view({ id, extensions, render, actions })` 支持单个控件、控件数组、完整视图模型或空结果。使用 `jsx: "react-jsx"` 和 `jsxImportSource: "@mokidown/sdk"`，即可用 TSX 描述宿主控件，无需 React。按钮 `<button id="copy">复制</button>` 的事件交给 `actions.copy(scope, action)`。配置变化时用 `api.customEditors.refreshView(viewId, documentId)` 刷新，SDK 按文档丢弃迟到的结果。
+
+## 兼容与迁移
+
+通信协议仍为 API 1。旧工程可继续使用 `definePlugin(activate)`、`definePlugin({ activate, deactivate })`、位置参数命令、手动消息和 HTML 视图。迁移时把入口换为 `export default plugin(...)`，删除原来的握手调用，把已有逻辑包进一个模块后逐步拆分。原生视图底层仍提供 `customEditors.registerView`。编辑正文时，`editor.editDocument` 将修改绑定到本次读取的快照，不自动重试冲突。下文的 `sdk` 即作用域中的 `api`。
 
 ## 资源与错误
 
@@ -58,4 +72,4 @@ await api.customEditors.setViewModel(viewId, documentId, { blocks });
 
 属性和子节点使用可序列化数据。支持的属性见 [UiComponentProps](./index.d.ts)。宿主统一处理样式、图标和事件，插件无需传入 HTML、CSS 或浏览器回调。
 
-完整的 [TypeScript 文档摘要示例](./examples/summary.ts) 演示如何监听 `viewReady`、渲染界面并响应复制按钮。将它作为插件项目的入口，并在清单中声明 `"permissions": ["ui.customEditors", "clipboard.write"]` 和 `"fileExtensions": ["mnote"]`。在 MokiDown 源码根目录运行 `npm run check:sdk` 可以校验类型、示例和消息协议测试。
+完整的 [TypeScript 文档摘要示例](./examples/summary.tsx) 演示如何用 `view` 处理首帧、渲染界面并响应复制按钮。将它作为插件项目的入口，并在清单中声明 `"permissions": ["editor.read", "ui.customEditors", "clipboard.write"]` 和 `"fileExtensions": ["mnote"]`。在 MokiDown 源码根目录运行 `npm run check:sdk` 可以校验类型、示例和消息协议测试。

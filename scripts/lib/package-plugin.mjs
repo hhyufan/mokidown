@@ -19,18 +19,20 @@ export async function packagePlugin(projectDirectory, { outDirectory, minify = t
       throw new Error('Plugin source path escaped its project');
     return absolute;
   };
-  const input =
-    !manifest.entry && manifest.styles?.length
-      ? {
-          stdin: {
-            contents: "import { definePlugin } from '@mokidown/sdk'; definePlugin(() => {});",
-            resolveDir: project,
-            sourcefile: 'style-only.mjs',
-          },
-        }
-      : { entryPoints: [inside(manifest.entry || 'src/index.mjs')] };
+  const sdk = resolve(import.meta.dirname, '../../plugins/sdk/index.mjs');
+  const entry =
+    !manifest.entry && manifest.styles?.length ? null : inside(manifest.entry || 'src/index.mjs');
+  // 旧入口在导入时自行握手。只有 SDK 2 的组合描述需要宿主入口挂载。
+  const contents = entry
+    ? `import * as entry from ${JSON.stringify(entry)};
+       import { definePlugin } from '@mokidown/sdk';
+       const definition = Reflect.get(entry, 'default');
+       if (definition?.kind === 'mokidown.plugin') definePlugin(definition);`
+    : "import { definePlugin, plugin } from '@mokidown/sdk'; definePlugin(plugin());";
   const bundle = await build({
-    ...input,
+    stdin: { contents, resolveDir: project, sourcefile: 'mokidown-entry.mjs' },
+    jsx: 'automatic',
+    jsxImportSource: '@mokidown/sdk',
     outfile: 'plugin.js',
     bundle: true,
     format: 'iife',
@@ -41,7 +43,10 @@ export async function packagePlugin(projectDirectory, { outDirectory, minify = t
     legalComments: 'none',
     metafile: true,
     loader: { '.webp': 'dataurl' },
-    alias: { '@mokidown/sdk': resolve(import.meta.dirname, '../../plugins/sdk/index.mjs') },
+    alias: {
+      '@mokidown/sdk/jsx-runtime': resolve(sdk, '../jsx-runtime.mjs'),
+      '@mokidown/sdk': sdk,
+    },
   });
   if (Object.values(bundle.metafile.outputs).some((output) => output.imports.length))
     throw new Error('Plugin must bundle all JavaScript dependencies');

@@ -239,9 +239,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
         .filter((name) => name.endsWith('.rs'))
         .map((name) => dir + '/' + name.replaceAll('\\', '/')),
     ),
-    'plugins/sdk/index.mjs',
-    'plugins/sdk/runtime.mjs',
-    'plugins/sdk/index.d.ts',
+    ...JSON.parse(readFileSync('plugins/sdk/package.json', 'utf8'))
+      .files.filter((file) => /\.(mjs|d\.ts)$/.test(file))
+      .map((file) => 'plugins/sdk/' + file),
   ]) {
     const report = auditApiDocs(file, readFileSync(file, 'utf8'));
     count += report.count;
