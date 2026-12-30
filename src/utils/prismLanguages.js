@@ -34,3 +34,12 @@ import 'prismjs/components/prism-r';
 import 'prismjs/components/prism-dart';
 
 export default Prism;
+
+/** 按宿主注册的围栏语法高亮代码。遇到异常语法或过深的嵌套时保留原文。 */
+export function highlightCode(element) {
+  try {
+    Prism.highlightElement(element);
+  } catch {
+    // 原始文本已由 React 写入，单个语法错误不应阻止其余代码块渲染。
+  }
+}

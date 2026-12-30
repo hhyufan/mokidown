@@ -22,28 +22,16 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Image } from '@components/ui';
-import { rehypeMarkdownSections } from './markdownSections';
 import { clearFoldAnimations, updateFoldControl } from './markdownFoldControl';
 import { observeFoldDrawers } from './markdownFoldDrawer';
 import { useEditorBufferSnapshot } from '@hooks/useEditorBufferContent';
 import { useOutlineJumpWhenReady } from '@hooks/useOutlineJumpWhenReady';
 import { useDocumentScrollState } from '@hooks/useDocumentScrollState';
 import { useMarkdownAnalysis } from '@hooks/useMarkdownAnalysis';
-import ReactMarkdown from 'react-markdown';
+import { MarkdownAnchor, MarkdownBody, CodeBlock } from './MarkdownBody';
 import MilkdownTooltips from './MilkdownTooltips';
-import rehypeTooltipTitles from '@utils/rehypeTooltipTitles';
-import rehypeInlineCodeTextColor from '@utils/rehypeInlineCodeTextColor';
-import remarkGfm from 'remark-gfm';
-import remarkTaskListSpacing from '@utils/remarkTaskListSpacing';
-import rehypeTaskListTree from '@utils/rehypeTaskListTree';
-import remarkMath from 'remark-math';
-import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
-import rehypeRaw from 'rehype-raw';
-import rehypeKatex from 'rehype-katex';
-import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
-import Prism from '@utils/prismLanguages';
+import { highlightCode } from '@utils/prismLanguages';
 import { getLangDisplay } from '@utils/codeLanguageLabel';
-import 'katex/dist/katex.min.css';
 import i18n from '@/i18n';
 import { useFileManager } from '@hooks/useFileManager';
 import { useMarkdownImage } from '@hooks/useMarkdownImage';
@@ -62,21 +50,15 @@ import {
   openSnapshotPayload,
   runQuickSnapshot,
 } from '@utils/snapshotCapture';
-import { jumpToFootnote } from '@utils/footnoteParser';
 import {
-  ALLOWED_IMAGE_PROTOCOLS,
-  markdownUrlTransform,
-  rehypeNormalizeImageSrc,
   resolveMarkdownLinkPath,
 } from '@utils/markdownAssets';
 import { openMarkdownLink, requestMarkdownLineJump } from '@/services/markdownNavigation';
-import MermaidRenderer from './MermaidRenderer';
 import MermaidImagePreview from './MermaidImagePreview';
 import MarkdownImageActions from './MarkdownImageActions';
 import MarkdownCodePre from './MarkdownCodePre';
 import TextPreview from './TextPreview';
 import { useParagraphWindow } from '@hooks/useParagraphWindow';
-import { rehypeCodeBlockIndexes } from '@utils/markdownCodeBlocks';
 import { findCodeBlock } from '@utils/knowledgeTree';
 import { useCodeBlockNavigation } from '@hooks/useCodeBlockNavigation';
 import { useMarkdownJumpFeedback } from '@hooks/useMarkdownJumpFeedback';
@@ -101,155 +83,7 @@ function slugify(text) {
     .trim();
 }
 
-const sanitizeSchema = {
-  ...defaultSchema,
-  clobberPrefix: '',
-  clobber: [],
-  tagNames: [
-    ...(defaultSchema.tagNames || []),
-    'span',
-    'div',
-    'section',
-    'details',
-    'summary',
-    'sup',
-    'sub',
-    'ins',
-    'del',
-    'mark',
-    'abbr',
-    'ruby',
-    'rt',
-    'rp',
-    'dl',
-    'dt',
-    'dd',
-    'figure',
-    'figcaption',
-    'kbd',
-    'var',
-    'samp',
-  ],
-  protocols: {
-    ...defaultSchema.protocols,
-    src: ALLOWED_IMAGE_PROTOCOLS,
-  },
-  attributes: {
-    ...defaultSchema.attributes,
-    '*': [...(defaultSchema.attributes?.['*'] || []), 'className', 'class', 'style', 'id'],
-    a: [
-      ...(defaultSchema.attributes?.a || []),
-      'id',
-      'className',
-      'class',
-      'dataFootnoteRef',
-      'dataFootnoteBackref',
-    ],
-    code: [...(defaultSchema.attributes?.code || []), 'className', 'class'],
-    span: [
-      ...(defaultSchema.attributes?.span || []),
-      'className',
-      'class',
-      'style',
-      'id',
-      'dataMokiColor',
-      'dataMokiMarkIndex',
-    ],
-    div: [...(defaultSchema.attributes?.div || []), 'className', 'class', 'style'],
-    img: [
-      ...(defaultSchema.attributes?.img || []),
-      'src',
-      'alt',
-      'title',
-      'width',
-      'height',
-      'className',
-      'class',
-    ],
-    sup: ['id', 'class'],
-    li: ['id', 'className', 'class'],
-    ul: ['className', 'class'],
-    ol: ['start', 'className', 'class'],
-    input: ['type', 'checked', 'disabled', 'className', 'class'],
-  },
-};
-
-const remarkPlugins = [remarkGfm, remarkTaskListSpacing, remarkMath, remarkMarkdownHtml];
 const noFolds = [];
-
-/** 为每个脚注保留单个返回链接。 */
-function rehypeSingleFootnoteBackref() {
-  return (tree) => {
-    let seen;
-    /** 定位脚注中的回跳节点。 */
-    const visit = (node) => {
-      if (node.tagName === 'li' && /^user-content-fn-/.test(node.properties?.id || '')) {
-        seen = false;
-        visitChildren(node);
-        seen = undefined;
-      } else visitChildren(node);
-    };
-    /** 遍历子项并整理脚注链接。 */
-    const visitChildren = (node) => {
-      if (!node.children) return;
-      node.children = node.children.filter((child) => {
-        if (seen !== undefined && child.properties?.dataFootnoteBackref != null) {
-          if (seen) return false;
-          seen = true;
-        }
-        visit(child);
-        return true;
-      });
-    };
-    visit(tree);
-  };
-}
-const rehypePlugins = [
-  rehypeRaw,
-  rehypeNormalizeImageSrc,
-  [rehypeSanitize, sanitizeSchema],
-  rehypeInlineCodeTextColor,
-  rehypeKatex,
-  rehypeCodeBlockIndexes,
-  rehypeTooltipTitles,
-  rehypeSingleFootnoteBackref,
-];
-const taskCascadePlugins = [...rehypePlugins, rehypeTaskListTree, rehypeMarkdownSections];
-const independentTaskPlugins = [
-  ...rehypePlugins,
-  [rehypeTaskListTree, { cascade: false }],
-  rehypeMarkdownSections,
-];
-
-/**
- * 渲染 Markdown 代码节点，并按语言分流到普通代码、高亮代码或 Mermaid 组件。
- *
- * @param {object} props React Markdown 注入的代码节点属性。
- * @returns {JSX.Element} 代码节点对应的渲染结果。
- */
-const CodeBlock = memo(function CodeBlock({ node: _node, children, className, ...props }) {
-  const match = /language-([^\s]+)/.exec(className || '');
-  const lang = (match ? match[1] : '').toLowerCase().replace(/^c#$/, 'csharp');
-  const code = String(children).replace(/\n$/, '');
-
-  if (lang === 'mermaid') {
-    return <MermaidRenderer code={code} />;
-  }
-
-  if (!match) {
-    return (
-      <code className={className} {...props}>
-        {children}
-      </code>
-    );
-  }
-
-  return (
-    <code className={`language-${lang}`} {...props}>
-      {children}
-    </code>
-  );
-});
 
 /** 只读取标题中实际的文字，避免嵌套强调生成空锚点或把 React 元素转成对象描述。 */
 function headingText(children) {
@@ -317,15 +151,12 @@ function MarkdownImage({ src, alt, documentPath, onPreviewImage, ...props }) {
 const MarkdownView = memo(function MarkdownView({ content, components, taskCascade, preview }) {
   if (preview) return <TextPreview content={content} components={components} plan={preview} />;
   return (
-    <ReactMarkdown
-      remarkPlugins={remarkPlugins}
-      rehypePlugins={taskCascade ? taskCascadePlugins : independentTaskPlugins}
-      remarkRehypeOptions={{ footnoteBackContent: '↩' }}
-      urlTransform={markdownUrlTransform}
+    <MarkdownBody
+      taskCascade={taskCascade}
       components={components}
     >
       {content}
-    </ReactMarkdown>
+    </MarkdownBody>
   );
 });
 
@@ -615,14 +446,6 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
 
     const pending = [];
     const viewport = paintViewport ? container.getBoundingClientRect() : null;
-    /** 为可见代码应用 Prism 高亮。 */
-    const highlight = (element) => {
-      try {
-        Prism.highlightElement(element);
-      } catch (_) {
-        // Prism 无法解析此代码块时保留原文。
-      }
-    };
     container.querySelectorAll('pre > code[class*="language-"]').forEach((codeEl) => {
       // 若首层子节点已经是 Prism token，说明这个代码块已高亮完成；只有正文
       // 真正变化时，React 才会重置 `code` 节点的子内容。
@@ -631,7 +454,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
       if (codeEl.classList.contains('language-mermaid')) return;
       const box = viewport && codeEl.getBoundingClientRect();
       if (box && box.height && box.bottom > viewport.top && box.top < viewport.bottom) {
-        highlight(codeEl);
+        highlightCode(codeEl);
       } else {
         pending.push(codeEl);
       }
@@ -651,7 +474,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
         deadline.didTimeout || (deadline.timeRemaining && deadline.timeRemaining() > 4);
 
       while (i < pending.length && hasTime()) {
-        highlight(pending[i++]);
+        highlightCode(pending[i++]);
       }
 
       if (i < pending.length) {
@@ -790,38 +613,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
       h6: makeHeading('h6', foldControl),
       /** 处理预览中的链接导航。 */
       a: ({ href, children, id, className, ...props }) => {
-        if (href?.startsWith('#')) {
-          return (
-            <a
-              href={href}
-              id={id}
-              className={
-                props['data-footnote-ref'] != null
-                  ? 'footnote-ref'
-                  : props['data-footnote-backref'] != null
-                    ? 'footnote-backref'
-                    : className
-              }
-              onClick={(e) => {
-                e.preventDefault();
-                const back = e.currentTarget.matches('.footnote-backref, [data-footnote-backref]');
-                const target = containerRef.current?.querySelector(`#${CSS.escape(href.slice(1))}`);
-                if (!target) return;
-                if (back) {
-                  const definition = e.currentTarget.closest('li[id^="user-content-fn-"]');
-                  const origin = footnoteOrigins.current.get(definition);
-                  jumpToFootnote(origin?.isConnected ? origin : target, true);
-                } else if (e.currentTarget.matches('.footnote-ref, [data-footnote-ref]')) {
-                  footnoteOrigins.current.set(target, e.currentTarget);
-                  jumpToFootnote(target, false);
-                } else target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              }}
-              {...props}
-            >
-              {props['data-footnote-ref'] != null ? `[${children}]` : children}
-            </a>
-          );
-        }
+        if (href?.startsWith('#')) return <MarkdownAnchor {...props} href={href} id={id} className={className} root={containerRef} origins={footnoteOrigins}>{children}</MarkdownAnchor>;
         const target = resolveMarkdownLinkPath(href, documentPath);
         if (target.internal && target.path) {
           return (
@@ -851,48 +643,6 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
           </a>
         );
       },
-      /** 包装表格以容纳宽内容。 */
-      table: ({ children, ...props }) => (
-        <div className="md-preview__table-wrap">
-          <table {...props}>{children}</table>
-        </div>
-      ),
-      /** 将任务复选框绑定到文档状态。 */
-      input: ({ type, checked, ...props }) => {
-        if (type === 'checkbox') {
-          if (props.className === 'md-preview__task-checkbox') {
-            return (
-              <button
-                type="button"
-                disabled
-                role="checkbox"
-                className={props.className}
-                aria-checked={props['aria-checked']}
-              >
-                <svg className="md-preview__task-strike" aria-hidden="true" />
-              </button>
-            );
-          }
-          return <input type="checkbox" checked={checked} readOnly {...props} />;
-        }
-        return <input type={type} {...props} />;
-      },
-      /** 保留折叠详情的展开状态。 */
-      details: ({ children, ...props }) => <details {...props}>{children}</details>,
-      /** 渲染详情块标题。 */
-      summary: ({ children, ...props }) => <summary {...props}>{children}</summary>,
-      /** 展示删除线文本。 */
-      del: ({ children }) => <del>{children}</del>,
-      /** 展示带底色的标记文本。 */
-      mark: ({ children }) => <mark>{children}</mark>,
-      /** 渲染上标内容。 */
-      sup: ({ children, ...props }) => <sup {...props}>{children}</sup>,
-      /** 渲染下标内容。 */
-      sub: ({ children }) => <sub>{children}</sub>,
-      /** 显示缩写的完整说明。 */
-      abbr: ({ children, ...props }) => <abbr {...props}>{children}</abbr>,
-      /** 按键帽样式展示快捷键。 */
-      kbd: ({ children }) => <kbd className="md-preview__kbd">{children}</kbd>,
       /** 加载文档引用的图片。 */
       img: ({ src, alt, ...props }) => (
         <MarkdownImage {...props} src={src} alt={alt} documentPath={documentPath}

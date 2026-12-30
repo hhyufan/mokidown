@@ -7,8 +7,10 @@ import remarkTaskListSpacing from '@utils/remarkTaskListSpacing';
 import { isImageAddress } from '@utils/imageFileTypes';
 import { restoreBase64ModelText } from './monacoBase64Projection';
 
-const parser = unified().use(remarkParse).use(remarkGfm).use(remarkTaskListSpacing).use(remarkMath);
-const previewParser = parser().use(remarkMarkdownHtml);
+const syntax = [remarkGfm, remarkTaskListSpacing, remarkMath];
+export const remarkPlugins = [...syntax, remarkMarkdownHtml];
+const parser = unified().use(remarkParse).use(syntax);
+const previewParser = unified().use(remarkParse).use(remarkPlugins);
 
 /** 按预览规则解析 Markdown，返回已处理 HTML 片段的顶层块。 */
 export function parseMarkdownBlocks(source) {
