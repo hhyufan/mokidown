@@ -62,7 +62,7 @@ export function ToolIcon({ name }) {
 /** 为图片工具按钮提供本地化提示、无障碍名称及选中状态。 */
 export function ToolButton({ name, label, active, ...props }) {
   const { t } = useTranslation();
-  const title = label || t('imageEditor.' + name);
+  const title = label || t(`imageEditor.${name}`);
   return (
     <Tooltip title={title} mouseEnterDelay={0.35}>
       <button

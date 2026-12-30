@@ -206,7 +206,7 @@ function ComparisonCanvas({ left, right, external, mode, setMode, edit, close })
             options={['pair', 'difference'].map((value) => ({
               value,
               preview: <ModeIcon pair={value === 'pair'} />,
-              label: t('imageDiff.' + value),
+              label: t(`imageDiff.${value}`),
             }))}
           />
         )}

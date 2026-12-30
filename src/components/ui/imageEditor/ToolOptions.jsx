@@ -55,7 +55,7 @@ export default function ToolOptions({ tool, options, change, box, apply, cancel,
       className="image-tools image-tools--options"
       key={tool}
       role="group"
-      aria-label={t('imageEditor.' + tool)}
+      aria-label={t(`imageEditor.${tool}`)}
     >
       {crop ? (
         <>
