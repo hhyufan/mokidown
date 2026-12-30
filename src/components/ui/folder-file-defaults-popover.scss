@@ -4,7 +4,7 @@
   flex-shrink: 0;
 }
 
-.folder-file-defaults-popup .ant-popover-inner {
+.folder-file-defaults-popup .moki-ui-popover-inner {
   inline-size: max-content;
   min-inline-size: 0;
   max-inline-size: calc(100vw - 24px);
@@ -47,7 +47,7 @@
 }
 
 .folder-file-defaults-control {
-  // The mirrored text sets the width independently of the controls' intrinsic size.
+  // 使用镜像文字测量宽度，避免受控件固有尺寸影响。
   position: absolute;
   inset: 0;
   inline-size: 100%;
@@ -87,7 +87,7 @@
   }
 }
 
-.folder-file-defaults-row .folder-file-defaults-extension .ant-select.ant-select-single {
+.folder-file-defaults-row .folder-file-defaults-extension .moki-ui-select.moki-ui-select-single {
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -95,9 +95,9 @@
   font: inherit;
   line-height: inherit;
 
-  .ant-select-selector,
-  .ant-select-selection-wrap,
-  .ant-select-selection-search {
+  .moki-ui-select-selector,
+  .moki-ui-select-selection-wrap,
+  .moki-ui-select-selection-search {
     padding: 0;
     border: 0;
     background: transparent;
@@ -108,7 +108,7 @@
     align-items: center;
   }
 
-  .ant-select-selection-wrap::after {
+  .moki-ui-select-selection-wrap::after {
     line-height: inherit;
   }
 
@@ -135,10 +135,10 @@
     }
   }
 
-  .folder-file-defaults-row .folder-file-defaults-extension .ant-select.ant-select-single {
+  .folder-file-defaults-row .folder-file-defaults-extension .moki-ui-select.moki-ui-select-single {
     width: auto;
 
-    .ant-select-selection-search,
+    .moki-ui-select-selection-search,
     .folder-file-defaults-input {
       inline-size: auto;
     }
@@ -149,6 +149,6 @@
   }
 }
 
-.folder-file-defaults-row :is(input, .ant-select)[aria-invalid='true'] {
+.folder-file-defaults-row :is(input, .moki-ui-select)[aria-invalid='true'] {
   color: var(--error);
 }

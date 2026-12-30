@@ -1,3 +1,4 @@
+import { layout } from './layout';
 import { useEffect, useRef } from 'react';
 import * as monaco from 'monaco-editor';
 import useConfigStore from '@store/useConfigStore';
@@ -8,17 +9,16 @@ import { installIndentRainbow } from '@utils/monacoIndentRainbow';
 import './json-code-editor.scss';
 
 /**
- * 轻量 JSON 编辑器：只保留项目的语法高亮、缩进、彩虹缩进与编辑能力，
- * 不挂 LSP、Monaco 工具栏和小地图（这些属于完整文件编辑器）。
- *
- * @param {object} props 组件属性。
- * @param {string} props.value 当前文本。
- * @param {(value: string) => void} [props.onChange] 文本变化回调。
- * @param {string} [props.className] 额外样式类。
- * @param {number} [props.height] 编辑器高度（px）。
- * @param {number} [props.fontSize] 覆盖配置里的字号。
- * @param {number} [props.lineHeight] 覆盖配置里的行高。
- * @returns {JSX.Element} JSON 编辑器。
+ * 在设置或插件视图中编辑 JSON 文本。挂载时初始化 Monaco，启用共享 JSON 诊断并允许注释及尾随逗号。
+ * 字体、缩进和主题跟随应用配置，卸载时释放编辑器和相关监听。Monaco 的主题及 JSON 默认诊断配置由所有实例共享。
+ * @param {Object} props 编辑器选项。
+ * @param {string} props.value 当前 JSON 源码，内容不同时替换模型文本。
+ * @param {(value:string)=>void} [props.onChange] 模型变更时接收完整文本，外部 value 写回也可能触发。
+ * @param {string} [props.className] 容器附加类名。
+ * @param {number} [props.height=260] 编辑区域高度，单位为像素。
+ * @param {number} [props.fontSize] 覆盖配置字号，单位为像素。
+ * @param {number} [props.lineHeight] 覆盖配置行高，单位为像素。
+ * @returns {JSX.Element} 用于挂载 JSON 编辑器的文本框容器。
  */
 export default function JsonCodeEditor({
   value,
@@ -119,7 +119,7 @@ export default function JsonCodeEditor({
     <div
       ref={containerRef}
       className={`json-code-editor ${className}`}
-      style={{ height }}
+      {...layout.height(height)}
       role="textbox"
       aria-multiline="true"
     />

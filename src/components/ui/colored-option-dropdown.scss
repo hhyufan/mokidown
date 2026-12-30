@@ -36,16 +36,16 @@
   }
 }
 
-.moki-colored-option-dropdown.ant-dropdown {
+.moki-colored-option-dropdown.moki-ui-dropdown {
   width: max-content;
   max-width: calc(100vw - 24px);
 
-  .ant-dropdown-menu .ant-dropdown-menu-item {
+  .moki-ui-dropdown-menu .moki-ui-dropdown-menu-item {
     white-space: normal;
     overflow-wrap: anywhere;
 
     &:hover,
-    &.ant-dropdown-menu-item-active {
+    &.moki-ui-dropdown-menu-item-active {
       background: var(--moki-colored-option-hover);
       color: var(--accent);
     }

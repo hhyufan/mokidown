@@ -36,7 +36,9 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .task-ring {
-    animation: none;
+    &.is-indeterminate {
+      animation: none;
+    }
     .task-ring__value {
       transition: none;
     }

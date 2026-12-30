@@ -1,12 +1,11 @@
 import { textSearchRange } from '@utils/searchMatching';
 
 /**
- * 高亮文本里与搜索词匹配的那一段，效果与文件列表搜索一致。
- *
- * @param {object} props 组件属性。
+ * 按文件列表的匹配规则标出首次命中的文本，忽略大小写并保留原始字形。
+ * @param {Object} props 文本和查询条件。
  * @param {string} props.text 原始文本。
- * @param {string} [props.query] 搜索词。
- * @returns {JSX.Element|string} 带高亮的文本。
+ * @param {string} [props.query] 搜索词，匹配前去除首尾空白。
+ * @returns {JSX.Element|string} 含 mark 元素的文本，搜索词为空或未命中时返回原文。
  */
 export default function SearchHighlight({ text, query }) {
   const value = String(text ?? '');

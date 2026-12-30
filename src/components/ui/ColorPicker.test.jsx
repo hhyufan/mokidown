@@ -111,37 +111,42 @@ describe('ColorPicker', () => {
   it.each([
     ['#fff', '#4091ff', '24%', { surface: [255, 255, 255], border: [209, 229, 255] }],
     ['rgba(30, 30, 30, 1)', '#5a9fff', '32%', { surface: [30, 30, 30], border: [49, 71, 102] }],
-  ])('sends the native picker the theme with surface %s when wallpaper is off', async (surface, accent, opacity, palette) => {
-    const style = document.documentElement.style;
-    style.setProperty('--surface', surface);
-    style.setProperty('--accent', accent);
-    style.setProperty('--moki-control-border-opacity', opacity);
-    vi.stubGlobal('__TAURI_INTERNALS__', {});
-    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
-    let cancel;
-    vi.mocked(listen).mockImplementation(async (event, callback) => {
-      if (event === 'color-picker:cancelled') cancel = callback;
-      return () => {};
-    });
-    vi.mocked(invoke).mockResolvedValue(undefined);
-
-    render(<ColorPickerPanel />);
-    const button = screen.getByLabelText('colorPicker.pick');
-    fireEvent.click(button);
-    await waitFor(() => {
-      expect(invoke).toHaveBeenCalledWith('start_color_pick', {
-        sessionId: expect.any(String), palette, wallpaper: undefined,
+  ])(
+    'sends the native picker the theme with surface %s when wallpaper is off',
+    async (surface, accent, opacity, palette) => {
+      const style = document.documentElement.style;
+      style.setProperty('--surface', surface);
+      style.setProperty('--accent', accent);
+      style.setProperty('--moki-control-border-opacity', opacity);
+      vi.stubGlobal('__TAURI_INTERNALS__', {});
+      vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
+      let cancel;
+      vi.mocked(listen).mockImplementation(async (event, callback) => {
+        if (event === 'color-picker:cancelled') cancel = callback;
+        return () => {};
       });
-    });
-    expect(button).toHaveAttribute('aria-pressed', 'true');
-    expect(button).toBeDisabled();
+      vi.mocked(invoke).mockResolvedValue(undefined);
 
-    const { sessionId } = vi.mocked(invoke).mock.calls[0][1];
-    await act(async () => cancel({ payload: { sessionId } }));
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith('stop_color_pick', { sessionId }));
-    expect(button).toHaveAttribute('aria-pressed', 'false');
-    expect(button).toBeEnabled();
-  });
+      render(<ColorPickerPanel />);
+      const button = screen.getByLabelText('colorPicker.pick');
+      fireEvent.click(button);
+      await waitFor(() => {
+        expect(invoke).toHaveBeenCalledWith('start_color_pick', {
+          sessionId: expect.any(String),
+          palette,
+          wallpaper: undefined,
+        });
+      });
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+      expect(button).toBeDisabled();
+
+      const { sessionId } = vi.mocked(invoke).mock.calls[0][1];
+      await act(async () => cancel({ payload: { sessionId } }));
+      await waitFor(() => expect(invoke).toHaveBeenCalledWith('stop_color_pick', { sessionId }));
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+      expect(button).toBeEnabled();
+    },
+  );
 
   it('cancels an active native picker on window blur and ignores stale results', async () => {
     vi.stubGlobal('__TAURI_INTERNALS__', {});
@@ -160,16 +165,22 @@ describe('ColorPicker', () => {
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
     const oldId = vi.mocked(invoke).mock.calls[0][1].sessionId;
     fireEvent.blur(window);
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith('stop_color_pick', { sessionId: oldId }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('stop_color_pick', { sessionId: oldId }),
+    );
     await waitFor(() => expect(button).toBeEnabled());
 
     fireEvent.click(button);
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(3));
     const currentId = vi.mocked(invoke).mock.calls[2][1].sessionId;
-    await act(async () => listeners.get('color-picker:picked')({ payload: { sessionId: oldId, color: '#ff0000' } }));
+    await act(async () =>
+      listeners.get('color-picker:picked')({ payload: { sessionId: oldId, color: '#ff0000' } }),
+    );
     expect(onChange).not.toHaveBeenCalled();
     expect(button).toBeDisabled();
-    await act(async () => listeners.get('color-picker:picked')({ payload: { sessionId: currentId, color: '#00ff00' } }));
+    await act(async () =>
+      listeners.get('color-picker:picked')({ payload: { sessionId: currentId, color: '#00ff00' } }),
+    );
     await waitFor(() => expect(onChange).toHaveBeenCalledWith('#00ff00'));
   });
 });

@@ -1,6 +1,7 @@
 /**
- * 手动文件对比的入口图标：左右两栏 + 中间分隔线。
- * 使用 currentColor，跟随按钮颜色。
+ * 手动文件对比的双栏图标，默认跟随文字颜色。
+ * @param {import('react').SVGProps<SVGSVGElement>} props 透传给 SVG 的类名、尺寸等属性。
+ * @returns {JSX.Element} 默认对读屏程序隐藏的图标，由所属按钮提供操作名称。
  */
 export default function ManualCompareIcon({ className, ...props }) {
   return (

@@ -1,6 +1,7 @@
 /**
- * 打开资源管理器 / 文件目录按钮的统一图标。
- * 使用项目自带的文件夹图标，跟随按钮的 currentColor。
+ * 打开资源管理器或目录的文件夹图标，默认跟随文字颜色。
+ * @param {import('react').SVGProps<SVGSVGElement>} props 透传给 SVG 的类名、尺寸等属性。
+ * @returns {JSX.Element} 默认对读屏程序隐藏的图标，由所属按钮提供操作名称。
  */
 export default function FolderOpenIcon({ className, ...props }) {
   return (

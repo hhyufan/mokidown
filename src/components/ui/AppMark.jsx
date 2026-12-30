@@ -1,5 +1,7 @@
-// 应用图标：取自 icon.icns 里的 1024×1024 原图（项目内最高清的图标源）。
-// 显示端的锯齿来自 CSS 的圆形硬裁切，已在 app-mark.scss 中去除，与此处无关。
+/** @file 按界面场景显示应用图标、Moki 徽章或完整字标。 */
+
+// 应用图标取自 icon.icns 中的 1024×1024 原图。
+import { layout } from './layout';
 import iconUrl from '@/assets/app-icon.png';
 import mokiIconUrl from '@/assets/moki-icon.png';
 // 完整产品字标：左侧圆形 M 图标 + 手绘圆体「MokiDown」，两者是一体构图，
@@ -9,19 +11,12 @@ import { cn } from '@utils/classNames';
 import './app-mark.scss';
 
 /**
- * 应用标识。
- *
- * - `variant='app'`（默认）：软件图标（蓝色圆形底 + 白色 M），与任务栏、安装包一致，
- *   固定在正方形内显示。
- * - `variant='moki'`：Moki 形象徽章，由设置里的「Moki 图标」开关控制。
- * - `variant='wordmark'`：完整 MokiDown 字标。它是横向组合标识，**按高度等比缩放**，
- *   因此 `size` 在它这里表示高度而非边长；调用方需自行约束可用宽度。
- *
- * 尺寸通过内联变量下发，圆形裁切与投影由样式负责。
- *
- * @param {{ size?: number, className?: string, variant?: 'app'|'moki'|'wordmark' }} props
- *   尺寸（wordmark 下为高度）、附加类名，以及使用哪一张标识。
- * @returns {JSX.Element} 品牌标识
+ * 显示不可拖动的装饰性品牌图片。图片本身带有透明边缘，保留原有轮廓。
+ * @param {Object} props 标识选项。
+ * @param {'app'|'moki'|'wordmark'} [props.variant='app'] 依次为软件图标、Moki 徽章和横向组合字标。
+ * @param {number} [props.size=32] 图标的像素边长，横向字标则按此高度等比缩放。
+ * @param {string} [props.className] 附加到图片的类名。
+ * @returns {JSX.Element} 使用空替代文本的图片，按钮等交互容器需自行提供名称。
  */
 export default function AppMark({ size = 32, className, variant = 'app' }) {
   const isWordmark = variant === 'wordmark';
@@ -39,7 +34,7 @@ export default function AppMark({ size = 32, className, variant = 'app' }) {
       alt=""
       {...(isWordmark ? { height: size } : { width: size, height: size })}
       draggable={false}
-      style={{ '--app-mark-size': `${size}px` }}
+      {...layout.variable('--app-mark-size', size + 'px')}
     />
   );
 }

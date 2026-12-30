@@ -1,6 +1,7 @@
 /**
- * 图片预览的复制图标：叠加的图片 + 加号。
- * 使用 currentColor，跟随所在按钮/工具栏的图标颜色。
+ * 图片预览工具栏的复制图片图标，默认跟随文字颜色。
+ * @param {import('react').SVGProps<SVGSVGElement>} props 透传给 SVG 的类名、尺寸等属性。
+ * @returns {JSX.Element} 默认对读屏程序隐藏的图标，由所属按钮提供操作名称。
  */
 export default function ImageCopyIcon({ className, ...props }) {
   return (

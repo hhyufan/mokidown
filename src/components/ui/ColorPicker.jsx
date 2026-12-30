@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+/** @file 用于编辑器文字着色、外观设置及截图工具的颜色面板和输入框。 */
+
+import { ColorThumb, Swatch } from './Primitives';
+import { layout } from './layout';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import useNotificationStore from '@store/useNotificationStore';
 import { usePickColor } from '@hooks/usePickColor';
 import { cn } from '@utils/classNames';
@@ -35,9 +39,21 @@ function EyedropperIcon() {
 }
 
 /**
- * Interactive HSV + Alpha colour selector panel inspired by Azulene-Vanadium-Editor,
- * styled with Mokidown's design tokens. Can be rendered standalone inside any popover
- * (such as the Markdown text-dyeing toolbar) or hosted by {@link ColorPicker}.
+ * 可独立嵌入浮层的 HSV 调色面板，交互设计参考 Azulene-Vanadium-Editor。
+ * 拖动和输入过程中可用 onChange 预览，需一次性写回时使用 onCommit。
+ * @param {Object} props 面板选项。
+ * @param {string} [props.value] 受控颜色，支持十六进制、RGB、HSL 和内置颜色名。解析失败时沿用内部值。
+ * @param {string} [props.defaultValue] 内部颜色初值，仅首次挂载时读取。
+ * @param {boolean} [props.allowAlpha=true] 关闭后隐藏透明度滑块，提交不透明颜色。
+ * @param {(hex:string)=>void} [props.onChange] 颜色变化时接收十六进制颜色，非完全不透明时附带透明通道。
+ * @param {(hex:string,meta?:{trigger:'enter'})=>void} [props.onCommit] 拖动结束、取色成功或按回车时确认，回车附带来源信息。
+ * @param {boolean} [props.disabled=false] 禁用输入框和取色按钮，并阻止开始拖动。
+ * @param {boolean} [props.showInput=true] 是否显示底部文本输入、色块和附加操作。
+ * @param {boolean} [props.compact=false] 使用紧凑样式。
+ * @param {boolean} [props.previewOnPick=false] 取色期间也向 onChange 报告临时颜色，取消时不自动回滚预览。
+ * @param {import('react').ReactNode} [props.action] 输入框旁的自定义内容，其禁用状态由调用方控制。
+ * @param {string} [props.className] 面板根节点附加类名。
+ * @returns {JSX.Element} 调色面板。屏幕取色时会将预览提示挂到页面主体。
  */
 export function ColorPickerPanel({
   value,
@@ -76,6 +92,7 @@ export function ColorPickerPanel({
     [allowAlpha, onChange, onCommit],
   );
 
+  /** 将指针相对控件的位置映射到饱和度与明度、色相或透明度。忽略无效坐标及布局尺寸为零的控件。 */
   const applyPointer = useCallback(
     (target, clientX, clientY, element) => {
       if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
@@ -94,12 +111,7 @@ export function ColorPickerPanel({
         next = { ...base, a: x };
       }
 
-      if (
-        next.h === base.h &&
-        next.s === base.s &&
-        next.v === base.v &&
-        next.a === base.a
-      ) {
+      if (next.h === base.h && next.s === base.s && next.v === base.v && next.a === base.a) {
         return;
       }
       commit(next);
@@ -120,6 +132,7 @@ export function ColorPickerPanel({
     onChange?.(preview);
   }, [onChange, picking, preview, previewOnPick]);
 
+  /** 屏幕取色只替换颜色分量，保留已有透明度。用户取消时不提交，不可用或结果无效时显示警告。 */
   const pickFromScreen = useCallback(async () => {
     const outcome = await pick();
     if (outcome.status === 'unavailable') {
@@ -142,7 +155,7 @@ export function ColorPickerPanel({
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId);
     } catch {
-      // Synthetic events or unsupported environments can still drag via pointermove.
+      // 合成事件或不支持指针捕获的环境中，仍可通过控件内的指针移动事件拖动。
     }
     dragRef.current = target;
     applyPointer(target, event.clientX, event.clientY, event.currentTarget);
@@ -168,14 +181,6 @@ export function ColorPickerPanel({
   const opaqueCss = `rgb(${opaqueRgb.r} ${opaqueRgb.g} ${opaqueRgb.b})`;
   const text = toHex(current, allowAlpha);
 
-  const selectorStyle = useMemo(
-    () => ({
-      '--moki-picker-hue': `${current.h.toFixed(2)}`,
-      '--moki-picker-opaque': opaqueCss,
-    }),
-    [current.h, opaqueCss],
-  );
-
   return (
     <div
       className={cn(
@@ -183,7 +188,7 @@ export function ColorPickerPanel({
         compact && 'moki-color-picker__selector--compact',
         className,
       )}
-      style={selectorStyle}
+      {...layout.picker(current.h, opaqueCss)}
       data-disabled={disabled || undefined}
     >
       <div
@@ -196,14 +201,11 @@ export function ColorPickerPanel({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
       >
-        <div
-          className="moki-color-picker__slider"
+        <ColorThumb
           data-track="panel"
-          style={{
-            left: toPercent(panel.x),
-            top: toPercent(panel.y),
-            background: opaqueCss,
-          }}
+          x={toPercent(panel.x)}
+          y={toPercent(panel.y)}
+          color={opaqueCss}
         />
       </div>
 
@@ -235,14 +237,10 @@ export function ColorPickerPanel({
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
           >
-            <div
-              className="moki-color-picker__slider"
+            <ColorThumb
               data-track="hue"
-              style={{
-                left: toPercent(hue),
-                top: '50%',
-                background: `hsl(${current.h} 100% 50%)`,
-              }}
+              x={toPercent(hue)}
+              color={'hsl(' + current.h + ' 100% 50%)'}
             />
           </div>
 
@@ -259,15 +257,7 @@ export function ColorPickerPanel({
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
             >
-              <div
-                className="moki-color-picker__slider"
-                data-track="alpha"
-                style={{
-                  left: toPercent(alpha),
-                  top: '50%',
-                  background: cssColor,
-                }}
-              />
+              <ColorThumb data-track="alpha" x={toPercent(alpha)} color={cssColor} />
             </div>
           )}
         </div>
@@ -276,9 +266,9 @@ export function ColorPickerPanel({
       {showInput && (
         <div className="moki-color-picker__footer">
           <span className="moki-color-picker__mini-block" aria-hidden="true">
-            <span
+            <Swatch
               className="moki-color-picker__mini-swatch"
-              style={{ background: (picking && preview) || cssColor }}
+              color={(picking && preview) || cssColor}
             />
           </span>
           <input
@@ -312,7 +302,7 @@ export function ColorPickerPanel({
         preview !== null &&
         createPortal(
           <div className="moki-color-picker__hud" role="status">
-            <span className="moki-color-picker__hud-swatch" style={{ background: preview }} />
+            <Swatch className="moki-color-picker__hud-swatch" color={preview} />
             <span className="moki-color-picker__hud-value">{preview}</span>
             <span className="moki-color-picker__hud-hint">{t('colorPicker.picking')}</span>
           </div>,
@@ -323,8 +313,20 @@ export function ColorPickerPanel({
 }
 
 /**
- * Composite colour field (swatch + text input + anchored popover panel),
- * reusable across settings, snapshot studio, and editor colour editing.
+ * 组合色块按钮、颜色输入框和浮动调色面板。输入过程中保留未完成的草稿，失焦时恢复解析后的值。
+ * 点击外部或按 Escape 关闭浮层，已通过 onChange 传出的颜色保持生效。
+ * @param {Object} props 其他属性透传给容器。
+ * @param {'small'|'medium'} [props.size='medium'] 输入控件尺寸。
+ * @param {boolean} [props.allowAlpha=true] 是否接受透明通道。
+ * @param {string} [props.value] 当前受控颜色，调用方需在 onChange 中更新。
+ * @param {string} [props.defaultValue] 未受控时的起始颜色。
+ * @param {(hex:string)=>void} [props.onChange] 接收规范化后的十六进制颜色。
+ * @param {boolean} [props.disabled=false] 禁用按钮和输入框，隐藏调色面板。
+ * @param {Array<string|{color:string,labelKey:string}>} [props.presets] 预设颜色，标签使用翻译键，颜色值应唯一。
+ * @param {'above'|'below'} [props.placement='below'] 首选弹出方向，空间不足时自动调整。
+ * @param {boolean} [props.previewOnPick=false] 是否把屏幕取色的预览值也传给 onChange。
+ * @param {string} [props.className] 外层附加类名。
+ * @returns {JSX.Element} 颜色输入控件。浮层打开时监听滚动和尺寸变化，关闭或卸载时解除监听。
  */
 export default function ColorPicker({
   size = 'medium',
@@ -450,7 +452,7 @@ export default function ColorPicker({
           aria-expanded={open}
           onClick={() => setOpen((prev) => !prev)}
         >
-          <span className="moki-color-picker__swatch" style={{ background: cssColor }} />
+          <Swatch className="moki-color-picker__swatch" color={cssColor} />
         </button>
       </Tooltip>
       <input
@@ -495,7 +497,7 @@ export default function ColorPicker({
                         type="button"
                         className={cn('moki-color-picker__preset', active && 'is-active')}
                         aria-label={label}
-                        style={{ backgroundColor: presetColor }}
+                        {...layout.swatch(presetColor)}
                         onClick={() => commitHex(presetColor)}
                       />
                     </Tooltip>

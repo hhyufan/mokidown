@@ -11,11 +11,34 @@ vi.mock('react-i18next', () => ({
 
 afterEach(cleanup);
 
-it('previews colour changes while the picker is dragged', async () => {
+it.each([
+  [150, undefined, '176px'],
+  [560, undefined, '274px'],
+  [560, 'below', '586px'],
+])('按可视区域分配浮层空间，显式方向优先，锚点 %i，指定 %s', (top, placement, expected) => {
+  vi.stubGlobal('visualViewport', {
+    offsetTop: 100,
+    offsetLeft: 0,
+    height: 800,
+    width: 900,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  try {
+    render(<NoteMarkColor value="#112233" placement={placement} label="颜色" onChange={vi.fn()} />);
+    const dot = document.querySelector('.note-mark-color-dot');
+    dot.getBoundingClientRect = () => ({ left: 120, top, bottom: top + 20 });
+    fireEvent.click(dot);
+    expect(document.querySelector('.note-mark-color-panel').style.top).toBe(expected);
+  } finally {
+    cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('拖动取色器时实时预览选中颜色', async () => {
   const onPreview = vi.fn();
-  render(
-    <NoteMarkColor value="#ff0000" label="colour" onPreview={onPreview} onChange={vi.fn()} />,
-  );
+  render(<NoteMarkColor value="#ff0000" label="colour" onPreview={onPreview} onChange={vi.fn()} />);
 
   fireEvent.click(document.querySelector('.note-mark-color-dot'));
   const panel = await waitFor(() => document.querySelector('.moki-color-picker__panel'));

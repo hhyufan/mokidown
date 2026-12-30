@@ -7,7 +7,7 @@ import FolderFileDefaultsPopover from './FolderFileDefaultsPopover';
 
 globalThis.React = React;
 vi.mock('react-i18next', async (importOriginal) => ({
-  ...await importOriginal(),
+  ...(await importOriginal()),
   useTranslation: () => ({ t: (key) => key }),
 }));
 vi.mock('@hooks/useFileManager', () => ({
@@ -22,7 +22,9 @@ const getDefaults = () => useFileStore.getState().getFolderFileDefaults(director
 const show = async (onCreate) => {
   render(
     <FolderFileDefaultsPopover directory={directory}>
-      <button type="button" onClick={onCreate}>New file</button>
+      <button type="button" onClick={onCreate}>
+        New file
+      </button>
     </FolderFileDefaultsPopover>,
   );
   fireEvent.contextMenu(screen.getByRole('button', { name: 'New file' }));
@@ -46,11 +48,18 @@ it('lets the user choose from the same presets and plugin extensions as the new-
   try {
     const input = await show();
     fireEvent.mouseDown(input);
-    await screen.findByText('json', { selector: '.ant-select-item-option-content' });
-    fireEvent.change(input, { target: { value: 'nai' } });
-    fireEvent.click(await screen.findByText('demo', { selector: '.ant-select-item-option-content' }));
+    await screen.findByText('json', { selector: '.moki-ui-select-item-option-content' });
+    fireEvent.change(input, { target: { value: 'dem' } });
+    expect(
+      screen.queryByText('json', { selector: '.moki-ui-select-item-option-content' }),
+    ).toBeNull();
+    fireEvent.click(
+      await screen.findByText('demo', { selector: '.moki-ui-select-item-option-content' }),
+    );
     expect(input).toHaveValue('demo');
-    fireEvent.keyDown(screen.getByRole('textbox', { name: 'file.folderDefaultName' }), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'file.folderDefaultName' }), {
+      key: 'Enter',
+    });
     expect(getDefaults().extension).toBe('.demo');
   } finally {
     usePluginContributions.setState({ fileIcons });

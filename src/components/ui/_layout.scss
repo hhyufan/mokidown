@@ -1,0 +1,99 @@
+.moki-ui-fill {
+  width: 100%;
+}
+.moki-ui-relative {
+  position: relative;
+}
+.moki-ui-fixed {
+  position: fixed;
+}
+.moki-ui-grow {
+  flex: 1;
+  min-height: 0;
+}
+.moki-ui-passive {
+  pointer-events: none;
+}
+.moki-ui-multiline {
+  white-space: pre-wrap;
+}
+.moki-ui-space-before {
+  margin-top: 16px;
+}
+.moki-ui-space-before-sm {
+  margin-top: 8px;
+}
+.moki-ui-space-block {
+  margin: 12px 0;
+}
+.moki-ui-icon-size {
+  width: 16px;
+  height: 16px;
+}
+.moki-ui-trailing-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.moki-ui-menu-anchor {
+  position: fixed;
+  z-index: 1050;
+  visibility: hidden;
+}
+.moki-ui-trigger-point {
+  display: block;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.moki-ui-hint-anchor {
+  position: fixed;
+  pointer-events: none;
+  z-index: -1;
+}
+.moki-ui-trail,
+.moki-ui-trail-up,
+.moki-ui-trail-next {
+  color: var(--accent);
+  opacity: 0.7;
+}
+.moki-ui-trail-next {
+  flex-shrink: 0;
+  transform: translateY(1px);
+}
+.moki-ui-trail-up {
+  transform: rotate(-90deg);
+}
+.file-tree__item.moki-ui-draft-row {
+  gap: 6px;
+}
+.moki-ui-row-group {
+  position: absolute;
+  left: 0;
+  width: 100%;
+}
+.moki-ui-row {
+  width: 100%;
+  box-sizing: border-box;
+}
+.moki-ui-footer-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.file-tree__rows[data-pending] {
+  pointer-events: none;
+}
+.tabbar__tab [data-renaming] {
+  visibility: hidden;
+}
+
+@for $level from 1 through 6 {
+  .outline-item[data-outline-level='#{$level}'] {
+    padding-left: 12px * $level;
+  }
+}
+[data-windowed-list] {
+  overflow-anchor: none;
+}

@@ -14,11 +14,27 @@ const activeStages = new Set([
   'uninstalling',
 ]);
 
-export default function TaskStatusIndicator({ stage, label, progress, expanded, onClick, leaving }) {
+/**
+ * 显示任务面板入口。已知进行中阶段使用进度圆环，其他阶段显示普通任务图标。
+ * @param {Object} props 按钮和任务状态。
+ * @param {string} [props.stage] 更新或语言服务任务的阶段标识。
+ * @param {string} [props.label] 按钮文字及无障碍名称，省略时根据阶段生成本地化文案。
+ * @param {number} [props.progress] 任务进度百分比，未知时省略。
+ * @param {boolean} [props.expanded] 关联面板的展开状态，只用于无障碍提示。
+ * @param {import('react').MouseEventHandler<HTMLButtonElement>} [props.onClick] 由调用方处理面板开关。
+ * @param {boolean} [props.leaving] 应用退出样式，实际卸载由调用方负责。
+ * @returns {JSX.Element} 带状态文字的任务按钮。
+ */
+export default function TaskStatusIndicator({
+  stage,
+  label,
+  progress,
+  expanded,
+  onClick,
+  leaving,
+}) {
   const { t } = useTranslation();
   const active = activeStages.has(stage);
-  // label 由调用方给出（语言服务阶段用的是 languageServices.phase.* 文案），
-  // 缺省时才回退到按 stage 推导的 tasks.* 文案。
   const text = label || (active ? t(`tasks.${stage}`) : t('tasks.title'));
   return (
     <button

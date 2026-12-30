@@ -1,16 +1,15 @@
 import './task-ring.scss';
 
 const RADIUS = 9;
+/** 进度轨道的完整周长，用于将百分比换算为 SVG 描边偏移。 */
 export const RING_CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
 /**
- * 圆环进度：有确定百分比时画进度弧，没有时画一段固定弧并整体旋转。
- *
- * 状态栏指示器与语言服务列表共用同一个组件，保证两处的观感一致。
- * 轨道用 currentColor 加透明度，因此在明暗两种主题下都看得见
- * （早先写死 --border-light，暗色下几乎与背景同色）。
- *
- * @param {{ progress?: number, className?: string }} props 0-100；未提供或非有限值即为不确定进度
+ * 供状态栏和语言服务列表共用的进度圆环，颜色继承自文字。
+ * @param {Object} props 进度和显示选项。
+ * @param {number} [props.progress] 百分比，有限值限制在 0 到 100，缺失或非有限值表示未知进度。
+ * @param {string} [props.className] 圆环附加类名。
+ * @returns {JSX.Element} 有确定进度时提供 progressbar 语义，未知进度时返回装饰性旋转圆弧。
  */
 export default function TaskRing({ progress, className = '' }) {
   const determinate = Number.isFinite(progress);
@@ -33,7 +32,7 @@ export default function TaskRing({ progress, className = '' }) {
         r={RADIUS}
         transform="rotate(-90 12 12)"
         strokeDasharray={RING_CIRCUMFERENCE}
-        // 不确定进度留出 28% 的空缺，配合旋转就是"转圈"；确定进度按比例收缩。
+        // 未知进度时显示周长 28% 的旋转圆弧，确定进度按百分比绘制。
         strokeDashoffset={
           determinate ? RING_CIRCUMFERENCE * (1 - value / 100) : RING_CIRCUMFERENCE * 0.72
         }

@@ -1,0 +1,152 @@
+.moki-ui-modal {
+  position: relative;
+  margin: 0 auto;
+  top: 100px;
+  max-width: calc(100vw - 32px);
+  padding-bottom: 24px;
+  text-align: start;
+  pointer-events: none;
+  &-mask,
+  &-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+  }
+  &-wrap {
+    overflow: auto;
+    outline: 0;
+  }
+  &-mask-hidden {
+    display: none;
+  }
+  &-centered {
+    text-align: center;
+    &::before {
+      content: '';
+      display: inline-block;
+      height: 100%;
+      vertical-align: middle;
+    }
+    .moki-ui-modal {
+      top: 0;
+      display: inline-block;
+      vertical-align: middle;
+      padding-bottom: 0;
+    }
+  }
+  &-content {
+    position: relative;
+    pointer-events: auto;
+  }
+  &-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 32px;
+    height: 32px;
+    z-index: 1;
+    padding: 0;
+    border: none;
+    background: transparent;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  &-close-x {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    line-height: 32px;
+  }
+  &-title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+  &-footer {
+    margin-top: 12px;
+    text-align: end;
+  }
+}
+
+.moki-ui-select-dropdown,
+.moki-ui-tooltip,
+.moki-ui-popover,
+.moki-ui-dropdown {
+  position: absolute;
+  top: -9999px;
+  left: -9999px;
+  z-index: 1050;
+  visibility: visible;
+}
+.moki-ui-select-dropdown {
+  padding: 4px;
+  overflow: hidden;
+}
+.moki-ui-select-dropdown-hidden,
+.moki-ui-tooltip-hidden,
+.moki-ui-popover-hidden,
+.moki-ui-dropdown-hidden {
+  display: none;
+}
+.moki-ui-dropdown-menu {
+  margin: 0;
+  list-style: none;
+  outline: 0;
+  text-align: start;
+  &-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    outline: 0;
+  }
+  &-item-active {
+    background: var(--hover);
+  }
+  &-item-disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  &-item-divider {
+    border-top: 1px solid var(--border);
+    margin: 4px 0;
+  }
+}
+.moki-code-language-dropdown .moki-ui-dropdown-menu {
+  width: var(--code-language-width);
+  max-height: var(--code-language-height);
+  overflow-y: auto;
+}
+.moki-ui-popover-inner {
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 12px;
+  box-shadow: var(--shadow-lg);
+}
+.moki-ui-popover-title {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.folder-file-defaults-popup .moki-ui-popover-inner {
+  padding: 4px;
+}
+.moki-ui-tooltip {
+  z-index: 1200;
+  &[class*='placement-top'] &-arrow {
+    bottom: 0;
+    transform: translate(-50%, 100%) rotate(180deg);
+  }
+  &[class*='placement-bottom'] &-arrow {
+    top: 0;
+    transform: translate(-50%, -100%);
+  }
+  &[class*='placement-left'] &-arrow {
+    right: 0;
+    transform: translate(100%, -50%) rotate(90deg);
+  }
+  &[class*='placement-right'] &-arrow {
+    left: 0;
+    transform: translate(-100%, -50%) rotate(-90deg);
+  }
+}

@@ -1,13 +1,12 @@
 /**
- * Markdown 图标：M 字形 + 右侧向下的实心箭头。
- *
- * 尺寸由使用处的 CSS 控制（导航栏按钮 / 设置导航各自设定）。
+ * 导航和设置中的 Markdown 标识，默认大小随文字字号变化。
+ * @param {{className?:string}} props 通过类名覆盖图标尺寸和颜色。
+ * @returns {JSX.Element} 装饰性 SVG 图标。
  */
-export default function MarkdownIcon({ className, style }) {
+export default function MarkdownIcon({ className }) {
   return (
     <svg
       className={className}
-      style={style}
       width="1em"
       height="1em"
       viewBox="0 0 1024 1024"

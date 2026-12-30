@@ -4,7 +4,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import TaskStatusIndicator from './TaskStatusIndicator';
 
 globalThis.React = React;
-vi.mock('react-i18next', async (importOriginal) => ({ ...(await importOriginal()), useTranslation: () => ({ t: (key) => key }) }));
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useTranslation: () => ({ t: (key) => key }),
+}));
 afterEach(cleanup);
 
 const ring = () => document.querySelector('.task-ring');
@@ -43,7 +46,9 @@ it('没有确定进度时圆环转圈（不确定态）', () => {
 });
 
 it('有百分比时圆环给出确定进度，并把百分比写进无障碍属性', () => {
-  render(<TaskStatusIndicator stage="downloading" progress={42} label="下载中 42%" onClick={() => {}} />);
+  render(
+    <TaskStatusIndicator stage="downloading" progress={42} label="下载中 42%" onClick={() => {}} />,
+  );
   const svg = ring();
   expect(svg.classList.contains('is-indeterminate')).toBe(false);
   expect(svg.getAttribute('role')).toBe('progressbar');

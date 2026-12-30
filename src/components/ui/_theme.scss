@@ -1,0 +1,451 @@
+@use '../../assets/styles/tooltip-arrow';
+
+.moki-ui-app {
+  width: 100%;
+  height: 100%;
+  color: inherit;
+  background: transparent;
+}
+
+.moki-ui-btn {
+  box-shadow: none !important;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--accent-bg) !important;
+  }
+
+  &.moki-ui-btn-text {
+    color: var(--text-sec);
+
+    &:hover:not(:disabled),
+    &:focus:not(:disabled) {
+      color: var(--text) !important;
+      background: var(--moki-control-hover, var(--hover)) !important;
+    }
+
+    &.moki-ui-btn-dangerous {
+      color: var(--error);
+    }
+  }
+
+  &.moki-ui-btn-primary:not(:disabled) {
+    background: var(--moki-control-primary, var(--accent));
+    color: var(--moki-control-primary-text, #fff);
+
+    &:hover {
+      background: var(--moki-control-primary, var(--accent));
+      filter: brightness(1.08);
+    }
+
+    &.moki-ui-btn-dangerous {
+      background: var(--moki-control-danger, var(--accent));
+      color: var(--moki-control-danger-text, #fff);
+    }
+  }
+
+  &.moki-ui-btn-default {
+    background: var(--moki-control-surface, var(--surface));
+    border-color: var(--moki-control-border, var(--border));
+    color: var(--text);
+
+    &:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--moki-control-primary-text, var(--accent)) !important;
+      background: var(--moki-control-selected, var(--surface));
+    }
+  }
+
+  // 禁用时仅淡化前景。整体透明度会把壁纸混合色与边框再次衰减。
+  &.moki-ui-btn:disabled {
+    color: color-mix(in srgb, var(--text) 50%, transparent);
+  }
+}
+
+.moki-ui-input,
+.moki-ui-input-affix-wrapper,
+.moki-ui-input-number,
+.moki-ui-input-number-affix-wrapper,
+.moki-ui-select:not(.moki-ui-select-customize-input) .moki-ui-select-selector,
+.moki-ui-picker {
+  background: var(--moki-control-surface, var(--surface));
+  border-color: var(--moki-control-border, var(--border));
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-app);
+
+  &::placeholder {
+    color: var(--moki-control-placeholder, var(--text-dim));
+  }
+}
+
+.moki-ui-select:not(.moki-ui-select-customize-input) {
+  .moki-ui-select-selection-placeholder {
+    color: var(--moki-control-placeholder, var(--text-dim));
+  }
+}
+
+.moki-ui-input-affix-wrapper,
+.moki-ui-input-number-affix-wrapper {
+  .moki-ui-input {
+    background: transparent;
+  }
+}
+
+:root body {
+  :is(
+    .moki-ui-input-outlined:not(.moki-ui-input-status-error, .moki-ui-input-status-warning),
+    .moki-ui-input-number-outlined:not(
+      .moki-ui-input-number-status-error,
+      .moki-ui-input-number-status-warning
+    ),
+    .moki-ui-picker-outlined:not(.moki-ui-picker-status-error, .moki-ui-picker-status-warning),
+    .moki-ui-select-outlined:not(
+        .moki-ui-select-customize-input,
+        .moki-ui-select-status-error,
+        .moki-ui-select-status-warning
+      )
+      .moki-ui-select-selector
+  ) {
+    background-color: var(--moki-control-surface, var(--surface));
+    border-color: var(--moki-control-border);
+  }
+}
+
+.moki-ui-input:focus,
+.moki-ui-input-focused,
+.moki-ui-input-affix-wrapper-focused,
+.moki-ui-input-number-focused,
+.moki-ui-select-focused:not(.moki-ui-select-disabled) .moki-ui-select-selector,
+.moki-ui-picker-focused {
+  border-color: var(--accent) !important;
+  box-shadow: none !important;
+}
+
+.moki-ui-select-dropdown {
+  background: var(--surface);
+  border: 1px solid var(--moki-control-border, var(--border));
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+
+  .moki-ui-select-item {
+    color: var(--text);
+    border-radius: var(--radius-sm);
+    padding: 6px 10px;
+    font-family: var(--font-app);
+
+    &.moki-ui-select-item-option-active {
+      background: var(--hover);
+    }
+
+    &.moki-ui-select-item-option-selected {
+      background: var(--accent-light);
+      color: var(--accent);
+      font-weight: 500;
+    }
+  }
+}
+
+.moki-ui-switch {
+  background: var(--text-dim);
+
+  &.moki-ui-switch-checked {
+    background: var(--accent) !important;
+  }
+}
+
+.moki-ui-modal-root {
+  .moki-ui-modal-mask {
+    background: rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(2px);
+  }
+
+  .moki-ui-modal {
+    font-family: var(--font-app);
+  }
+
+  .moki-ui-modal-content {
+    background: var(--surface);
+    color: var(--text);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    padding: 0;
+  }
+
+  .moki-ui-modal-header {
+    background: transparent;
+    margin: 0;
+    padding: 0;
+  }
+
+  .moki-ui-modal-title {
+    color: var(--text);
+    font-family: inherit;
+    margin: 0;
+  }
+
+  .moki-ui-modal-body {
+    color: var(--text);
+    padding: 0;
+  }
+
+  .moki-ui-modal-close {
+    color: var(--text-sec);
+
+    &:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+  }
+}
+
+.moki-naked-modal {
+  .moki-ui-modal-content {
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+  .moki-ui-modal-body {
+    padding: 0;
+  }
+}
+
+.moki-settings-modal-root {
+  .moki-ui-modal-content {
+    padding: 0;
+    overflow: hidden;
+  }
+  .moki-ui-modal-body {
+    padding: 0;
+  }
+
+  .settings-modal {
+    width: 100%;
+    max-width: none;
+    height: 540px;
+    max-height: 80vh;
+    background: transparent;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+.moki-settings-modal-root--fullscreen {
+  .moki-ui-modal {
+    margin: 0;
+    padding: 0;
+    max-width: 100vw;
+    top: 0 !important;
+  }
+  .moki-ui-modal-content {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: max(env(safe-area-inset-bottom), var(--moki-kb-inset, 0px));
+    display: flex;
+    flex-direction: column;
+  }
+  .moki-ui-modal-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .moki-ui-modal-close {
+    top: calc(env(safe-area-inset-top) + 8px);
+    inset-inline-end: 8px;
+    z-index: 2;
+  }
+  .settings-modal--fullscreen {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.moki-conflict-modal-root .moki-ui-modal-content {
+  padding: 0;
+  overflow: hidden;
+}
+
+.moki-ui-tag.sidebar__version {
+  margin-inline-end: 0;
+  font-family: var(--font-editor);
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--text-sec);
+  background: var(--hover);
+  border-color: transparent;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.moki-ui-btn.sidebar__footer-btn {
+  width: 32px;
+  font-size: 14px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+
+  > .moki-ui-btn-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+}
+
+.moki-ui-dropdown {
+  .moki-ui-dropdown-menu {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+    padding: 4px;
+  }
+
+  .moki-ui-dropdown-menu-item,
+  .moki-ui-dropdown-menu-submenu-title {
+    color: var(--text);
+    border-radius: var(--radius-sm);
+    padding: 6px 10px;
+    font-size: 12px;
+    font-family: var(--font-app);
+
+    &:hover {
+      background: var(--hover) !important;
+    }
+
+    &.moki-ui-dropdown-menu-item-selected {
+      background: var(--accent-light) !important;
+      color: var(--accent);
+    }
+
+    &.moki-ui-dropdown-menu-item-danger {
+      color: var(--error);
+
+      &:hover {
+        background: rgba(255, 59, 48, 0.08) !important;
+        color: var(--error) !important;
+      }
+    }
+  }
+}
+
+.moki-ui-dropdown.moki-code-language-dropdown
+  .moki-ui-dropdown-menu
+  .moki-ui-dropdown-menu-item:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: -1px;
+}
+
+.moki-ui-tooltip {
+  max-width: min(250px, calc(100vw - 16px));
+}
+
+html .moki-ui-tooltip .moki-ui-tooltip-inner {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  padding: 4px 8px;
+  min-height: unset;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  background-color: var(--moki-tooltip-surface);
+  border: var(--moki-tooltip-border-width) solid var(--moki-tooltip-border-color);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+html .moki-ui-tooltip.moki-ui-tooltip {
+  @include tooltip-arrow.tokens;
+
+  .moki-ui-tooltip-arrow {
+    @include tooltip-arrow.shape;
+    translate: var(--moki-tooltip-arrow-offset, 0 0);
+  }
+
+  &[class*='moki-ui-tooltip-placement-bottom'] {
+    --moki-tooltip-arrow-offset: 0 var(--moki-tooltip-arrow-overlap);
+  }
+
+  &[class*='moki-ui-tooltip-placement-top'] {
+    --moki-tooltip-arrow-offset: 0 calc(-1 * var(--moki-tooltip-arrow-overlap));
+  }
+
+  &[class*='moki-ui-tooltip-placement-left'] {
+    --moki-tooltip-arrow-offset: calc(-1 * var(--moki-tooltip-arrow-overlap)) 0;
+  }
+
+  &[class*='moki-ui-tooltip-placement-right'] {
+    --moki-tooltip-arrow-offset: var(--moki-tooltip-arrow-overlap) 0;
+  }
+}
+
+html[data-theme='dark'] {
+  :is(.moki-ui-tooltip, .moki-math-preview--inline) {
+    --moki-tooltip-border-color: var(--border);
+  }
+
+  .moki-ui-tooltip .moki-ui-tooltip-inner {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  }
+}
+
+.moki-ui-tree {
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-family: var(--font-app);
+
+  .moki-ui-tree-node-content-wrapper {
+    border-radius: var(--radius-sm);
+
+    &:hover {
+      background: var(--hover) !important;
+    }
+
+    &.moki-ui-tree-node-selected {
+      background: var(--accent-light) !important;
+      color: var(--accent);
+    }
+  }
+
+  .moki-ui-tree-switcher {
+    color: var(--text-sec);
+  }
+}
+
+.moki-ui-empty-description {
+  color: var(--text-sec);
+}
+
+.moki-ui-alert {
+  border-radius: var(--radius-sm);
+}
+
+.moki-ui-segmented {
+  background: var(--moki-segmented-rail);
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-app);
+
+  .moki-ui-segmented-item-selected,
+  .moki-ui-segmented-thumb {
+    background: var(--moki-segmented-thumb);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+}
