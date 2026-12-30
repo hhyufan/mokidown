@@ -1,0 +1,155 @@
+import i18n from '@/i18n';
+import { invoke } from '@utils/tauriInvoke';
+import { getBuffer } from '@utils/editorBuffer';
+import useEditorStore from '@store/useEditorStore';
+import { withFileOperation } from '../localFileGuard';
+import { load } from '@tauri-apps/plugin-store';
+import { isWindowsTauri } from '@utils/platform';
+import { explorerPathKey } from '@utils/pathUtils';
+
+/**
+ * 按插件标识打开独立的持久存储。Windows 桌面开发模式使用单独目录。
+ * @param {string} id 来自已校验清单的插件标识。
+ * @returns {Promise<import('@tauri-apps/plugin-store').Store>} 可读写的存储实例，打开失败时向调用方传递原始错误。
+ */
+async function loadExtensionStorage(id) {
+  const filename = `extension-${id}.json`;
+  if (import.meta.env.DEV && isWindowsTauri()) {
+    const directory = await invoke('development_extension_dir');
+    return load(`${directory}/${filename}`);
+  }
+  return load(filename);
+}
+
+/**
+ * 为单个插件处理存储、网络和工作区请求。存储需要 storage，网络需要 network，
+ * 列目录及读取文件需要 workspace.read，写入与删除需要 workspace.write。
+ * @param {import('../extensionBridge').ExtensionContext} context 含本次会话的服务地址、工作区、权限检查和待取消的网络请求集合。
+ * @returns {(method:string,args:Object)=>Promise<unknown>} 接收完整方法名和参数对象，返回存储操作结果、网络响应或工作区操作结果。
+ * 未授权、路径不合规、文档存在未保存修改或原生调用失败时，对应请求会被拒绝。
+ */
+export function createResourceApi({ pkg, settings, check, permit, pending }) {
+  let storage;
+  return async (method, args) => {
+    if (method.startsWith('storage.')) {
+      permit('storage');
+      // 打开失败时释放失效的 Promise，允许用户排除故障后在当前会话重试。
+      storage ??= loadExtensionStorage(pkg.id).catch((error) => {
+        storage = undefined;
+        throw error;
+      });
+      const store = await storage;
+      check();
+      if (method === 'storage.keys')
+        return (await store.keys()).filter((key) => /^[a-zA-Z0-9_.-]{1,80}$/.test(key));
+      if (!/^[a-zA-Z0-9_.-]{1,80}$/.test(args.key || '')) throw new Error('Invalid storage key');
+      if (method === 'storage.get') return store.get(args.key);
+      if (method === 'storage.delete') {
+        const removed = await store.delete(args.key);
+        check();
+        await store.save();
+        return removed;
+      }
+      if (method === 'storage.set') {
+        if (JSON.stringify(args.value).length > 16 * 1024 * 1024)
+          throw new Error('Plugin storage value too large');
+        await store.set(args.key, args.value);
+        check();
+        await store.save();
+        return true;
+      }
+    }
+    if (method === 'net.request') {
+      permit('network');
+      if (!settings.endpoint) throw new Error('Configure a service URL first');
+      if (
+        typeof args.path !== 'string' ||
+        !args.path.startsWith('/') ||
+        args.path.startsWith('//') ||
+        args.path.includes('\\')
+      )
+        throw new Error('Invalid API path');
+      // 请求路径相对于已配置的服务目录解析。规范化后仍需同源并保留整个目录前缀。
+      const base = `${settings.endpoint.replace(/\/+$/, '')}/`;
+      const url = new URL(args.path.slice(1), base);
+      if (!url.href.startsWith(base) || url.origin !== new URL(base).origin)
+        throw new Error('API request escaped the configured service');
+      // 原生端按插件标识查找凭据。停用时桥接层按 pending 中的编号请求取消，
+      // 已发出的请求仍可能由服务端处理。回执须再检查会话，最终由 finally 移除编号。
+      const requestId = crypto.randomUUID();
+      pending.add(requestId);
+      try {
+        const result = await invoke('extension_http_request', {
+          url: url.href,
+          method: args.method || 'GET',
+          body: args.body === undefined ? null : JSON.stringify(args.body),
+          credentialId: pkg.id,
+          requestId,
+        });
+        check();
+        // 拒绝重定向与非 JSON 响应，其他状态码随数据交由插件处理。
+        if (result.status >= 300 && result.status < 400)
+          throw new Error(i18n.t('pluginErrors.redirect', { status: result.status }));
+        try {
+          return { status: result.status, data: JSON.parse(result.body) };
+        } catch {
+          throw new Error(i18n.t('pluginErrors.invalidResponse', { status: result.status }));
+        }
+      } finally {
+        pending.delete(requestId);
+      }
+    }
+    if (['fs.read', 'fs.write', 'fs.delete', 'fs.list'].includes(method)) {
+      const write = ['fs.write', 'fs.delete'].includes(method);
+      permit(write ? 'workspace.write' : 'workspace.read');
+      if (!settings.workspace) throw new Error('Choose a workspace first');
+      const path = String(args.path || '');
+      if (
+        path &&
+        (path.startsWith('/') ||
+          path.includes('\\') ||
+          path
+            .split('/')
+            .some((part) => !part || part === '.' || part === '..' || part.includes(':')))
+      )
+        throw new Error('Invalid relative path');
+      // 列目录允许空路径表示工作区根目录，单文件操作还须符合清单中的扩展名。
+      if (
+        method !== 'fs.list' &&
+        !pkg.fileExtensions?.some((ext) => path.toLowerCase().endsWith(`.${ext}`))
+      )
+        throw new Error('File type is outside plugin permissions');
+      const absolute = `${settings.workspace.replace(/[\\/]+$/, '')}/${path}`;
+      // 读取和列目录直接执行。写入和删除则要等同路径的操作及涉及该路径的目录移动结束，
+      // 轮到执行时再核对会话和实时缓冲区。磁盘版本由原生端通过 expectedHash 校验。
+      const operation = async () => {
+        check();
+        if (write) {
+          // 与文件操作队列使用同一套路径规则，Windows 盘符与目录大小写差异不能绕过未保存检查。
+          const key = explorerPathKey(absolute);
+          const unsaved = useEditorStore
+            .getState()
+            .tabs.some(
+              (tab) =>
+                tab.path &&
+                explorerPathKey(tab.path) === key &&
+                (tab.modified || getBuffer(tab.id, tab.content) !== tab.content),
+            );
+          if (unsaved) throw new Error('File has unsaved editor changes');
+        }
+        const result = await invoke('extension_workspace', {
+          root: settings.workspace,
+          path,
+          action: method.slice(3),
+          content: args.content ?? null,
+          expectedHash: args.expectedHash ?? null,
+        });
+        // 此时原生写入或删除可能已完成。停用检查只阻止继续处理结果，不能回滚磁盘。
+        check();
+        return result;
+      };
+      return write ? withFileOperation(absolute, operation) : operation();
+    }
+    throw new Error(`Unknown plugin method: ${method}`);
+  };
+}

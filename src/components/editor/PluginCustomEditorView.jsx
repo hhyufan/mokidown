@@ -96,8 +96,6 @@ function NativeUiCustomEditor({ tab, customEditor, className = '', onReady, prev
 function HtmlFrameCustomEditor({ tab, customEditor, className = '', onReady }) {
   const frameRef = useRef(null);
   const readyRef = useRef(false);
-  const onReadyRef = useRef(onReady);
-  onReadyRef.current = onReady;
 
   const theme = useThemeStore((state) => state.theme);
   const entry = useExtensionStore((state) =>
@@ -108,13 +106,13 @@ function HtmlFrameCustomEditor({ tab, customEditor, className = '', onReady }) {
     [entry],
   );
   const content = useEditorBufferContent(tab.id, tab.content || '', 100);
-  const latestRef = useRef({ tab, content, theme, config });
-  latestRef.current = { tab, content, theme, config };
-
   const { syncFrameTheme, wallpaperProps } = usePreviewFrame(frameRef, { transparent: true });
+  // 主题、壁纸或链接偏好变化会更新同步函数。保留当前页面的握手，只在调用时读取最新设置。
+  const latestRef = useRef(null);
+  latestRef.current = { tab, content, theme, config, syncFrameTheme, onReady };
   const srcDoc = useMemo(
     () => buildViewDocument(customEditor.html, theme),
-    // Rebuild iframe document only when the registered HTML template changes.
+    // 仅在插件注册的 HTML 模板变化时重建文档，避免主题或正文更新重置框架。
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [customEditor.html, customEditor.id, customEditor.pluginId],
   );
@@ -148,13 +146,13 @@ function HtmlFrameCustomEditor({ tab, customEditor, className = '', onReady }) {
               content: snapshot.content,
               checksum,
             },
-            theme: snapshot.theme,
-            config: snapshot.config,
+            theme: latestRef.current.theme,
+            config: latestRef.current.config,
           },
           '*',
         );
-        syncFrameTheme();
-        onReadyRef.current?.();
+        latestRef.current.syncFrameTheme();
+        latestRef.current.onReady?.();
         return;
       }
       if (event.data?.type === 'mokidown:view-message') {
@@ -175,7 +173,7 @@ function HtmlFrameCustomEditor({ tab, customEditor, className = '', onReady }) {
       unregister();
       window.removeEventListener('message', onMessage);
     };
-  }, [customEditor.id, customEditor.pluginId, syncFrameTheme, tab.id]);
+  }, [customEditor.id, customEditor.pluginId, srcDoc, tab.id]);
 
   useEffect(() => {
     if (!readyRef.current) return;
@@ -217,6 +215,7 @@ function HtmlFrameCustomEditor({ tab, customEditor, className = '', onReady }) {
       {...wallpaperProps}
     >
       <iframe
+        key={srcDoc}
         ref={frameRef}
         className="plugin-custom-editor__frame"
         title={customEditor.title || tab.name}
@@ -227,9 +226,12 @@ function HtmlFrameCustomEditor({ tab, customEditor, className = '', onReady }) {
   );
 }
 
+/** 按插件声明选择宿主渲染的界面或 HTML 框架，两种视图都订阅当前标签页的编辑缓冲区。 */
 export default function PluginCustomEditorView(props) {
   if (props.customEditor?.kind === 'ui') {
     return <NativeUiCustomEditor {...props} />;
   }
-  return <HtmlFrameCustomEditor {...props} />;
+  // 不同插件可以声明同名视图和相同模板，切换归属时也必须隔离脚本和消息。
+  const { customEditor, tab } = props;
+  return <HtmlFrameCustomEditor key={`${customEditor.pluginId}:${customEditor.id}:${tab.id}`} {...props} />;
 }
