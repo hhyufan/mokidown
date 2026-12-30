@@ -1,9 +1,11 @@
 import * as React from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
 import useEditorStore from '@store/useEditorStore';
+import useNotificationStore from '@store/useNotificationStore';
+import { clearBuffer, getBuffer, registerEditorBufferFlusher, setBuffer } from '@utils/editorBuffer';
 import { open } from '@tauri-apps/plugin-dialog';
 import { readFile } from '@tauri-apps/plugin-fs';
 import {
@@ -79,6 +81,138 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   delete window.__TAURI_INTERNALS__;
+});
+
+describe('切换配置文件目录', () => {
+  const initial = 'C:\\old';
+  const target = 'C:\\new';
+  const local = {
+    id: 'local',
+    path: initial + '\\editor-settings\\local-settings.jsonc',
+    content: '{}',
+  };
+  const language = {
+    id: 'language',
+    path: initial + '\\editor-settings\\language-plugins.jsonc',
+    content: '{}',
+  };
+  const ordinary = { id: 'note', path: initial + '\\notes\\local-settings.jsonc', modified: true };
+  const notify = vi.fn();
+  const directory = () =>
+    screen.getByPlaceholderText(i18n.t('settings.documents.directoryPlaceholder'));
+  let editor, config, notifications;
+
+  beforeEach(() => {
+    editor = useEditorStore.getState();
+    config = useConfigStore.getState();
+    notifications = useNotificationStore.getState();
+    useConfigStore.setState({ settingsDocumentDirectory: initial });
+    useNotificationStore.setState({ notify });
+    const tabs = [ordinary, local, language];
+    useEditorStore.setState({
+      tabs,
+      tabRenderList: tabs,
+      activeTabId: ordinary.id,
+      externalFileConflicts: new Map(),
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    clearBuffer(local.id);
+    useEditorStore.setState(editor, true);
+    useConfigStore.setState(config, true);
+    useNotificationStore.setState(notifications, true);
+  });
+
+  function enterDirectory(value) {
+    const field = directory();
+    fireEvent.change(field, { target: { value } });
+    fireEvent.blur(field);
+  }
+
+  it.each(['已修改', '冲突', '待写回的空内容'])(
+    '配置标签存在%s时恢复输入框并保留所有标签',
+    async (reason) => {
+      const state = useEditorStore.getState();
+      if (reason === '已修改') state.markTabDirty(local.id);
+      if (reason === '冲突') state.setExternalFileConflict({ path: local.path, tabId: local.id });
+      const release = registerEditorBufferFlusher(
+        () => local.id,
+        () => {
+          if (reason === '待写回的空内容') setBuffer(local.id, '');
+        },
+      );
+      try {
+        const before = useEditorStore.getState();
+        await act(async () => render(<SettingsModal />));
+        enterDirectory(initial + ' ');
+        expect(notify).not.toHaveBeenCalled();
+        enterDirectory(target);
+        expect(useConfigStore.getState().settingsDocumentDirectory).toBe(initial);
+        expect(directory()).toHaveValue(initial);
+        expect(useEditorStore.getState().tabs).toBe(before.tabs);
+        expect(useEditorStore.getState().externalFileConflicts).toBe(before.externalFileConflicts);
+        if (reason === '待写回的空内容') expect(getBuffer(local.id, local.content)).toBe('');
+        expect(notify).toHaveBeenCalledWith(
+          'warning',
+          i18n.t('settings.title'),
+          i18n.t('settings.documents.directoryDirty'),
+        );
+      } finally {
+        release();
+      }
+    },
+  );
+
+  it('目录选择器返回后重新检查编辑状态，确认无修改时只关闭原配置标签', async () => {
+    await act(async () => render(<SettingsModal />));
+    const pick = () =>
+      fireEvent.click(within(directory().closest('.setting-row')).getByRole('button'));
+    let choose;
+    open.mockReturnValueOnce(
+      new Promise((resolve) => {
+        choose = resolve;
+      }),
+    );
+    pick();
+    act(() => useEditorStore.getState().markTabDirty(language.id));
+    await act(async () => choose(target));
+    expect(useConfigStore.getState().settingsDocumentDirectory).toBe(initial);
+    expect(useEditorStore.getState().tabs).toHaveLength(3);
+    expect(notify).toHaveBeenCalledOnce();
+    act(() => useEditorStore.getState().markTabDirty(language.id, false));
+    enterDirectory(target);
+    expect(directory()).toHaveValue(target);
+    expect(useEditorStore.getState().tabs).toEqual([ordinary]);
+  });
+
+  it.each([target, initial])(
+    '目录切换后忽略原请求，仍可打开当前目录 %s 的文件',
+    async (current) => {
+      let finish;
+      managedFiles.load.mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      await act(async () => render(<SettingsModal />));
+      const openFile = () =>
+        fireEvent.click(screen.getByRole('button', { name: /打开本地设置文件/ }));
+      openFile();
+      enterDirectory(target);
+      if (current === initial) enterDirectory(initial);
+      const name = 'local-settings.jsonc';
+      await act(async () => finish({ path: local.path, name }));
+      expect(managedFiles.open).not.toHaveBeenCalled();
+      const path = current + '\\editor-settings\\' + name;
+      managedFiles.load.mockResolvedValueOnce({ path, name });
+      await act(async () => {
+        openFile();
+      });
+      expect(managedFiles.open).toHaveBeenCalledWith(path, name);
+    },
+  );
 });
 
 it('chooses whether associated Markdown files open in the project editor or a single reader', async () => {
@@ -314,7 +448,7 @@ it('keeps the previous background if an image cannot be decoded', async () => {
   fireEvent.click(screen.getByRole('button', { name: '选择图片' }));
   await waitFor(() => expect(validateBackgroundImage).toHaveBeenCalled());
   await waitFor(() =>
-    expect(screen.getByRole('button', { name: '选择图片' })).not.toHaveClass('ant-btn-loading'),
+    expect(screen.getByRole('button', { name: '选择图片' })).not.toHaveClass('moki-ui-btn-loading'),
   );
   expect(useConfigStore.getState().backgroundImage).toBe('previous');
   expect(saveBackgroundImage).not.toHaveBeenCalled();

@@ -24,7 +24,7 @@ import SidebarFileTooltips from './SidebarFileTooltips';
 import KnowledgeTree from '@components/editor/KnowledgeTree';
 import { useKnowledgeTreesState } from '@hooks/useKnowledgeTrees';
 import { useOpenTreeEditor } from '@hooks/useOpenTreeEditor';
-import { useEditorBufferContent } from '@hooks/useEditorBufferContent';
+import { useEditorBufferSnapshot } from '@hooks/useEditorBufferContent';
 import { isMarkdownTab } from '@utils/editorRendererBoot';
 import Timeline from '@components/history/Timeline';
 import GitFileTimeline from '@components/history/GitFileTimeline';
@@ -339,7 +339,7 @@ function RecentList() {
     [recentEntries, userId],
   );
 
-  // Recent is presentation-only. Removing an entry must never change a device
+  // 移除最近文件时只更新列表记录，保留设备上的原文件。
 
   const handleRemove = useCallback(async (e, f) => {
     e.stopPropagation();
@@ -492,7 +492,7 @@ function Sidebar({ onOpenSettings }) {
       window.removeEventListener('focus', probe);
     };
   }, [canProbeGit, directory, gitPath]);
-  // Keep the confirmed tab state while a different folder is being checked.
+  // 检查新目录的 Git 状态期间，沿用上次确认的标签可见性。
   const gitVisible = canProbeGit && gitWorkspace?.available === true;
   const gitPending = canProbeGit &&
     (gitWorkspace?.directory !== directory || gitWorkspace?.gitPath !== gitPath);
@@ -501,9 +501,11 @@ function Sidebar({ onOpenSettings }) {
   const sidebarWidth = useEditorStore((s) => s.sidebarWidth);
   const sidebarMinWidth = useEditorStore((s) => s.sidebarMinWidth);
   const setSidebarMinWidth = useEditorStore((s) => s.setSidebarMinWidth);
-  const setSidebarWidth = useEditorStore((s) => s.setSidebarWidth);
-  const source = useEditorBufferContent(activeTab?.id, activeTab?.content || '');
   const isMarkdown = isMarkdownTab(activeTab);
+  // 普通源码和图片无需大纲或知识树，输入时也不必让整个侧栏接收正文快照。
+  const { content: source, refresh: refreshOutline } = useEditorBufferSnapshot(
+    isMarkdown ? activeTab.id : null, isMarkdown ? activeTab.content : '',
+  );
   const { trees, pending } = useKnowledgeTreesState(activeTab?.path || '', source, isMarkdown);
   const lastKnowledgeVisible = useRef(false);
   const knowledgeVisible =
@@ -521,12 +523,6 @@ function Sidebar({ onOpenSettings }) {
         ? 'explorer'
         : sidebarView;
   const { toggleTheme } = useThemeStore();
-
-  // 侧边栏宽度以滑动导航的实际文字宽度为准，语言或可见标签变化时自动贴合；
-  // 最小宽度仍由底部图标宽度保底（sidebarMinWidth 的 220 下限）。
-  useEffect(() => {
-    setSidebarWidth(sidebarMinWidth);
-  }, [setSidebarWidth, sidebarMinWidth]);
 
   const themeButtonRef = useRef(null);
   const checkingUpdate = useUpdateStore((s) =>
@@ -577,9 +573,9 @@ function Sidebar({ onOpenSettings }) {
       toggleTheme();
       return;
     }
-    // Ripple out of the toggle. The circle is a CSS keyframe on the View
-    // Transition snapshot, so it does not depend on Element.animate()'s
-    // pseudo-element support.
+    // 从主题按钮中心向外展开圆形过渡。
+    // 直接在 View Transition 快照上应用 CSS 关键帧，
+    // 避免依赖 Element.animate() 对伪元素的支持。
     const root = document.documentElement;
     root.style.setProperty('--theme-x', `${x}px`);
     root.style.setProperty('--theme-y', `${y}px`);
@@ -647,7 +643,7 @@ function Sidebar({ onOpenSettings }) {
         {effectiveView === 'outline' && (
           <div className="sidebar__view">
             <OutlineToolbar />
-            <OutlineView key={activeTab.id} activeTabId={activeTab.id} content={source} />
+            <OutlineView key={activeTab.id} activeTabId={activeTab.id} content={source} refresh={refreshOutline} />
           </div>
         )}
         {effectiveView === 'recent' && <RecentList />}

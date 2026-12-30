@@ -1,9 +1,11 @@
+import { explorerPathKey } from '@utils/pathUtils';
+
 const managedPaths = new Map();
 
-const pathKey = (path) => {
-  const result = String(path || '').replaceAll('\\', '/');
-  return /^(?:[a-z]:|\/\/)/i.test(result) ? result.toLowerCase() : result;
-};
+/** 生成登记和基准比较共用的设置文件键。仅 Windows 盘符和共享路径忽略大小写，读写仍用原路径。 */
+export function settingsDocumentPathKey(path) {
+  return explorerPathKey(String(path || ''));
+}
 
 const filenames = {
   'image-host.jsonc': 'imageHost',
@@ -20,5 +22,9 @@ const kindFromPath = (path) => {
   return filenames[normalized.split('/').pop()];
 };
 
-export const registerSettingsDocumentPath = (path, kind) => managedPaths.set(pathKey(path), kind);
-export const settingsDocumentKind = (path) => managedPaths.get(pathKey(path)) || kindFromPath(path);
+/** 登记设置文档真实路径与种类的对应关系。 */
+export const registerSettingsDocumentPath = (path, kind) =>
+  managedPaths.set(settingsDocumentPathKey(path), kind);
+/** 优先按登记路径识别设置文档，未登记时按 editor-settings 目录和文件名推断。普通文件返回 undefined。 */
+export const settingsDocumentKind = (path) =>
+  managedPaths.get(settingsDocumentPathKey(path)) || kindFromPath(path);

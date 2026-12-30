@@ -8,6 +8,7 @@ import { applySettingsSnapshot, getLocalSettingsSnapshot } from './settingsSnaps
 
 const DEVICE_LOCAL_STATE = {
   workspacePath: 'C:\\workspaces\\local-notes',
+  restoreLastSession: true,
 };
 
 function resetSettingsStores() {
@@ -96,6 +97,18 @@ describe('device-local settings isolation', () => {
     expect(getLocalSettingsSnapshot()).not.toHaveProperty('startupAnimation');
     applySettingsSnapshot({ startupAnimation: true }, { includeDeviceLocal: false });
     expect(useConfigStore.getState().startupAnimation).toBe(false);
+  });
+
+  it('恢复上次会话只接受本机快照中的布尔开关，旧快照和跨设备设置不重置它', () => {
+    applySettingsSnapshot({ restoreLastSession: false });
+    expect(getLocalSettingsSnapshot({ includeDeviceLocal: true }).restoreLastSession).toBe(false);
+    expect(getLocalSettingsSnapshot()).not.toHaveProperty('restoreLastSession');
+    applySettingsSnapshot({ restoreLastSession: true }, { includeDeviceLocal: false });
+    applySettingsSnapshot({});
+    applySettingsSnapshot({ restoreLastSession: 'true' });
+    expect(useConfigStore.getState().restoreLastSession).toBe(false);
+    applySettingsSnapshot({ restoreLastSession: true });
+    expect(useConfigStore.getState().restoreLastSession).toBe(true);
   });
 
   it('round-trips Mermaid settings and preserves them when importing an older snapshot', () => {

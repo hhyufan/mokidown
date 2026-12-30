@@ -36,6 +36,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { getVersion } from '@tauri-apps/api/app';
 import { openExternal } from '@utils/tauriApi';
 import { openEditorLink } from '@utils/editorLinks';
+import { flushEditorBuffer } from '@utils/editorBuffer';
 import { useTranslation } from 'react-i18next';
 import { markdownPairOptions, normalizeMarkdownPairs } from '@utils/markdownPairs';
 import { canCheckUpdates } from '@utils/appUpdater';
@@ -215,6 +216,7 @@ function sectionForSettingKey(key) {
   return null;
 }
 
+/** 恢复上次访问的设置分区，并根据 side 在分栏或主区域内显示设置页。 */
 function SettingsPage({ side = false }) {
   const { t, i18n } = useTranslation();
   const [activeNav, setActiveNav] = useState(() => {
@@ -276,15 +278,17 @@ function SettingsPage({ side = false }) {
 
   const [appVersion, setAppVersion] = useState('');
   const [installerUrl, setInstallerUrl] = useState(INSTALLER_URL);
+  const directoryRevision = useRef(0);
   const pickSettingsDirectory = async () => {
+    const revision = directoryRevision.current;
     try {
       const selected = await open({
         title: t('settings.documents.chooseDirectory'),
         directory: true,
         multiple: false,
       });
-      if (typeof selected === 'string' && selected) {
-        handleChange('settingsDocumentDirectory', selected);
+      if (revision === directoryRevision.current && typeof selected === 'string' && selected) {
+        changeSettingsDirectory(selected);
       }
     } catch (error) {
       console.warn('[settings] Failed to pick settings directory:', error);
@@ -311,9 +315,9 @@ function SettingsPage({ side = false }) {
       console.warn('[settings] Failed to pick image folder:', error);
     }
   };
-  // The browser demo has no native shell. Resolve the newest installer link
-  // (Aliyun manifest first, GitHub manifest as fallback) before the click so
-  // the anchor can open the direct download without a popup blocker.
+  // 网页版没有原生窗口接口，需在点击前解析最新版安装包地址。
+  // 优先读取阿里云清单，再查 GitHub 最新发布的安装包，均失败时转到发布页。
+  // 这样点击链接即可直接跳转，避免触发弹窗拦截。
   useEffect(() => {
     if (!isWebDemo()) return undefined;
     let cancelled = false;
@@ -327,6 +331,14 @@ function SettingsPage({ side = false }) {
     };
   }, []);
   const config = useConfigStore();
+  const [directoryDraft, setDirectoryDraft] = useState(null);
+  useLayoutEffect(() => {
+    setDirectoryDraft(null);
+    return () => {
+      // 换回同一目录或重新打开设置页时，旧请求也不能抢回当前标签。
+      directoryRevision.current += 1;
+    };
+  }, [config.settingsDocumentDirectory]);
   const [imageDirDraft, setImageDirDraft] = useState(() => config.imageDefaultDir || '');
   useEffect(() => {
     setImageDirDraft(config.imageDefaultDir || '');
@@ -363,21 +375,45 @@ function SettingsPage({ side = false }) {
     }
   }
 
-  /**
-   * 写入设置项，并在语言切换时同步更新国际化实例。
-   *
-   * @param {string} key 配置键名。
-   * @param {unknown} value 目标配置值。
-   */
+  /** 只打开当前目录的配置文件，忽略切换目录前发出的加载请求。 */
   async function openSettingsFile(kind) {
+    const revision = directoryRevision.current;
+    const directory = useConfigStore.getState().settingsDocumentDirectory;
+    const stale = () =>
+      revision !== directoryRevision.current ||
+      directory !== useConfigStore.getState().settingsDocumentDirectory;
     try {
-      const { path, name } = await loadSettingsDocument(kind);
-      if (!path) return;
+      const { path, name } = await loadSettingsDocument(kind, directory);
+      if (!path || stale()) return;
       await openFileFromPath(path, name);
     } catch (error) {
+      if (stale()) return;
       const message = error?.message || String(error);
       notify('error', t('settings.title'), t(message, { defaultValue: message }));
     }
+  }
+
+  /** 整组配置标签都能安全关闭时才切换目录。原生目录选择器返回后也要重新检查。 */
+  function changeSettingsDirectory(value) {
+    setDirectoryDraft(null);
+    if (value === useConfigStore.getState().settingsDocumentDirectory) return;
+    const tabs = useEditorStore.getState().tabs.filter((tab) => settingsDocumentKind(tab.path));
+    for (const tab of tabs) {
+      // 开启分栏时，配置文件的最后一次输入可能还在编辑器内。
+      flushEditorBuffer(tab.id);
+      const editor = useEditorStore.getState();
+      const live = editor.getTabByPath(tab.path);
+      if (
+        live?.modified ||
+        live?.content !== tab.content ||
+        editor.externalFileConflicts.has(tab.path)
+      ) {
+        notify('warning', t('settings.title'), t('settings.documents.directoryDirty'));
+        return;
+      }
+    }
+    config.setConfig('settingsDocumentDirectory', value);
+    if (tabs.length) useEditorStore.getState().closeTabs(tabs.map((tab) => tab.id));
   }
 
   /** 图床地址或本地端口时才显示图床规则入口。 */
@@ -386,23 +422,14 @@ function SettingsPage({ side = false }) {
     return /^https?:\/\//i.test(text) || /:[0-9]+(?:\/|$)/.test(text);
   }
 
+  /** 写入设置项，并在语言切换时同步更新国际化实例。 */
   function handleChange(key, value) {
     config.setConfig(key, value);
     if (key === 'language') {
       i18n.changeLanguage(value === 'zh' ? 'zh' : 'en');
     }
-    if (key === 'settingsDocumentDirectory') {
-      // 目录变了，旧的配置文件标签不再指向当前目录，关闭后按新目录重新打开。
-      const tabs = useEditorStore.getState().tabs.filter((tab) => settingsDocumentKind(tab.path));
-      if (tabs.length) useEditorStore.getState().closeTabs(tabs.map((tab) => tab.id));
-    }
   }
 
-  /**
-   * 导出当前设置快照为本地 JSON 文件。
-   *
-   * @returns {Promise<void>} 导出结束后重置忙碌状态。
-   */
   const darkTheme = document.documentElement.dataset.theme === 'dark';
   const navSummary = {
     appearance: darkTheme ? t('moki.theme.dark') : t('moki.theme.light'),
@@ -579,16 +606,12 @@ function SettingsPage({ side = false }) {
                     desc={t('settings.documents.directoryDesc')}
                   >
                     <Input
-                      key={config.settingsDocumentDirectory}
                       className="settings-path-input"
-                      defaultValue={config.settingsDocumentDirectory}
+                      value={directoryDraft ?? config.settingsDocumentDirectory}
                       placeholder={t('settings.documents.directoryPlaceholder')}
+                      onChange={(event) => setDirectoryDraft(event.target.value)}
                       onPressEnter={(event) => event.currentTarget.blur()}
-                      onBlur={(event) => {
-                        const value = event.currentTarget.value.trim();
-                        if (value !== config.settingsDocumentDirectory)
-                          handleChange('settingsDocumentDirectory', value);
-                      }}
+                      onBlur={(event) => changeSettingsDirectory(event.currentTarget.value.trim())}
                       suffix={
                         <Tooltip title={t('settings.editor.chooseFolder')} placement="top">
                           <Button

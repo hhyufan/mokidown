@@ -13,6 +13,7 @@ function sanitizeMinimap(minimap) {
   return { enabled: !!minimap?.enabled };
 }
 
+/** 采集可迁移的设置项，默认排除设备专属配置。配置文件目录和图床规则由各自的文件单独管理。 */
 export function getLocalSettingsSnapshot({ includeDeviceLocal = false } = {}) {
   const config = useConfigStore.getState();
   const theme = useThemeStore.getState();
@@ -167,6 +168,9 @@ export function applySettingsSnapshot(snapshot = {}, { includeDeviceLocal = true
           : (useConfigStore.getState().htmlPreviewPort ?? 0),
       ...(includeDeviceLocal
         ? {
+            ...(typeof snapshot.restoreLastSession === 'boolean'
+              ? { restoreLastSession: snapshot.restoreLastSession }
+              : {}),
             ...(typeof snapshot.startupAnimation === 'boolean'
               ? { startupAnimation: snapshot.startupAnimation }
               : {}),
