@@ -8,6 +8,7 @@ import { saveImageBlob } from '@utils/imageExport';
 import { captureMermaidImage, mermaidPng, mermaidPreviewAt } from '@utils/mermaidImage';
 import MarkdownImageActions from './MarkdownImageActions';
 
+/** 从点击目标识别图表区域。 */
 function diagramTarget(event) {
   if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return null;
   if (event.target.closest?.('a, button, input, textarea, select')) return null;
@@ -19,11 +20,13 @@ function diagramTarget(event) {
   return block;
 }
 
+/** 组合矢量复制和导出操作。 */
 function MermaidActions({ diagram, onOpenTab }) {
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
   const notify = useNotificationStore.getState().notify;
 
+  /** 将图表按指定格式另存。 */
   async function save(format) {
     if (saving) return;
     setSaving(true);
@@ -63,6 +66,7 @@ export default function MermaidImagePreview({ rootRef, boundsRef = rootRef, open
     if (!root) return undefined;
     let pan = null;
     let dragged = false;
+    /** 记录图表拖动起点。 */
     function start(event) {
       if (!event.isPrimary || event.button !== 0) return;
       dragged = false;
@@ -75,6 +79,7 @@ export default function MermaidImagePreview({ rootRef, boundsRef = rootRef, open
         id: event.pointerId, block, x: event.clientX, y: event.clientY, left: block.scrollLeft,
       };
     }
+    /** 拖动图表时同步水平位移。 */
     function move(event) {
       if (event.pointerId !== pan?.id) return;
       const dx = event.clientX - pan.x;
@@ -85,11 +90,13 @@ export default function MermaidImagePreview({ rootRef, boundsRef = rootRef, open
       }
       if (pan.block.hasAttribute('data-panning')) pan.block.scrollLeft = pan.left - dx;
     }
+    /** 区分拖动结束与单击预览。 */
     function finish(event) {
       if (event.pointerId !== pan?.id) return;
       delete pan.block.dataset.panning;
       pan = null;
     }
+    /** 打开共享图片预览器。 */
     function open(event) {
       if (event.defaultPrevented) return;
       if (event.type === 'keydown') {
@@ -125,6 +132,7 @@ export default function MermaidImagePreview({ rootRef, boundsRef = rootRef, open
   }, [rootRef, t]);
 
   if (!diagram) return null;
+  /** 用独立标签打开图表。 */
   function openTab() {
     openImageTab(diagram.src, 'mermaid.svg');
     setDiagram(null);
@@ -138,6 +146,7 @@ export default function MermaidImagePreview({ rootRef, boundsRef = rootRef, open
       preview={{
         visible: true,
         boundsRef,
+        /** 随预览显隐更新会话。 */
         onVisibleChange: (open) => { if (!open) setDiagram(null); },
         toolbarExtra: <MermaidActions diagram={diagram} onOpenTab={openImageTab && openTab} />,
       }}

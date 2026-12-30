@@ -2,6 +2,7 @@ import { memo, useId } from 'react';
 import { pathOf, filled } from './paths';
 import { fontStack, lineHeight } from './paint';
 
+/** 将单条标注绘制为矢量元素。 */
 const Mark = memo(function Mark({ mark, index }) {
   const id = useId();
   const { tool, a, color, size, bold, backdrop, region } = mark;

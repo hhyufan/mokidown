@@ -2,8 +2,16 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { enhanceCodeBlocks } from './milkdownReadOnlyCodeBlocks';
 import { getLangDisplay } from '@utils/codeLanguageLabel';
 
-vi.mock('./MermaidRenderer', () => ({ default: () => null }));
-vi.mock('@/i18n', () => ({ default: { t: (key) => key } }));
+vi.mock('./MermaidRenderer', () => ({
+  /** 在用例中省略 MermaidRenderer 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
+vi.mock('@/i18n', () => ({
+  default: {
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  },
+}));
 afterEach(() => vi.restoreAllMocks());
 
 it('代码标签在两种预览共用相同显示名称，不将对象属性当作语言', () => {

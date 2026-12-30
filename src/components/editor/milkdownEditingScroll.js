@@ -11,13 +11,16 @@ const wheelScrolledPanes = new WeakSet();
 const codeScrollFrames = new WeakMap();
 
 const codeEdit = StateField.define({
+  /** 创建初始编辑状态。 */
   create: () => false,
+  /** 按正文变化更新编辑标志。 */
   update(editing, transaction) {
     if (transaction.docChanged) return true;
     return transaction.selection ? false : editing;
   },
 });
 
+/** 滚动到可见的插入位置。 */
 function revealCaret(pane, caret, downOnly = false) {
   const paneHeight = pane.clientHeight;
   if (!caret || !paneHeight) return;
@@ -71,6 +74,7 @@ export const milkdownCodeEditingScroll = [
   }),
 ];
 
+/** 测量光标矩形。 */
 function caretRect(view, active) {
   const cmRoot = active.closest('.cm-editor');
   const cm = cmRoot && view.dom.contains(cmRoot) && CodeMirrorView.findFromDOM(cmRoot);
@@ -86,7 +90,9 @@ export const milkdownEditingScroll = $prose(
     new Plugin({
       key: scrollKey,
       state: {
+        /** 初始化滚动跟随状态。 */
         init: () => false,
+        /** 从事务推断滚动需求。 */
         apply(tr, previous) {
           const appendedTo = tr.getMeta('appendedTransaction');
           const root = appendedTo ?? tr;
@@ -100,12 +106,14 @@ export const milkdownEditingScroll = $prose(
         },
       },
       props: {
+        /** 接管默认选区滚动。 */
         handleScrollToSelection(view) {
           return (
             scrollKey.getState(view.state) && Boolean(view.dom.closest(stablePaneSelector))
           );
         },
       },
+      /** 安装视口跟随逻辑。 */
       view(view) {
         const pane = view.dom.closest(stablePaneSelector);
         if (!pane) return {};
@@ -115,11 +123,13 @@ export const milkdownEditingScroll = $prose(
         let frame = 0;
         let followCaret = false;
 
+        /** 撤销待执行的滚动。 */
         const clear = () => {
           pending = null;
           nativeTop = null;
           followCaret = false;
         };
+        /** 在下一帧跟随光标。 */
         const scheduleFollow = () => {
           if (frame) return;
           frame = win.requestAnimationFrame(() => {
@@ -135,10 +145,12 @@ export const milkdownEditingScroll = $prose(
             followCaret = false;
           });
         };
+        /** 手动滚动时暂停跟随。 */
         const onWheel = () => {
           wheelScrolledPanes.add(pane);
           clear();
         };
+        /** 输入前记录光标状态。 */
         const beforeInput = (event) => {
           const active = pane.ownerDocument.activeElement;
           if (event.defaultPrevented || (active !== view.dom && !active?.closest('.cm-editor')))
@@ -147,6 +159,7 @@ export const milkdownEditingScroll = $prose(
           followCaret = true;
           scheduleFollow();
         };
+        /** 尺寸变化后重新保证光标可见。 */
         const onResize = () => {
           if (followCaret || !pending || !view.state.selection.eq(pending.selection)) return;
           const active = pane.ownerDocument.activeElement;
@@ -158,6 +171,7 @@ export const milkdownEditingScroll = $prose(
           pending.top = pane.scrollTop;
         };
         const resize = win.ResizeObserver ? new win.ResizeObserver(onResize) : null;
+        /** 释放已滚出视口的光标约束。 */
         const releaseOffscreenCaret = () => {
           if (followCaret || view.composing) return;
           const active = pane.ownerDocument.activeElement;
@@ -183,6 +197,7 @@ export const milkdownEditingScroll = $prose(
         pane.addEventListener('scroll', releaseOffscreenCaret);
 
         return {
+          /** 根据选区和正文变化调整视口。 */
           update(next, previous) {
             const { doc, selection } = next.state;
             if (doc === previous.doc) {
@@ -198,6 +213,7 @@ export const milkdownEditingScroll = $prose(
               followCaret = false;
             }
           },
+          /** 取消滚动任务并移除监听。 */
           destroy() {
             resize?.disconnect();
             if (frame) win.cancelAnimationFrame(frame);

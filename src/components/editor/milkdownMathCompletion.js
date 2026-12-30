@@ -24,6 +24,7 @@ const sourceTypeNames = new Set(['math_source_block']);
 // 行内公式的 LaTeX 只占段落里一小段，先量出这一段的起点。
 // mark 正文要光标严格落在里面才算数：mark 是 inclusive:false，贴在左右边界打字
 // 落在公式外面，那时候补进去的宏会掉进正文，还会把定界符吃掉。
+/** 定位当前行内公式的开头。 */
 function inlineMathStart($caret, type) {
   if (!type || !$caret.textOffset) return null;
   const { parent } = $caret;
@@ -44,6 +45,7 @@ const letterPattern = /\p{L}/u;
 // 补 `\pi` 那种情形，退回光标左边那截，插入照常带分隔空格。
 // 两个方向都只在这一段连续的字母里走，反斜杠之外的边界（空格、`$`、图片这类非文字节点）
 // 天然把范围挡住，补全不会把公式外面的字一起吞进来。
+/** 识别光标前的宏命令。 */
 function macroToken($caret) {
   const before = $caret.nodeBefore?.text;
   if (!before) return null;
@@ -62,6 +64,7 @@ function macroToken($caret) {
 
 // 光标落在 mark 正文里，或者落在还没折的那对 `$` 里，才算在写 LaTeX；区间本身由
 // macroToken 按控制序列量。还没折的草稿与预览共用 mathDraftAt，两边不会各说各话。
+/** 计算插入点对应的补全候选。 */
 function completionAt(view) {
   const { state } = view;
   const { $from, empty } = state.selection;
@@ -75,6 +78,7 @@ function completionAt(view) {
     : null);
 }
 
+/** 替换宏前缀并定位占位符。 */
 function insertSnippet(view, snippet) {
   const { state } = view;
   const completion = completionAt(view);
@@ -93,12 +97,14 @@ function insertSnippet(view, snippet) {
 
 export const milkdownMathCompletion = $prose(() => new Plugin({
   key: completionKey,
+  /** 绑定公式补全视图。 */
   view(editorView) {
     let previous = '';
     // Escape 关掉的那次记住控制序列起点：同一段还没写完时继续打字不该再把列表弹回来，
     // 删干净之后（不再命中）才重新武装。
     let dismissed = null;
     return {
+      /** 随选区刷新候选项。 */
       update(view) {
         // 列表只认光标底下有没有半个控制序列，不看公式是怎么展开的：点开、双击、贴边退格
         // 哪一种都算在写这条式子。
@@ -111,6 +117,7 @@ export const milkdownMathCompletion = $prose(() => new Plugin({
         if (hit && dismissed !== hit.from) {
           // 只看当下的控制序列，不比文档身份：插件的 key 只跟着 from+query 走，
           // 补全之后常有别的事务改动文档，比身份会让点击悄悄失效。
+          /** 读取当前补全上下文。 */
           const current = () => {
             if (view.isDestroyed) return null;
             const next = completionAt(view);
@@ -119,8 +126,10 @@ export const milkdownMathCompletion = $prose(() => new Plugin({
           detail = {
             query: hit.query,
             // React 可能仍在显示上一次输入的列表。键盘事件只归当前控制序列处理。
+            /** 检查补全请求是否过期。 */
             isCurrent: () => Boolean(current()),
             // x 是控制序列片段的起点，列表就跟在它下面；y 是光标所在行的下沿。
+            /** 测量补全面板锚点。 */
             getAnchor: () => {
               const now = current();
               if (!now) return null;
@@ -129,7 +138,9 @@ export const milkdownMathCompletion = $prose(() => new Plugin({
               if (pane && (bottom <= pane.top || top >= pane.bottom)) return null;
               return { x: left, y: bottom };
             },
+            /** 应用选中的公式片段。 */
             select: (snippet) => { if (current()) insertSnippet(view, snippet); },
+            /** 撤下候选面板。 */
             dismiss: () => { dismissed = hit.from; },
           };
         } else if (!hit) {

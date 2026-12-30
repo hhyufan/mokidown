@@ -23,6 +23,7 @@ const CSP = [
 
 const BRIDGE_SCRIPT = `<script>(function(){const l=new Set();window.addEventListener('message',function(e){if(e.source!==parent||!e.data||typeof e.data!=='object')return;if(e.data.type==='mokidown:view-theme')document.documentElement.dataset.theme=e.data.theme||'light';if(e.data.type==='mokidown:view-init'&&e.data.theme)document.documentElement.dataset.theme=e.data.theme;l.forEach(function(fn){try{fn(e.data)}catch(err){console.error(err)}});});window.mokidownView={postMessage:function(payload){parent.postMessage({type:'mokidown:view-message',payload:payload},'*');},onMessage:function(fn){l.add(fn);return function(){l.delete(fn);};}};var notify=function(){parent.postMessage({type:'mokidown:view-ready'},'*');};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',notify,{once:true});else notify();})();</script>`;
 
+/** 构造发往插件的文档快照。 */
 function buildViewDocument(html, theme) {
   const source = String(html || '');
   const meta = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}">`;
@@ -36,6 +37,7 @@ function buildViewDocument(html, theme) {
   return `<!doctype html><html data-theme="${theme}"><head>${injection}</head><body>${source}</body></html>`;
 }
 
+/** 承载插件声明的原生界面。 */
 function NativeUiCustomEditor({ tab, customEditor, className = '', onReady, previewBoundsRef }) {
   const rootRef = useRef(null);
   const viewModel = usePluginContributions(
@@ -60,6 +62,7 @@ function NativeUiCustomEditor({ tab, customEditor, className = '', onReady, prev
     });
   }, [content, customEditor.id, customEditor.pluginId, tab.id]);
 
+  /** 转发组件触发的操作。 */
   const handleAction = useCallback(
     (action) => {
       sendToPlugin(customEditor.pluginId, {
@@ -93,6 +96,7 @@ function NativeUiCustomEditor({ tab, customEditor, className = '', onReady, prev
   );
 }
 
+/** 隔离并显示插件网页编辑器。 */
 function HtmlFrameCustomEditor({ tab, customEditor, className = '', onReady }) {
   const frameRef = useRef(null);
   const readyRef = useRef(false);
@@ -123,11 +127,13 @@ function HtmlFrameCustomEditor({ tab, customEditor, className = '', onReady }) {
       pluginId: customEditor.pluginId,
       viewId: customEditor.id,
       documentId: tab.id,
+      /** 向插件框架发送消息。 */
       postMessage: (payload) => {
         if (!readyRef.current) return;
         frameRef.current?.contentWindow?.postMessage({ type: 'mokidown:view-message', payload }, '*');
       },
     });
+    /** 接收并验证插件框架消息。 */
     const onMessage = async (event) => {
       const win = frameRef.current?.contentWindow;
       if (!win || event.source !== win) return;

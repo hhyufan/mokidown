@@ -13,6 +13,7 @@ function trail(points) {
   return d + 'L' + points.at(-1).x + ' ' + points.at(-1).y;
 }
 
+/** 构造箭身和箭头的矢量路径。 */
 function arrow({ a, b, double, width }) {
   const length = Math.hypot(b.x - a.x, b.y - a.y);
   if (!length) return '';

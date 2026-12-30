@@ -30,11 +30,13 @@ export function persistentMilkdownDocument(state) {
   return tr.doc;
 }
 
+/** 撤销未实际使用的临时段落。 */
 function cancelUnusedParagraphs(view) {
   if (!view.editable || view.composing || !temporaryParagraphsKey.getState(view.state)?.length) return;
   view.dispatch(view.state.tr.setMeta(temporaryParagraphsKey, { clear: true }).setMeta('addToHistory', false));
 }
 
+/** 定位光标所在块。 */
 function enclosingBlock($pos) {
   for (let depth = $pos.depth; depth > 0; depth--) {
     const node = $pos.node(depth);
@@ -72,22 +74,28 @@ export function moveOutsideBlock(view, block, direction) {
 
 const nativePointer = Symbol('nativePointer');
 
+/** 检查空白段落。 */
 function isBlankParagraph(node) {
   return node?.type.name === 'paragraph' && !node.content.size;
 }
 
+/** 判断块内是否仍可输入。 */
 function hasEditableChildren({ node, dom }) {
   return node.childCount && !node.isTextblock && !node.isAtom && !node.type.spec.isolating
     && dom.dataset.mdCollapsed !== 'true';
 }
 
+/** 查找点击位置对应的空白插入点。 */
 function blankCaretAtPoint(view, target, clientX, clientY) {
   const { doc, schema } = view.state;
   const rtl = view.dom.ownerDocument.defaultView.getComputedStyle(view.dom).direction === 'rtl';
   const x = rtl ? -clientX : clientX;
+  /** 取得行内内容起点。 */
   const inlineStart = (rect) => rtl ? -rect.right : rect.left;
+  /** 取得行内内容终点。 */
   const inlineEnd = (rect) => rtl ? -rect.left : rect.right;
 
+  /** 沿目标方向寻找可编辑位置。 */
   function seek(parent, start, outerIndent) {
     let preceding;
     let before;
@@ -195,6 +203,7 @@ export function handleMilkdownBlankPointerDown(view, event) {
   event.preventDefault(); event.stopPropagation(); return true;
 }
 
+/** 降低当前列表项缩进。 */
 function outdentListLine(view) {
   const { state } = view;
   const { $from, empty } = state.selection;
@@ -225,6 +234,7 @@ function outdentListLine(view) {
   return true;
 }
 
+/** 移除光标附近的分隔线。 */
 function removeHorizontalRule(view, backward) {
   const { state } = view;
   const { selection } = state;
@@ -248,6 +258,7 @@ function removeHorizontalRule(view, backward) {
   return true;
 }
 
+/** 将光标移出当前列表。 */
 function movePastList(view, key) {
   const { doc, selection } = view.state;
   const { $from } = selection;
@@ -428,7 +439,9 @@ export function handleMilkdownBlockKeyDown(view, event) {
 export const createMilkdownEditingFlowPlugin = () => new Plugin({
   key: temporaryParagraphsKey,
   state: {
+    /** 建立空白编辑状态。 */
     init: () => [],
+    /** 按事务更新临时段落位置。 */
     apply(tr, positions) {
       const next = [];
       for (const pos of positions) {
@@ -442,6 +455,7 @@ export const createMilkdownEditingFlowPlugin = () => new Plugin({
       return [...new Set(next)];
     },
   },
+  /** 编辑完成后清理占位内容。 */
   appendTransaction(transactions, _previous, state) {
     const positions = temporaryParagraphsKey.getState(state) || [];
     const clear = transactions.some((tr) => tr.getMeta(temporaryParagraphsKey)?.clear);
@@ -456,15 +470,18 @@ export const createMilkdownEditingFlowPlugin = () => new Plugin({
     for (const pos of unused.sort((a, b) => b - a)) tr.delete(pos, pos + state.doc.nodeAt(pos).nodeSize);
     return tr;
   },
+  /** 监听临时段落的交互。 */
   view(view) {
     let disposed = false;
     const document = view.dom.ownerDocument;
+    /** 按指针位置准备空白插入点。 */
     const pointerdown = (event) => {
       if (event.button !== 0 || event.isPrimary === false || view.composing) return;
       const positions = temporaryParagraphsKey.getState(view.state) || [];
       const within = positions.some((pos) => view.nodeDOM(pos)?.contains(event.target));
       if (!within) cancelUnusedParagraphs(view);
     };
+    /** 移出焦点时清理临时段落。 */
     const focusout = () => queueMicrotask(() => {
       if (disposed) return;
       const active = document.activeElement;
@@ -474,13 +491,17 @@ export const createMilkdownEditingFlowPlugin = () => new Plugin({
     });
     document.addEventListener('pointerdown', pointerdown, true);
     view.dom.addEventListener('focusout', focusout);
-    return { destroy() {
-      disposed = true;
-      document.removeEventListener('pointerdown', pointerdown, true);
-      view.dom.removeEventListener('focusout', focusout);
-    } };
+    return {
+      /** 解除编辑流程监听。 */
+      destroy() {
+        disposed = true;
+        document.removeEventListener('pointerdown', pointerdown, true);
+        view.dom.removeEventListener('focusout', focusout);
+      },
+    };
   },
   props: {
+    /** 将空白区域点击转成可输入位置。 */
     handleClick(view, _pos, event) {
       if (!view.editable || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return false;
       const target = event.target instanceof Element ? event.target : null;

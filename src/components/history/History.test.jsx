@@ -20,12 +20,22 @@ const mock = vi.hoisted(() => ({
   splitOffset: 400,
   selection: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 2 },
 }));
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({ saveTab: mock.saveTab }) }));
-vi.mock('./MarkdownComparisonEditor', () => ({ default: () => null }));
-vi.mock('@components/editor/monacoBase64Folds', () => ({ bindMonacoBase64Folds: () => () => {} }));
+vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
+  useFileManager: () => ({ saveTab: mock.saveTab }),
+}));
+vi.mock('./MarkdownComparisonEditor', () => ({
+  /** 在用例中省略 MarkdownComparisonEditor 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
+vi.mock('@components/editor/monacoBase64Folds', () => ({
+  /** 模拟对比编辑器的图片折叠绑定。 */
+  bindMonacoBase64Folds: () => () => {},
+}));
 vi.mock('./useMarkdownHistoryComparison', async () => {
   const { createMarkdownHistoryComparison } = await import('./markdownHistoryComparison');
   return {
+    /** 为测试提供 Markdown 历史比较状态和操作。 */
     useMarkdownHistoryComparison: (original, modified, enabled) => {
       if (!enabled || original === modified) return null;
       return {
@@ -42,7 +52,9 @@ vi.mock('@utils/tauriApi', () => ({
   onHistoryChanged: vi.fn(async () => () => {}),
 }));
 vi.mock('react-i18next', () => ({
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
   useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
     t: (key, params) =>
       ({
         'history.title': '本地历史',
@@ -60,40 +72,57 @@ vi.mock('react-i18next', () => ({
   }),
   // @/i18n 初始化时要用它。缺了它，只要有依赖链把 @/i18n 拉进来
   // （测试 → useEditorStore → untitledFileName → @/i18n）就会整体报错。
-  initReactI18next: { type: '3rdParty', init: () => {} },
+  initReactI18next: {
+    type: '3rdParty',
+    /** 为测试中的国际化初始化保留兼容入口。 */
+    init: () => {},
+  },
 }));
 vi.mock('monaco-editor', () => ({
   editor: {
+    /** 创建可驱动左右编辑器事件的对比实例。 */
     createDiffEditor: (...args) => mock.createDiff(...args),
+    /** 构造用于差异计算的内存文本模型。 */
     createModel: (initial) => {
       let value = initial,
         version = 1;
       const listeners = new Set();
       const model = {
+        /** 读取模拟文本模型当前持有的内容。 */
         getValue: () => value,
+        /** 返回当前测试模型版本，供编辑缓存判断是否失效。 */
         getVersionId: () => version,
+        /** 返回测试模型全部正文对应的范围。 */
         getFullModelRange: () => ({}),
+        /** 用新正文替换测试模型的内容。 */
         setValue: (next) => {
           value = next;
           version++;
           listeners.forEach((fn) => fn());
           mock.diff?.updated();
         },
+        /** 模拟模型正文变化的事件订阅。 */
         onDidChangeContent: (fn) => {
           listeners.add(fn);
-          return { dispose: () => listeners.delete(fn) };
+          return {
+            /** 模拟资源释放，允许被测对象执行卸载流程。 */
+            dispose: () => listeners.delete(fn) };
         },
         dispose: vi.fn(),
       };
       mock.models.push(model);
       return model;
     },
+    /** 记录对比编辑器使用的主题。 */
     setTheme() {},
+    /** 模拟更新对比模型的语法语言。 */
     setModelLanguage() {},
   },
 }));
 vi.mock('@utils/monacoShiki', () => ({
+  /** 跳过真实语法资源下载，模拟着色器初始化完成。 */
   initMonacoShiki: () => mock.init(),
+  /** 为测试编辑器提供稳定的 Monaco 主题名。 */
   getMonacoThemeName: () => 'one-light',
 }));
 
@@ -118,34 +147,65 @@ beforeEach(() => {
     const updates = new Set();
     const layouts = new Set();
     const cursors = new Map();
+    /** 生成可控制布局与选区的单侧编辑器。 */
     const editor = (side) => ({
+      /** 允许测试驱动编辑器布局变化的订阅。 */
       onDidLayoutChange: (fn) => {
         layouts.add(fn);
-        return { dispose: () => layouts.delete(fn) };
+        return {
+          /** 模拟资源释放，允许被测对象执行卸载流程。 */
+          dispose: () => layouts.delete(fn),
+        };
       },
-      getContainerDomNode: () => ({ getBoundingClientRect: () => ({ left: mock.splitOffset }) }),
-      onDidFocusEditorText: () => ({ dispose() {} }),
+      /** 返回对比区域的模拟容器。 */
+      getContainerDomNode: () => ({
+        /** 为布局计算提供不依赖浏览器排版的元素边界。 */
+        getBoundingClientRect: () => ({ left: mock.splitOffset }),
+      }),
+      /** 订阅对比侧获得输入焦点的事件。 */
+      onDidFocusEditorText: () => ({
+        /** 模拟资源释放，允许被测对象执行卸载流程。 */
+        dispose() {},
+      }),
+      /** 取出模拟编辑器当前选区供操作或断言使用。 */
       getSelection: () => mock.selection,
+      /** 注册光标选区变化的监听器。 */
       onDidChangeCursorSelection: (fn) => {
         cursors.set(side, fn);
-        return { dispose: () => cursors.delete(side) };
+        return {
+          /** 模拟资源释放，允许被测对象执行卸载流程。 */
+          dispose: () => cursors.delete(side),
+        };
       },
       pushUndoStop: vi.fn(),
+      /** 模拟将差异回退操作应用于正文。 */
       executeEdits: (_source, edits) => mock.models[side].setValue(edits[0].text),
     });
     const diff = {
+      /** 等待对比模型报告差异计算完成。 */
       waitForDiff: () => Promise.resolve(),
+      /** 访问代表旧版本的编辑器。 */
       getOriginalEditor: () => editor(0),
+      /** 访问代表新版本的编辑器。 */
       getModifiedEditor: () => editor(1),
+      /** 注册差异刷新后的界面更新回调。 */
       onDidUpdateDiff: (fn) => {
         updates.add(fn);
-        return { dispose: () => updates.delete(fn) };
+        return {
+          /** 模拟资源释放，允许被测对象执行卸载流程。 */
+          dispose: () => updates.delete(fn) };
       },
+      /** 提供用例预设的行级变更范围。 */
       getLineChanges: () => mock.changes,
+      /** 手动通知差异计算完成。 */
       updated: () => queueMicrotask(() => updates.forEach((fn) => fn())),
+      /** 触发编辑器尺寸改变后的回调。 */
       layoutUpdated: () => layouts.forEach((fn) => fn()),
+      /** 通知视图当前选区已发生变化。 */
       selectionUpdated: () => cursors.get(1)?.(),
+      /** 替换对比中使用的两侧模型。 */
       setModel: () => diff.updated(),
+      /** 记录对比编辑器接收的布局选项。 */
       updateOptions() {},
       dispose: vi.fn(),
     };

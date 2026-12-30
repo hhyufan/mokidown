@@ -61,6 +61,7 @@ export function ImagePreviewSplitButton({ label, options, value, onChange, onCli
   const trigger = useRef(null);
   const id = useId();
   const current = options.find((option) => option.key === value);
+  /** 收起复制菜单并恢复触发器焦点。 */
   function closeMenu() {
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
@@ -104,6 +105,7 @@ export function ImagePreviewSplitButton({ label, options, value, onChange, onCli
               </>
             ),
             label: option.label,
+            /** 用空格确认选项或按 Tab 退出。 */
             onKeyDown: (event) => {
               if (event.key === 'Tab') {
                 event.stopPropagation();
@@ -114,6 +116,7 @@ export function ImagePreviewSplitButton({ label, options, value, onChange, onCli
               }
             },
           })),
+          /** 切换当前复制格式并避免重复触发。 */
           onClick: ({ key, domEvent }) => {
             // 将焦点还给触发器之前，先阻止 Enter 再次激活它。
             if (domEvent.type === 'keydown') {
@@ -177,6 +180,7 @@ function ViewerCanvas({ item, options, current, count, onChange, onClose, groupe
   const disabledTools = loading || error || writing || options.originalPending;
   const canSave = original && !disabledTools && hasImageOrientationChange(transform);
 
+  /** 将旋转翻转结果写入图片。 */
   async function saveOrientation() {
     if (!canSave) return;
     const currentImage = image.current;
@@ -239,7 +243,9 @@ function ViewerCanvas({ item, options, current, count, onChange, onClose, groupe
         return;
       }
       const command = {
+        /** 切换到上一张图。 */
         ArrowLeft: () => navigate(current - 1),
+        /** 切换到下一张图。 */
         ArrowRight: () => navigate(current + 1),
         '+': actions.onZoomIn,
         '=': actions.onZoomIn,
@@ -423,6 +429,7 @@ export default function ImageViewer({ item, current = 0, options, onClose, ...pr
   const parentBounds = useContext(ImagePreviewBounds);
   const boundsRef = options.boundsRef ?? parentBounds;
   const [host, setHost] = useState(null);
+  /** 退出预览并释放交互状态。 */
   const close = () => {
     options.onTransform?.({ transform: initialTransform, action: 'close' });
     onClose();

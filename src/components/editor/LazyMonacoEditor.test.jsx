@@ -9,6 +9,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 it('keeps the editor and keyboard focus when a pending preload becomes a warm load', async () => {
   vi.stubGlobal('React', React);
+  /** 以轻量编辑器替身验证异步加载后的属性转发。 */
   const Editor = React.forwardRef((_props, ref) => React.createElement('textarea', { ref, 'data-testid': 'editor' }));
   boot.preloadMonacoEditor.mockResolvedValue({ default: Editor });
   const result = render(React.createElement(LazyMonacoEditor));

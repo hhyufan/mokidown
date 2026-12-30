@@ -9,6 +9,7 @@ export function mountHistorySourceArrows(container, modifiedEditor) {
   let arrows = [];
   let frame = 0;
 
+  /** 按差异位置重排恢复箭头。 */
   const layout = () => {
     frame = 0;
     const host = container.getBoundingClientRect();
@@ -30,6 +31,7 @@ export function mountHistorySourceArrows(container, modifiedEditor) {
       button.hidden = !pane.width || top + arrowSize <= 0 || top >= host.height;
     }
   };
+  /** 将重排合并到下一帧。 */
   const schedule = () => {
     if (!frame) frame = requestAnimationFrame(layout);
   };
@@ -40,6 +42,7 @@ export function mountHistorySourceArrows(container, modifiedEditor) {
   ];
 
   return {
+    /** 用最新编辑范围刷新箭头。 */
     update(entries) {
       arrows = entries.map((entry) => {
         const button = layer.ownerDocument.createElement('button');
@@ -59,6 +62,7 @@ export function mountHistorySourceArrows(container, modifiedEditor) {
       layer.replaceChildren(...arrows.map(({ button }) => button));
       schedule();
     },
+    /** 移除控件和监听。 */
     dispose() {
       if (frame) cancelAnimationFrame(frame);
       listeners.forEach((listener) => listener.dispose());

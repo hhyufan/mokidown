@@ -6,18 +6,23 @@ import { comparisonLineReaders } from '../history/comparisonLineReaders';
 
 export const comparisonLayoutKey = new PluginKey('moki-comparison-layout');
 
+/** 判断对比段落是否为空。 */
 const isBlankParagraph = (node) => node.type.name === 'paragraph' && !node.content.size;
 const listTypes = new Set(['bullet_list', 'ordered_list']);
 const setCodeChanges = StateEffect.define();
 const codeChanges = StateField.define({
+  /** 创建代码差异装饰集合。 */
   create: () => CodeMirrorDecoration.none,
+  /** 按事务效果替换差异装饰。 */
   update(decorations, tr) {
     const effect = tr.effects.find((effect) => effect.is(setCodeChanges));
     return effect ? effect.value : decorations.map(tr.changes);
   },
+  /** 向代码视图提供差异标记。 */
   provide: (field) => CodeMirrorView.decorations.from(field),
 });
 
+/** 逐块访问对比文档。 */
 function visitBlocks(doc, layout, visit) {
   let index = 0;
   let nextBlank = 1;
@@ -40,6 +45,7 @@ function visitBlocks(doc, layout, visit) {
   return matches && index === layout.blocks.length;
 }
 
+/** 遍历渲染后的行内范围。 */
 function visitRenderedSpans(node, pos, spans, visit) {
   const candidates = [{ node, pos }];
   node.descendants((child, offset) => {
@@ -56,6 +62,7 @@ function visitRenderedSpans(node, pos, spans, visit) {
   }
 }
 
+/** 取得渲染文本的分段信息。 */
 function renderedFragments({ node, pos }, span) {
   if (!node.inlineContent || node.isAtom || !span.fragments.length) return [];
   const segments = [];
@@ -78,6 +85,7 @@ function renderedFragments({ node, pos }, span) {
   });
 }
 
+/** 在变更范围内添加差异装饰。 */
 function addChangeDecorations(entry, span, layout, decorations) {
   if (!span.fragments?.length) return;
   if (!layout.changes?.slice(span.start, span.end + 1).some(Boolean)) return;
@@ -96,6 +104,7 @@ function addChangeDecorations(entry, span, layout, decorations) {
   }
 }
 
+/** 标出任务勾选状态变化。 */
 function addTaskChanges(node, position, markers, layout, decorations) {
   if (!markers.length) return;
   const tone = layout.side === 'original' ? 'removed' : 'added';
@@ -111,22 +120,26 @@ function addTaskChanges(node, position, markers, layout, decorations) {
   });
 }
 
+/** 测量对比内容渲染边界。 */
 function renderedBounds(view, element, start, end) {
   const first = view.coordsAtPos(start, 1);
   const last = view.coordsAtPos(end, -1);
   const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
   const top = Math.min(first.top, last.top);
   const bottom = Math.max(first.bottom, last.bottom);
+  /** 计算补足目标行高所需的留白。 */
   const extra = (rect) => Math.max(0, (lineHeight || 0) - (rect.bottom - rect.top)) / 2;
   return { top: top - extra(first), bottom: bottom + extra(last) };
 }
 
+/** 查找块内代码编辑实例。 */
 function readCodeEditor(view, pos) {
   const dom = view.nodeDOM(pos);
   const root = dom?.matches?.('.cm-editor') ? dom : dom?.querySelector?.('.cm-editor');
   return root && CodeMirrorView.findFromDOM(root);
 }
 
+/** 同步嵌套编辑器中的差异标记。 */
 function syncCodeChanges(cm, span, layout) {
   const ranges = [];
   const tone = layout.side === 'original' ? 'removed' : 'added';
@@ -171,6 +184,7 @@ export function bindComparisonLineReader(view, getLayout) {
       lines.clear();
       codeEditors.length = 0;
       visitBlocks(lastDoc, layout, (node, pos, start, end, spans = []) => {
+        /** 添加一项对比布局记录。 */
         const add = (number, read) => {
           if (!lines.has(number)) lines.set(number, read);
         };
@@ -253,6 +267,7 @@ export function comparisonDecorations(doc, layout) {
   const changes = [];
   const positions = new Map();
   const syncPositions = new Map();
+  /** 保存同步定位信息。 */
   const rememberSync = (line, position) => {
     const point = layout.syncByLine?.get(line);
     if (point && !syncPositions.has(point)) syncPositions.set(point, position);

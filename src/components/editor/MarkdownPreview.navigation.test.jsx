@@ -6,9 +6,18 @@ import useProblemsStore from '@store/useProblemsStore';
 import MarkdownPreview from './MarkdownPreview';
 
 const actions = vi.hoisted(() => ({ openFileFromPath: vi.fn() }));
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => actions }));
-vi.mock('./MarkdownCodePre', () => ({ default: () => null }));
-vi.mock('./MermaidRenderer', () => ({ default: () => null }));
+vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
+  useFileManager: () => actions,
+}));
+vi.mock('./MarkdownCodePre', () => ({
+  /** 在用例中省略 MarkdownCodePre 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
+vi.mock('./MermaidRenderer', () => ({
+  /** 在用例中省略 MermaidRenderer 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 
 const original = useEditorStore.getState();
 const source = {

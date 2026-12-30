@@ -16,6 +16,7 @@ export function milkdownSharedHistory(tabId, isCurrent) {
     let group;
     let atInitialState = true;
     return new Plugin({
+      /** 将编辑事务合并到共享历史。 */
       appendTransaction(transactions, previous, next) {
         if (!isCurrent() || next.doc === previous.doc) return null;
         const depth = undoDepth(next);

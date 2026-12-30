@@ -321,6 +321,7 @@ const markdownHtmlPlugin = $remark('mokiMarkdownHtml', () => remarkMarkdownHtml,
 
 const footnoteReferenceLink = footnoteReferenceSchema.extendSchema((base) => (ctx) => ({
   ...base(ctx),
+  /** 输出脚注的上标引用。 */
   toDOM: (node) => [
     'sup',
     { 'data-type': 'footnote_reference', 'data-label': node.attrs.label },
@@ -330,6 +331,7 @@ const footnoteReferenceLink = footnoteReferenceSchema.extendSchema((base) => (ct
 
 const footnoteDefinitionWithBackref = footnoteDefinitionSchema.extendSchema((base) => (ctx) => ({
   ...base(ctx),
+  /** 将脚注定义渲染为描述列表。 */
   toDOM: (node) => [
     'dl',
     { 'data-type': 'footnote_definition', 'data-label': node.attrs.label },
@@ -352,7 +354,9 @@ const footnoteDefinitionWithBackref = footnoteDefinitionSchema.extendSchema((bas
   parseDOM: [
     {
       tag: 'dl[data-type="footnote_definition"]',
+      /** 读取脚注的关联标识。 */
       getAttrs: (dom) => ({ label: dom.dataset.label }),
+      /** 定位脚注正文容器。 */
       contentElement: (dom) => dom.querySelector('dd > div') || dom.querySelector('dd'),
     },
   ],
@@ -378,9 +382,11 @@ const mathBlockSchema = $nodeSchema(mathBlockType, () => ({
     {
       tag: `div[data-type="${mathBlockType}"]`,
       preserveWhitespace: 'full',
+      /** 从属性或节点文本中提取公式。 */
       getAttrs: (dom) => ({ value: dom.dataset.value || dom.textContent || '' }),
     },
   ],
+  /** 保存块公式的原始值用于渲染。 */
   toDOM: (node) => [
     'div',
     {
@@ -392,13 +398,17 @@ const mathBlockSchema = $nodeSchema(mathBlockType, () => ({
     node.attrs.value,
   ],
   parseMarkdown: {
+    /** 识别 Markdown 数学块。 */
     match: (node) => node.type === 'math',
+    /** 将公式值写入编辑器节点。 */
     runner: (state, node, type) => {
       state.addNode(type, { value: node.value });
     },
   },
   toMarkdown: {
+    /** 匹配渲染态块公式。 */
     match: (node) => node.type.name === mathBlockType,
+    /** 将公式属性序列化为数学块。 */
     runner: (state, node) => {
       state.addNode('math', undefined, node.attrs.value);
     },
@@ -418,6 +428,7 @@ const mathSourceBlockSchema = $nodeSchema(mathSourceBlockType, () => ({
       preserveWhitespace: 'full',
     },
   ],
+  /** 生成公式源码编辑容器。 */
   toDOM: () => [
     'div',
     {
@@ -428,13 +439,17 @@ const mathSourceBlockSchema = $nodeSchema(mathSourceBlockType, () => ({
     0,
   ],
   toMarkdown: {
+    /** 匹配源码态块公式。 */
     match: (node) => node.type.name === mathSourceBlockType,
+    /** 以当前编辑文本导出公式。 */
     runner: (state, node) => {
       state.addNode('math', undefined, node.textContent);
     },
   },
   parseMarkdown: {
+    /** 禁止直接解析出临时公式源码态。 */
     match: () => false,
+    /** 保留仅供内部切换的解析入口。 */
     runner: () => {},
   },
 }));
@@ -461,6 +476,7 @@ function rawSourceNodeSchema(name, { inline }) {
         preserveWhitespace: inline ? undefined : 'full',
       },
     ],
+    /** 输出原始标记的编辑容器。 */
     toDOM: () => [
       inline ? 'span' : 'div',
       {
@@ -470,13 +486,17 @@ function rawSourceNodeSchema(name, { inline }) {
       0,
     ],
     toMarkdown: {
+      /** 匹配指定类型的源码节点。 */
       match: (node) => node.type.name === name,
+      /** 按原文保留内嵌标记。 */
       runner: (state, node) => {
         state.addNode('html', undefined, node.textContent);
       },
     },
     parseMarkdown: {
+      /** 避免从普通正文创建临时源码节点。 */
       match: () => false,
+      /** 为禁用的解析路径提供空实现。 */
       runner: () => {},
     },
   }));
@@ -592,8 +612,10 @@ function parseTableSource(source, schema, schemaTypes) {
   const rows = lines.slice(2).map(splitTableRow);
   if (!header.length) return null;
 
+  /** 构造可编辑段落。 */
   const makeParagraph = (text) =>
     schema.nodes.paragraph.create(null, text ? schema.text(text) : null);
+  /** 创建表格单元格内容。 */
   const makeCell = (type, text) => type.create(null, makeParagraph(text));
   const headerRow = schemaTypes.tableHeaderRow.create(
     null,
@@ -657,13 +679,18 @@ const mathValueEditPlugin = $prose((ctx) => {
     tableRow: tableRowSchema.type(ctx),
     tableCell: tableCellSchema.type(ctx),
   };
+  /** 识别公式相关节点。 */
   const isMathNode = (node) => node?.type === blockType;
+  /** 判断渲染节点能否转入编辑。 */
   const isEditableRenderedNode = (node) => isMathNode(node) || node?.type === imageType;
+  /** 识别当前可编辑源码节点。 */
   const isSourceNode = (node) =>
     node?.type === blockSourceType || node?.type === imageSourceType || node?.type === tableSourceType;
   const visitSourceNodes = createSourceNodeVisitor(isSourceNode);
+  /** 从选区边界删除单个单位。 */
   const deleteOne = (source, fromEnd) => (fromEnd ? source.slice(0, -1) : source.slice(1));
 
+  /** 移除内容为空的公式块。 */
   const removeEmptyMathBlock = (view, pos, node, fromEnd) => {
     const { state } = view;
     const $pos = state.doc.resolve(pos);
@@ -680,6 +707,7 @@ const mathValueEditPlugin = $prose((ctx) => {
     return true;
   };
 
+  /** 处理源码节点内的删除键。 */
   const deleteInSourceNode = (view, event) => {
     if (event.key !== 'Backspace' && event.key !== 'Delete') return false;
     const { selection, schema } = view.state;
@@ -724,6 +752,7 @@ const mathValueEditPlugin = $prose((ctx) => {
     return true;
   };
 
+  /** 将展示节点换为原始源码。 */
   const replaceWithRawSource = (
     view,
     pos,
@@ -751,6 +780,7 @@ const mathValueEditPlugin = $prose((ctx) => {
     return true;
   };
 
+  /** 切换公式到源码编辑态。 */
   const replaceMathWithSource = (view, pos, node, fromEnd) => {
     if (!node.attrs.value) return removeEmptyMathBlock(view, pos, node, fromEnd);
     view.dispatch(
@@ -766,6 +796,7 @@ const mathValueEditPlugin = $prose((ctx) => {
     return true;
   };
 
+  /** 根据节点类型切换到可编辑源码。 */
   const replaceRenderedWithSource = (view, pos, node, fromEnd) => {
     // 图片是原子节点：退格/删除直接删掉整张图片，不再退回源码。
     if (node.type === imageType) {
@@ -789,6 +820,7 @@ const mathValueEditPlugin = $prose((ctx) => {
   };
 
   return new Plugin({
+    /** 在事务后修正源码和渲染状态。 */
     appendTransaction(transactions, _oldState, newState) {
       // 撤销和重做已恢复原有节点及选区。
       if (
@@ -821,6 +853,7 @@ const mathValueEditPlugin = $prose((ctx) => {
           true,
         ).scrollIntoView();
       let tr = null;
+      /** 提交当前源码节点的替换。 */
       const replaceSource = (pos, node, replacement) => {
         tr ||= newState.tr;
         // 遍历基于 newState.doc，前面的替换已改变 tr.doc 中的位置。
@@ -860,6 +893,7 @@ const mathValueEditPlugin = $prose((ctx) => {
       return tr;
     },
     props: {
+      /** 分派源码编辑快捷键。 */
       handleKeyDown(view, event) {
         if (event.key !== 'Backspace' && event.key !== 'Delete') return false;
         if (deleteInSourceNode(view, event)) return true;
@@ -890,6 +924,7 @@ const mathValueEditPlugin = $prose((ctx) => {
 
 const taskListMarker = /^(?:([-+*])[ \u00a0]+)?\[([ xX\u00a0])\][ \u00a0]+$/;
 
+/** 识别列表输入并转换任务标记。 */
 function convertTaskListMarker(state, match, start, end) {
   const $start = state.doc.resolve(start);
   if (!$start.depth || $start.parent.type !== state.schema.nodes.paragraph || $start.parentOffset)
@@ -1133,6 +1168,7 @@ function isFootnoteBackrefTarget(target) {
   return !!target.closest('dl[data-type="footnote_definition"] .footnote-backref');
 }
 
+/** 在正文与脚注之间跳转。 */
 function handleFootnoteClick(event, origins) {
   const ref = event.target.closest?.('sup[data-type="footnote_reference"]');
   const back = event.target
@@ -1180,6 +1216,7 @@ function isNonEditablePreviewTarget(target) {
   );
 }
 
+/** 将图表编辑光标定位到报错处。 */
 function locateMermaidError(element, { source, line, column, length }) {
   const block = element.closest('.milkdown-code-block');
   if (!block) return;
@@ -1230,7 +1267,7 @@ function mathSourceTransaction(state, pos, node, sourceType, fromEnd, keepValue)
  * @returns {(event: Event) => void} 预览区域事件处理器。
  */
 function createNonEditablePreviewSelectionHandler(getEditor, readOnly) {
-  return function stopNonEditablePreviewSelection(event) {
+  return /** 阻止只读预览抢占编辑选区。 */ function stopNonEditablePreviewSelection(event) {
     // 图表由窗格的图片预览器接管。保留触摸滚动和点击，避免 PM 先选中整块并滚动到块首。
     if (mermaidPreviewAt(event.target)) {
       if (event.type !== 'click' && !event.target.closest('a')) {
@@ -1371,6 +1408,7 @@ function renderMilkdownMath(root) {
  */
 const milkdownFirstLinePlaceholder = $prose(() => new Plugin({
   props: {
+    /** 提供即时渲染的节点装饰。 */
     decorations({ doc }) {
       const first = doc.firstChild;
       if (doc.childCount !== 1 || first?.type.name !== 'paragraph' || first.content.size) return null;
@@ -1379,6 +1417,7 @@ const milkdownFirstLinePlaceholder = $prose(() => new Plugin({
   },
 }));
 
+/** 取得仍然有效的编辑视图。 */
 function getLiveMilkdownView(ctx) {
   // Milkdown 在创建 ProseMirror 视图前会先注入占位对象。
   const view = ctx.isInjected(editorViewCtx) ? ctx.get(editorViewCtx) : undefined;
@@ -1416,6 +1455,7 @@ function readMilkdownSelection(view) {
   }
 }
 
+/** 创建并连接即时渲染编辑器的各项交互。 */
 function MilkdownInner(
   {
     activeTabId,
@@ -1462,25 +1502,30 @@ function MilkdownInner(
   const [inlinePreviews, setInlinePreviews] = useState([]);
   const [readyEditor, setReadyEditor] = useState(null);
   const [codeLanguageMenu, setCodeLanguageMenu] = useState(null);
+  /** 收起代码语言菜单。 */
   const closeCodeLanguageMenu = useCallback(() => setCodeLanguageMenu(null), []);
   useEffect(() => {
     const root = wrapperRef.current;
     if (!root || readOnly) return undefined;
+    /** 读取事件携带的语言菜单参数。 */
     const open = (event) => setCodeLanguageMenu(event.detail);
     root.addEventListener(CODE_FENCE_LANGUAGE_EVENT, open);
     return () => root.removeEventListener(CODE_FENCE_LANGUAGE_EVENT, open);
   }, [readOnly]);
   const [mathCompletion, setMathCompletion] = useState(null);
+  /** 关闭公式补全。 */
   const closeMathCompletion = useCallback(() => setMathCompletion(null), []);
   useEffect(() => {
     const root = wrapperRef.current;
     if (!root || readOnly) return undefined;
+    /** 显示事件指定的公式候选项。 */
     const open = (event) => setMathCompletion(event.detail);
     root.addEventListener(MATH_COMPLETION_EVENT, open);
     return () => root.removeEventListener(MATH_COMPLETION_EVENT, open);
   }, [readOnly]);
 
   useEffect(() => {
+    /** 重绘当前文本颜色。 */
     const recolour = (event) => {
       if (!activeRef.current || readOnly) return;
       const { index, color, fromColor } = event.detail || {};
@@ -1507,6 +1552,7 @@ function MilkdownInner(
   const inlinePreviewSources = useRef(new Map());
   const [renderTick, setRenderTick] = useState(0);
   const mediaToolsRef = useRef(null);
+  /** 定位正在操作的媒体视图。 */
   const getMediaView = useCallback(() => {
     try {
       return editorRef.current?.action((ctx) => ctx.get(editorViewCtx));
@@ -1522,6 +1568,7 @@ function MilkdownInner(
     closeCodeLanguageMenu();
     closeMathCompletion();
   }, [active, closeCodeLanguageMenu, closeMathCompletion, closeMenu]);
+  /** 按当前选区生成快捷菜单。 */
   const handleContextMenu = (event) => {
     const selection = contextMenuSelection.current || selectedRange(event.currentTarget);
     contextMenuSelection.current = null;
@@ -1594,6 +1641,7 @@ function MilkdownInner(
     [contentRevision, isComparison, markTabDirty, readOnly, setCharacterCount],
   );
 
+  /** 向工作区同步编辑缓冲内容。 */
   const publishEditorContent = useCallback(
     (ctx) => {
       if (readOnly) return;
@@ -1619,6 +1667,7 @@ function MilkdownInner(
     [activeTabId, contentRevision, isComparison, readOnly, scheduleEditorSideEffects],
   );
 
+  /** 按共享历史回放撤销或重做。 */
   const replayHistory = (direction) =>
     editorRef.current?.action((ctx) => {
       const view = getLiveMilkdownView(ctx);
@@ -1665,11 +1714,14 @@ function MilkdownInner(
             noResultText: 'No result',
             copyText: '',
             copyIcon: copyIconSvg,
+            /** 序列化选区并写入剪贴板。 */
             onCopy: () =>
               useNotificationStore
                 .getState()
                 .notify('success', i18n.t('preview.copiedToClipboard'), '', 2500),
+            /** 绘制代码块语言选择器。 */
             renderLanguage: (language) => getLangDisplay(language),
+            /** 挂载代码块的渲染预览。 */
             renderPreview: (language, source) => {
               const mermaid = /^mermaid$/i.test(language || '');
               if (!mermaid && !/^(tree|mgtree)$/i.test(language || '')) return null;
@@ -1679,6 +1731,7 @@ function MilkdownInner(
               // Milkdown 会清理并复制预览 HTML，等副本进入编辑器 DOM 后再挂载到实际占位节点。
               return `<div class="${className}" data-inline-preview="${id}" contenteditable="false"></div>`;
             },
+            /** 绘制源码和预览切换入口。 */
             previewToggleButton: (previewOnlyMode) =>
               previewOnlyMode ? editIconSvg : previewIconSvg,
             previewOnlyByDefault: true,
@@ -1687,6 +1740,7 @@ function MilkdownInner(
           });
           ctx.update(editorViewOptionsCtx, (prev) => ({
             ...prev,
+            /** 检查当前文档是否允许输入。 */
             editable: () => !readOnly,
             attributes: {
               class: readOnly ? 'milkdown-editor milkdown-editor--readonly' : 'milkdown-editor',
@@ -1714,7 +1768,9 @@ function MilkdownInner(
           $prose(
             (ctx) =>
               new Plugin({
+                /** 监听编辑视图并上报活动状态。 */
                 view(initialView) {
+                  /** 从当前视图读取待上报状态。 */
                   const report = (view) => {
                     const next = activeRef.current
                       ? getActiveMilkdownTextColor(view.state, milkdownTextColorMark.type(ctx))
@@ -1726,9 +1782,11 @@ function MilkdownInner(
                   };
                   report(initialView);
                   return {
+                    /** 视图变化时同步状态。 */
                     update(view) {
                       report(view);
                     },
+                    /** 卸载上报监听。 */
                     destroy() {
                       if (lastReportedTextColorRef.current !== null) {
                         lastReportedTextColorRef.current = null;
@@ -1789,14 +1847,17 @@ function MilkdownInner(
           $prose(
             (ctx) =>
               new Plugin({
+                /** 建立延迟更新任务。 */
                 view: () => {
                   let timer;
                   return {
+                    /** 内容改变后调度更新。 */
                     update(view, previous) {
                       if (view.state.doc === previous.doc) return;
                       clearTimeout(timer);
                       timer = setTimeout(() => publishEditorContent(ctx), 200);
                     },
+                    /** 卸载时取消待执行任务。 */
                     destroy() {
                       clearTimeout(timer);
                     },
@@ -1823,7 +1884,9 @@ function MilkdownInner(
               new Plugin({
                 key: comparisonLayoutKey,
                 state: {
+                  /** 创建初始对比标记。 */
                   init: (_, { doc }) => comparisonDecorations(doc, comparisonLayoutRef.current),
+                  /** 根据事务刷新对比范围。 */
                   apply(tr, decorations) {
                     const layout = tr.getMeta(comparisonLayoutKey);
                     if (layout) return comparisonDecorations(tr.doc, layout);
@@ -1832,10 +1895,13 @@ function MilkdownInner(
                   },
                 },
                 props: {
+                  /** 向视图提供差异装饰。 */
                   decorations: (state) => comparisonLayoutKey.getState(state),
                 },
+                /** 绑定对比行位置读取器。 */
                 view: (view) => ({
                   destroy: bindComparisonLineReader(view, () => comparisonLayoutRef.current),
+                  /** 编辑正文变化后同步视图状态。 */
                   update(view, previous) {
                     if (readOnly || view.state.doc === previous.doc) return;
                     queueMicrotask(() => {
@@ -1863,6 +1929,7 @@ function MilkdownInner(
     // 代码视图加载较慢或失败时，仍需及时显示正文。
     const deadline = performance.now() + 400;
     let frame = 0;
+    /** 在定位前准备可见区域。 */
     const prepareViewport = () => {
       if (editorRef.current !== editor) return;
       if (!isComparison && root && performance.now() < deadline && hasPendingMilkdownCodeBlocks(root)) {
@@ -1936,6 +2003,7 @@ function MilkdownInner(
     });
   }, [comparisonLayout, editorInfo.loading, isComparison]);
 
+  /** 解析源代码对应的渲染位置。 */
   const resolveCodeTarget = useCallback(
     (language, index) => {
       const view = getMediaView();
@@ -2019,6 +2087,7 @@ function MilkdownInner(
         () => readMilkdownSelection(view),
       );
     });
+    /** 保存工具栏操作前的选区。 */
     const saveSelection = () => {
       if (wrapperRef.current?.contains(document.getSelection()?.anchorNode))
         requestDocumentViewStateSave();
@@ -2033,7 +2102,9 @@ function MilkdownInner(
   useImperativeHandle(
     ref,
     () => ({
+      /** 取得当前编辑器实例。 */
       getEditor: () => editorRef.current,
+      /** 读取光标所在文字颜色。 */
       getActiveTextColor: () => {
         let color = null;
         try {
@@ -2048,6 +2119,7 @@ function MilkdownInner(
         }
         return color;
       },
+      /** 读取最新 Markdown 正文。 */
       getCurrentValue: () => {
         const markdown = editorRef.current?.action((ctx) => {
           const view = getLiveMilkdownView(ctx);
@@ -2056,11 +2128,13 @@ function MilkdownInner(
         if (markdown != null) return markdown;
         return isComparison ? content ?? '' : getBuffer(activeTabId, content ?? '');
       },
+      /** 将工具栏操作转换为编辑器命令。 */
       handleToolbarAction(action) {
         let handled = false;
         editorRef.current?.action((ctx) => {
           const commands = ctx.get(commandsCtx);
           const view = ctx.get(editorViewCtx);
+          /** 调用命令并记录是否已处理。 */
           const run = (command, payload) => {
             handled = Boolean(commands.call(command.key, payload));
             view.focus();
@@ -2124,9 +2198,11 @@ function MilkdownInner(
         });
         return handled;
       },
+      /** 在选区插入文本。 */
       insertText(text) {
         editorRef.current?.action(insert(text, true));
       },
+      /** 使用指定标记包围选区。 */
       wrapSelection(before, after) {
         editorRef.current?.action((ctx) => {
           const view = ctx.get(editorViewCtx);
@@ -2152,6 +2228,7 @@ function MilkdownInner(
       filePath: documentPath,
       fileName:
         useEditorStore.getState().tabs.find((tab) => tab.id === activeTabId)?.name || 'Markdown',
+      /** 读取当前有效视图。 */
       getView: () => {
         try {
           return editorRef.current?.action((ctx) => ctx.get(editorViewCtx));
@@ -2167,6 +2244,7 @@ function MilkdownInner(
     if (!wrapper) return undefined;
 
     const images = createMarkdownImageHydrator(wrapper, documentPath);
+    /** 刷新图片与内嵌内容的渲染。 */
     const run = () => {
       images.refresh();
       renderMilkdownHtml(wrapper);
@@ -2214,6 +2292,7 @@ function MilkdownInner(
   useEffect(() => {
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
+    /** 触发预览资源更新。 */
     const refresh = () => {
       const next = [...wrapper.querySelectorAll('[data-inline-preview]')]
         .flatMap((element) => {
@@ -2254,6 +2333,7 @@ function MilkdownInner(
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
 
+    /** 处理文档内链接点击。 */
     const handleLinkClick = (event) => {
       if (getEventTargetElement(event.target)?.closest('.milkdown-media-inline')) return;
       if (getEventTargetElement(event.target)?.closest('img')) return;
@@ -2285,6 +2365,7 @@ function MilkdownInner(
 
   useEffect(() => {
     if (isComparison || !active) return undefined;
+    /** 接收跨组件导航请求。 */
     const handler = (event) => {
       const detail = event.detail ?? {};
       if (detail.tabId && detail.tabId !== activeTabId) return;
@@ -2301,6 +2382,7 @@ function MilkdownInner(
       }
       const kind = detail.type === 'heading' ? 'heading' : 'list_item';
       const position = outlineMap.current.lines.get(`${kind}:${detail.line}`);
+      /** 滚动到指定大纲位置。 */
       const jump = (pos) => {
         const node = doc.nodeAt(pos);
         if (!node || node.type.name !== kind) return false;
@@ -2310,6 +2392,7 @@ function MilkdownInner(
         showOutlineJump(
           () => (!view.isDestroyed && view.state.doc === doc ? view.nodeDOM(label) : null),
           {
+            /** 突出显示刚定位的标题。 */
             highlight: () => highlightOutlinePosition(view, label),
           },
         );
@@ -2338,6 +2421,7 @@ function MilkdownInner(
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
 
+    /** 在空白处建立输入焦点。 */
     const focusBlank = (event) => {
       if (event.target.closest?.('.knowledge-tree')) return;
       editorRef.current?.action((ctx) =>
@@ -2371,6 +2455,7 @@ function MilkdownInner(
     if (!wrapper) return undefined;
 
     let committedLanguage = false;
+    /** 处理即时渲染区域按键。 */
     const keydownHandler = (event) => {
       if (mermaidPreviewAt(event.target)) return;
       if (event.key === 'Enter') {
@@ -2400,6 +2485,7 @@ function MilkdownInner(
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
 
+    /** 阻止空结果区域响应无效交互。 */
     const blockNoResultInteraction = (event) => {
       const target = getEventTargetElement(event.target);
       const noResult = target?.closest('.language-list-item.no-result');
@@ -2681,6 +2767,7 @@ const MilkdownMarkdownEditor = forwardRef(function MilkdownMarkdownEditor(
   );
   const content = comparison ? comparison.initialContent : readOnly ? bufferedContent : fallback;
   const comparisonReady = comparison?.onReady;
+  /** 通知宿主编辑器已就绪。 */
   const notifyReady = useCallback(() => {
     comparisonReady?.();
     onReady?.(activeTabId);

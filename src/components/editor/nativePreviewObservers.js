@@ -14,6 +14,7 @@ function scheduleVisible() {
   for (const schedule of visible) schedule();
 }
 
+/** 开启原生预览布局监听。 */
 function start() {
   observer = new MutationObserver((records) => {
     if (records.some((record) => record.removedNodes.length > 0)) {
@@ -35,6 +36,7 @@ function start() {
   document.addEventListener('visibilitychange', scheduleVisible);
 }
 
+/** 暂停不可见预览的监听。 */
 function stop() {
   observer.disconnect();
   observer = null;
@@ -49,15 +51,18 @@ function stop() {
  * @param {() => void} dispose 关闭原生窗口并注销当前观察。
  * @returns {{setActive: (active: boolean) => void, disconnect: () => void}}
  */
+/** 将预览区域绑定到观察器。 */
 export function observeNativePreview(element, schedule, dispose) {
   if (!sessions.size) start();
   sessions.set(element, dispose);
   return {
+    /** 按标签可见性启停观察。 */
     setActive(active) {
       if (sessions.get(element) !== dispose) return;
       if (active) visible.add(schedule);
       else visible.delete(schedule);
     },
+    /** 彻底释放监听资源。 */
     disconnect() {
       if (sessions.get(element) !== dispose) return;
       visible.delete(schedule);

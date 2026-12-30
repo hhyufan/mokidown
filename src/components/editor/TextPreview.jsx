@@ -40,6 +40,7 @@ const TextBlock = memo(function TextBlock({ line, fold, Heading, text, parts, Co
 });
 
 // 比较局部坐标。前一组增删文字造成的整体偏移无需重建本组的 React 节点。
+/** 比较分页内容能否复用。 */
 function samePage(previous, next) {
   if (
     previous.components !== next.components ||
@@ -61,6 +62,7 @@ function samePage(previous, next) {
   });
 }
 
+/** 渲染当前可见文本页。 */
 const TextPage = memo(function TextPage({ rows, text, components }) {
   const base = rows[0].from;
   return rows.map(({ line, level, from, to, fold, parts }) => (

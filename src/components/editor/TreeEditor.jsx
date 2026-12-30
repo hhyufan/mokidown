@@ -23,6 +23,7 @@ import TreeNodeEditor from './TreeNodeEditor';
 import TreeJumpEditor from './TreeJumpEditor';
 import './tree-editor.scss';
 
+/** 读取已展开的树节点。 */
 function readExpanded(storageKey) {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
@@ -53,11 +54,13 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
   useDocumentScrollState(scrollRef, tabId, 'tree');
   const { menu, openMenu, closeMenu } = useEditorContextMenu(`${tabId}:${source}`);
 
+  /** 持久化新的展开集合。 */
   const updateExpanded = (keys) => {
     setExpanded(keys);
     try { localStorage.setItem(storageKey, JSON.stringify(keys)); } catch { /* 存储不可用时仍保留当前展开状态。 */ }
   };
 
+  /** 提交树结构修改。 */
   const commit = (operation, expectedSource = source) => {
     // 源码侧还有未同步的输入时拒绝旧行操作，避免覆盖新正文。
     const current = getBuffer(tabId, tab?.content || '');
@@ -73,12 +76,14 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
     return next;
   };
 
+  /** 进入节点标题编辑。 */
   const startEdit = (node) => {
     const title = titleRefs.current.get(node.key);
     setEditSize(title ? { width: title.offsetWidth, height: title.offsetHeight } : null);
     setEditing(node.key);
   };
 
+  /** 保存当前节点文字。 */
   const saveEdit = (node, title) => {
     const cleanTitle = title.trim();
     if (cleanTitle) {
@@ -88,6 +93,7 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
     }
     setEditing(null);
   };
+  /** 记录节点的跳转目标。 */
   const saveJump = (node, suffix) => {
     const current = getBuffer(tabId, tab?.content || '');
     // 提交跳转设置前，标题失焦会先保存。允许合并这次本地写入，仍需拦截外部改动。
@@ -99,6 +105,7 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
     return commit({ type: 'rename', node: latest, value }, current) !== undefined;
   };
 
+  /** 插入新的树节点。 */
   const addNode = (parent) => {
     const next = commit({ type: 'add', node: parent, value: t('tree.newNode') });
     if (next === undefined) return;
@@ -117,6 +124,7 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
     setEditing(newNode.key);
   };
 
+  /** 删除指定节点。 */
   const deleteNode = (node) => {
     const next = commit({ type: 'delete', node });
     if (next === undefined) return;
@@ -130,34 +138,54 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
     setEditing(null);
   };
 
+  /** 按节点生成上下文菜单。 */
   const handleContextMenu = (event, node = null) => {
     if (event.target.closest('input, textarea, [contenteditable="true"]')) return;
+    /** 构造节点菜单项。 */
     const item = (key, run, extra = {}) => ({ key, label: t(`tree.${key}`), run, ...extra });
+    /** 附加对应的快捷键提示。 */
     const binding = (id) => ({ keybinding: keybindingOf(id), shortcut: formatKeybinding(keybindingOf(id)) });
-    const items = node ? [
-      { key: 'copy', label: t('editor.menu.copy'), ...editingShortcutOf('copy'), run: () => navigator.clipboard.writeText(node.originalText) },
-      { key: 's1', separator: true },
-      item('editNode', () => startEdit(node), binding('treeEdit')),
-      item('addChild', () => addNode(node), binding('treeAdd')),
-      { key: 's2', separator: true },
-      item('deleteNode', () => deleteNode(node), { ...binding('treeDelete'), danger: true }),
-    ] : [
-      item('addRoot', () => addNode(null), binding('treeAdd')),
-      { key: 's1', separator: true },
-      item('expandAll', () => updateExpanded(flat.filter((node) => node.children.length).map((node) => node.key))),
-      item('collapseAll', () => updateExpanded([])),
-      { key: 's2', separator: true },
-      { key: 'copyAll', label: t('editor.menu.copyAll'), run: () => navigator.clipboard.writeText(source) },
-    ];
+    const items = node
+      ? [
+          {
+            key: 'copy',
+            label: t('editor.menu.copy'),
+            ...editingShortcutOf('copy'),
+            /** 复制节点原始内容。 */
+            run: () => navigator.clipboard.writeText(node.originalText),
+          },
+          { key: 's1', separator: true },
+          item('editNode', () => startEdit(node), binding('treeEdit')),
+          item('addChild', () => addNode(node), binding('treeAdd')),
+          { key: 's2', separator: true },
+          item('deleteNode', () => deleteNode(node), { ...binding('treeDelete'), danger: true }),
+        ]
+      : [
+          item('addRoot', () => addNode(null), binding('treeAdd')),
+          { key: 's1', separator: true },
+          item('expandAll', () =>
+            updateExpanded(flat.filter((node) => node.children.length).map((node) => node.key)),
+          ),
+          item('collapseAll', () => updateExpanded([])),
+          { key: 's2', separator: true },
+          {
+            key: 'copyAll',
+            label: t('editor.menu.copyAll'),
+            /** 复制树文档源码。 */
+            run: () => navigator.clipboard.writeText(source),
+          },
+        ];
     openMenu(event, items, 'tree');
   };
 
+  /** 为节点操作附加提示。 */
   const action = (name, icon, onClick, extra = {}) => (
     <Tooltip title={t(`tree.${name}`)}>
       <Button type="text" size="small" aria-label={t(`tree.${name}`)} icon={icon} onClick={onClick} {...extra} />
     </Tooltip>
   );
 
+  /** 绘制节点标题编辑区。 */
   const renderTitle = (node) => (
         <TreeNodeRow node={node} actions={renderActions(node)} reference={<TreeJumpEditor node={node}
           open={jumpEditing?.tabId === tabId && jumpEditing.key === node.key}
@@ -179,6 +207,7 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
           )}
         </TreeNodeRow>
   );
+  /** 生成节点行的操作入口。 */
   const renderActions = (node) => editing !== node.key && (
             <span className="moki-tree__actions" onClick={(event) => event.stopPropagation()}>
               {action('addChild', <PlusOutlined />, () => addNode(node))}

@@ -3,6 +3,7 @@ const grid = 16;
 const maxHits = 64;
 const minVotes = 4;
 
+/** 在候选裁剪区域采样以判断原图偏移。 */
 function sampleCrop(ctx, crop) {
   const samples = new Map();
   const cols = Math.min(grid, crop.width);

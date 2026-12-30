@@ -8,7 +8,10 @@ import i18n from '@/i18n';
 import FloatingRunButton from './FloatingRunButton';
 
 globalThis.React = React;
-vi.mock('@/hooks/useResponsiveLayout', () => ({ useResponsiveLayout: () => ({ isAndroid: false }) }));
+vi.mock('@/hooks/useResponsiveLayout', () => ({
+  /** 固定用例使用的布局条件，避免受测试窗口尺寸影响。 */
+  useResponsiveLayout: () => ({ isAndroid: false }),
+}));
 vi.mock('@/services/scriptRunner', async (original) => ({
   ...await original(), scriptRunner: { runCurrent: vi.fn(), stop: vi.fn() },
 }));

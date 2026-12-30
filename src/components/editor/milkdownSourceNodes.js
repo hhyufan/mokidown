@@ -9,6 +9,7 @@ export function createSourceNodeVisitor(isSource) {
   const cache = new WeakMap();
   const empty = [];
 
+  /** 收集需要切换源码状态的节点。 */
   function collect(parent) {
     const known = cache.get(parent);
     if (known) return known;

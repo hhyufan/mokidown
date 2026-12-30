@@ -7,10 +7,12 @@ const DECORATION_STYLE_ID = 'moki-monaco-color-decoration-styles';
 // 主编辑器和比较两栏共享规则，每个编辑器对同一种颜色只持有一个引用。
 const swatchUsers = new Map();
 
+/** 限制颜色通道在有效区间。 */
 function clampChannel(value) {
   return Math.min(1, Math.max(0, value));
 }
 
+/** 提取颜色值与匹配位置。 */
 function colorInfo(raw, offset, length) {
   const parsed = parseColor(raw, true);
   if (!parsed) return null;
@@ -49,6 +51,7 @@ export function collectCssColors(text) {
   return matches;
 }
 
+/** 将单个分量编码为两位十六进制。 */
 function hexChannel(value) {
   return Math.round(clampChannel(value) * 255)
     .toString(16)
@@ -75,6 +78,7 @@ export function colorPresentationText(raw, color) {
   return `#${hexChannel(color.red)}${hexChannel(color.green)}${hexChannel(color.blue)}`;
 }
 
+/** 生成井号开头的颜色值。 */
 function hashColor(color) {
   // 精度高于百分比时保留完整透明度，避免不同色值共用上一次生成的样式。
   const percent = Math.round(color.alpha * 100);
@@ -139,6 +143,7 @@ function releasePalette(palette) {
   }
 }
 
+/** 把命中偏移转为模型范围。 */
 function modelRange(monaco, model, offset, length) {
   const start = model.getPositionAt(offset);
   const end = model.getPositionAt(offset + length);
@@ -168,8 +173,12 @@ export function attachMonacoColorDecorations(
       (method) => typeof editor?.[method] === 'function',
     )
   ) {
-    return { dispose() {} };
+    return {
+      /** 释放当前色块装饰。 */
+      dispose() {},
+    };
   }
+  /** 判断是否允许直接操作色块。 */
   const canInteract = () =>
     typeof interactive === 'function' ? interactive() : interactive;
   let decorationIds = [];
@@ -181,6 +190,7 @@ export function attachMonacoColorDecorations(
   let viewport = '';
   let windowed = false;
 
+  /** 刷新可见代码的色块。 */
   const refresh = () => {
     if (disposed) return;
     const model = editor.getModel();
@@ -233,12 +243,14 @@ export function attachMonacoColorDecorations(
     decorationIds = editor.deltaDecorations(decorationIds, decorations);
   };
 
+  /** 合并多次颜色刷新请求。 */
   const scheduleRefresh = () => {
     window.clearTimeout(timer);
     timer = window.setTimeout(refresh, 120);
   };
 
   refresh();
+  /** 滚动后更新可见区域。 */
   const onViewportChange = () => {
     if (!windowed || frame) return;
     frame = requestAnimationFrame(() => {
@@ -276,6 +288,7 @@ export function attachMonacoColorDecorations(
   });
 
   return {
+    /** 移除颜色监听与剩余装饰。 */
     dispose() {
       if (disposed) return;
       disposed = true;

@@ -24,8 +24,10 @@ const schema = new Schema({
     text: { group: 'inline' },
   },
 });
+/** 创建带文字的测试段落。 */
 const paragraph = (text = '') => schema.nodes.paragraph.create(null, text ? schema.text(text) : null);
 const code = schema.nodes.code_block.create(null, schema.text('code'));
+/** 按文档和选区构建可派发事务的编辑视图。 */
 function viewFor(doc, selection) {
   const view = { editable: true, focus: vi.fn() };
   view.state = EditorState.create({ doc, selection, plugins: [createMilkdownEditingFlowPlugin()] });
@@ -107,6 +109,7 @@ it('Ctrl+Enter leaves a selected block and creates prose in one transaction', ()
   expect(event.preventDefault).toHaveBeenCalledOnce();
 });
 
+/** 模拟正文外可供点击的空白区域。 */
 function blankViewport(view) {
   const wrapper = document.createElement('div');
   wrapper.className = 'md-preview--milkdown';
@@ -128,6 +131,7 @@ it('focuses an empty document without inserting another paragraph', () => {
 it.each([[197, 40], [40, 157]])('leaves a native scrollbar press at %i, %i to the browser', (clientX, clientY) => {
   const view = viewFor(schema.nodes.doc.create(null, paragraph()));
   const event = { ...blankViewport(view), clientX, clientY };
+  /** 为鼠标命中检测提供事件目标边界。 */
   event.target.getBoundingClientRect = () => ({ left: 0, top: 0 });
   Object.defineProperties(event.target, {
     clientWidth: { value: 194 },
@@ -162,7 +166,9 @@ it('does not activate blank documents during readonly, composition or multi-touc
   expect(view.dispatch).not.toHaveBeenCalled();
 });
 
+/** 创建带内联 HTML 的段落。 */
 const htmlParagraph = (value = '<!-- keep -->') => schema.nodes.html_block.create({ value });
+/** 模拟键盘删除并记录是否阻止默认操作。 */
 const deleteKey = (key = 'Backspace') => ({ key, target: document.createElement('div'), preventDefault: vi.fn(), stopPropagation: vi.fn() });
 
 it('opens a temporary input paragraph when clicking below a trailing divider', () => {
@@ -171,8 +177,10 @@ it('opens a temporary input paragraph when clicking below a trailing divider', (
   const view = viewFor(doc);
   const event = { ...blankViewport(view), clientY: 50 };
   const dom = document.createElement('hr');
+  /** 为正文位置换算提供编辑区边界。 */
   dom.getBoundingClientRect = () => ({ top: 20, bottom: 22 });
   view.dom.append(dom);
+  /** 按文档位置取得用于测试的 DOM 节点。 */
   view.nodeDOM = () => dom;
 
   expect(handleMilkdownBlankPointerDown(view, event)).toBe(true);
@@ -210,7 +218,9 @@ it.each(['selected', 'after', 'before', 'gap'])('deletes a divider from the %s p
   expect(view.state.doc.eq(doc)).toBe(true);
 });
 
+/** 包装测试段落为列表项。 */
 const listItem = (...blocks) => schema.nodes.list_item.create(null, blocks);
+/** 将测试项组合为无序列表。 */
 const bulletList = (...items) => schema.nodes.bullet_list.create(null, items);
 
 it.each(['Backspace', 'Delete'])('exits an empty list marker with continuation blocks using %s', (key) => {

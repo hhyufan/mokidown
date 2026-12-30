@@ -12,13 +12,16 @@ import {
 import { mosaicSample, renderDocument, textBox } from './paint';
 import { defaults } from './options';
 
+/** 按采样点构造自由笔迹。 */
 function freehand(mark) {
   return mark.tool === 'brush' || (mark.tool === 'mosaic' && !mark.area);
 }
 
+/** 移动绘制中的几何元素。 */
 function move(mark, dx, dy, frame, ctx) {
   const box = mark.tool === 'text' ? textBox(ctx, mark) : rectangle(mark.a, mark.b);
   const next = dragBox(box, 'move', dx, dy, frame);
+  /** 按偏移量平移标注。 */
   const shift = (point) => ({ x: point.x + next.x - box.x, y: point.y + next.y - box.y });
   return { ...mark, a: shift(mark.a), b: mark.b && shift(mark.b) };
 }
@@ -52,6 +55,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
     movable: mode === 'move',
   });
   const options = settings[tool];
+  /** 更新尚未提交的标注状态。 */
   const change = (patch) =>
     setSettings((prev) => ({ ...prev, [tool]: { ...prev[tool], ...patch } }));
   const box = pixelBox(crop || frame);
@@ -62,11 +66,13 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
     return () => cancelAnimationFrame(raf.current);
   }, [source, transform, frame]);
 
+  /** 将一次编辑加入撤销历史。 */
   function commit(value) {
     dispatch({ type: 'commit', value });
     setSelected(-1);
     return value;
   }
+  /** 用新内容替换目标标注。 */
   function replace(mark, index = -1) {
     const next = marks.slice();
     if (index < 0) next.push(mark);
@@ -75,12 +81,14 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
     return commit({ frame, marks: next });
   }
 
+  /** 将输入转为文字标注。 */
   function textMark() {
     const mark = { ...settings.text, tool: 'text', text: text.value, a: text.a };
     mark.bounds = textBox(ctx(), mark);
     return mark;
   }
 
+  /** 提交正在编辑的草稿。 */
   function finishDraft() {
     if (text) {
       setText(null);
@@ -100,6 +108,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
     return present;
   }
 
+  /** 丢弃本次拖动的临时变化。 */
   function cancelDrag() {
     const current = drag.current;
     if (!current) return;
@@ -118,6 +127,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
     }
   }, [editable]);
 
+  /** 切换选中的编辑工具。 */
   function select(next) {
     cancelDrag();
     if (text || (crop && next && next !== tool)) finishDraft();
@@ -126,6 +136,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
     setTool(next === tool ? null : next);
   }
 
+  /** 取消当前操作或选择。 */
   function cancel() {
     if (drag.current) cancelDrag();
     else if (text) setText(null);
@@ -133,6 +144,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
     else select(null);
   }
 
+  /** 在撤销与重做历史间移动。 */
   function step(type) {
     if (drag.current || text || crop) {
       cancelDrag();
@@ -144,9 +156,13 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
     dispatch({ type });
   }
 
+  /** 取得画布绘制上下文。 */
   const ctx = () => base.getContext('2d');
+  /** 将指针换算到原图坐标。 */
   const point = (e) => imagePoint(e, gestures.image.current, frame);
+  /** 计算显示尺寸到原图的比例。 */
   const factor = () => frame.width / gestures.image.current.getBoundingClientRect().width;
+  /** 按当前工具建立绘制或移动会话。 */
   function pointerDown(e) {
     if (e.button !== 0 || drag.current || e.target.closest('textarea')) return;
     e.currentTarget.focus({ preventScroll: true });
@@ -205,6 +221,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
     if (freehand(mark)) setDraft({ ...mark });
   }
 
+  /** 计算拖动中的临时结果。 */
   function updateDrag(e, current) {
     const p = point(e),
       { a, mark, handle, kind } = current;
@@ -241,6 +258,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
         : p;
     }
   }
+  /** 跟踪当前指针的绘制轨迹。 */
   function pointerMove(e) {
     const current = drag.current;
     if (!current) {
@@ -256,6 +274,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
       });
     }
   }
+  /** 结束手势并提交有效操作。 */
   function pointerUp(e) {
     const current = drag.current;
     if (!current) return gestures.handlers.onPointerUp(e);
@@ -283,6 +302,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
       replace(mark);
     }
   }
+  /** 中止手势并清除捕获。 */
   function abort(e) {
     if (drag.current?.id === e.pointerId) cancelDrag();
     gestures.handlers.onPointerCancel(e);
@@ -290,6 +310,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
 
   const selectedMark = marks[selected];
   const segment = selectedMark?.tool === 'arrow' || selectedMark?.shape === 'line';
+  /** 开始修改已有文字。 */
   function editText() {
     if (selectedMark?.tool !== 'text') return;
     const { size, bold, color, backdrop, a, text: value } = selectedMark;
@@ -304,6 +325,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
     onPointerUp: pointerUp,
     onPointerCancel: abort,
     onLostPointerCapture: abort,
+    /** 双击命中时进入文本修改。 */
     onDoubleClick: (e) => {
       if (mode === 'crop' && crop) finishDraft();
       else if (selectedMark?.tool === 'text') editText();
@@ -350,6 +372,7 @@ export function useDrawing({ source, transform, initialTool, scaleStep, restored
       selectedMark?.tool === 'shape' && selectedMark.shape !== 'line'
         ? ['nw', 'ne', 'se', 'sw']
         : [],
+    /** 删除当前选中标注。 */
     remove: () => replace(null, selected),
     handlers,
     drag,

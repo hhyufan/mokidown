@@ -22,6 +22,7 @@ export default function MonacoColorPopover({ info, onClose }) {
     setColor(toHex(parseColor(info.raw, true), true));
   }, [info.range, info.raw]);
 
+  /** 即时替换颜色字面量。 */
   const applyLive = (nextHex) => {
     const parsed = parseColor(nextHex, true);
     const editor = info.editor;
@@ -53,6 +54,7 @@ export default function MonacoColorPopover({ info, onClose }) {
     if (!panel) return undefined;
     const margin = 8;
 
+    /** 跟随代码色块定位。 */
     const followSwatch = () => {
       const editor = info.editor;
       const dom = editor?.getDomNode?.();
@@ -131,6 +133,7 @@ export default function MonacoColorPopover({ info, onClose }) {
   }, [info.editor, info.element, info.range, onClose]);
 
   useEffect(() => {
+    /** 外部点击时收起取色器。 */
     const outside = (event) => {
       if (
         !panelRef.current?.contains(event.target) &&
@@ -139,6 +142,7 @@ export default function MonacoColorPopover({ info, onClose }) {
         onClose();
       }
     };
+    /** 按键确认或取消选色。 */
     const onKeyDown = (event) => {
       if (event.key === 'Escape') onClose();
     };

@@ -32,11 +32,13 @@ export default function MarkdownImageActions({ address, documentPath, svgMarkup,
     });
   }
   const format = options.some(({ key }) => key === selected) ? selected : 'image';
+  /** 按当前选项复制图片内容。 */
   const copyCurrent = useCallback(
     () => copyMarkdownImage(address, documentPath, { format, svgMarkup }),
     [address, documentPath, format, svgMarkup],
   );
   useEffect(() => {
+    /** 执行指定格式的图片复制。 */
     const copy = (event) => {
       if (
         isImeComposing(event) ||

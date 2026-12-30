@@ -2,6 +2,7 @@ import { DefaultLinesDiffComputer } from 'monaco-editor/esm/vs/editor/common/dif
 import { historySourceDiffOptions } from '../../utils/historyChanges';
 import { alignBlocks, parseDocument } from './markdownHistoryModel';
 
+/** 标记参与变化的文档行。 */
 function markLines(range, innerChanges, side, lines) {
   const marks = [];
   const byLine = new Map();
@@ -23,6 +24,7 @@ function markLines(range, innerChanges, side, lines) {
   return marks;
 }
 
+/** 汇总区块内的变更范围。 */
 function describeHunk({ original, modified, innerChanges }, left, right) {
   // 沿用 Monaco 的 getLineChanges 行号约定，插入或删除时空侧的结束行记为 0。
   const change = {

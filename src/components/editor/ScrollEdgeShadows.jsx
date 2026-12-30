@@ -10,11 +10,13 @@ export default function ScrollEdgeShadows({ editor, selector }) {
   useLayoutEffect(() => {
     const overlay = ref.current;
     const host = overlay.parentElement;
+    /** 根据滚动位置绘制边缘阴影。 */
     const paint = (top, height, total) => {
       overlay.toggleAttribute('data-top', height > 0 && top > TOLERANCE);
       overlay.toggleAttribute('data-bottom', height > 0 && total - top - height > TOLERANCE);
     };
     if (editor?.getLayoutInfo && editor.getScrollHeight) {
+      /** 同步容器的溢出提示。 */
       const update = () =>
         paint(editor.getScrollTop(), editor.getLayoutInfo().height, editor.getScrollHeight());
       const subscriptions = [
@@ -33,6 +35,7 @@ export default function ScrollEdgeShadows({ editor, selector }) {
     let scroller;
     let content;
     let frame = 0;
+    /** 更新当前方向的遮罩。 */
     const update = () => {
       frame = 0;
       const element = host.querySelector(selector);
@@ -46,6 +49,7 @@ export default function ScrollEdgeShadows({ editor, selector }) {
       }
       paint(scroller?.scrollTop ?? 0, scroller?.clientHeight ?? 0, scroller?.scrollHeight ?? 0);
     };
+    /** 合并频繁的测量请求。 */
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update);
     };
@@ -60,6 +64,7 @@ export default function ScrollEdgeShadows({ editor, selector }) {
       attributes: true,
       attributeFilter: ['class', 'style', 'hidden'],
     });
+    /** 滚动时刷新边缘状态。 */
     const scroll = (event) => {
       if (event.target === scroller) schedule();
     };

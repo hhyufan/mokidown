@@ -30,6 +30,7 @@ export default function ProblemsPanel() {
   const scoped = useMemo(() => selectFileProblems(state, active), [state, active]);
   const visible = scoped.filter((problem) => levels.includes(problem.severity)
     && `${problem.message} ${problem.filePath || problem.fileName} ${problem.source || ''} ${problem.code || ''}`.toLowerCase().includes(query.toLowerCase()));
+  /** 定位到诊断对应的文件和行列。 */
   const navigate = async (problem) => {
     setSelected(problem.id); setNavigationError('');
     try { if (!await jumpToProblem(problem, openFileFromPath)) setNavigationError(t('problems.openFailed')); }

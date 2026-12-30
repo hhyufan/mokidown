@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { observeNativePreview } from './nativePreviewObservers';
 
 const tabs = [];
+/** 挂载原生预览观察器并记录其更新行为。 */
 function mount(active) {
   const host = document.createElement('div');
   document.body.append(host);

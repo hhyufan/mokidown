@@ -6,10 +6,16 @@ import ReaderSourceEditor from './ReaderSourceEditor';
 const { model, editor, create, createModel, initialize } = vi.hoisted(() => {
   const model = { getValue: vi.fn(), setValue: vi.fn(), dispose: vi.fn() };
   const editor = {
-    layout: vi.fn(), render: vi.fn(), dispose: vi.fn(), getModel: () => model,
-    updateOptions: vi.fn(), onDidChangeCursorPosition: vi.fn(),
+    layout: vi.fn(),
+    render: vi.fn(),
+    dispose: vi.fn(),
+    /** 返回当前绑定的测试文档模型。 */
+    getModel: () => model,
+    updateOptions: vi.fn(),
+    onDidChangeCursorPosition: vi.fn(),
     getLayoutInfo: vi.fn(() => ({ height: 400 })),
-    getScrollTop: vi.fn(() => 0), getScrollHeight: vi.fn(() => 1200),
+    getScrollTop: vi.fn(() => 0),
+    getScrollHeight: vi.fn(() => 1200),
     onDidScrollChange: vi.fn(() => ({ dispose: vi.fn() })),
     onDidLayoutChange: vi.fn(() => ({ dispose: vi.fn() })),
     setScrollTop: vi.fn(),
@@ -19,14 +25,24 @@ const { model, editor, create, createModel, initialize } = vi.hoisted(() => {
 });
 vi.mock('monaco-editor', () => ({
   editor: { create, createModel, setTheme: vi.fn() },
-  languages: { getLanguages: () => [{ id: 'json' }], register: vi.fn() },
+  languages: {
+    /** 提供测试环境中编辑器已注册的语言。 */
+    getLanguages: () => [{ id: 'json' }],
+    register: vi.fn(),
+  },
 }));
 vi.mock('@/monaco-worker', () => ({}));
 vi.mock('@utils/monacoShiki', () => ({
-  initMonacoShiki: initialize, getMonacoThemeName: (dark) => dark ? 'one-dark-pro' : 'one-light',
+  initMonacoShiki: initialize,
+  /** 为测试编辑器提供稳定的 Monaco 主题名。 */
+  getMonacoThemeName: (dark) => (dark ? 'one-dark-pro' : 'one-light'),
 }));
-vi.mock('@utils/fileLanguage', () => ({ getFileLanguage: () => 'json' }));
+vi.mock('@utils/fileLanguage', () => ({
+  /** 为阅读器测试文档指定源代码语言。 */
+  getFileLanguage: () => 'json',
+}));
 globalThis.React = React;
+/** 构造源代码阅读器所需的属性与回调。 */
 const props = () => ({
   document: { name: 'config.json', path: 'C:\\config.json' }, content: '{}', dark: false,
   config: { fontSize: 14, lineHeight: 24, wordWrap: true, minimap: { enabled: false } },

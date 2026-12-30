@@ -39,6 +39,7 @@ const MAX_CACHE = 200;
 // 复用同一 DOM 实例会让内容相同的两个公式互相"搬走"对方的节点。
 const rendered = new Map();
 
+/** 从公式源码生成预览标记。 */
 function previewHtml(value, displayMode) {
   const cacheKey = `${displayMode ? 'd' : 'i'}${value}`;
   if (rendered.has(cacheKey)) return rendered.get(cacheKey);
@@ -56,6 +57,7 @@ function previewHtml(value, displayMode) {
   return html;
 }
 
+/** 判断公式是否可展示。 */
 function isPreviewable(value, displayMode) {
   // 只挡气泡：覆盖层没有「上一次成功」可沿用，非要有东西压住透明正文。
   if (endsWithPartialMacro(value)) return false;
@@ -64,6 +66,7 @@ function isPreviewable(value, displayMode) {
 
 // 覆盖层没有「上一次成功」可用：正文被染成透明时不显示点东西就等于凭空少字。
 // 所以正文不成立也要摆，退回 KaTeX 自己的报错排字，与旧的渲染态节点表现一致。
+/** 构建遮盖源码的渲染层。 */
 function coverHtml(value) {
   const result = previewHtml(value, false);
   if (!result.error) return result;
@@ -72,6 +75,7 @@ function coverHtml(value) {
   };
 }
 
+/** 在目标容器显示公式。 */
 function renderPreview(value, spec) {
   const bubble = document.createElement('span');
   bubble.className = `moki-math-preview moki-math-preview--${spec.variant}`;
@@ -101,6 +105,7 @@ function renderPreview(value, spec) {
 }
 
 // 一段 LaTeX 可能被拆成好几个文本节点，相邻且同属性的片段并成一个区间。
+/** 收集文档中公式的范围。 */
 function mathRanges(doc, type) {
   const ranges = [];
   doc.descendants((node, pos) => {
@@ -118,6 +123,7 @@ function mathRanges(doc, type) {
 // 用的是同一个条件；这里再判一次就会出现两个插件各说各话的状态。
 
 // 单击由实时语法处理，双击先等浏览器完成选词，再把光标放进已经展开的公式。
+/** 双击时展开公式源码。 */
 function revealDoubleClickedMath(view, event) {
   const { state } = view;
   if (!view.editable || event.button !== 0 || event.detail !== 2) return;
@@ -155,10 +161,12 @@ function revealDoubleClickedMath(view, event) {
 
 // 指针贴着公式左右边界时，inclusive:false 会把打字送到正文外面，所以往内收一格。
 // 只有一个字符的正文没有严格向内的位置，只能停在左边界。
+/** 推导公式内的编辑位置。 */
 function editPos({ from, to }, caret) {
   return to - from < 2 ? from : Math.min(Math.max(caret, from + 1), to - 1);
 }
 
+/** 将光标放入公式。 */
 function editInside(state, math, { from, to }, pos) {
   const tr = state.tr
     .setSelection(TextSelection.create(state.doc, pos))
@@ -173,6 +181,7 @@ function editInside(state, math, { from, to }, pos) {
 // （`$` 不在文档里，拆掉 mark 反而凭空多出两个 `$`）。这一下改成「我要改这个公式」——
 // 源码翻出来、光标落在指针这一侧、一个字符都不删。已经点开就不插手：光标要是还切在画出来的
 // 那枚 `$` 上，接着由 unfoldMathPair 把定界符摊成草稿；挪在正文那一格就照常删字，正文删空整段公式自然消失。
+/** 把边界位置映射到编辑端点。 */
 function edgeToEdit(state, math, forward) {
   const { selection } = state;
   if (!selection.empty) return null;
@@ -185,6 +194,7 @@ function edgeToEdit(state, math, forward) {
   );
 }
 
+/** 从相邻文本进入公式。 */
 function enterAtEdge(view, math, range, forward) {
   const { state } = view;
   // Backspace/Delete 打开源码后，用户意图是编辑公式，所以把 math mark 记成待插入的 marks，
@@ -202,6 +212,7 @@ function enterAtEdge(view, math, range, forward) {
 // 行内公式草稿只在光标停着的时候预览：成对手势打出的那对 `$` 还摊在文档里，正文是一段
 // 没挂 mark 的字面文本，光标一走就该折成公式（见 foldDraft）。区间判定与换算都在
 // mathDraftAt，补全和实时语法读的是同一份。
+/** 构造待编辑的公式草稿。 */
 function mathDraft(state, ranges) {
   const { selection } = state;
   if (!selection.empty) return null;
@@ -247,6 +258,7 @@ const cellTypes = ['table_cell', 'table_header'];
 
 // 式子前后的正文接回一句：`正文 $a+b$ 尾巴` 抽走式子会剩下「正文 」与「 尾巴」，两侧各留
 // 一格空白，直接拼就是两个空格。
+/** 拼接公式两侧的正文。 */
 function joinProse(head, tail) {
   if (!head.size) return tail;
   if (!tail.size) return head;
@@ -258,6 +270,7 @@ function joinProse(head, tail) {
 }
 
 // 公式块和原有子块留在当前列表项内，式子后面同段的文字移到新的列表项，沿用列表编号。
+/** 在列表内提升行内公式。 */
 function liftInlineMathInsideList(view, slot, blockType) {
   const { state } = view;
   const $caret = state.selection.$from;
@@ -300,6 +313,7 @@ function liftInlineMathInsideList(view, slot, blockType) {
 
 // 表格格子里的公式抬到表格外面：格子里只留接好的一句正文（格子内容表达式只许一个段落，别的
 // 形状收不下），式子作为表格的兄弟节点排在整张表之后。表格前后的行与其余格子一个字都不动。
+/** 在表格之后插入独立公式。 */
 function liftInlineMathAfterTable(view, slot, blockType) {
   const { state } = view;
   const $caret = state.selection.$from;
@@ -341,6 +355,7 @@ function liftInlineMathAfterTable(view, slot, blockType) {
 
 // 正文段落里的公式抬在原格：整条式子换成块级源码态，句子被隔成前后两段，各自还是正文段落。
 // 引用块收得下块级节点，也在这一路（式子排在引用里，与句子同级）。
+/** 在原位置将行内公式转成块公式。 */
 function liftInlineMathInPlace(view, slot, blockType) {
   const { state } = view;
   const $caret = state.selection.$from;
@@ -387,6 +402,7 @@ export function liftInlineMath(view, slot) {
 // 抬不动的地方只剩标题（抬走就把标题本身弄没了）和落点被内容表达式拒收的角落：Enter 这一下
 // 只把光标送到式子外面，文档一个字都不动。在这儿断行必然劈开 mark，先把落点挪出公式，紧接着
 // 再按一次就是普通正文的断行——公式整条留在断点前面那一行。
+/** 从行内公式退出到普通正文。 */
 function stepOutOfInlineMath(view, slot) {
   view.dispatch(
     view.state.tr.setSelection(TextSelection.create(view.state.doc, slot.to)).scrollIntoView(),
@@ -397,6 +413,7 @@ function stepOutOfInlineMath(view, slot) {
 // 光标离开那一对 `$` 才算这个式子写完：定界符从文档里删掉，正文挂上 math mark，
 // 屏幕上当场退回渲染态。打字的时候不折——那几笔人还在式子里，正文随时会长。
 // 只在纯选区移动的事务上折，两份文档是同一份，区间不用换算。
+/** 结束草稿并恢复渲染。 */
 function foldDraft(transactions, oldState, state, math) {
   if (!transactions.some(({ selectionSet }) => selectionSet)) return null;
   if (transactions.some(({ docChanged }) => docChanged)) return null;
@@ -416,6 +433,7 @@ function foldDraft(transactions, oldState, state, math) {
 }
 
 // 气泡的可视范围由最近的滚动祖先决定，正文自己不是滚动容器。
+/** 寻找影响气泡位置的滚动容器。 */
 function scrollParent(element) {
   for (let node = element.parentElement; node; node = node.parentElement) {
     if (/auto|scroll|hidden/.test(getComputedStyle(node).overflowY)) return node;
@@ -423,6 +441,7 @@ function scrollParent(element) {
   return null;
 }
 
+/** 限制预览内容的可用宽度。 */
 function fitBubbleContent(bubble) {
   const content = bubble.firstElementChild;
   const formula = content.querySelector('.katex-html');
@@ -443,6 +462,7 @@ function fitBubbleContent(bubble) {
   content.style.margin = `${box.top - edges.top}px ${edges.right - box.right}px ${edges.bottom - box.bottom}px ${box.left - edges.left}px`;
 }
 
+/** 重排当前公式气泡。 */
 function fitBubbles(view, scroller) {
   const bounds = editorPopupBounds(view.dom.ownerDocument.defaultView, scroller.getBoundingClientRect());
   for (const bubble of view.dom.querySelectorAll('.moki-math-preview--inline')) {
@@ -477,6 +497,7 @@ function fitBubbles(view, scroller) {
 
 // 改动是不是整个落在记住的那条公式里：是的话区间跟着打字一起变长，记忆接着用；
 // 只要动到了公式外面，坐标就全乱了，按老规矩忘掉。
+/** 检查选区是否保留在公式内。 */
 function staysInside(steps, clicked) {
   return !!clicked && steps.every(({ from, to }) => from >= clicked.from && to <= clicked.to);
 }
@@ -488,7 +509,9 @@ export const milkdownMathPreview = $prose(() => {
   return new Plugin({
     key: previewKey,
     state: {
+      /** 初始化公式预览状态。 */
       init: () => null,
+      /** 随事务映射公式位置。 */
       apply(tr, clicked, oldState) {
         const marked = tr.getMeta(previewKey);
         if (marked !== undefined) return marked;
@@ -518,6 +541,7 @@ export const milkdownMathPreview = $prose(() => {
     },
     // ProseMirror 输入后会清除待插入样式。为已点开的公式恢复 math 标记，允许在边界续写。
     // 若实时语法已显式指定下一笔写在公式外，则保留它设置的样式。
+    /** 修正编辑结束后的公式状态。 */
     appendTransaction(transactions, oldState, state) {
       if (liveSyntaxKey.getState(state)?.pointer) return null;
       const math = state.schema.marks[mathMarkName];
@@ -546,15 +570,19 @@ export const milkdownMathPreview = $prose(() => {
       if (same) return null;
       return state.tr.setStoredMarks(marks);
     },
+    /** 安装公式预览交互。 */
     view(editorView) {
       const { ownerDocument } = editorView.dom;
       const window = ownerDocument.defaultView;
       let scroller = null;
+      /** 在尺寸变化后重排气泡。 */
       const refit = () => {
         if (scroller && !editorView.isDestroyed) fitBubbles(editorView, scroller);
       };
+      /** 双击展示对应的公式源码。 */
       const onDoubleClick = (event) => revealDoubleClickedMath(editorView, event);
       const resize = window.ResizeObserver ? new window.ResizeObserver(refit) : null;
+      /** 重新绑定滚动容器。 */
       const updateScroller = () => {
         const next = scrollParent(editorView.dom);
         if (next === scroller) return;
@@ -575,11 +603,13 @@ export const milkdownMathPreview = $prose(() => {
       ownerDocument.fonts?.addEventListener('loadingdone', refit);
       editorView.dom.addEventListener('dblclick', onDoubleClick);
       return {
+        /** 视图变化后刷新预览。 */
         update() {
           if (!scroller?.isConnected) updateScroller();
           // 等实时语法和预览插件都更新完源码及定界符后，再测量位置。
           queueMicrotask(refit);
         },
+        /** 卸载滚动和尺寸监听。 */
         destroy() {
           resize?.disconnect();
           window.removeEventListener('resize', refit);
@@ -593,6 +623,7 @@ export const milkdownMathPreview = $prose(() => {
       };
     },
     props: {
+      /** 处理公式边界的进出按键。 */
       handleKeyDown(view, event) {
         // Enter 在公式里是「这条式子要独立成块」，不是把式子劈成两段。Shift+Enter 走同一条：
         // 它在这里只会把正文拦腰切成两段，写回去同样是坏语法。
@@ -631,6 +662,7 @@ export const milkdownMathPreview = $prose(() => {
         event.preventDefault();
         return true;
       },
+      /** 生成公式源码上方的装饰。 */
       decorations(state) {
         const { doc } = state;
         // 按住还没抬起的那一段，读实时语法冻住的那份选区：它这会儿不画定界符，源码也就别先摊开，
@@ -641,11 +673,13 @@ export const milkdownMathPreview = $prose(() => {
 
         // widget 不带 marks:[]，才会嵌进 math mark 自己的 span 里，被那个
         // position:relative 的盒子当包含块——覆盖层和气泡都靠这一点对齐正文。
+        /** 挂载预览内容。 */
         const attach = (pos, value, spec, side, key) =>
           decorations.push(
             Decoration.widget(pos, () => renderPreview(value, spec), {
               key,
               side,
+              /** 防止气泡交互修改正文。 */
               stopEvent: () => true,
               ignoreSelection: true,
             }),
@@ -655,6 +689,7 @@ export const milkdownMathPreview = $prose(() => {
         // 等用户写出可解析的东西再出现气泡。
         // `$$` 中间没排出任何东西就不预览：空框只会让人以为式子已经成立。正文被清空时
         // 记住的那一份也一并忘掉——清空就是「这条公式还没有内容」，不该继续挂着旧样子。
+        /** 为指定公式添加预览气泡。 */
         const addBubble = (identity, pos, value, spec, side) => {
           active.add(identity);
           if (!value.trim()) lastGood.delete(identity);

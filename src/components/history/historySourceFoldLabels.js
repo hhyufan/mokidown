@@ -10,6 +10,7 @@ export function mountHistorySourceFoldLabels(container, translate) {
   const overlays = [...container.querySelectorAll('.monaco-editor .overlayWidgets')];
   const counts = new WeakMap();
 
+  /** 更新折叠区行数提示。 */
   const update = () => {
     for (const overlay of overlays) {
       for (const label of overlay.querySelectorAll(hiddenLineLabels)) {
@@ -35,5 +36,9 @@ export function mountHistorySourceFoldLabels(container, translate) {
   for (const overlay of overlays) observer.observe(overlay, { childList: true, subtree: true });
   update();
 
-  return { update, dispose: () => observer.disconnect() };
+  return {
+    update,
+    /** 移除折叠标签和观察器。 */
+    dispose: () => observer.disconnect(),
+  };
 }

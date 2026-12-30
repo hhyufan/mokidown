@@ -1,5 +1,6 @@
 import { fontStack, lineHeight } from './paint';
 
+/** 将元素边界换算为相对画布坐标。 */
 function relativeRect(frame, { x, y, width, height }) {
   return {
     left: ((x - frame.x) / frame.width) * 100 + '%',

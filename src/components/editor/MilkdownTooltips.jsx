@@ -26,11 +26,13 @@ export default function MilkdownTooltips({
     const root = rootRef.current;
     if (!root) return undefined;
     let timer;
+    /** 隐藏编辑器提示。 */
     const hide = () => {
       clearTimeout(timer);
       hovered.current = null;
       setTip(null);
     };
+    /** 读取目标的可读标签。 */
     const label = (element) => {
       if (labelKey) return t(labelKey);
       if (nativeOnly) return element.dataset.mokiNativeTooltip || '';
@@ -51,6 +53,7 @@ export default function MilkdownTooltips({
         return t('editor.editMathHint');
       return '';
     };
+    /** 在控件附近显示提示。 */
     const show = (event) => {
       const element = event.target.closest?.(
         targetSelector ?? (nativeOnly ? '[data-moki-native-tooltip]' : selectors),
@@ -76,11 +79,13 @@ export default function MilkdownTooltips({
         event.type === 'focusin' ? 0 : mouseEnterDelay,
       );
     };
+    /** 指针离开后撤下提示。 */
     const leave = (event) => {
       if (event.relatedTarget instanceof Node && hovered.current?.contains(event.relatedTarget))
         return;
       hide();
     };
+    /** 为动态控件补上提示信息。 */
     const annotate = (node) => {
       if (!(node instanceof Element)) return;
       const titled = [...node.querySelectorAll('[title]:not(iframe)')];

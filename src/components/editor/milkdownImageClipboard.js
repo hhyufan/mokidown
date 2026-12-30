@@ -12,6 +12,7 @@ export function selectedImageSource({ doc, selection }) {
     : '';
 }
 
+/** 将图片转换为 PNG 数据。 */
 async function pngBlob(src, documentPath) {
   // 统一解码为位图再编码 PNG，兼容缺少 MIME 类型的响应和 JPEG、WebP、SVG 等格式。
   const { url, objectUrl } = await imageUrl(src, documentPath);
@@ -35,15 +36,19 @@ async function pngBlob(src, documentPath) {
   }
 }
 
+/** 将图片字节编码成文本。 */
 function asBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
+    /** 返回读取到的图片数据。 */
     reader.onload = () => resolve(String(reader.result).split(',', 2)[1]);
+    /** 传播图片读取失败。 */
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
 }
 
+/** 生成系统剪贴板可用的位图。 */
 function clipboardBitmap(canvas) {
   const { width, height } = canvas;
   if (width * height * 4 > 16 * 1024 * 1024) return null;

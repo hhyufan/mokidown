@@ -6,10 +6,15 @@ import TaskStatusIndicator from './TaskStatusIndicator';
 globalThis.React = React;
 vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal()),
-  useTranslation: () => ({ t: (key) => key }),
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
 }));
 afterEach(cleanup);
 
+/** 读取任务进度环以校验状态样式。 */
 const ring = () => document.querySelector('.task-ring');
 
 it('keeps the current task visible in the status bar and reopens its collapsed panel', () => {

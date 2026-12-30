@@ -8,8 +8,16 @@ import ColorPicker, { ColorPickerPanel } from './ColorPicker';
 globalThis.React = React;
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key }),
-  initReactI18next: { type: '3rdParty', init: () => {} },
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
+  initReactI18next: {
+    type: '3rdParty',
+    /** 为测试中的国际化初始化保留兼容入口。 */
+    init: () => {},
+  },
 }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
@@ -59,6 +67,7 @@ describe('ColorPicker', () => {
       bottom: 100,
       x: 0,
       y: 0,
+      /** 补齐调色区模拟矩形的序列化接口。 */
       toJSON: () => {},
     });
 
@@ -84,6 +93,7 @@ describe('ColorPicker', () => {
       bottom: 10,
       x: 0,
       y: 0,
+      /** 补齐色相条模拟矩形的序列化接口。 */
       toJSON: () => {},
     });
     fireEvent(

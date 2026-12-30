@@ -18,6 +18,7 @@ const svgNamespace = 'http://www.w3.org/2000/svg';
 const minZoom = 0.125;
 const maxZoom = 8;
 
+/** 生成可展示的矢量图片。 */
 function svgImage(source) {
   const document = new DOMParser().parseFromString(source, 'image/svg+xml');
   const root = document.documentElement;
@@ -78,6 +79,7 @@ export default function MediaFilePreview({ tab, onReady }) {
   useEffect(() => {
     let cancelled = false;
     let url;
+    /** 加载当前媒体文件。 */
     const load = async () => {
       try {
         if (request.svg) {
@@ -130,6 +132,7 @@ export default function MediaFilePreview({ tab, onReady }) {
     </section>
   );
 
+  /** 更新预览缩放比例。 */
   const changeZoom = (factor) => {
     setZoom((previous) => Math.min(maxZoom, Math.max(minZoom, (previous ?? 1) * factor)));
   };

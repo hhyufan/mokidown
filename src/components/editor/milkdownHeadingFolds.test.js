@@ -13,26 +13,44 @@ import { bindMonacoFoldControls, restoreMonacoViewState } from './markdownSplitS
 
 const config = vi.hoisted(() => ({ state: { markdownFolding: true }, listeners: new Set() }));
 vi.mock('@store/useConfigStore', () => ({ default: {
+  /** 提供被测模块需要的当前状态快照。 */
   getState: () => config.state,
+  /** 模拟标题折叠设置的订阅与解除。 */
   subscribe: (listener) => {
     config.listeners.add(listener);
     return () => config.listeners.delete(listener);
   },
 } }));
-vi.mock('@/i18n', () => ({ default: { t: (key) => key } }));
+vi.mock('@/i18n', () => ({
+  default: {
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  },
+}));
 
 const schema = new Schema({ nodes: {
   doc: { content: 'block+' },
-  paragraph: { content: 'inline*', group: 'block', toDOM: () => ['p', 0] },
-  heading: { content: 'inline*', group: 'block', attrs: { level: { default: 1 } }, toDOM: () => ['h1', 0] },
+  paragraph: { content: 'inline*', group: 'block',
+    /** 按测试节点的语义构造编辑器序列化所需的 DOM 描述。 */
+    toDOM: () => ['p', 0] },
+  heading: { content: 'inline*', group: 'block', attrs: { level: { default: 1 } },
+    /** 按测试节点的语义构造编辑器序列化所需的 DOM 描述。 */
+    toDOM: () => ['h1', 0] },
   code_block: { content: 'text*', group: 'block', code: true, attrs: { language: { default: 'js' } },
+    /** 按测试节点的语义构造编辑器序列化所需的 DOM 描述。 */
     toDOM: () => ['pre', { class: 'milkdown-code-block' }, 0] },
-  bullet_list: { content: 'list_item+', group: 'block', toDOM: () => ['ul', 0] },
-  list_item: { content: 'paragraph block*', toDOM: () => ['li', 0] },
+  bullet_list: { content: 'list_item+', group: 'block',
+    /** 按测试节点的语义构造编辑器序列化所需的 DOM 描述。 */
+    toDOM: () => ['ul', 0] },
+  list_item: { content: 'paragraph block*',
+    /** 按测试节点的语义构造编辑器序列化所需的 DOM 描述。 */
+    toDOM: () => ['li', 0] },
   text: { group: 'inline' },
 } });
+/** 生成用来填充折叠区域的段落。 */
 const p = (text = 'body') => schema.nodes.paragraph.create(null, schema.text(text));
 const views = [];
+/** 构建含标题与正文的折叠测试文档。 */
 function fixture(kind = 'heading', options, plugins = []) {
   const block = kind === 'heading' ? schema.nodes.heading.create(null, schema.text('Heading'))
     : kind === 'code' ? schema.nodes.code_block.create(null, schema.text('code'))
@@ -49,6 +67,7 @@ function fixture(kind = 'heading', options, plugins = []) {
   views.push(view);
   return { view, button: view.dom.querySelector('.md-preview__fold') };
 }
+/** 切换用例中的标题折叠开关。 */
 function setEnabled(enabled) {
   const previous = config.state;
   config.state = { markdownFolding: enabled };
@@ -68,20 +87,37 @@ afterEach(() => {
 
 it('synchronizes a parent with child items from a live Monaco collapse while the setting is enabled', async () => {
   let onFold;
+  /** 读取折叠插件生成的文本装饰。 */
   const decorations = () => ({ set: vi.fn(), clear: vi.fn() });
+  /** 模拟资源释放，允许被测对象执行卸载流程。 */
   const dispose = () => ({ dispose: vi.fn() });
   const model = {};
   const monaco = {
     createDecorationsCollection: decorations,
+    /** 返回当前绑定的测试文档模型。 */
     getModel: () => model,
-    getContribution: () => ({ getFoldingModel: () => Promise.resolve({
-      onDidChange: (listener) => { onFold = listener; return dispose(); },
-    }) }),
-    onDidChangeModel: dispose, onMouseMove: dispose, onMouseLeave: dispose,
+    /** 按名称提供用例需要的编辑器扩展。 */
+    getContribution: () => ({
+      /** 提供受控的 Monaco 折叠模型。 */
+      getFoldingModel: () =>
+        Promise.resolve({
+          /** 登记折叠区域变化时的回调。 */
+          onDidChange: (listener) => {
+            onFold = listener;
+            return dispose();
+          },
+        }),
+    }),
+    onDidChangeModel: dispose,
+    onMouseMove: dispose,
+    onMouseLeave: dispose,
+    /** 保存测试模型的折叠视图状态。 */
     saveViewState: () => ({
-      contributionsState: { 'editor.contrib.folding': {
-        collapsedRegions: [{ startLineNumber: 1, endLineNumber: 2, isCollapsed: true }],
-      } },
+      contributionsState: {
+        'editor.contrib.folding': {
+          collapsedRegions: [{ startLineNumber: 1, endLineNumber: 2, isCollapsed: true }],
+        },
+      },
     }),
   };
   const stop = bindMonacoFoldControls(monaco, () => 'nested');
@@ -157,8 +193,10 @@ it('exports a Milkdown-created fold for Monaco to restore without affecting othe
 });
 
 const foldingId = 'editor.contrib.folding';
+/** 提取当前处于收起状态的区域。 */
 const collapsed = (start) => ({ startLineNumber: start, endLineNumber: start + 2, isCollapsed: true });
 
+/** 在折叠范围之前插入修改以核对位置映射。 */
 function editBeforeFold() {
   const code = '~~~js\ncode\n~~~';
   const serialize = vi.fn(({ doc }) => doc.children.map((node) =>

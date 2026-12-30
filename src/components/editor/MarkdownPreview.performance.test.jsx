@@ -8,13 +8,22 @@ import { markdownAnalysis } from '@/services/markdownAnalysis';
 import MarkdownPreview from './MarkdownPreview';
 
 const actions = vi.hoisted(() => ({ openFileFromPath: vi.fn() }));
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => actions }));
+vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
+  useFileManager: () => actions,
+}));
 vi.mock('@/services/markdownAnalysis', () => ({ markdownAnalysis: { analyze: vi.fn() } }));
 vi.mock('react-markdown', () => ({
   default: vi.fn(({ children }) => React.createElement('article', null, children)),
 }));
-vi.mock('./MarkdownCodePre', () => ({ default: () => null }));
-vi.mock('./MermaidRenderer', () => ({ default: () => null }));
+vi.mock('./MarkdownCodePre', () => ({
+  /** 在用例中省略 MarkdownCodePre 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
+vi.mock('./MermaidRenderer', () => ({
+  /** 在用例中省略 MermaidRenderer 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 
 let finish;
 const source = 'Large paragraph '.repeat(15000);

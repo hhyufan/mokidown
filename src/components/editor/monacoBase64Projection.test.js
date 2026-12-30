@@ -17,22 +17,36 @@ describe('Base64 model projection', () => {
     const uri = 'data:image/png;base64,' + 'A'.repeat(320);
     const source = '😀(' + uri + ')之间(' + uri + ')末尾';
     let version = 1;
+    /** 构造可编辑的图片投影模型。 */
     const createModel = value => ({
+      /** 读取模拟文本模型当前持有的内容。 */
       getValue: () => value,
+      /** 返回当前模型的文本长度以校验增量更新。 */
       getValueLength: () => value.length,
+      /** 返回当前测试模型版本，供编辑缓存判断是否失效。 */
       getVersionId: () => version,
-      getValueInRange() {}, pushEditOperations() {}, applyEdits() {},
+      /** 读取测试模型指定行列范围内的正文。 */
+      getValueInRange() {},
+        /** 模拟带撤销记录的模型编辑操作。 */
+        pushEditOperations() {},
+        /** 将给定改动应用于测试文档。 */
+        applyEdits() {},
+      /** 用新正文替换测试模型的内容。 */
       setValue(text) { version++; value = text; },
+      /** 把测试文本偏移换算成编辑器行列。 */
       getPositionAt: offset => ({ offset }),
+      /** 将行列位置换算为文本偏移。 */
       getOffsetAt: position => position.offset,
     });
     const model = createBase64Model({ editor: { createModel } }, source, 'markdown');
     const first = source.indexOf(uri);
     const second = source.lastIndexOf(uri);
     const boundaries = [0, first, first + 1, first + uri.length, second, second + 20, second + uri.length, source.length];
+    /** 执行一批修改并更新模型版本号。 */
     const apply = (value, edits) => edits.reduceRight(
       (text, { from, to, text: replacement }) => text.slice(0, from) + replacement + text.slice(to), value,
     );
+    /** 核对紧凑文本与还原原文的一致性。 */
     const check = edits => {
       const result = apply(model.getValue(), compactModelEdits(model, edits));
       expect(restoreBase64ModelText(model, result)).toBe(apply(source, edits));
@@ -57,8 +71,11 @@ describe('Base64 model projection', () => {
     let version = 1;
     let reads = 0;
     const model = {
+      /** 读取模拟文本模型当前持有的内容。 */
       getValue() { reads++; return text; },
+      /** 返回当前模型的文本长度以校验增量更新。 */
       getValueLength: () => text.length,
+      /** 返回当前测试模型版本，供编辑缓存判断是否失效。 */
       getVersionId: () => version,
     };
     expect(sourceModelValue(model)).toBe(text);
@@ -82,16 +99,24 @@ describe('Base64 model projection', () => {
   it('跨行删除两个图片令牌的一部分时只检查首尾行并完整移除令牌', () => {
     const source = 'one ' + image + '\n' + 'body\n'.repeat(500) + image + ' two';
     const checked = [];
+    /** 构造可按行读取的投影模型。 */
     const createModel = text => {
       const lines = text.split('\n');
       return {
+        /** 按行号获取测试文档中的单行内容。 */
         getLineContent(line) { checked.push(line); return lines[line - 1]; },
+        /** 读取测试模型指定行列范围内的正文。 */
         getValueInRange() { throw new Error('无需读取全文'); },
-        setValue() {}, pushEditOperations() {},
+        /** 用新正文替换测试模型的内容。 */
+        setValue() {},
+          /** 模拟带撤销记录的模型编辑操作。 */
+          pushEditOperations() {},
+        /** 将给定改动应用于测试文档。 */
         applyEdits(edits) { return edits; },
       };
     };
     class Range {
+      /** 按起止行列创建测试用的编辑范围。 */
       constructor(startLineNumber, startColumn, endLineNumber, endColumn) {
         Object.assign(this, { startLineNumber, startColumn, endLineNumber, endColumn });
       }
@@ -104,16 +129,24 @@ describe('Base64 model projection', () => {
   });
 
   it('leaves Monaco full-model and range reads compact while the application can read the original', () => {
+    /** 为整篇替换测试记录正文与版本变化。 */
     const createModel = (initial) => {
       let value = initial;
       let version = 1;
       return {
+        /** 返回测试模型全部正文对应的范围。 */
         getFullModelRange: () => [],
+        /** 读取测试模型指定行列范围内的正文。 */
         getValueInRange: () => value,
+        /** 读取模拟文本模型当前持有的内容。 */
         getValue() { return this.getValueInRange(this.getFullModelRange()); },
+        /** 返回当前测试模型版本，供编辑缓存判断是否失效。 */
         getVersionId: () => version,
+        /** 用新正文替换测试模型的内容。 */
         setValue(text) { value = text; version++; },
+        /** 模拟带撤销记录的模型编辑操作。 */
         pushEditOperations() {},
+        /** 将给定改动应用于测试文档。 */
         applyEdits() {},
       };
     };

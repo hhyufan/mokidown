@@ -18,11 +18,14 @@ vi.mock('@utils/pluginBus', () => ({
   broadcastToPlugins: vi.fn(),
 }));
 vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
   useFileManager: () => ({ saveTab: mock.save, openFileFromPath: mock.openFile }),
 }));
 vi.mock('monaco-editor', () => ({ editor: {} }));
 vi.mock('@utils/monacoShiki', () => ({
+  /** 跳过真实语法资源下载，模拟着色器初始化完成。 */
   initMonacoShiki: () => new Promise(() => {}),
+  /** 为测试编辑器提供稳定的 Monaco 主题名。 */
   getMonacoThemeName: () => '',
 }));
 vi.mock('@utils/tauriApi', () => ({
@@ -32,10 +35,18 @@ vi.mock('@utils/tauriApi', () => ({
   writeFileContent: vi.fn(async () => {}),
   onFileChanged: vi.fn(async () => () => {}),
 }));
-vi.mock('@components/moki/MokiStatusEmpty', () => ({ default: () => null }));
+vi.mock('@components/moki/MokiStatusEmpty', () => ({
+  /** 在用例中省略 MokiStatusEmpty 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 vi.mock('react-i18next', async (importOriginal) => {
+  /** 以稳定的翻译键或测试文案标识界面元素。 */
   const t = (key) => key;
-  return { ...(await importOriginal()), useTranslation: () => ({ t }) };
+  return {
+    ...(await importOriginal()),
+    /** 为测试组件提供不依赖语言包的翻译入口。 */
+    useTranslation: () => ({ t }),
+  };
 });
 const actions = [
   ['local', '使用本地'],
@@ -49,6 +60,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+/** 准备历史版本和当前文档的比较状态。 */
 function prepare() {
   vi.stubGlobal('crypto', webcrypto);
   useEditorStore.setState({
@@ -188,6 +200,7 @@ it('replaces the comparison in place after the unopened target is read', async (
   editor.setActiveTab(comparison.tabId);
   let finishRead;
   mock.openFile.mockImplementationOnce((path, name, options) => new Promise((resolve) => {
+    /** 释放阻塞的版本读取以验证过期结果处理。 */
     finishRead = () => resolve(editor.openFile({ path, name, content: 'current disk' }, options));
   }));
   render(<HistoryDiffView />);

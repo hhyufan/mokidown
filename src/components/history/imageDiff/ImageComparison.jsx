@@ -22,11 +22,13 @@ import { useComparisonImage } from './useComparisonImage';
 import { centeredBox, compareImages, paintDifference } from './difference';
 import './image-comparison.scss';
 
+/** 将字节数转换为可读单位。 */
 function bytes(n) {
   if (n < 1024) return n + ' B';
   return n < 1048576 ? (n / 1024).toFixed(2) + ' KiB' : (n / 1048576).toFixed(2) + ' MiB';
 }
 
+/** 计算带方向的文件大小变化。 */
 function sizeDelta(a, b) {
   const delta = b - a;
   const sign = delta > 0 ? '+' : delta < 0 ? '−' : '';
@@ -34,6 +36,7 @@ function sizeDelta(a, b) {
   return sign + bytes(Math.abs(delta)) + percent;
 }
 
+/** 显示对比侧名称和图片尺寸。 */
 function SideLabel({ label, name, path, side, item }) {
   return (
     <Tooltip title={path}>
@@ -50,6 +53,7 @@ function SideLabel({ label, name, path, side, item }) {
   );
 }
 
+/** 区分并排与差异视图。 */
 function ModeIcon({ pair }) {
   return (
     <svg
@@ -77,6 +81,7 @@ function ModeIcon({ pair }) {
   );
 }
 
+/** 承载图片缩放与差异展示。 */
 function ComparisonCanvas({ left, right, external, mode, setMode, edit, close }) {
   const single = left.missing ? 'after' : right.missing ? 'before' : null;
   const difference = !single && mode === 'difference';
@@ -132,6 +137,7 @@ function ComparisonCanvas({ left, right, external, mode, setMode, edit, close })
       : 'imageDiff.computing';
   const diffName = (external.modifiedName || 'image').replace(/\.[^.]+$/, '') + '-diff.png';
 
+  /** 导出生成的差异位图。 */
   async function exportDifference(copy) {
     const notify = useNotificationStore.getState().notify;
     setBusy(true);
@@ -147,6 +153,7 @@ function ComparisonCanvas({ left, right, external, mode, setMode, edit, close })
     }
   }
 
+  /** 绘制单侧图片与元数据。 */
   const renderSide = (item, first) => {
     const before = first && single !== 'after';
     const name = before ? external.originalName : external.modifiedName;

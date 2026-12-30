@@ -23,6 +23,7 @@ const Gallery = createContext(null);
 function useVisibility(preview) {
   const [opened, setOpened] = useState(false);
   const visible = !!preview && (preview.visible ?? opened);
+  /** 切换图集中的当前图片。 */
   const change = useCallback(
     (next, current) => {
       setOpened(next);
@@ -78,6 +79,7 @@ export function Image({
     return undefined;
   }, [register, canPreview, item]);
   const enabled = !!preview && !gallery?.disabled;
+  /** 从目标图片打开预览。 */
   const open = (event) => {
     onClick?.(event);
     if (!enabled || event.defaultPrevented) return;

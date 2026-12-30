@@ -91,6 +91,7 @@ export default function MonacoSelectionHandles({ editor, enabled = true }) {
     }
 
     let rafId = 0;
+    /** 刷新选区两端的手柄坐标。 */
     const refresh = () => {
       if (rafId) return;
       rafId = requestAnimationFrame(() => {
@@ -108,6 +109,7 @@ export default function MonacoSelectionHandles({ editor, enabled = true }) {
     ];
     refresh();
 
+    /** 容器变化后重新测量。 */
     const handleResize = () => refresh();
     window.addEventListener('resize', handleResize);
     window.visualViewport?.addEventListener('resize', handleResize);
@@ -204,6 +206,7 @@ export default function MonacoSelectionHandles({ editor, enabled = true }) {
   // 将手柄限制在屏幕范围内，避免选区部分滚出可视区后手柄直接消失。
   // 即使手柄被限制在边缘，拖拽仍可正常工作，因为 Monaco 的
   // `getTargetAtClientPoint` 接受任意客户端坐标。
+  /** 限制手柄在横向可见范围内。 */
   const clampX = (x) => Math.min(
     Math.max(x, SCREEN_MARGIN),
     window.innerWidth - SCREEN_MARGIN,

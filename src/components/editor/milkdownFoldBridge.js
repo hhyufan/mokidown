@@ -36,6 +36,7 @@ export function createMilkdownFoldBridge(documentId, source, serialize) {
   let initialPositions;
   let pending;
 
+  /** 读取等待恢复的折叠记录。 */
   function readPendingFolds() {
     if (!pending) return undefined;
     const saved = getDocumentViewState(documentId, 'monaco') || {};
@@ -77,6 +78,7 @@ export function createMilkdownFoldBridge(documentId, source, serialize) {
     registerFoldState() {
       return registerDocumentViewState('monaco', () => documentId, readPendingFolds);
     },
+    /** 按当前文档还原初始折叠范围。 */
     initialFolds(doc) {
       const saved = getDocumentViewState(documentId, 'monaco');
       const regions = saved?.contributionsState?.[foldingId]?.collapsedRegions;
@@ -90,6 +92,7 @@ export function createMilkdownFoldBridge(documentId, source, serialize) {
         .filter(([, anchor]) => anchor.end != null && lines.get(anchor.start) === anchor.end).map(([pos]) => pos));
       return initialPositions;
     },
+    /** 把编辑器折叠变化同步到外部。 */
     onFoldsChanged(state, folded, previousFolded, docChanged) {
       // 连续编辑会平移节点，移除旧行号时必须使用上次写回的坐标。
       const regions = getDocumentViewState(documentId, 'monaco')?.contributionsState?.[foldingId]?.collapsedRegions;

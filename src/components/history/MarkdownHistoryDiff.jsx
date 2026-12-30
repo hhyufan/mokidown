@@ -11,11 +11,14 @@ const MARKDOWN_FOLD_MINIMUM = 4;
 const comparisonSides = ['original', 'modified'];
 const EMPTY_COMPARISON = { rows: [], originalBlocks: [], modifiedBlocks: [] };
 
+/** 计算文本占用的行数。 */
 const lineCount = (row) => row.lastModified - row.firstModified + 1;
 
+/** 折叠连续未改动行。 */
 function foldRows(rows, foldState, previous) {
   const visible = [];
   const collapsedRanges = [];
+  /** 将对比结果追加到行列表。 */
   const appendRows = (start, end) => {
     for (let i = start; i < end; i++) visible.push(rows[i]);
   };
@@ -29,6 +32,7 @@ function foldRows(rows, foldState, previous) {
     return { visible: rows, collapsedCount, expandedCount, collapsedRanges };
   }
   let rangeIndex = 0;
+  /** 取得前一段的行范围。 */
   const previousRange = (row) => {
     if (!preserved || row.firstOriginal == null) return undefined;
     while (preserved[rangeIndex]?.[1] < row.firstOriginal) rangeIndex++;
@@ -99,6 +103,7 @@ function foldRows(rows, foldState, previous) {
   return { visible, collapsedCount, expandedCount, collapsedRanges };
 }
 
+/** 构造两侧渲染对齐布局。 */
 function comparisonLayout(rows, blocks, side) {
   const rowByLine = [];
   const foldedLines = [];
@@ -124,6 +129,7 @@ function comparisonLayout(rows, blocks, side) {
   return { blocks, rowByLine, foldedLines, changes, syncByLine, side, keys: rows.map(({ key }) => key) };
 }
 
+/** 绘制单侧差异内容。 */
 function DiffCell({ row, side }) {
   const tone = side === 'original' ? 'removed' : 'added';
   const [firstLine, lastLine] = side === 'original'
@@ -156,6 +162,7 @@ function DiffCell({ row, side }) {
   );
 }
 
+/** 绘制一组相邻变更。 */
 function DiffHunk({ side, tone, marks, start, length, tail, empty, atStart, atEnd }) {
   return (
     <>

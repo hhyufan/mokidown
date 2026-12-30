@@ -52,6 +52,7 @@ const ansi = {
   },
 };
 
+/** 生成与工作区配色一致的终端主题。 */
 function terminalTheme(element) {
   const style = getComputedStyle(element);
   const mode = element.ownerDocument.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
@@ -98,6 +99,7 @@ export default function TerminalPane({ active, directory }) {
     const fit = new FitAddon();
     term.loadAddon(fit);
     let hoveredLink = null;
+    /** 按用户偏好打开终端网址。 */
     const openLink = (event, uri) => {
       event.preventDefault?.();
       if (!/^https?:\/\//i.test(uri)) return;
@@ -115,23 +117,28 @@ export default function TerminalPane({ active, directory }) {
       );
     };
     // 只让左键触发浏览器打开；右键交给链接菜单。
+    /** 确认链接激活手势。 */
     const activateLink = (event, uri) => {
       if (event.button !== 0) return;
       openLink(event, uri);
     };
     const links = new WebLinksAddon(activateLink, {
+      /** 标记可打开的网址。 */
       hover: (event, text) => {
         hoveredLink = text;
       },
+      /** 撤下网址悬停提示。 */
       leave: () => {
         hoveredLink = null;
       },
     });
     term.options.linkHandler = {
       activate: activateLink,
+      /** 显示可导航目标。 */
       hover: (_event, text) => {
         hoveredLink = text;
       },
+      /** 清理目标高亮。 */
       leave: () => {
         hoveredLink = null;
       },
@@ -139,7 +146,9 @@ export default function TerminalPane({ active, directory }) {
     term.loadAddon(links);
     term.open(host);
 
+    /** 卸载终端链接菜单。 */
     const removeLinkMenu = () => host.ownerDocument.querySelector('.terminal-link-menu')?.remove();
+    /** 按链接类型创建右键操作。 */
     const openLinkMenu = (anchor, url) => {
       removeLinkMenu();
       const menu = host.ownerDocument.createElement('div');
@@ -152,27 +161,32 @@ export default function TerminalPane({ active, directory }) {
         {
           label: t('terminal.link.splitOpen'),
           shortcut: 'Ctrl+Alt+Click',
+          /** 在分屏打开网址。 */
           run: () => store.openWebSplit(url),
         },
         {
           label: t('terminal.link.openTab'),
           shortcut: 'Ctrl+Click',
+          /** 在后台标签打开网址。 */
           run: () => store.openWebTab(url, { activate: false }),
         },
         {
           label: t('terminal.link.openTabSwitch'),
           shortcut: 'Ctrl+Shift+Click',
+          /** 切换到新建网页标签。 */
           run: () => store.openWebTab(url, { activate: true }),
         },
         { separator: true },
         {
           label: t('terminal.link.copy'),
+          /** 复制链接地址。 */
           run: () => {
             void navigator.clipboard?.writeText(url).catch(() => {});
           },
         },
         {
           label: t('terminal.link.browser'),
+          /** 交给系统浏览器打开。 */
           run: () => {
             void openExternal(url).catch(() => {});
           },
@@ -209,18 +223,21 @@ export default function TerminalPane({ active, directory }) {
         menu.append(button);
       }
       host.ownerDocument.body.append(menu);
+      /** 点击菜单外部时收起。 */
       const close = (event) => {
         if (!menu.contains(event.target)) {
           removeLinkMenu();
           cleanup();
         }
       };
+      /** 响应菜单键盘操作。 */
       const onKey = (event) => {
         if (event.key === 'Escape') {
           removeLinkMenu();
           cleanup();
         }
       };
+      /** 释放菜单监听器。 */
       const cleanup = () => {
         host.ownerDocument.removeEventListener('mousedown', close, true);
         host.ownerDocument.removeEventListener('keydown', onKey, true);
@@ -229,6 +246,7 @@ export default function TerminalPane({ active, directory }) {
       host.ownerDocument.addEventListener('keydown', onKey, true);
     };
 
+    /** 阻止默认菜单并选择终端操作。 */
     const onContextMenu = (event) => {
       if (!hoveredLink) return;
       event.preventDefault();
@@ -243,12 +261,17 @@ export default function TerminalPane({ active, directory }) {
     let resizeTimer = 0;
     let disposed = false;
     let started = false;
+    /** 排除已被替换的终端会话。 */
     const isCurrent = (session) => !disposed && current === session;
+    /** 读取终端当前行列数。 */
     const dimensions = () => ({ cols: term.cols, rows: term.rows });
+    /** 关闭后端伪终端。 */
     const close = (session) => invoke('terminal_close', { id: session.id });
+    /** 反馈运行失败并释放会话。 */
     const fail = (error, state = 'error') =>
       setStatus({ state, error: String(error?.message || error) });
 
+    /** 将行列变化传给终端进程。 */
     const sendSize = async (session) => {
       if (!session.ready || session.resizing || session.stopping || !isCurrent(session)) return;
       const { cols, rows } = dimensions();
@@ -265,6 +288,7 @@ export default function TerminalPane({ active, directory }) {
         void sendSize(session);
       }
     };
+    /** 按容器重排终端网格。 */
     const fitToHost = () => {
       if (!host.clientHeight || !host.clientWidth) return;
       const next = fit.proposeDimensions();
@@ -273,6 +297,7 @@ export default function TerminalPane({ active, directory }) {
       if (current) void sendSize(current);
     };
 
+    /** 按需启动唯一终端会话。 */
     const start = () => {
       if (disposed || current) return;
       started = true;
@@ -286,6 +311,7 @@ export default function TerminalPane({ active, directory }) {
       term.options.disableStdin = false;
       setStatus({ state: 'starting' });
       const events = new Channel();
+      /** 接收仍活动的终端输出。 */
       events.onmessage = (event) => {
         if (!isCurrent(session)) return;
         if (event.kind === 'data') term.write(Uint8Array.from(event.bytes));
@@ -315,6 +341,7 @@ export default function TerminalPane({ active, directory }) {
       );
     };
 
+    /** 向伪终端写入键盘数据。 */
     const write = async (session) => {
       if (
         session.writing ||
@@ -365,6 +392,7 @@ export default function TerminalPane({ active, directory }) {
       return true;
     });
 
+    /** 合并重复的布局请求。 */
     const schedule = () => {
       if (host.closest('[data-resizing]')) {
         if (!resizeTimer)
@@ -385,22 +413,27 @@ export default function TerminalPane({ active, directory }) {
     const panel = host.closest('.output-console');
     panel?.addEventListener('console:resize-end', schedule);
     engineRef.current = {
+      /** 激活当前终端面板。 */
       activate() {
         if (!started) start();
         fitToHost();
         term.focus();
       },
+      /** 刷新终端颜色设置。 */
       theme() {
         term.options.theme = terminalTheme(host);
       },
+      /** 启动终端并取得焦点。 */
       start() {
         start();
         term.focus();
       },
+      /** 清屏后恢复输入焦点。 */
       clear() {
         term.clear();
         term.focus();
       },
+      /** 停止就绪且尚未终止的会话。 */
       stop() {
         const session = current;
         if (!session?.ready || session.stopping) return;

@@ -24,12 +24,14 @@ const inlineCompositions = new WeakMap();
 const focusTimes = new WeakMap();
 
 // 输入完整语言名时已自动打开代码块，紧接的 Enter 只确认一次，避免在代码首行插入空行。
+/** 撤销尚未确认的代码围栏。 */
 function clearFenceConfirmation(view) {
   return autoOpenedFences.delete(view.dom.closest('.milkdown-code-block'));
 }
 
 export const milkdownFenceConfirmation = [
   CodeMirrorView.domEventHandlers({
+    /** 按键时检查围栏确认状态。 */
     keydown(event, view) {
       if (['Shift', 'Alt', 'Control', 'Meta'].includes(event.key)) return false;
       return (
@@ -45,9 +47,11 @@ export const milkdownFenceConfirmation = [
         view.state.doc.length === 0
       );
     },
+    /** 点到其他位置时退出确认。 */
     pointerdown(_event, view) {
       clearFenceConfirmation(view);
     },
+    /** 失焦时放弃未完成的确认。 */
     blur(_event, view) {
       clearFenceConfirmation(view);
     },
@@ -65,14 +69,23 @@ export const milkdownInlineSyntaxSource = $nodeSchema(sourceTypeName, () => ({
   marks: '',
   code: true,
   parseDOM: [{ tag: 'span[data-moki-inline-source]', preserveWhitespace: 'full' }],
+  /** 生成可编辑标记容器。 */
   toDOM: () => ['span', { 'data-moki-inline-source': '' }, 0],
-  parseMarkdown: { match: () => false, runner: () => {} },
+  parseMarkdown: {
+    /** 避免解析时生成临时源码节点。 */
+    match: () => false,
+    /** 为空解析分支保留接口。 */
+    runner: () => {},
+  },
   toMarkdown: {
+    /** 匹配编辑中的源码类型。 */
     match: (node) => node.type.name === sourceTypeName,
+    /** 按原始标记导出文本。 */
     runner: (state, node) => state.addNode('html', undefined, node.textContent),
   },
 }));
 
+/** 取得格式两端的语法标志。 */
 function markDelimiters(mark, text) {
   const marker = mark.attrs.marker === '_' ? '_' : '*';
   switch (mark.type.name) {
@@ -102,6 +115,7 @@ function markDelimiters(mark, text) {
   }
 }
 
+/** 收集选区涉及的行内格式。 */
 function activeMarkRanges($caret, side = 1) {
   const { parent } = $caret;
   const previous = side < 0 && !$caret.textOffset;
@@ -128,6 +142,7 @@ function activeMarkRanges($caret, side = 1) {
 // 公式的定界符只在「这条公式正在编辑」时才摆出来（判定见 isMathEditing）：光标贴着边界路过
 // 既不落格子也不画 `$`，正文保持渲染态。斜体那类标记照旧贴边就摊开——它们的源码就是渲染
 // 结果，摊开不改变任何东西。
+/** 整理可直接输入的范围。 */
 function editableRanges(state, selection, caret, ranges) {
   return ranges.filter(
     ({ mark, from, to }) =>
@@ -135,6 +150,7 @@ function editableRanges(state, selection, caret, ranges) {
   );
 }
 
+/** 计算格式标记引入的偏移。 */
 function offsetForMarks(parts, marks) {
   let offset = 0;
   for (const part of parts) {
@@ -159,6 +175,7 @@ export function pendingPointerSelection(state) {
   return liveSyntaxKey.getState(state)?.pointer?.selection ?? state.selection;
 }
 
+/** 定位语法字符边界。 */
 function delimiterBoundary(
   state,
   $pos,
@@ -203,6 +220,7 @@ function delimiterBoundary(
   };
 }
 
+/** 检查光标是否位于标记内部。 */
 function insideDelimiter(boundary, offset) {
   let end = 0;
   return boundary?.parts.some(({ text }) => {
@@ -212,10 +230,12 @@ function insideDelimiter(boundary, offset) {
   });
 }
 
+/** 判断选区是否需要展开标记。 */
 function revealsDelimiter(mark, marks, inside) {
   return inside || mark.type.name === mathMarkName || mark.isInSet(marks);
 }
 
+/** 查找相邻的可见标记。 */
 function adjacentVisibleDelimiter(state, $pos, forward) {
   const boundary = delimiterBoundary(state, $pos);
   if (!boundary) return null;
@@ -237,6 +257,7 @@ function adjacentVisibleDelimiter(state, $pos, forward) {
 }
 
 // 定界符不占用正文位置，其内部光标偏移只写入插件状态。
+/** 将选区定位到语法符号处。 */
 function selectDelimiterPosition(view, $pos, boundary, offset, scroll = true, math) {
   const tr = view.state.tr.setSelection(TextSelection.create(view.state.doc, $pos.pos));
   const meta = { pointer: null, math };
@@ -277,6 +298,7 @@ function moveAfterFocus(view, event) {
   if (!line && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return false;
   const native = view.dom.ownerDocument.getSelection();
   const text = native?.focusNode;
+  /** 判断光标是否处于普通段落。 */
   const inParagraph = (node) => node?.nodeType === Node.TEXT_NODE
     && node.parentElement?.tagName === 'P' && view.dom.contains(node);
   if (!native?.isCollapsed || !native.modify || !inParagraph(text)) return false;
@@ -312,12 +334,14 @@ function moveToOuterDelimiter(view, end) {
   return selectDelimiterPosition(view, target, boundary, end ? boundary.text.length : 0);
 }
 
+/** 按方向跨过格式定界符。 */
 function moveAcrossDelimiters(view, direction) {
   const { state } = view;
   const { $from } = state.selection;
   if (!$from.parent.isTextblock || $from.parent.type.spec.code) return false;
   const caret = liveSyntaxKey.getState(state).caret;
   const boundary = delimiterBoundary(state, $from);
+  /** 将光标移到目标位置。 */
   const moveTo = ($pos, next, offset) => selectDelimiterPosition(view, $pos, next, offset);
   if (boundary) {
     const offset = (caret?.offset ?? boundary.defaultOffset) + direction;
@@ -348,6 +372,7 @@ function moveAcrossDelimiters(view, direction) {
   return false;
 }
 
+/** 将行内片段还原为源码。 */
 const serializeInline = (serialize, schema, content) =>
   serialize(schema.topNodeType.create(null, schema.nodes.paragraph.create(null, content))).replace(
     /\r?\n$/,
@@ -393,6 +418,7 @@ export function unfoldMathPair(view, forward) {
   return false;
 }
 
+/** 处理语法定界符删除。 */
 function deleteDelimiter(ctx, view, event) {
   if (event.key !== 'Backspace' && event.key !== 'Delete') return false;
   if (
@@ -493,12 +519,14 @@ function deleteDelimiter(ctx, view, event) {
   return true;
 }
 
+/** 检查指定位置的颜色标记。 */
 function colorMarkOn(state, node) {
   const colorType = state.schema.marks.text_color;
   if (!colorType || !node) return null;
   return colorType.isInSet(node.marks) || null;
 }
 
+/** 创建可见语法标志挂件。 */
 function markerWidget(position, text, side, { heading = false, offset, start, colorMark = null } = {}) {
   const colorKey = colorMark?.attrs?.color || '';
   return Decoration.widget(
@@ -527,6 +555,7 @@ function markerWidget(position, text, side, { heading = false, offset, start, co
   );
 }
 
+/** 收集选区边界的标记。 */
 function boundaryMarkers(state, $pos, boundary, offset, revealMark) {
   const position = $pos.pos;
   const beforeColor = colorMarkOn(state, $pos.nodeBefore);
@@ -558,6 +587,7 @@ function boundaryMarkers(state, $pos, boundary, offset, revealMark) {
   return markers;
 }
 
+/** 命中测试指针下的定界符。 */
 function delimiterPointerHit(view, event, marker) {
   const $pos = view.state.doc.resolve(view.posAtDOM(marker, 0));
   const boundary = delimiterBoundary(view.state, $pos);
@@ -574,6 +604,7 @@ function delimiterPointerHit(view, event, marker) {
   return { $pos, boundary, offset };
 }
 
+/** 决定指针对应的标记展示方式。 */
 function pointerPresentation(view) {
   const { selection, storedMarks } = view.state;
   return {
@@ -584,6 +615,7 @@ function pointerPresentation(view) {
   };
 }
 
+/** 启动跨标记拖选。 */
 function beginDelimiterSelectionDrag(view, down, { $pos, boundary, offset }) {
   const window = view.dom.ownerDocument.defaultView;
   const doc = view.state.doc;
@@ -591,12 +623,15 @@ function beginDelimiterSelectionDrag(view, down, { $pos, boundary, offset }) {
   const listeners = new AbortController();
   const { signal } = listeners;
   let dragging = false;
+  /** 中止本次标记拖选。 */
   const cancel = () => {
     listeners.abort();
     inlinePointerGestures.delete(view);
   };
+  /** 检查拖选上下文是否有效。 */
   const current = () => !view.isDestroyed && view.state.doc === doc &&
     liveSyntaxKey.getState(view.state).pointer === pointer;
+  /** 释放拖选监听。 */
   const release = (click = false) => {
     cancel();
     if (!current()) return;
@@ -607,6 +642,7 @@ function beginDelimiterSelectionDrag(view, down, { $pos, boundary, offset }) {
       view.dispatch(view.state.tr.setMeta(liveSyntaxKey, { pointer: null }));
     }
   };
+  /** 按指针移动延伸选区。 */
   const extend = (event) => {
     if (!current() || !view.hasFocus()) return;
     if (!dragging && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 3) return;
@@ -622,7 +658,9 @@ function beginDelimiterSelectionDrag(view, down, { $pos, boundary, offset }) {
   inlinePointerGestures.get(view)?.cancel();
   inlinePointerGestures.set(view, {
     cancel,
+    /** 结束拖选并保留最终选区。 */
     finish: () => release(),
+    /** 合并拖选位置计算。 */
     schedule: () => { if (!current()) cancel(); },
   });
   window.addEventListener('mousemove', extend, { capture: true, signal });
@@ -639,6 +677,7 @@ function beginDelimiterSelectionDrag(view, down, { $pos, boundary, offset }) {
   return true;
 }
 
+/** 定位鼠标下的格式标记。 */
 function markerAtPointer(block, event) {
   const marker = event.target.closest?.('.moki-markdown-marker');
   if (marker || !block) return marker;
@@ -659,6 +698,7 @@ function markerAtPointer(block, event) {
   return null;
 }
 
+/** 排除行内边界外的标记。 */
 function marksOutsideInlineBoundary($pos) {
   if (!$pos.parent.isTextblock || $pos.parent.type.spec.code || $pos.textOffset) return null;
   const before = $pos.nodeBefore?.marks ?? [];
@@ -670,6 +710,7 @@ function marksOutsideInlineBoundary($pos) {
   return outside.length === marks.length ? null : outside;
 }
 
+/** 检测正文文字上的点击。 */
 function inlineTextHit(view, inline, { clientX, clientY }) {
   if (!inline) return null;
   const doc = inline.ownerDocument;
@@ -688,6 +729,7 @@ function inlineTextHit(view, inline, { clientX, clientY }) {
   return null;
 }
 
+/** 检测行内空隙上的点击。 */
 function inlineGapHit(view, block, selector, { clientX, clientY }) {
   if (!block) return null;
   const range = block.ownerDocument.createRange();
@@ -720,6 +762,7 @@ function inlineGapHit(view, block, selector, { clientX, clientY }) {
   return null;
 }
 
+/** 确认浏览器选区是否已稳定。 */
 function nativeSelectionIsCommitted(view) {
   const { doc, selection } = view.state;
   if (!(selection instanceof TextSelection) || !view.hasFocus() || !view.dom.ownerDocument.hasFocus()) return true;
@@ -734,6 +777,7 @@ function nativeSelectionIsCommitted(view) {
     TextSelection.between($anchor, $head, 1).eq(selection);
 }
 
+/** 跟踪行内点击与拖选。 */
 function beginInlinePointerGesture(view, event, inline, gap) {
   const doc = view.dom.ownerDocument;
   const window = doc.defaultView;
@@ -751,11 +795,13 @@ function beginInlinePointerGesture(view, event, inline, gap) {
   let frame = 0;
   let released = false;
   let clicked = false;
+  /** 取消行内手势跟踪。 */
   const cancel = () => {
     listeners.abort();
     if (frame) window.cancelAnimationFrame(frame);
     inlinePointerGestures.delete(view);
   };
+  /** 结束行内选区处理。 */
   const finish = () => {
     if (!released) return;
     if (view.isDestroyed || liveSyntaxKey.getState(view.state).pointer !== pointer) {
@@ -793,6 +839,7 @@ function beginInlinePointerGesture(view, event, inline, gap) {
     }
     view.dispatch(tr.setMeta(liveSyntaxKey, { pointer: null, math }));
   };
+  /** 延后同步浏览器选区。 */
   const schedule = () => {
     if (liveSyntaxKey.getState(view.state).pointer !== pointer) {
       cancel();
@@ -804,6 +851,7 @@ function beginInlinePointerGesture(view, event, inline, gap) {
       finish();
     });
   };
+  /** 记录指针是否形成拖动。 */
   const moved = (point) =>
     Math.hypot(point.clientX - event.clientX, point.clientY - event.clientY) > 4;
   let dragged = false;
@@ -826,6 +874,7 @@ function beginInlinePointerGesture(view, event, inline, gap) {
     released = true;
     schedule();
   }, { capture: true, signal });
+  /** 结束不会再触发点击的手势。 */
   const releaseWithoutClick = () => {
     clicked = false;
     released = true;
@@ -839,6 +888,7 @@ function beginInlinePointerGesture(view, event, inline, gap) {
   view.dispatch(view.state.tr.setMeta(liveSyntaxKey, { pointer }));
 }
 
+/** 按点击位置决定行内编辑状态。 */
 function handleInlinePointer(view, event) {
   const target = event.target;
   if (
@@ -867,6 +917,7 @@ function handleInlinePointer(view, event) {
   return false;
 }
 
+/** 将虚拟插入符对齐行内标记。 */
 function alignVirtualCaret(view) {
   if (!view.dom.classList.contains('moki-markdown-virtual-caret')) return;
   const cursor = view.dom.querySelector('.moki-markdown-marker--with-caret i');
@@ -889,16 +940,19 @@ function alignVirtualCaret(view) {
   cursor.style.setProperty('--moki-caret-height', `${bottom - top}px`);
 }
 
+/** 收集尚未成对的输入标志。 */
 function pendingMarkers($caret) {
   const before = $caret.nodeBefore;
   if (!before?.isText || before.marks.length) return [];
   const text = before.text.slice(-2048);
   const start = $caret.pos - text.length;
+  /** 生成临时可见的标记提示。 */
   const ghost = (from, to) =>
     Decoration.inline(start + from, start + to, { class: 'moki-markdown-ghost' });
   const after = $caret.nodeAfter;
   // 成对草稿的那两枚 `$` 由预览插件负责染透明，这里再抹一层灰就是两个插件抢同一段字。
   const draft = mathDraftAt($caret);
+  /** 判断标记是否仍为输入草稿。 */
   const isDraftMarker = (from, to) =>
     !!draft && to - from === 1 && (from === draft.anchor || from === draft.close);
   if (after?.isText && !after.marks.length) {
@@ -934,6 +988,7 @@ function pendingMarkers($caret) {
   return [];
 }
 
+/** 识别尚未提交的代码围栏。 */
 function pendingCodeFence(view) {
   const { selection } = view.state;
   const { $from } = selection;
@@ -952,6 +1007,7 @@ function pendingCodeFence(view) {
   return fence && { ...fence, $from };
 }
 
+/** 按选定语言创建代码块。 */
 function openCodeFence(view, $pos, language, autoOpened = false) {
   const { state } = view;
   const type = state.schema.nodes.code_block;
@@ -974,6 +1030,7 @@ function openCodeFence(view, $pos, language, autoOpened = false) {
   return true;
 }
 
+/** 处理反引号的行内配对与围栏输入。 */
 function typeBacktick(view, $pos, value) {
   const { state } = view;
   const leftMarks = $pos.nodeBefore?.marks || [];
@@ -995,11 +1052,13 @@ function typeBacktick(view, $pos, value) {
 
 const bracketKeys = new Set([...markdownBrackets.keys(), ...markdownBrackets.values()]);
 
+/** 计算连续星号长度。 */
 function asteriskWidth(mark) {
   if (mark.attrs.marker !== '*') return 0;
   return mark.type.name === 'strong' ? 2 : Number(mark.type.name === 'emphasis');
 }
 
+/** 闭合星号并应用对应格式。 */
 function completeClosedAsterisk(view, $pos, value) {
   const { state } = view;
   const offset = $pos.parentOffset;
@@ -1034,6 +1093,7 @@ function completeClosedAsterisk(view, $pos, value) {
   return true;
 }
 
+/** 处理粗体与斜体标记输入。 */
 function typeAsterisk(view, $pos, value, text) {
   const { state } = view;
   const marks = state.storedMarks ?? $pos.marks();
@@ -1101,6 +1161,7 @@ function typeAsterisk(view, $pos, value, text) {
 // 一样的形状（挂转义 mark 的 `$`），扫描据此不再把它当定界符，见 syntaxScanText。
 // 公式正文与代码里不适用：`$` 在正文里是收界符，remark-math 也写不出转义的 `$`；
 // 还没闭合的 `$$` 草稿里则照旧留给草稿判定，别把用户正在写的 LaTeX 搅了。
+/** 输入转义的美元符号。 */
 function typeEscapeDollar(view, $pos, value, text) {
   const { state } = view;
   if (text !== '$') return false;
@@ -1121,6 +1182,7 @@ function typeEscapeDollar(view, $pos, value, text) {
 // 判据与 `$$ ` 那条输入规则对齐：空对独占整段、光标正踩在收尾那枚上，才把整段换成可编辑
 // 的公式源码块。行中还挂着别的字（`正文 $|$`）时，第三下说的仍是「这条行内公式写完了」，
 // 照旧只把光标递到定界符外面。
+/** 创建成对的块公式标记。 */
 function openMathBlockPair(view, $pos, value, draft) {
   if (
     !draft ||
@@ -1145,6 +1207,7 @@ function openMathBlockPair(view, $pos, value, draft) {
 // 先以字面文本摊着（见 mathDraftRange），光标离开这一段才折。
 // 判据照抄 pendingMarkers 对 `$` 的保护（数字开头是价格、转义的是正文），
 // 让打字看到的样子和折叠的结果一致。
+/** 区分公式输入与普通美元符号。 */
 function typeDollar(view, $pos, value, text, preference) {
   if (text !== '$') return false;
   const { state } = view;
@@ -1229,6 +1292,7 @@ function typeDollar(view, $pos, value, text, preference) {
   return false;
 }
 
+/** 补全行内标记的另一端。 */
 function completeInlinePair(view, $pos, value, text, composition, paste = false) {
   const { state } = view;
   const offset = $pos.parentOffset;
@@ -1290,6 +1354,7 @@ export function completePastedInlinePair(view, text) {
   return completeInlinePair(view, $from, value, text, undefined, true);
 }
 
+/** 在普通插入前处理自动配对。 */
 function handleSmartTextInput(view, from, to, text) {
   if (view.composing || from !== to) return false;
   const { state } = view;
@@ -1358,7 +1423,9 @@ function handleSmartTextInput(view, from, to, text) {
 export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
   key: liveSyntaxKey,
   state: {
+    /** 初始化语法输入和指针状态。 */
     init: () => ({ closing: false, caret: null, composition: null, pointer: null }),
+    /** 根据事务更新临时标记。 */
     apply(tr, previous, oldState) {
       const update = tr.getMeta(liveSyntaxKey);
       if (!update && !tr.docChanged && !tr.selectionSet && !tr.storedMarksSet) return previous;
@@ -1369,6 +1436,7 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
         pointer: update && 'pointer' in update ? update.pointer : tr.docChanged ? null : previous.pointer };
     },
   },
+  /** 建立实时语法视图。 */
   view(editorView) {
     let previous = '';
     const resize =
@@ -1377,6 +1445,7 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
         : null;
     resize?.observe(editorView.dom);
     return {
+      /** 对齐拖选和虚拟光标。 */
       update(view) {
         inlinePointerGestures.get(view)?.schedule();
         alignVirtualCaret(view);
@@ -1387,30 +1456,38 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
         let detail = null;
         if (pending && view.hasFocus()) {
           const { doc } = view.state;
+          /** 判断围栏候选是否仍有效。 */
           const current = () => !view.isDestroyed && view.state.doc === doc && pendingCodeFence(view)?.$from.pos === pending.$from.pos;
           detail = {
             query: pending.language,
             scroller: markdownPopupScroller(view.dom),
+            /** 检查目标是否属于候选界面。 */
             containsTarget: (target) => view.dom.contains(target),
+            /** 读取围栏菜单锚点。 */
             getAnchor: () => {
               if (!current()) return null;
               const { left } = view.coordsAtPos(pending.$from.start(), 1);
               const { top, bottom } = view.coordsAtPos(pending.$from.pos);
               return { left, top, bottom };
             },
+            /** 采用选定语言创建代码块。 */
             select: (language) => { if (current()) openCodeFence(view, view.state.selection.$from, language); },
+            /** 撤销围栏补全。 */
             undo: () => { if (current()) undo(view.state, view.dispatch); },
+            /** 恢复编辑器焦点。 */
             focus: () => { if (!view.isDestroyed) view.focus(); },
           };
         }
         view.dom.dispatchEvent(new CustomEvent(CODE_FENCE_LANGUAGE_EVENT, { bubbles: true, detail }));
       },
+      /** 释放手势和临时状态。 */
       destroy() {
         resize?.disconnect();
         inlinePointerGestures.get(editorView)?.cancel();
       },
     };
   },
+  /** 修正连续输入产生的标记变化。 */
   appendTransaction(transactions, _oldState, state) {
     if (!transactions.some((tr) => tr.docChanged)) {
       const { $cursor } = state.selection;
@@ -1440,6 +1517,7 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
     return tr.setSelection(TextSelection.create(tr.doc, from + offset));
   },
   props: {
+    /** 根据编辑状态设置视图属性。 */
     attributes(state) {
       const { caret, pointer } = liveSyntaxKey.getState(state);
       if (pointer) return { class: 'moki-markdown-native-gesture' };
@@ -1450,11 +1528,13 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
     },
     handleTextInput: handleSmartTextInput,
     handleDOMEvents: {
+      /** 恢复焦点时同步标志。 */
       focus(view, event) {
         if (event.target === view.dom) focusTimes.set(view, event.timeStamp);
         return false;
       },
       // 组词期间浏览器可能多次替换候选文本。记录空标记对的初始位置和内容，等确认后再识别。
+      /** 组合输入开始时暂停配对。 */
       compositionstart(view) {
         inlineCompositions.delete(view);
         const { empty, $from } = view.state.selection;
@@ -1465,6 +1545,7 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
         }
         return false;
       },
+      /** 组合输入结束后恢复语法更新。 */
       compositionend(view) {
         const pending = inlineCompositions.get(view);
         inlineCompositions.delete(view);
@@ -1489,6 +1570,7 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
         }, 0);
         return false;
       },
+      /** 响应定界符附近的键盘操作。 */
       keydown(view, event) {
         inlinePointerGestures.get(view)?.finish();
         const boundary = event.key === 'Home' || event.key === 'End';
@@ -1522,6 +1604,7 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
         }
         return deleteDelimiter(ctx, view, event);
       },
+      /** 根据鼠标按下位置准备选区。 */
       mousedown(view, event) {
         if (event.button === 0) return handleInlinePointer(view, event);
         if (event.button !== 2 || !event.target.closest?.('a[href]')) return false;
@@ -1529,11 +1612,13 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
         event.preventDefault();
         return true;
       },
+      /** 在浏览器提交输入前检查自动配对。 */
       beforeinput(view) {
         inlinePointerGestures.get(view)?.finish();
         return false;
       },
     },
+    /** 绘制当前语法标记。 */
     decorations(state) {
       const { doc } = state;
       const { caret, pointer } = liveSyntaxKey.getState(state);
@@ -1547,6 +1632,7 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
       const offset = delimiterPosition?.offset ?? boundary?.defaultOffset;
       const inside = insideDelimiter(boundary, offset);
       const marks = pointer?.marks ?? state.storedMarks ?? $from.marks();
+      /** 临时展开光标所在格式。 */
       const revealMark = (mark) => revealsDelimiter(mark, marks, inside);
       const decorations = pendingMarkers($from);
       const opening = new Map(), closing = new Map();
@@ -1584,6 +1670,7 @@ export const milkdownBlockSelection = $prose(
   () =>
     new Plugin({
       props: {
+        /** 提供展开标记的视图装饰。 */
         decorations({ doc, selection }) {
           if (selection.empty) return null;
           const { from, to } = selection,

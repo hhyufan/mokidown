@@ -5,17 +5,27 @@ import TablePicker from './TablePicker';
 
 globalThis.React = React;
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key }),
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
   // @/i18n 初始化时要用它。缺了它，只要有依赖链把 @/i18n 拉进来
   // （测试 → useEditorStore → untitledFileName → @/i18n）就会整体报错。
-  initReactI18next: { type: '3rdParty', init: () => {} },
+  initReactI18next: {
+    type: '3rdParty',
+    /** 为测试中的国际化初始化保留兼容入口。 */
+    init: () => {},
+  },
 }));
 afterEach(cleanup);
+/** 挂载表格尺寸选择器并暴露操作入口。 */
 function setup(props = {}) {
   const onInsert = vi.fn();
   render(<TablePicker onInsert={onInsert} onClose={() => {}} {...props} />);
   return { rows: screen.getByRole('spinbutton', { name: 'table.rows' }), columns: screen.getByRole('spinbutton', { name: 'table.columns' }), onInsert };
 }
+/** 模拟滚轮输入以检查表格尺寸变化。 */
 function wheel(input, deltaY, options = {}) {
   const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY, ...options });
   act(() => input.dispatchEvent(event));

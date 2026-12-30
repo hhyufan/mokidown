@@ -4,6 +4,7 @@ import { CodeOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import { TREE_JUMP } from '@utils/mgtree';
 
+/** 读取跳转设置草稿。 */
 function jumpDraft(node) {
   const match = node.jumpLanguage && node.originalText.match(TREE_JUMP);
   return { language: match?.[1] || 'javascript', mode: !match ? 'explicit' : match[2] !== undefined ? 'explicit'
@@ -19,6 +20,7 @@ export default function TreeJumpEditor({ node, onApply, open, onOpenChange }) {
   const numeric = ['explicit', 'skip'].includes(draft.mode);
   const valid = draft.mode === 'none' || (/^(?:c\+\+|[a-zA-Z][\w#-]*)$/i.test(draft.language.trim())
     && (!numeric || Number.isSafeInteger(draft.amount) && draft.amount > 0));
+  /** 将选定目标写回节点。 */
   const apply = (event) => {
     event.preventDefault();
     if (!valid) return;

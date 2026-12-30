@@ -7,9 +7,17 @@ import FloatingToolbar from './FloatingToolbar';
 
 globalThis.React = React;
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key }),
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
   // @/i18n 初始化要用它，缺了会把依赖链一起拉报错。
-  initReactI18next: { type: '3rdParty', init: () => {} },
+  initReactI18next: {
+    type: '3rdParty',
+    /** 为测试中的国际化初始化保留兼容入口。 */
+    init: () => {},
+  },
 }));
 
 const POSITION_KEY = 'mokidown:floating-toolbar-position';

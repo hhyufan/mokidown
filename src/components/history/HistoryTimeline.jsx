@@ -9,6 +9,7 @@ export default function HistoryTimeline({ className, expanded, loading, label, h
   useLayoutEffect(() => {
     const body = bodyRef.current;
     const content = contentRef.current;
+    /** 按容器尺寸刷新时间轴高度。 */
     const updateHeight = () => {
       body.style.setProperty('--timeline-content-height', `${content.offsetHeight}px`);
     };

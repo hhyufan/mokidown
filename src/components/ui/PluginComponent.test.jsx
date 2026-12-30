@@ -6,8 +6,10 @@ import PluginUiBlocks from '../editor/PluginUiBlocks';
 afterEach(cleanup);
 
 // 模拟插件收到 uiAction 后用同一控件标识重新提交视图模型。
+/** 挂载带事件回传的插件表单控件。 */
 function renderField(name, initial) {
   const onAction = vi.fn();
+  /** 构造当前组件展示所需的视图数据。 */
   const view = (props) => (
     <PluginUiBlocks
       viewModel={{ blocks: [ui.component(name, { id: 'field', label: '数值', ...props })] }}
@@ -16,7 +18,9 @@ function renderField(name, initial) {
   );
   const { rerender } = render(view(initial));
   return {
+    /** 模拟插件对受控字段的后续更新。 */
     update: (props) => rerender(view(props)),
+    /** 收集控件回传的操作值。 */
     values: () => onAction.mock.calls.map(([action]) => action.value),
   };
 }

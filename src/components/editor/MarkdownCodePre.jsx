@@ -11,6 +11,7 @@ export default function MarkdownCodePre({ children, node, documentId, filePath, 
   const code = node?.children?.find((child) => child.tagName === 'code');
   const info = code?.properties?.className?.find((name) => name.startsWith('language-'))?.slice(9) || '';
   const language = getCodeBlockLanguage(info);
+  /** 还原代码子节点的纯文本。 */
   const text = (node) => node.value || node.children?.map(text).join('') || '';
   const source = text(code || {}).replace(/\n$/, '');
   if (/^mermaid$/i.test(info)) return children;

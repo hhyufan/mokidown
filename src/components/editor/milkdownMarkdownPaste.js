@@ -20,6 +20,7 @@ export function tsvToMarkdownTable(text) {
   const rows = lines.map((line) => line.split('\t').map((cell) => cell.trim()));
   if (rows.some((row) => row.length < 2)) return null;
   const columns = Math.max(...rows.map((row) => row.length));
+  /** 转义粘贴文本中的语法符号。 */
   const escape = (cell) => cell.replace(/\|/g, '\\|');
   // 首行少列通常是左上角表头缺失（例如从 Markdown 表格复制时丢了一列），
   // 补在开头让数据列与表头对齐；数据行少列则补在末尾。
@@ -47,6 +48,7 @@ export function mixedTextToMarkdown(text) {
   const out = [];
   let block = [];
   let changed = false;
+  /** 提交累计的纯文本片段。 */
   const flush = () => {
     if (block.length >= 2) {
       const table = tsvToMarkdownTable(block.join('\n'));
@@ -98,6 +100,7 @@ function insertHtml(view, html) {
   return true;
 }
 
+/** 将 Markdown 解析为当前选区可插入的节点。 */
 function insertMarkdown(view, ctx, markdown) {
   const doc = ctx.get(parserCtx)(String(markdown).replace(/\r\n?/g, '\n'));
   if (!doc) return false;
@@ -115,7 +118,9 @@ function insertMarkdown(view, ctx, markdown) {
 function readImageAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
+    /** 读取完成后提供图片数据。 */
     reader.onload = () => resolve(String(reader.result || ''));
+    /** 转交图片读取失败。 */
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
@@ -214,6 +219,7 @@ export async function resolvePastedImage(file, index = 0, source = '') {
   return { src, name: name.replace(/([\\[\]])/g, '\\$1') };
 }
 
+/** 按剪贴板顺序插入图片。 */
 async function insertPastedImages(view, ctx, files, sources) {
   const state = view.state;
   if (files.length && !sources.length) {
@@ -240,6 +246,7 @@ async function insertPastedImages(view, ctx, files, sources) {
 export const createMarkdownPastePlugin = (ctx) =>
   new Plugin({
     props: {
+      /** 按内容类型选择粘贴流程。 */
       handlePaste(view, event) {
         if (!view.editable || view.state.selection.$from.parent.type.spec.code) return false;
         const data = event.clipboardData;

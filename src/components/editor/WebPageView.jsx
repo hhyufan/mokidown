@@ -40,11 +40,13 @@ export default function WebPageView({
     Boolean(window.__TAURI_INTERNALS__) &&
     !window.AndroidBridge &&
     /Windows/i.test(navigator.userAgent);
+  /** 同步网页标签信息。 */
   const syncPage = (location, icons) => {
     setPageUrl(location);
     onPage?.(location, icons);
   };
   const address = draft ?? pageUrl;
+  /** 打开指定网址。 */
   const openLocation = (location, reload = false) =>
     setFrameSource((previous) => ({ url: location, revision: previous.revision + 1, reload }));
   useLayoutEffect(() => {
@@ -55,7 +57,9 @@ export default function WebPageView({
     setPageUrl(url);
     setFrameSource((previous) => ({ url, revision: previous.revision + 1 }));
   }, [requestKey, url]);
+  /** 重新加载当前页面。 */
   const refresh = () => openLocation(pageUrl, true);
+  /** 提交地址栏输入。 */
   const submitAddress = (event) => {
     event.preventDefault();
     const target = parsePreviewAddress(address, pageUrl);

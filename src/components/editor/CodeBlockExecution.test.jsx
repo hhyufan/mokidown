@@ -21,6 +21,7 @@ it('renders controls for supported fenced blocks only and runs the exact selecte
   const markdown = ['```javascript', 'console.log("A")', '```', '```c#', 'Console.WriteLine(42);', '```',
     '```python', 'print("B")', '```', '```java', 'System.out.println(1);', '```',
     '```kotlin', 'println("C")', '```', '```go', 'fmt.Println(1)', '```', '`inline`'].join('\n\n');
+  /** 构造代码块对应的预格式化元素。 */
   const pre = (props) => <MarkdownCodePre {...props} documentId="doc" filePath="C:/notes/example.md" fileName="example.md" />;
   render(<ReactMarkdown rehypePlugins={[rehypeCodeBlockIndexes]} components={{ pre }}>{markdown}</ReactMarkdown>);
   const buttons = screen.getAllByRole('button', { name: '运行此代码块' });
@@ -103,8 +104,23 @@ it('Milkdown mounts controls from document nodes and restores them after virtual
   const host = document.createElement('div'); host.className = 'milkdown-code-block';
   wrapper.append(host); document.body.append(wrapper);
   const node = { type: { name: 'code_block' }, attrs: { language: 'python' }, textContent: 'print("live buffer")' };
-  const view = { state: { doc: { descendants: (visit) => visit(node, 0) } }, nodeDOM: () => host };
-  const dispose = attachCodeBlockExecutions({ root: wrapper, getView: () => view, documentId: 'doc', filePath: 'example.md' });
+  const view = {
+    state: {
+      doc: {
+        /** 模拟编辑器文档对子节点的遍历。 */
+        descendants: (visit) => visit(node, 0),
+      },
+    },
+    /** 从文档位置返回代码块对应的 DOM。 */
+    nodeDOM: () => host,
+  };
+  const dispose = attachCodeBlockExecutions({
+    root: wrapper,
+    /** 获取测试用例当前绑定的代码视图。 */
+    getView: () => view,
+    documentId: 'doc',
+    filePath: 'example.md',
+  });
   try {
     await waitFor(() => expect(host.querySelector('button')).toBeTruthy());
     fireEvent.click(host.querySelector('button'));

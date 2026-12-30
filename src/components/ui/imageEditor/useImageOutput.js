@@ -8,6 +8,7 @@ import { hasImageOrientationChange } from '../imageTransform';
 import { renderDocument } from './paint';
 import { overwriteImage } from './file';
 
+/** 生成图片副本文件名。 */
 function copyName(name) {
   const title = (name || 'image')
     .split(/[\\/]/)
@@ -41,12 +42,14 @@ export function useImageOutput({ source, session, drawing, name, file, transform
     return () => clearTimeout(id);
   }, [message]);
 
+  /** 向用户反馈导出状态。 */
   function report(message, error = false) {
     if (file && !file.active)
       useNotificationStore.getState().notify(error ? 'error' : 'success', message);
     else setMessage(message);
   }
 
+  /** 合成编辑结果并按选项输出。 */
   async function output(action) {
     if ((file ? file.writing : busy) || drawing.drag.current) return false;
     const overwrite = action === 'overwrite' && canOverwrite;
@@ -122,6 +125,7 @@ export function useImageOutput({ source, session, drawing, name, file, transform
     file.draft = { history, settings, tool, text, crop, transform };
     file.saved = saved;
     file.dirty = dirty;
+    /** 注册文件标签的保存入口。 */
     file.save = (asCopy) => output(asCopy ? 'save' : 'overwrite');
     useEditorStore.getState().markTabDirty(file.id, dirty);
   });

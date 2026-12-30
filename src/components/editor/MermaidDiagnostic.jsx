@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Tooltip } from '@components/ui/Popups';
 import { tokenClass } from '@/services/mermaidLanguage/editor';
 
+/** 将诊断行列换算为代码范围。 */
 function codeRange(text, offset, start, end, tokens) {
   const parts = [];
   let cursor = start;
@@ -18,6 +19,7 @@ function codeRange(text, offset, start, end, tokens) {
   return parts;
 }
 
+/** 绘制带错误位置的源码摘录。 */
 function Excerpt({ diagnostic }) {
   const { source, line, column, length, tokens } = diagnostic;
   const frame = useRef(null);
@@ -65,11 +67,13 @@ function Excerpt({ diagnostic }) {
 }
 
 // 解析器消息可能含不可信内容，反引号片段也只渲染为文本节点。
+/** 将修复字符标记为行内代码。 */
 function inlineCode(text) {
   return text.split(/(\x60[^\x60\n]+\x60)/).map((part, i) =>
     i % 2 ? <code key={i} className="mermaid-diagnostic__literal">{part.slice(1, -1)}</code> : part);
 }
 
+/** 把解析错误转换为修复建议。 */
 function explain({ message = '', suggestion, code, expected }, t) {
   if (suggestion) return t('preview.mermaidSuggestHeader', { type: suggestion });
   if (/^No diagram type detected/i.test(message)) return t('preview.mermaidUnknownType');

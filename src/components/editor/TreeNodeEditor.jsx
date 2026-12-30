@@ -16,10 +16,18 @@ import { readMenuClipboardText } from '@utils/menuClipboard';
 
 const schema = new Schema({
   nodes: { doc: { content: 'inline*' }, text: { group: 'inline' } },
-  marks: { code: { code: true, parseDOM: [{ tag: 'code' }], toDOM: () => ['code', 0] } },
+  marks: {
+    code: {
+      code: true,
+      parseDOM: [{ tag: 'code' }],
+      /** 输出标题中的行内元素。 */
+      toDOM: () => ['code', 0],
+    },
+  },
 });
 
 // 与 Milkdown 的行内代码命令一致，只切换非空选区。
+/** 切换选区行内代码。 */
 const toggleInlineCode = (state, dispatch) => {
   if (state.selection.empty) return false;
   const { from, to } = state.selection;
@@ -30,12 +38,14 @@ const toggleInlineCode = (state, dispatch) => {
   return true;
 };
 
+/** 将标题转换为编辑文档。 */
 function titleDocument(source) {
   const content = source.split(/(`[^`]+`)/g).filter(Boolean).map((part) => part.startsWith('`') && part.endsWith('`')
     ? schema.text(part.slice(1, -1), [schema.marks.code.create()]) : schema.text(part));
   return schema.node('doc', null, content);
 }
 
+/** 将标题序列化为源码。 */
 function titleSource(doc) {
   let source = '';
   doc.forEach((node) => {
@@ -60,6 +70,7 @@ export default function TreeNodeEditor({ source, size, onSave, onCancel }) {
     let suppressEnter = false;
     let compositionTimer;
     const inlineCode = markRule(/(?:`)([^`]+)(?:`)$/, schema.marks.code);
+    /** 结束标题编辑。 */
     const finish = (cancel = false) => {
       if (finished) return;
       finished = true;
@@ -72,6 +83,7 @@ export default function TreeNodeEditor({ source, size, onSave, onCancel }) {
         plugins: [inputRules({ rules: [inlineCode] }), history(), keymap(baseKeymap)],
       }),
       attributes: { class: 'moki-tree__title moki-tree__rich-input', role: 'textbox', 'aria-label': label, 'aria-multiline': 'false', 'data-placeholder': hint },
+      /** 处理节点编辑快捷键。 */
       handleKeyDown: (editor, event) => {
         event.stopPropagation();
         if (isImeComposing(event) || editor.composing) return false;
@@ -99,6 +111,7 @@ export default function TreeNodeEditor({ source, size, onSave, onCancel }) {
         })) return true;
         return false;
       },
+      /** 规范化粘贴到标题的内容。 */
       handlePaste: (editor, event) => {
         const text = event.clipboardData?.getData('text/plain');
         if (text == null) return false;
@@ -106,16 +119,19 @@ export default function TreeNodeEditor({ source, size, onSave, onCancel }) {
         return true;
       },
       handleDOMEvents: {
+        /** 转交标题输入按键。 */
         keydown: (editor, event) => {
           // Safari 在自定义快捷键执行前可能忽略组词结束后的首个按键，提前处理 Escape 以允许取消编辑。
           if (!matchesHotkey(event, 'treeCancel') || editor.composing || isImeComposing(event)) return false;
           event.preventDefault(); event.stopPropagation(); finish(true); return true;
         },
+        /** 失焦时收尾编辑。 */
         blur: (editor) => {
           if (editor.composing) pendingBlur = true;
           else finish();
           return false;
         },
+        /** 在输入法上屏后同步内容。 */
         compositionend: () => {
           suppressEnter = true;
           compositionTimer = setTimeout(() => {
@@ -124,7 +140,9 @@ export default function TreeNodeEditor({ source, size, onSave, onCancel }) {
           }, 0);
           return false;
         },
+        /** 处理标题区域指针按下。 */
         pointerdown: (_, event) => { event.stopPropagation(); return false; },
+        /** 管理鼠标按下时的焦点。 */
         mousedown: (_, event) => { event.stopPropagation(); return false; },
       },
     });

@@ -15,12 +15,17 @@ export function createBase64Projection() {
   const nonce = [...globalThis.crypto.getRandomValues(new Uint32Array(4))].map((value) => value.toString(16).padStart(8, '0')).join('');
   const prefix = `MokiBase64${nonce}X`;
   const tokens = new RegExp(`data:image/[\\w.+-]+;base64,${prefix}[0-9]+X`, 'gi');
+  /** 判断是否为图片占位串。 */
   const isToken = uri => uri.startsWith(prefix, uri.indexOf(',') + 1);
   return {
+    /** 检测正文是否包含内嵌图片。 */
     get hasImages() { return entries.size > 0; },
     isToken,
+    /** 检测输入中的占位标记。 */
     includesToken(text) { return text?.includes(prefix); },
+    /** 构造图片占位说明。 */
     describe(text) { return text.replace(tokens, '… Base64 …'); },
+    /** 将长图片地址替换为短标记。 */
     compact(text) {
       return text.replace(imagePattern, (uri) => {
         // 全部替换可能把紧凑文本整篇写回。令牌后紧跟长串字母时也不能把令牌再次压缩。
@@ -33,9 +38,11 @@ export function createBase64Projection() {
         return token;
       });
     },
+    /** 从映射表还原完整图片地址。 */
     restore(text) {
       return entries.size ? text.replace(tokens, (token) => entries.get(token) ?? token) : text;
     },
+    /** 收集投影中的图片范围。 */
     ranges(text) {
       return Array.from(text.matchAll(tokens), match => ({
         start: match.index,
@@ -64,6 +71,7 @@ export function compactModelValue(model) {
 
 // Monaco 按偏移倒序报告变更，所有位置都相对于变更前的同一份文本。
 // 多个版本合并或换行符切换时直接从模型恢复；图片投影则始终以紧凑文本计算偏移。
+/** 将模型编辑同步到原文。 */
 function applyChanges(previous, event) {
   let end = previous.length;
   const parts = [];
@@ -111,6 +119,7 @@ export function sourceModelRange(model, range) {
 
 // 插件使用完整原文的 UTF-16 偏移，Monaco 使用短令牌。只在插件或查找请求偏移时建立索引，
 // 同一版本内的多处读写共享它，普通输入不需要额外扫描全文。
+/** 建立投影与原文的偏移索引。 */
 function offsetIndex(model) {
   const state = projections.get(model);
   if (!state?.projection.hasImages) return [];
@@ -140,6 +149,7 @@ export function base64SearchRanges(model, text) {
 }
 
 // 排除与令牌相交的匹配，包括跨行匹配和令牌内部的零宽正则。边界外仍可插入文字。
+/** 查找匹配的图片标记。 */
 function matchedToken(model, spans, match) {
   const start = model.getOffsetAt(match.range.getStartPosition());
   let low = 0;
@@ -154,20 +164,24 @@ function matchedToken(model, spans, match) {
 }
 
 // 正则断言可能在匹配区域以外捕获令牌。不要用这些捕获组生成新的正文。
+/** 读取替换表达式中的标记捕获。 */
 function capturedToken(model, match) {
   return match.matches?.length > 1 && match.matches.some(text => base64SearchText(model, text) !== text);
 }
 
 // 查找、替换一处和选择所有匹配项走不同的模型方法。只拦截已压缩的令牌，
 // 使用户显式展开图片后仍可搜索原文。模型销毁后这些闭包随模型一起释放。
+/** 避免普通搜索改写图片占位串。 */
 function protectSearch(model) {
   const find = model.findMatches;
   if (!find) return;
+  /** 过滤落入图片占位区的命中。 */
   model.findMatches = (...args) => {
     const matches = find.apply(model, args);
     if (!matches.length) return matches;
     const spans = offsetIndex(model);
     if (!spans.length) return matches;
+    /** 判断结果是否在可见正文内。 */
     const visible = (match) => !matchedToken(model, spans, match) && !capturedToken(model, match);
     const result = matches.filter(visible);
     // 隐藏的匹配不能挤占 Monaco 的结果名额，否则达到上限时会漏掉正文末尾的匹配。
@@ -178,6 +192,7 @@ function protectSearch(model) {
   };
   for (const [method, boundary] of [['findNextMatch', 'end'], ['findPreviousMatch', 'start']]) {
     const search = model[method];
+    /** 包装模型查询以排除占位内容。 */
     model[method] = (...args) => {
       let match = search.apply(model, args);
       if (!match) return null;
@@ -280,10 +295,12 @@ export function createBase64Model(monaco, value, language, uri, enabled = langua
   const push = model.pushEditOperations.bind(model);
   const apply = model.applyEdits.bind(model);
   let revealing = false;
+  /** 调整编辑范围以保护内嵌图片。 */
   const edits = (operations) => {
     if (revealing) return operations;
     // 图片令牌不跨行。只需检查操作两端的行，区间内部的令牌会被完整替换。
     const lines = new Map();
+    /** 检查编辑端点是否触及图片。 */
     const boundary = (line, column, edge) => {
       if (!projection.hasImages) return column;
       if (!lines.has(line)) lines.set(line, projection.ranges(model.getLineContent(line)));
@@ -303,12 +320,16 @@ export function createBase64Model(monaco, value, language, uri, enabled = langua
       };
     });
   };
+  /** 整体替换模型时重新生成投影。 */
   model.setValue = (text) => write(projection.compact(text));
+  /** 在撤销栈中记录投影后的操作。 */
   model.pushEditOperations = (selections, operations, cursor, ...rest) =>
     push(selections, edits(operations), cursor, ...rest);
+  /** 应用与原文保持同步的编辑。 */
   model.applyEdits = (operations, ...rest) => apply(edits(operations), ...rest);
   projections.set(model, {
     projection,
+    /** 替换指定范围并维护图片映射。 */
     replace(range, open) {
       const text = readRange(range);
       revealing = true;

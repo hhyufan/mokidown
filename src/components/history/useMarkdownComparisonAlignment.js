@@ -5,6 +5,7 @@ import { hasPendingMilkdownCodeBlocks } from '@components/editor/milkdownViewpor
 const anchorSelector = '[data-history-anchor]';
 const syncSelector = '[data-history-sync]';
 
+/** 将布局差值写为像素尺寸。 */
 function setPixels(element, property, value) {
   const current = parseFloat(element.style[property]);
   if (!Number.isFinite(current) || Math.abs(current - value) > 0.25) {
@@ -12,6 +13,7 @@ function setPixels(element, property, value) {
   }
 }
 
+/** 对齐嵌套块的对应位置。 */
 function alignNestedBlocks(rows, anchors, syncPoints) {
   if (!syncPoints.some((pane) => pane.size)) return;
   const rowIndices = new Map(rows.map((row, i) => [row.dataset.historyRow, i]));
@@ -75,6 +77,7 @@ export function useMarkdownComparisonAlignment(ref, visibleRows, onAligned, enab
     let syncPoints = [];
     let observed = new Set();
 
+    /** 测量并补齐两侧行高。 */
     const align = () => {
       frame = 0;
       if (!root.clientWidth) return;
@@ -214,6 +217,7 @@ export function useMarkdownComparisonAlignment(ref, visibleRows, onAligned, enab
       onAlignedRef.current?.();
     };
 
+    /** 合并重复的布局测量。 */
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(align);
     };
@@ -238,6 +242,7 @@ export function useMarkdownComparisonAlignment(ref, visibleRows, onAligned, enab
       schedule();
     });
     mutations.observe(layout, { childList: true, subtree: true });
+    /** 注册重新对齐当前对比行的入口。 */
     alignRows.current = () => {
       refresh = true;
       if (frame) cancelAnimationFrame(frame);

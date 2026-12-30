@@ -13,6 +13,7 @@ export function attachCodeBlockExecutions({ root, getView, documentId, filePath,
   const mounts = new Map();
   let frame = 0;
   let disposed = false;
+  /** 对齐代码块执行状态。 */
   const sync = () => {
     frame = 0;
     if (disposed) return;
@@ -53,6 +54,7 @@ export function attachCodeBlockExecutions({ root, getView, documentId, filePath,
       mount.react.unmount(); mount.element.remove(); mounts.delete(host);
     }
   };
+  /** 将连续运行状态更新合并。 */
   const schedule = () => { if (!disposed && !frame) frame = requestAnimationFrame(sync); };
   const observer = new MutationObserver((records) => {
     if (records.some((record) => !record.target.parentElement?.closest('.md-code-execution-mount') &&

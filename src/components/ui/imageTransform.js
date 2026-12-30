@@ -26,6 +26,7 @@ export function hasImageOrientationChange({ rotate, flipX, flipY }) {
 export const MIN_SCALE = 0.7;
 export const MAX_SCALE = 50;
 
+/** 将变换结果限制在指定边界。 */
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 /**

@@ -1,3 +1,4 @@
+/** 提取大纲定位标签。 */
 function labelOf(element) {
   if (!element.matches('li')) return element.textContent;
   const label = listLabel(element);
@@ -8,6 +9,7 @@ function labelOf(element) {
     .join('');
 }
 
+/** 构造列表项目的定位文本。 */
 function listLabel(element) {
   return element.querySelector(':scope > p:first-of-type, :scope > .md-preview__task-label');
 }
@@ -17,6 +19,7 @@ export function outlineHighlightTarget(element) {
   return element?.matches('li') ? listLabel(element) ?? element : element;
 }
 
+/** 统一定位用的文本格式。 */
 const normalize = (value) => (value || '').replace(/\s+/g, ' ').trim();
 const omittedContainers = '.milkdown-code-block, .knowledge-tree, pre';
 

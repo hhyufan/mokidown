@@ -22,14 +22,17 @@ import {
 import { editorPopupBounds, placeEditorPopup } from '@components/editor/editorPopupPlacement';
 import './color-picker.scss';
 
+/** 限制归一化颜色分量范围。 */
 function clamp01(value) {
   return Math.min(1, Math.max(0, value));
 }
 
+/** 将颜色分量换算为百分比。 */
 function toPercent(ratio) {
   return `${(clamp01(ratio) * 100).toFixed(3)}%`;
 }
 
+/** 绘制屏幕吸管图标。 */
 function EyedropperIcon() {
   return (
     <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
@@ -80,6 +83,7 @@ export function ColorPickerPanel({
   const currentRef = useRef(current);
   currentRef.current = current;
 
+  /** 提交当前颜色值。 */
   const commit = useCallback(
     (next, options = {}) => {
       const normalized = allowAlpha ? next : { ...next, a: 1 };
@@ -149,6 +153,7 @@ export function ColorPickerPanel({
     commit({ ...parsed, a: allowAlpha ? currentRef.current.a : 1 }, { final: true });
   }, [allowAlpha, commit, notify, pick, t]);
 
+  /** 记录取色区域起始点。 */
   const handlePointerDown = (target) => (event) => {
     if (disabled) return;
     event.preventDefault();
@@ -161,11 +166,13 @@ export function ColorPickerPanel({
     applyPointer(target, event.clientX, event.clientY, event.currentTarget);
   };
 
+  /** 跟随指针更新选色。 */
   const handlePointerMove = (target) => (event) => {
     if (dragRef.current !== target) return;
     applyPointer(target, event.clientX, event.clientY, event.currentTarget);
   };
 
+  /** 结束取色并释放捕获。 */
   const handlePointerUp = () => {
     if (dragRef.current) {
       dragRef.current = null;
@@ -357,6 +364,7 @@ export default function ColorPicker({
   const cssColor = toCssColor(current, allowAlpha);
   const text = toHex(current, allowAlpha);
 
+  /** 校验并提交十六进制色值。 */
   const commitHex = useCallback(
     (hex) => {
       const parsed = parseColor(hex, allowAlpha);
@@ -374,6 +382,7 @@ export default function ColorPicker({
     const anchor = triggerRef.current;
     const panel = popoverRef.current;
     const win = anchor.ownerDocument.defaultView;
+    /** 将调色板定位到色块附近。 */
     const position = () => {
       if (!anchor.isConnected) return;
       const bounds = editorPopupBounds(win);
@@ -411,6 +420,7 @@ export default function ColorPicker({
   useEffect(() => {
     if (!open) return undefined;
     const doc = triggerRef.current?.ownerDocument || document;
+    /** 点击外部收起面板。 */
     const onOutside = (event) => {
       if (
         !triggerRef.current?.contains(event.target) &&
@@ -419,6 +429,7 @@ export default function ColorPicker({
         setOpen(false);
       }
     };
+    /** 处理键盘确认与取消。 */
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();

@@ -12,6 +12,7 @@ globalThis.React = React;
 
 vi.mock('@utils/materialIcons', () => {
   const icons = {
+    /** 用可识别节点替代真实文件类型图标。 */
     FileIcon: ({ fileName, isFolder, isExpanded, size, className }) => (
       <svg
         data-file-name={fileName}
@@ -23,6 +24,7 @@ vi.mock('@utils/materialIcons', () => {
     ),
   };
   return {
+    /** 提供测试需要的图标映射数据。 */
     getMaterialIcons: () => icons,
     loadMaterialIcons: vi.fn(() => Promise.resolve(icons)),
   };
@@ -203,6 +205,7 @@ describe('folder icon integration', () => {
   });
 });
 
+/** 等待异步图标加载失败后的回退渲染。 */
 function actFallback(fn) {
   fn();
 }

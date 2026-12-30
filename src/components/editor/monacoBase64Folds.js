@@ -27,6 +27,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
   const defaultRenderLimit = editor.getOption(option);
   const expanded = new Set();
   const container = editor.getContainerDomNode();
+  /** 生成折叠范围标识。 */
   const key = ({ line, start }) => `${line}:${start}`;
   let model;
   let ranges = [];
@@ -40,10 +41,12 @@ export function bindMonacoBase64Folds(editor, monaco) {
   let snapping = false;
 
   // 根据光标移动方向跳过隐藏区，避免复制或删除时只选中半个令牌。
+  /** 将全部选区吸附到可见边缘。 */
   const snapSelections = (previous = []) => {
     if (snapping) return;
     const selections = editor.getSelections();
     if (!selections?.length) return;
+    /** 调整落在折叠内部的位置。 */
     const snap = (line, column, oldColumn) => {
       const range = ranges.find((item) =>
         item.line === line && item.start < column && column < item.end && !expanded.has(key(item)),
@@ -68,6 +71,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
     snapping = false;
   };
 
+  /** 绘制图片占位标记。 */
   const render = () => {
     let limit = defaultRenderLimit;
     const next = ranges.flatMap((range) => {
@@ -116,9 +120,11 @@ export function bindMonacoBase64Folds(editor, monaco) {
     }
   };
 
+  /** 检查编辑器是否可安装长串折叠。 */
   const supportsBase64Fold = (langId) =>
     langId === 'markdown' || Boolean(getPluginLanguageFeatures(langId).base64Fold);
 
+  /** 识别包含长图片编码的行。 */
   const longLine = (line, length) => ({
     line,
     // 保留 56 个 UTF-16 单元，避免切开代理对。
@@ -126,6 +132,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
     end: length + 1,
     longLine: true,
   });
+  /** 同步当前图片折叠状态。 */
   const refresh = () => {
     lineCount = model?.getLineCount() ?? 0;
     version = model?.getVersionId();
@@ -153,6 +160,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
     render();
   };
 
+  /** 重新计算隐藏范围。 */
   const updateRanges = event => {
     if (!model) return;
     // 批量撤销可能合并多个版本的事件，首尾行不再属于同一份旧文本。
@@ -192,6 +200,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
     ranges = changed;
     render();
   };
+  /** 为当前模型安装长串折叠。 */
   const attach = () => {
     clearTimeout(pending);
     clearTimeout(animationTimer);
@@ -204,6 +213,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
     const view = editor._getViewModel();
     if (view?.getPlainTextToCopy) {
       const copy = view.getPlainTextToCopy.bind(view);
+      /** 复制时取回被隐藏的完整原文。 */
       view.getPlainTextToCopy = (...args) => {
         const result = copy(...args);
         if (Array.isArray(result)) return result.map((text) => restoreBase64ModelText(view.model, text));
@@ -213,6 +223,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
     const lines = view?._lines;
     if (lines) {
       const create = lines.createLineBreaksComputer.bind(lines);
+      /** 创建跳过图片长串的换行计算器。 */
       lines.createLineBreaksComputer = () => {
         const wrapped = create();
         const unwrapped = lines._monospaceLineBreaksComputerFactory.createLineBreaksComputer(
@@ -220,6 +231,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
         );
         const modes = [];
         return {
+          /** 收集待计算换行的行。 */
           addRequest(text, injected, previous) {
             const collapsed = injected?.some(({ options }) =>
               options.inlineClassName?.includes(collapsedClass),
@@ -228,6 +240,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
             if (collapsed) unwrapped.addRequest(text, injected, null);
             else wrapped.addRequest(text, injected, previous);
           },
+          /** 把断行结果映射回原文。 */
           finalize() {
             const normal = wrapped.finalize();
             const compact = unwrapped.finalize();
@@ -240,14 +253,17 @@ export function bindMonacoBase64Folds(editor, monaco) {
     }
     refresh();
   };
+  /** 判断指针是否命中折叠开关。 */
   const hitToggle = (element) => [...(element?.closest?.(`.${toggleClass}`)?.classList ?? [])]
     .find((name) => name.startsWith(toggleIdPrefix))?.slice(toggleIdPrefix.length);
+  /** 记录点击开始的目标。 */
   const beginClick = (event) => {
     const id = hitToggle(event.target);
     pointer = id && event.button === 0 && !event.shiftKey
       ? { id, x: event.clientX, y: event.clientY }
       : undefined;
   };
+  /** 切换图片编码的展开状态。 */
   const toggle = (event) => {
     const click = pointer;
     pointer = undefined;
@@ -283,6 +299,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
     editor.onDidChangeModelContent(updateRanges),
   ];
   attach();
+  /** 恢复被包装的编辑器行为。 */
   const dispose = () => {
     stopFind();
     clearTimeout(pending);
@@ -293,6 +310,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
     decorations.clear();
   };
   // 插件可以直接定位原文中的某个字符。只展开端点所在区间，避免光标被吸附到折叠边界。
+  /** 临时展开目标范围。 */
   dispose.reveal = ({ lineNumber, column }, insideToken) => {
     const range = ranges.find(item => item.line === lineNumber && item.start < column && column < item.end);
     if (!range || (!insideToken && expanded.has(key(range)))) return false;

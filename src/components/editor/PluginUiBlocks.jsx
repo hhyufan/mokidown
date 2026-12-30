@@ -31,6 +31,7 @@ const BUTTON_ICONS = {
   check: CheckOutlined,
 };
 
+/** 根据文档位置解析插件图片。 */
 function ResolvedImage({ src, alt, documentPath }) {
   const direct = /^(?:data:image\/|https?:\/\/|blob:)/i.test(src || '');
   const asset = useMarkdownImage(direct ? null : src, documentPath);
@@ -41,12 +42,14 @@ function ResolvedImage({ src, alt, documentPath }) {
   return <Image src={resolved} alt={alt || ''} />;
 }
 
+/** 按明暗主题选取插图。 */
 function themedArt(art, theme) {
   const src = art?.[theme === 'dark' ? 'dark' : 'light'];
   return typeof src === 'string' && /^data:image\/(?:png|webp|avif|jpeg);base64,/i.test(src)
     ? src : undefined;
 }
 
+/** 限制敏感图片的直接展示。 */
 function RedactedImage({ source, label, documentPath, onDimensions }) {
   const [sample, setSample] = useState(null);
   const mediaRef = useRef(null);
@@ -65,6 +68,7 @@ function RedactedImage({ source, label, documentPath, onDimensions }) {
     let active = true;
     const image = new window.Image();
     image.referrerPolicy = 'no-referrer';
+    /** 绘制模糊预览。 */
     const renderBlurredPreview = async () => {
       let objectUrl;
       try {
@@ -123,12 +127,14 @@ function RedactedImage({ source, label, documentPath, onDimensions }) {
   );
 }
 
+/** 在提交前保留字段草稿。 */
 function DraftTextField({ block, onAction }) {
   const [draft, setDraft] = useState(block.value ?? '');
   useEffect(() => {
     setDraft(block.value ?? '');
   }, [block.value]);
 
+  /** 确认字段值并发送操作。 */
   const commit = () => {
     if (draft !== (block.value ?? '')) {
       onAction({ type: 'uiAction', actionId: block.id, value: draft });
@@ -168,6 +174,7 @@ function DraftTextField({ block, onAction }) {
   );
 }
 
+/** 渲染插件代码块。 */
 function CodeBlockItem({ block }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -175,6 +182,7 @@ function CodeBlockItem({ block }) {
   const reset = useRef(null);
   useEffect(() => () => clearTimeout(reset.current), []);
 
+  /** 将代码块内容复制到剪贴板。 */
   const handleCopy = async () => {
     const { notify } = useNotificationStore.getState();
     try {
@@ -229,6 +237,7 @@ function CodeBlockItem({ block }) {
   );
 }
 
+/** 判断节点是否声明交互标识。 */
 const hasActionId = (id) => typeof id === 'string' && id.trim().length > 0;
 
 /** 新标签只在明确提交时发送。已提交的标签由插件回传，避免本地列表和文档不一致。 */
@@ -237,6 +246,7 @@ function GalleryTags({ tags, onAdd, onRemove }) {
   const [draft, setDraft] = useState('');
   const items = Array.isArray(tags) ? tags.filter((tag) => typeof tag === 'string' && tag.trim()) : [];
   if (!onAdd && !items.length) return null;
+  /** 追加待渲染的界面项。 */
   const add = () => {
     const value = draft.trim();
     if (!value) return;
@@ -280,15 +290,18 @@ function GalleryTags({ tags, onAdd, onRemove }) {
   );
 }
 
+/** 绘制图集中的单张卡片。 */
 function ImageGalleryCard({ item, block, documentPath, onAction }) {
   const { t } = useTranslation();
   const source = item.redactedLabel ? item.redactedColorSource : item.src;
   const [measurement, setMeasurement] = useState(null);
   const dimensions = measurement?.source === source && measurement?.documentPath === documentPath ? measurement : null;
+  /** 回传图片实际尺寸。 */
   const reportDimensions = useCallback((width, height) => {
     if (width > 0 && height > 0) setMeasurement({ source, documentPath, width, height });
   }, [source, documentPath]);
   const options = Array.isArray(item.ratingOptions) ? item.ratingOptions : [];
+  /** 同步图集选择变化。 */
   const change = (actionId, value) => onAction?.({
     type: 'uiAction', actionId, itemId: item.id, meta: item.meta, value,
   });
@@ -381,14 +394,17 @@ function ImageGalleryCard({ item, block, documentPath, onAction }) {
   );
 }
 
+/** 组合图集与文件操作区。 */
 function ImageGalleryBlock({ block, documentPath, onAction }) {
   const items = Array.isArray(block.items) ? block.items : [];
 
+  /** 读取用户选中的图片集合。 */
   const handleFiles = (fileList) => {
     if (!block.dropActionId) return;
     for (const file of Array.from(fileList || [])) {
       if (!file.type.startsWith('image/') || file.size > 16 * 1024 * 1024) continue;
       const reader = new FileReader();
+      /** 文件读取完成后更新图集。 */
       reader.onload = () => {
         if (typeof reader.result === 'string') {
           onAction({
@@ -428,6 +444,7 @@ function ImageGalleryBlock({ block, documentPath, onAction }) {
   );
 }
 
+/** 展示插件指定的染色图例。 */
 function PluginDyeLegend({ legend }) {
   const { t } = useTranslation();
   const valid = (Array.isArray(legend) ? legend : []).filter(
@@ -457,6 +474,7 @@ function PluginDyeLegend({ legend }) {
   );
 }
 
+/** 按节点类型递归渲染界面块。 */
 function renderBlock(block, index, context) {
   if (!block || typeof block !== 'object') return null;
   const { documentPath, onAction, emptyTitle, theme } = context;

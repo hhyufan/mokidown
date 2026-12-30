@@ -6,22 +6,30 @@ import { markdownIndentRangesFromText } from '@/services/markdownAnalysisIndent'
 import { createMarkdownFoldingProvider } from './monacoMarkdownFolding';
 import { markdownFoldingRanges } from './markdownSections';
 
+/** 构造按版本提供正文的 Markdown 模型。 */
 function textModel(source, tabSize) {
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
   return {
     tabSize,
+    /** 返回折叠算法使用的缩进配置。 */
     getOptions() {
       return { tabSize: this.tabSize };
     },
+    /** 读取模拟文本模型当前持有的内容。 */
     getValue: () => source,
+    /** 返回当前测试模型版本，供编辑缓存判断是否失效。 */
     getVersionId: () => 1,
+    /** 提供测试模型当前的总行数。 */
     getLineCount: () => lines.length,
+    /** 按行号获取测试文档中的单行内容。 */
     getLineContent: (line) => lines[line - 1],
+    /** 模拟调用方检查文档模型是否已释放。 */
     isDisposed: () => false,
   };
 }
 
 // 直接调用原先在主线程逐行读取模型的算法，独立核对行号、顺序和截断位置。
+/** 计算未应用 Markdown 规则时的缩进折叠范围。 */
 function originalIndentRanges(model) {
   const regions = computeRanges(model, false, conf.folding.markers);
   return Array.from({ length: regions.length }, (_, i) => ({
@@ -64,6 +72,7 @@ it('十万行文档在后台分析成功后，主线程不再逐行读取模型'
     model,
     {},
     {
+      /** 模拟注册语言服务请求取消时的回调。 */
       onCancellationRequested: () => ({ dispose }),
     },
   );
@@ -91,6 +100,7 @@ it.each([false, true])(
       isCancellationRequested: false,
       onCancellationRequested: vi.fn(() => ({ dispose })),
     };
+    /** 向折叠请求返回对应编号的后台分析结果。 */
     const finish = () =>
       worker.onmessage({ data: { id: worker.postMessage.mock.calls.at(-1)[0].id, result: {} } });
     try {
@@ -120,7 +130,10 @@ it('真实 Worker 消息处理合并结构与缩进折叠，切换制表宽度�
   const source = '# Heading\n\n~~~\n  parent\n\tchild\n' + 'line\n'.repeat(6500) + '~~~\n';
   const model = textModel(source, 2);
   const lines = vi.spyOn(model, 'getLineContent');
-  const scope = { postMessage: (data) => worker.onmessage({ data }) };
+  const scope = {
+    /** 模拟消息通道发送，供用例检查发出的数据。 */
+    postMessage: (data) => worker.onmessage({ data }),
+  };
   const worker = { postMessage: vi.fn((data) => scope.onmessage({ data })), terminate: vi.fn() };
   const analysis = createMarkdownAnalysisClient(() => worker);
   const provider = createMarkdownFoldingProvider(new WeakMap([[model, 'doc']]), analysis);
@@ -148,6 +161,7 @@ it('真实 Worker 消息处理合并结构与缩进折叠，切换制表宽度�
 it('制表宽度在分析期间变化时，丢弃旧回执且不在主线程补算', async () => {
   const model = textModel('line\n'.repeat(6500), 2);
   const lines = vi.spyOn(model, 'getLineContent');
+  /** 触发文档分析并收集折叠区间。 */
   const analyze = async () => ({ folds: [], indentFolds: [{ start: 1, end: 5 }] });
   const provider = createMarkdownFoldingProvider(new WeakMap([[model, 'doc']]), { analyze });
   const previous = provider.provideFoldingRanges(model, {}, {});

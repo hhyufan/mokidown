@@ -14,6 +14,7 @@ export function observeFoldDrawers(root) {
   const snapshots = new Map();
   const running = new Map();
   const window = root.ownerDocument.defaultView;
+  /** 测量展开内容实际高度。 */
   const measure = (element) => {
     const style = window.getComputedStyle(element);
     return {
@@ -24,6 +25,7 @@ export function observeFoldDrawers(root) {
       display: style.display,
     };
   };
+  /** 终止尚未完成的折叠动画。 */
   const stop = (element) => {
     const motion = running.get(element);
     if (!motion) return;
@@ -38,6 +40,7 @@ export function observeFoldDrawers(root) {
       }
     }
   });
+  /** 同步抽屉与内容高度。 */
   const sync = () => {
     for (const element of root.querySelectorAll(':scope > *, li > ul, li > ol, .md-preview__foldable-code > *')) {
       const hidden = element.matches(hiddenSelector);
@@ -65,6 +68,7 @@ export function observeFoldDrawers(root) {
       const { display: _currentDisplay, ...interrupted } = current || {};
       const from = current ? interrupted : hidden ? expanded : closed;
       // 通过动画设置样式，避免内联样式变更触发 ProseMirror 重建列表并中断动画。
+      /** 在下一帧更新折叠位置。 */
       const frame = (geometry, atClosed, clipPath) => ({
         ...geometry,
         display: size.display,
@@ -85,6 +89,7 @@ export function observeFoldDrawers(root) {
         fill: 'both',
       });
       running.set(element, { animation });
+      /** 动画完成后清理临时尺寸。 */
       animation.onfinish = () => {
         if (running.get(element)?.animation !== animation) return;
         stop(element);

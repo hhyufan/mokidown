@@ -8,6 +8,7 @@ import { clearFoldAnimations, updateFoldControl } from './markdownFoldControl';
 import { observeFoldDrawers } from './markdownFoldDrawer';
 
 const key = new PluginKey('moki-markdown-folds');
+/** 判断能否按列表折叠。 */
 const isList = (node) => node.type.name === 'ordered_list' || node.type.name === 'bullet_list';
 
 /** 按文档位置集合恢复折叠，不写入撤销历史。集合未变化时跳过派发。 */
@@ -29,6 +30,7 @@ export function revealMilkdownOutlineTarget(view, position) {
   restoreMilkdownFolds(view, remaining);
 }
 
+/** 构造隐藏内容的省略提示。 */
 function ellipsis(doc) {
   const marker = doc.createElement('span');
   marker.className = 'md-preview__fold-ellipsis';
@@ -36,29 +38,42 @@ function ellipsis(doc) {
   return marker;
 }
 
+/** 生成折叠入口的挂件。 */
 function foldWidget(position, kind, offset) {
-  return Decoration.widget(position, (view, getPos) => {
-    const doc = view.dom.ownerDocument;
-    const button = doc.createElement('button');
-    button.className = 'md-preview__fold';
-    button.type = 'button';
-    button.addEventListener('mousedown', (event) => event.preventDefault());
-    button.addEventListener('click', () => {
-      const pos = getPos();
-      if (pos != null) view.dispatch(view.state.tr.setMeta(key, pos - offset).setMeta('addToHistory', false));
-    });
-    if (kind !== 'code') return button;
+  return Decoration.widget(
+    position,
+    (view, getPos) => {
+      const doc = view.dom.ownerDocument;
+      const button = doc.createElement('button');
+      button.className = 'md-preview__fold';
+      button.type = 'button';
+      button.addEventListener('mousedown', (event) => event.preventDefault());
+      button.addEventListener('click', () => {
+        const pos = getPos();
+        if (pos != null)
+          view.dispatch(view.state.tr.setMeta(key, pos - offset).setMeta('addToHistory', false));
+      });
+      if (kind !== 'code') return button;
 
-    const wrapper = doc.createElement('div');
-    wrapper.className = 'moki-code-fold';
-    const summary = doc.createElement('span');
-    summary.className = 'md-preview__folded-code-summary';
-    summary.append(doc.createTextNode(''), ellipsis(doc));
-    wrapper.append(button, summary);
-    return wrapper;
-  }, { side: -10, key: `fold-control:${kind}`, ignoreSelection: true, stopEvent: () => true });
+      const wrapper = doc.createElement('div');
+      wrapper.className = 'moki-code-fold';
+      const summary = doc.createElement('span');
+      summary.className = 'md-preview__folded-code-summary';
+      summary.append(doc.createTextNode(''), ellipsis(doc));
+      wrapper.append(button, summary);
+      return wrapper;
+    },
+    {
+      side: -10,
+      key: `fold-control:${kind}`,
+      ignoreSelection: true,
+      /** 避免按钮事件影响编辑选区。 */
+      stopEvent: () => true,
+    },
+  );
 }
 
+/** 按折叠集合构建隐藏范围。 */
 function build(doc, candidates) {
   const blocks = [];
   doc.forEach((node, start) => blocks.push({ start, size: node.nodeSize, level: node.type.name === 'heading' ? node.attrs.level : 0 }));
@@ -106,6 +121,7 @@ function build(doc, candidates) {
   return { folded, ranges, decorations: DecorationSet.create(doc, decorations) };
 }
 
+/** 同步各折叠入口的状态。 */
 function updateControls(view, pending) {
   const enabled = useConfigStore.getState().markdownFolding !== false;
   for (const [button, timer] of pending) {
@@ -133,7 +149,9 @@ function updateControls(view, pending) {
 export const createMilkdownHeadingFoldsPlugin = (options = {}) => new Plugin({
   key,
   state: {
+    /** 从初始文档构建折叠索引。 */
     init: (_, { doc }) => build(doc, options.initialFolds?.(doc) || new Set()),
+    /** 按事务映射折叠状态。 */
     apply(tr, previous) {
       const toggle = tr.getMeta(key);
       if (!tr.docChanged && toggle == null) return previous;
@@ -150,6 +168,7 @@ export const createMilkdownHeadingFoldsPlugin = (options = {}) => new Plugin({
       return build(tr.doc, folded);
     },
   },
+  /** 建立折叠控件与视图关联。 */
   view(view) {
     const pending = new Map();
     updateControls(view, pending);
@@ -160,27 +179,39 @@ export const createMilkdownHeadingFoldsPlugin = (options = {}) => new Plugin({
         view.dispatch(view.state.tr.setMeta(key, true).setMeta('addToHistory', false));
       }
     });
-    return { update(view, previous) {
-      const currentFolds = key.getState(view.state);
-      const previousFolds = key.getState(previous);
-      if (currentFolds !== previousFolds) {
-        updateControls(view, pending);
-        if (!currentFolds.folded.size && !previousFolds.folded.size) return;
-        const docChanged = !view.state.doc.eq(previous.doc);
-        const changed = docChanged
-          || currentFolds.folded.size !== previousFolds.folded.size
-          || [...currentFolds.folded].some((pos) => !previousFolds.folded.has(pos));
-        if (changed) {
-          options.onFoldsChanged?.(view.state, currentFolds.folded, previousFolds.folded, docChanged);
+    return {
+      /** 折叠变化后同步外部记录。 */
+      update(view, previous) {
+        const currentFolds = key.getState(view.state);
+        const previousFolds = key.getState(previous);
+        if (currentFolds !== previousFolds) {
+          updateControls(view, pending);
+          if (!currentFolds.folded.size && !previousFolds.folded.size) return;
+          const docChanged = !view.state.doc.eq(previous.doc);
+          const changed =
+            docChanged ||
+            currentFolds.folded.size !== previousFolds.folded.size ||
+            [...currentFolds.folded].some((pos) => !previousFolds.folded.has(pos));
+          if (changed) {
+            options.onFoldsChanged?.(
+              view.state,
+              currentFolds.folded,
+              previousFolds.folded,
+              docChanged,
+            );
+          }
         }
-      }
-    }, destroy() {
-      stopFoldState?.();
-      stopDrawers();
-      unsubscribe();
-      clearFoldAnimations(pending);
-    } };
+      },
+      /** 释放折叠相关资源。 */
+      destroy() {
+        stopFoldState?.();
+        stopDrawers();
+        unsubscribe();
+        clearFoldAnimations(pending);
+      },
+    };
   },
+  /** 调整落入隐藏内容的选区。 */
   appendTransaction(transactions, previous, state) {
     if (!state.selection.empty || !transactions.some((tr) => tr.selectionSet || tr.getMeta(key) != null)) return null;
     const pos = state.selection.head;
@@ -194,7 +225,9 @@ export const createMilkdownHeadingFoldsPlugin = (options = {}) => new Plugin({
     if (ranges.some(({ from, to }) => selection.head >= from && selection.head < to)) return null;
     return state.tr.setSelection(selection).setMeta('addToHistory', false);
   },
-  props: { decorations: (state) => key.getState(state).decorations },
+  props: {
+    /** 返回当前可见的折叠装饰。 */
+    decorations: (state) => key.getState(state).decorations },
 });
 
 export const milkdownHeadingFolds = $prose(createMilkdownHeadingFoldsPlugin);

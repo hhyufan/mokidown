@@ -70,6 +70,7 @@ export function mathDraftAt($caret) {
   const draft = mathDraftRange(syntaxScanText(parent), offset);
   if (!draft) return null;
   // 扫描文本与文档位置一个一个对上，换算只是把父节点下标平移成绝对位置。
+  /** 读取指定位置的数学标记。 */
   const at = (index) => $caret.pos - (offset - index);
   return {
     anchor: at(draft.anchor),
@@ -119,13 +120,18 @@ export const milkdownMathMark = $markSchema(mathMarkName, () => ({
   code: true,
   priority: 1000,
   parseDOM: [{ tag: 'span[data-moki-math-mark]' }],
+  /** 输出行内公式容器。 */
   toDOM: () => ['span', { 'data-moki-math-mark': '' }, 0],
   parseMarkdown: {
+    /** 识别行内公式语法。 */
     match: (node) => node.type === 'inlineMath',
+    /** 将行内公式写入编辑状态。 */
     runner: (state, node, type) => state.openMark(type).addText(node.value).closeMark(type),
   },
   toMarkdown: {
+    /** 匹配编辑器中的公式标记。 */
     match: (mark) => mark.type.name === mathMarkName,
+    /** 序列化行内数学内容。 */
     runner: (state, mark, node) => {
       state.withMark(mark, 'inlineMath', node.text || '');
       return true;

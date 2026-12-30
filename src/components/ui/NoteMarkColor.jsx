@@ -65,6 +65,7 @@ export default function NoteMarkColor({
     const anchor = anchorRef.current;
     const panel = panelRef.current;
     const win = anchor.ownerDocument.defaultView;
+    /** 按触发按钮定位标记色板。 */
     const position = () => {
       if (!anchor.isConnected) return;
       const bounds = editorPopupBounds(win);
@@ -104,6 +105,7 @@ export default function NoteMarkColor({
   useEffect(() => {
     if (!open) return undefined;
     const doc = anchorRef.current?.ownerDocument || document;
+    /** 点击外部关闭色板。 */
     const outside = (event) => {
       if (
         !anchorRef.current?.contains(event.target) &&
@@ -113,6 +115,7 @@ export default function NoteMarkColor({
         changeOpen(false, { commit: true });
       }
     };
+    /** 处理色板键盘操作。 */
     const keydown = (event) => {
       if (event.key === 'Escape') changeOpen(false);
     };

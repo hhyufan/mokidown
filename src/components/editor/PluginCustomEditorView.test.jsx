@@ -7,7 +7,10 @@ import useThemeStore from '@store/useThemeStore';
 import { sendToCustomEditorViews } from '@utils/pluginCustomEditorBus';
 import PluginCustomEditorView from './PluginCustomEditorView';
 
-vi.mock('./PluginUiBlocks', () => ({ default: () => null }));
+vi.mock('./PluginUiBlocks', () => ({
+  /** 在用例中省略 PluginUiBlocks 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 // jsdom 把沙箱当作同源页面，避免执行只应注入普通网页预览的脚本。
 vi.mock('@utils/previewFrameBridge.js?raw', () => ({ default: '' }));
 
@@ -26,6 +29,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** 等待插件视图完成初始化。 */
 function ready(frame) {
   window.dispatchEvent(
     new MessageEvent('message', {
@@ -40,12 +44,14 @@ it('HTML 视图切换主题、链接偏好和壁纸后仍接收正文、配置�
   useThemeStore.setState({ theme: 'light' });
   useConfigStore.setState({ openLinksInEditor: false, backgroundEnabled: false });
   const onReady = vi.fn();
+  /** 渲染用例所需的自定义文档视图。 */
   const view = (content) => (
     <PluginCustomEditorView tab={{ ...tab, content }} customEditor={editor} onReady={onReady} />
   );
   const { rerender, unmount } = render(view(tab.content));
   const frame = screen.getByTitle(tab.name);
   const send = vi.spyOn(frame.contentWindow, 'postMessage').mockImplementation(() => {});
+  /** 向视图投递模拟宿主消息。 */
   const post = () => sendToCustomEditorViews(editor.pluginId, editor.id, tab.id, '消息');
   ready(frame);
   await waitFor(() => expect(onReady).toHaveBeenCalledOnce());
@@ -88,6 +94,7 @@ it.each([
 ])('%s后，旧页面的就绪状态不传给新页面', async (_, next) => {
   vi.stubGlobal('crypto', webcrypto);
   const onReady = vi.fn();
+  /** 创建带更新行为的插件视图。 */
   const view = (customEditor) => (
     <PluginCustomEditorView tab={tab} customEditor={customEditor} onReady={onReady} />
   );
@@ -99,6 +106,7 @@ it.each([
   const frame = screen.getByTitle(tab.name);
   expect(frame).not.toBe(previous);
   const send = vi.spyOn(frame.contentWindow, 'postMessage').mockImplementation(() => {});
+  /** 模拟插件视图收到后续消息。 */
   const post = () => sendToCustomEditorViews(next.pluginId, next.id, tab.id, '消息');
   expect(post()).toBe(true);
   expect(send).not.toHaveBeenCalled();

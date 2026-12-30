@@ -5,6 +5,7 @@ import FloatingSurface from '../FloatingSurface';
 import { ToolButton } from './Tools';
 import { presets } from './options';
 
+/** 选择绘图颜色。 */
 function Ink({ label, value, change }) {
   return (
     <ColorPicker
@@ -22,6 +23,7 @@ function Ink({ label, value, change }) {
   );
 }
 
+/** 调节工具粗细或字号。 */
 function Range({ label, value, change, min = 1, max }) {
   return (
     <div className="image-tools__range">
@@ -47,6 +49,7 @@ export default function ToolOptions({ tool, options, change, box, apply, cancel,
     shape = tool === 'shape',
     mosaic = tool === 'mosaic',
     crop = tool === 'crop';
+  /** 切换当前工具的附加选项。 */
   const toggle = (name, key, active, value) => (
     <ToolButton name={name} active={active} onClick={() => change({ [key]: value })} />
   );

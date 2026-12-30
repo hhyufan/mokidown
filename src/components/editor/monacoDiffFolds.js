@@ -4,12 +4,14 @@
  */
 export function bindMonacoDiffFolds(container) {
   let frame;
+  /** 松开鼠标后切换差异折叠。 */
   const onMouseUp = event => {
     const source = event.target.closest('.diff-hidden-lines > .center, .fold-unchanged');
     if (!source || event.button !== 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const { top, bottom } = source.getBoundingClientRect();
     const next = source.matches('.fold-unchanged') ? '.diff-hidden-lines .codicon-unfold' : '.fold-unchanged';
     cancelAnimationFrame(frame);
+    /** 平滑过渡到目标折叠高度。 */
     const animate = () => {
       for (const glyph of container.querySelectorAll(next)) {
         const bounds = glyph.getBoundingClientRect();

@@ -11,8 +11,10 @@ const ignoredText = [
   '.lang-tag',
 ].join(',');
 
+/** 找出标签内首个文本节点。 */
 function firstLabelText(element) {
   const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+    /** 筛选可参与选区测量的节点。 */
     acceptNode(node) {
       const parent = node.parentElement;
       return node.data.trim() &&
@@ -25,6 +27,7 @@ function firstLabelText(element) {
   return walker.nextNode();
 }
 
+/** 测量语法标记边界。 */
 function markerBounds(range, element, viewport) {
   const text = firstLabelText(element);
   if (!text) return null;
@@ -62,6 +65,7 @@ function markerBounds(range, element, viewport) {
   };
 }
 
+/** 计算表格单元格的选中范围。 */
 function cellHighlight(cell, viewport, document) {
   const rect = cell.getBoundingClientRect();
   const style = document.defaultView.getComputedStyle(cell);
@@ -88,6 +92,7 @@ function cellHighlight(cell, viewport, document) {
   return highlight;
 }
 
+/** 收集选区穿过的块元素。 */
 function collectBlocks(scope, root, selector) {
   const matches = [...scope.querySelectorAll(selector)];
   for (let parent = scope; parent && parent !== root; parent = parent.parentElement) {
@@ -96,6 +101,7 @@ function collectBlocks(scope, root, selector) {
   return matches;
 }
 
+/** 判断选区是否完整覆盖块。 */
 function rangeCoversBlock(range, element) {
   if (!range.intersectsNode(element)) return false;
   if (!element.contains(range.startContainer) && !element.contains(range.endContainer)) return true;
@@ -112,9 +118,11 @@ function rangeCoversBlock(range, element) {
   );
 }
 
+/** 测量相邻行的文本矩形。 */
 function adjacentLineTextRect(row, code, codeRect, preferBefore) {
   const document = code.ownerDocument;
   const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, {
+    /** 过滤不参与正文排版的节点。 */
     acceptNode(node) {
       if (!node.data.length) return NodeFilter.FILTER_REJECT;
       const parent = node.parentElement;
@@ -161,6 +169,7 @@ function adjacentLineTextRect(row, code, codeRect, preferBefore) {
   return null;
 }
 
+/** 计算行内代码两端的选择区域。 */
 function inlineCodeEdgeBand(code, rect, viewport, start) {
   const document = code.ownerDocument;
   const row =
@@ -198,6 +207,7 @@ function inlineCodeEdgeBand(code, rect, viewport, start) {
   return { top, height };
 }
 
+/** 判断选区是否覆盖语法标志。 */
 function isMarkerCoveredByRange(range, marker) {
   return (
     range.comparePoint(marker, 0) === 0 &&
@@ -205,9 +215,12 @@ function isMarkerCoveredByRange(range, marker) {
   );
 }
 
+/** 寻找相邻的代码标记。 */
 function adjacentCodeMarkers(code, start, lineRect, range) {
   const result = [];
+  /** 沿文档边界移动一步。 */
   const step = (node) => (start ? node?.previousSibling : node?.nextSibling);
+  /** 选择边缘子节点。 */
   const edgeChild = (node) => (start ? node?.lastChild : node?.firstChild);
 
   let cursor = step(code);
@@ -237,6 +250,7 @@ function adjacentCodeMarkers(code, start, lineRect, range) {
   return result;
 }
 
+/** 补齐行内代码的选择效果。 */
 function appendInlineCodeSelection(range, code, viewport, markers, coveredMarkers) {
   if (code.closest('pre, .cm-editor') || !range.intersectsNode(code)) return;
   const document = code.ownerDocument;
@@ -276,6 +290,7 @@ function appendInlineCodeSelection(range, code, viewport, markers, coveredMarker
   }
 }
 
+/** 补齐语法符号的选择效果。 */
 function appendSyntaxMarkerSelection(range, marker, viewport, markers, coveredMarkers) {
   if (coveredMarkers?.has(marker) || !isMarkerCoveredByRange(range, marker)) return;
   const rects = [...marker.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0);
@@ -309,6 +324,7 @@ export function observePreviewBlockSelection(root, { highlightBlocks = true } = 
   cellLayer.setAttribute('aria-hidden', 'true');
   root.append(cellLayer, markerLayer);
   const restoreLinkClicks = guardSelectedMarkdownLinks(root);
+  /** 同步可见选区的高亮。 */
   function update() {
     frame = null;
     const selection = document.getSelection(),
@@ -374,9 +390,11 @@ export function observePreviewBlockSelection(root, { highlightBlocks = true } = 
     for (const block of next) if (!active.has(block)) block.classList.add('moki-block-selected');
     active = next;
   }
+  /** 合并连续选择变化。 */
   const schedule = () => {
     if (frame == null) frame = window.requestAnimationFrame(update);
   };
+  /** 嵌套区域滚动后重测选区。 */
   const scheduleNestedScroll = (event) => {
     if (event.target !== root) schedule();
   };

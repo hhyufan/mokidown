@@ -15,6 +15,7 @@ import { boxProps, paperProps, typeProps } from './layout';
 import { useDrawing } from './useDrawing';
 import './image-editor.scss';
 
+/** 组合图片与矢量标注图层。 */
 function Canvas({ drawing, originalUrl, name, children }) {
   const { t } = useTranslation();
   const { editable, canvas, frame, box, crop, handlers, tool, text, setText, selection, options } =
@@ -22,6 +23,7 @@ function Canvas({ drawing, originalUrl, name, children }) {
   const { image, viewport, transform, dragging } = drawing.gestures;
   const tip = useRef(null);
   const showTip = editable && (tool === 'brush' || (tool === 'mosaic' && !options.area));
+  /** 计算编辑提示的显示位置。 */
   function positionTip(event) {
     const node = tip.current;
     if (!node || event.pointerType === 'touch') return;
@@ -174,6 +176,7 @@ export function ImageWorkspace({
     if (!file) root.current.focus({ preventScroll: true });
   }, [file]);
 
+  /** 离开编辑前检查未保存内容。 */
   function leave(where) {
     if (busy) return;
     if (dirty) setLeaving(where);
@@ -182,6 +185,7 @@ export function ImageWorkspace({
   }
 
   useEffect(() => {
+    /** 按编辑状态分派快捷键。 */
     const keydown = (e) => {
       if (file && !root.current?.contains(e.target) && e.target !== document.body) return;
       if (e.isComposing || e.defaultPrevented || e.altKey) return;
@@ -206,16 +210,25 @@ export function ImageWorkspace({
         if (command) return;
         run = viewCommand;
       } else if (leaving) {
-        if (key === 'escape') run = () => setLeaving(null);
-        else if (command) run = () => {};
+        if (key === 'escape')
+          /** 按退出键取消离开操作。 */
+          run = () => setLeaving(null);
+        else if (command)
+          /** 确认期间拦截其他快捷键。 */
+          run = () => {};
       } else if (command) {
         run = {
+          /** 根据换挡键执行撤销或重做。 */
           z: () => step(e.shiftKey ? 'redo' : 'undo'),
+          /** 恢复刚撤销的编辑。 */
           y: () => step('redo'),
+          /** 选择覆盖原件或另存。 */
           s: () => output(canOverwrite && !e.shiftKey ? 'overwrite' : 'save'),
+          /** 将编辑结果复制为图片。 */
           c: () => output('copy'),
         }[key];
       } else if (key === 'escape') {
+        /** 先取消当前交互，再退出编辑工具。 */
         run = () => {
           if (drawing.drag.current || text || crop || drawing.selection) drawing.cancel();
           else if (file) select(null);
@@ -224,6 +237,7 @@ export function ImageWorkspace({
       } else if (key === 'enter' && drawing.editText && !e.target.closest?.('button')) {
         run = drawing.editText;
       } else if (key === 'enter' && !e.target.closest?.('button') && (tool === 'crop' || text)) {
+        /** 提交文字或裁剪草稿。 */
         run = () => {
           drawing.finishDraft();
           if (tool === 'crop') select(null);
@@ -240,6 +254,7 @@ export function ImageWorkspace({
     return () => window.removeEventListener('keydown', keydown, true);
   });
 
+  /** 应用当前编辑变更。 */
   function apply() {
     drawing.finishDraft();
     if (tool === 'crop') drawing.select(null);

@@ -16,6 +16,7 @@ export default function WindowedList({ count, rowHeight, children, ...props }) {
   const [view, setView] = useState({ top: 0, height: 600 });
   useLayoutEffect(() => {
     const element = container.current;
+    /** 测量列表可视范围。 */
     const measure = () => {
       const style = getComputedStyle(element);
       const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);

@@ -5,6 +5,7 @@ import { readImageFile } from '@utils/tauriApi';
 import { watchGitReference } from '@/services/resourceWatch';
 import { identical, rememberImageBaseline, watchImageFile } from '@/services/imageFileEvents';
 
+/** 异步解码待比较的图片。 */
 async function loadImage(side, external) {
   if (side.file) return side.file;
   const type = rasterImageType(side.path) || 'image/svg+xml';
@@ -45,12 +46,14 @@ export function useComparisonImage(external, key, active) {
     let version = 0;
     let previous;
     let url;
+    /** 释放旧图片并切换当前资源。 */
     const replace = (value) => {
       if (url) URL.revokeObjectURL(url);
       url = value.url;
       previous = value.blob;
       setState({ ...value, side });
     };
+    /** 加载选中版本的图片数据。 */
     const load = async (incoming) => {
       const id = ++version;
       let next;

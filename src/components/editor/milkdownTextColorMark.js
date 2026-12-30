@@ -22,6 +22,7 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
   parseDOM: [
     {
       tag: 'span[data-moki-color]',
+      /** 解析行内颜色属性。 */
       getAttrs: (dom) => {
         const raw =
           dom.getAttribute('data-moki-color') ||
@@ -39,6 +40,7 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
     },
     {
       tag: 'span.moki-text-color',
+      /** 读取元素样式声明中的文字色。 */
       getAttrs: (dom) => {
         const raw =
           dom.getAttribute('data-moki-color') ||
@@ -55,6 +57,7 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
       },
     },
   ],
+  /** 生成带颜色的行内标记。 */
   toDOM: (mark) => {
     const color = normalizeTextColor(mark.attrs.color, true) || '#4091ff';
     const noteMarkIndex = mark.attrs.noteMarkIndex;
@@ -72,7 +75,9 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
     ];
   },
   parseMarkdown: {
+    /** 识别带颜色的文本片段。 */
     match: (node) => node.type === 'mokiTextColor',
+    /** 应用文字颜色属性。 */
     runner: (state, node, markType) => {
       const color = normalizeTextColor(node.color, true);
       if (!color) {
@@ -88,7 +93,9 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
     },
   },
   toMarkdown: {
+    /** 匹配编辑器中的颜色标记。 */
     match: (mark) => mark.type.name === textColorMarkName,
+    /** 还原文字的颜色声明。 */
     runner: (state, mark) => {
       state.withMark(mark, 'mokiTextColor', undefined, {
         color: mark.attrs.color,
@@ -104,6 +111,7 @@ function findColorMarkRange(state, markType, $pos) {
   if (!parent.isTextblock) return null;
   const parentStart = $pos.start();
 
+  /** 校验当前语法偏移。 */
   const checkIndex = (index) => {
     if (index < 0 || index >= parent.childCount) return null;
     const child = parent.child(index);
@@ -272,6 +280,7 @@ export const orderInlineCodeBeforeTextColor = (ctx) => async () => {
   });
 };
 
+/** 连接代码片段与周围文字色。 */
 function createCodeDyeBridge(doc, edge, color) {
   const bridge = doc.createElement('span');
   bridge.className = `moki-code-dye-bridge moki-code-dye-bridge--${edge}`;
@@ -280,6 +289,7 @@ function createCodeDyeBridge(doc, edge, color) {
   return bridge;
 }
 
+/** 判断代码定界符是否展开。 */
 function isInlineCodeDelimiterExpanded(state, runStartPos, runEndPos, inlineCodeType) {
   const syntax = liveSyntaxKey.getState(state);
   if (syntax?.pointer && !syntax.pointer.focused) return false;
@@ -294,10 +304,12 @@ function isInlineCodeDelimiterExpanded(state, runStartPos, runEndPos, inlineCode
   return Boolean(caret?.offset);
 }
 
+/** 补齐行内代码两侧的着色范围。 */
 function buildInlineCodeDyeBridges(state, inlineCodeType, colorType) {
   const { doc } = state;
   if (!inlineCodeType || !colorType) return DecorationSet.empty;
   const decorations = [];
+  /** 取得指定位置的文字颜色。 */
   const colorOf = (node) => {
     const mark = node && colorType.isInSet(node.marks);
     return mark ? normalizeTextColor(mark.attrs.color, true) : null;
@@ -385,6 +397,7 @@ function buildInlineCodeDyeBridges(state, inlineCodeType, colorType) {
 
 /** 行内代码边界两侧的颜色相同时，用装饰填补水平内外边距，让笔刷背景连续。 */
 export const milkdownInlineCodeTextColorBridge = $prose((ctx) => {
+  /** 构建颜色装饰集合。 */
   const build = (state) =>
     buildInlineCodeDyeBridges(
       state,
@@ -394,13 +407,16 @@ export const milkdownInlineCodeTextColorBridge = $prose((ctx) => {
   return new Plugin({
     key: inlineCodeDyeBridgeKey,
     state: {
+      /** 初始化文字着色。 */
       init: (_, state) => build(state),
+      /** 随编辑事务重算样式。 */
       apply: (tr, prev, _oldState, newState) =>
         tr.docChanged || tr.selectionSet || Boolean(tr.getMeta(liveSyntaxKey))
           ? build(newState)
           : prev,
     },
     props: {
+      /** 提供文字颜色装饰。 */
       decorations(state) {
         return inlineCodeDyeBridgeKey.getState(state);
       },

@@ -116,6 +116,7 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
     let startX = 0;
     let startY = 0;
 
+    /** 取消当前选区拖动。 */
     const cancel = () => {
       if (timerId) {
         clearTimeout(timerId);
@@ -124,6 +125,7 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
       activeId = null;
     };
 
+    /** 记录手指按下时的选区。 */
     const onPointerDown = (e) => {
       // 仅处理单个主触点；鼠标与多指触控继续交给 Monaco 自己处理。
       if (e.pointerType !== 'touch' || !e.isPrimary) {
@@ -146,6 +148,7 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
       }, LONG_PRESS_MS);
     };
 
+    /** 拖动时调整选择边界。 */
     const onPointerMove = (e) => {
       if (!timerId || e.pointerId !== activeId) return;
       const dx = e.clientX - startX;
@@ -153,6 +156,7 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
       if (Math.hypot(dx, dy) > LONG_PRESS_MOVE_TOLERANCE) cancel();
     };
 
+    /** 结束拖动并恢复工具栏。 */
     const onPointerEnd = (e) => {
       if (e.pointerId === activeId) cancel();
     };
@@ -179,6 +183,7 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
     }
 
     let rafId = 0;
+    /** 读取移动端选区位置。 */
     const refresh = () => {
       if (rafId) return;
       rafId = requestAnimationFrame(() => {
@@ -207,6 +212,7 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
 
     refresh();
 
+    /** 屏幕变化后重新定位。 */
     const handleResize = () => refresh();
     window.addEventListener('resize', handleResize);
     window.visualViewport?.addEventListener('resize', handleResize);

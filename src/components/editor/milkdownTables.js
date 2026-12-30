@@ -42,6 +42,7 @@ export function editingTableContext(state) {
   const map = TableMap.get(table);
   let top = 0, bottom = map.height, left = 0, right = map.width;
   if (!(selection instanceof NodeSelection)) {
+    /** 计算单元格在表格内的偏移。 */
     const cellOffset = ($cell) => {
       if (selection instanceof CellSelection) return $cell.pos - pos - 1;
       for (let depth = $cell.depth; depth > 0; depth--) {
@@ -57,6 +58,7 @@ export function editingTableContext(state) {
   return { table, pos, map, top, bottom, left, right };
 }
 
+/** 换算单元格的文档位置。 */
 function cellPosition(table, pos, row, col) {
   const map = TableMap.get(table);
   return pos + 1 + map.map[row * map.width + col];
@@ -182,12 +184,14 @@ export const milkdownTableView = $view(tableSchema.node, () => (initialNode, vie
   controls.hidden = !view.editable;
   const panel = document.createElement('div'); panel.className = 'moki-table__picker';
   dom.append(scroll, controls); controls.append(panel);
+  /** 保证表格操作具有可用的单元格选区。 */
   const ensureCell = (row = 0, col = 0) => {
     const pos = getPos();
     if (!view.editable || typeof pos !== 'number') return false;
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, cellPosition(node, pos, row, col) + 2)));
     return true;
   };
+  /** 卸载表格尺寸选择器。 */
   const closePicker = () => {
     if (!pickerRoot) return;
     const root = pickerRoot; pickerRoot = null;
@@ -195,6 +199,7 @@ export const milkdownTableView = $view(tableSchema.node, () => (initialNode, vie
     queueMicrotask(() => root.unmount());
     if (!disposed && !dom.matches(':hover')) hideToolsSoon();
   };
+  /** 生成带表格操作的控制按钮。 */
   const button = (label, className, action) => {
     const button = document.createElement('button'); button.type = 'button'; button.className = className;
     button.dataset.mokiTooltip = label; button.setAttribute('aria-label', label);
@@ -213,7 +218,9 @@ export const milkdownTableView = $view(tableSchema.node, () => (initialNode, vie
       scroller: markdownPopupScroller(dom),
       initialRows: node.childCount, initialColumns: node.firstChild.childCount, resize: true,
       onDismiss: closePicker,
+      /** 关闭当前选取面板。 */
       onClose: () => { closePicker(); view.focus(); },
+      /** 按选定尺寸创建表格。 */
       onInsert: (rows, columns) => {
         const pos = getPos();
         if (typeof pos !== 'number') return;
@@ -225,6 +232,7 @@ export const milkdownTableView = $view(tableSchema.node, () => (initialNode, vie
   edit.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18M15 3v18M3 15h18"/></svg>';
   edit.setAttribute('aria-expanded', 'false');
   controls.append(edit);
+  /** 把表格操作提交给编辑器。 */
   const insert = (axis) => {
     if (!hoverCell) return;
     const { row, col } = hoverCell;
@@ -246,11 +254,13 @@ export const milkdownTableView = $view(tableSchema.node, () => (initialNode, vie
   });
   // 调整尺寸的面板打开或接收键盘输入时，保持工具栏可用。
   let hideTimer = null;
+  /** 展示当前表格工具。 */
   const showTools = () => {
     if (!view.editable) return;
     if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
     dom.classList.add('moki-table--tools-visible');
   };
+  /** 延后隐藏以便指针移入工具区。 */
   const hideToolsSoon = () => {
     if (hideTimer) clearTimeout(hideTimer);
     hideTimer = setTimeout(() => {
@@ -265,6 +275,7 @@ export const milkdownTableView = $view(tableSchema.node, () => (initialNode, vie
 
   return {
     dom, contentDOM,
+    /** 同步工具位置和选区状态。 */
     update(next) {
       if (next.type !== node.type) return false;
       node = next;
@@ -275,8 +286,11 @@ export const milkdownTableView = $view(tableSchema.node, () => (initialNode, vie
       hoverCell = null;
       return true;
     },
+    /** 隔离表格工具的输入事件。 */
     stopEvent: (event) => controls.contains(event.target),
+    /** 忽略工具容器的内部变化。 */
     ignoreMutation: (mutation) => controls.contains(mutation.target) || (mutation.type === 'attributes' && mutation.target === dom),
+    /** 卸载面板及表格监听。 */
     destroy() {
       disposed = true;
       if (hideTimer) clearTimeout(hideTimer);

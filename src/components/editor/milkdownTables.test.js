@@ -16,22 +16,28 @@ const schema = new Schema({ nodes: {
   table_header_row: { ...base.table_row, content: 'table_header+' },
   table_row: { ...base.table_row, content: 'table_cell+' },
 }, marks: { strong: {} } });
+/** 生成测试单元格所需的段落。 */
 const p = (text) => schema.nodes.paragraph.create(null, text ? schema.text(text) : null);
+/** 创建带指定文本的表格文档。 */
 function tableWithText(rows = 3, columns = 2) {
   const table = createEditingTable(schema, rows, columns);
   let count = 0;
   return table.type.create(null, Array.from({ length: rows }, (_, r) => table.child(r).type.create(null,
     Array.from({ length: columns }, (_, c) => table.child(r).child(c).type.create({ alignment: c ? 'right' : 'left' }, p(String.fromCharCode(65 + count++)))))));
 }
+/** 创建包含表格选区的可编辑视图。 */
 function viewFor(table = tableWithText(), row = 0, col = 0, nested = false) {
   const pos = nested ? 1 : 0;
   const doc = schema.nodes.doc.create(null, [nested ? schema.nodes.blockquote.create(null, table) : table, p('outside')]);
   const view = { editable: true, composing: false };
   view.state = EditorState.create({ doc, selection: TextSelection.create(doc, pos + 3 + TableMap.get(table).map[row * table.firstChild.childCount + col]), plugins: [history()] });
+  /** 将测试事务应用到视图并记录新的编辑状态。 */
   view.dispatch = (tr) => { view.state = view.state.apply(tr); };
   return view;
 }
+/** 运行表格操作并收集处理后的事务。 */
 const run = (view, action, size) => editTable(view.state, view.dispatch, action, size);
+/** 合成可记录默认行为取消状态的按键事件。 */
 const key = (value) => ({ key: value, preventDefault: vi.fn() });
 
 it('resizes both dimensions and preserves cell text, alignment and outside paragraphs', () => {
@@ -112,6 +118,7 @@ it('deletes a selected table inside a quote without touching surrounding text', 
 it.each(['|3x4|', '/table 3x4', '|3×4|'])('creates an exact table from %s on Enter', (text) => {
   const doc = schema.nodes.doc.create(null, p(text));
   const view = { editable: true, state: EditorState.create({ doc, selection: TextSelection.create(doc, text.length + 1) }) };
+  /** 将测试事务应用到视图并记录新的编辑状态。 */
   view.dispatch = (tr) => { view.state = view.state.apply(tr); };
   expect(handleTableKeyDown(view, key('Enter'))).toBe(true);
   expect([view.state.doc.firstChild.childCount, view.state.doc.firstChild.firstChild.childCount]).toEqual([4, 3]);
@@ -121,6 +128,7 @@ it('creates a header from a Markdown pipe row and adds a body row', () => {
   const text = '| Name | Value |';
   const doc = schema.nodes.doc.create(null, p(text));
   const view = { editable: true, state: EditorState.create({ doc, selection: TextSelection.create(doc, text.length + 1) }) };
+  /** 将测试事务应用到视图并记录新的编辑状态。 */
   view.dispatch = (tr) => { view.state = view.state.apply(tr); };
   handleTableKeyDown(view, key('Enter'));
   expect(view.state.doc.firstChild.firstChild.textContent).toBe('NameValue');
@@ -128,9 +136,11 @@ it('creates a header from a Markdown pipe row and adds a body row', () => {
 });
 
 it('supports Space to create a header-only table and rejects oversized quick syntax', () => {
+  /** 创建适合当前表格边界用例的文档状态。 */
   const build = (text) => {
     const doc = schema.nodes.doc.create(null, p(text));
     const view = { editable: true, state: EditorState.create({ doc, selection: TextSelection.create(doc, text.length + 1) }) };
+    /** 将测试事务应用到视图并记录新的编辑状态。 */
     view.dispatch = (tr) => { view.state = view.state.apply(tr); };
     return view;
   };

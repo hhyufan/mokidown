@@ -8,6 +8,7 @@ import { base64SearchRanges, hasBase64Tokens, base64SearchText } from './monacoB
 // Monaco 超过匹配上限时直接替换整个紧凑字符串，不再调用 model.findMatches。
 // 沿用它的搜索参数、大小写处理、捕获组和撤销命令，只跳过与图片令牌相交的匹配。
 // 按原文顺序拼接结果，不为每个匹配构建单独的 Range 和编辑命令。
+/** 批量替换时保护内嵌图片。 */
 function replaceMany(editor, monaco, find, state) {
   const model = editor.getModel();
   const separators = state.wholeWord
@@ -62,13 +63,16 @@ export function bindBase64Find(editor, monaco) {
   const change = state.change;
   const replaceAll = controller.replaceAll;
   let restoreLabel;
+  /** 同步查找面板的状态变更。 */
   state.change = (next, ...rest) => {
     // 查找框按需创建。其无障碍提示也会读取整行，需在首次播报前处理。
     const widget = controller._widget;
     if (!restoreLabel && widget?._getAriaLabel) {
       const label = widget._getAriaLabel;
+      /** 提供查找结果的无障碍说明。 */
       widget._getAriaLabel = (...args) =>
         base64SearchText(editor.getModel(), label.apply(widget, args), true);
+      /** 还原查找控件原始标签。 */
       restoreLabel = () => {
         widget._getAriaLabel = label;
       };
@@ -77,12 +81,14 @@ export function bindBase64Find(editor, monaco) {
     if (searchString !== next.searchString) next = { ...next, searchString };
     return change.call(state, next, ...rest);
   };
+  /** 执行保留图片的全部替换。 */
   controller.replaceAll = () => {
     const find = controller._model;
     if (!find?._largeReplaceAll || !hasBase64Tokens(editor.getModel())) {
       return replaceAll.call(controller);
     }
     const original = find._largeReplaceAll;
+    /** 在大文档的快速替换路径保护图片。 */
     find._largeReplaceAll = () => replaceMany(editor, monaco, find, state);
     try {
       return replaceAll.call(controller);

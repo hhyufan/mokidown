@@ -16,8 +16,10 @@ export function initialEditingSelection(state) {
   return GapCursor.valid(boundary) ? new GapCursor(boundary) : null;
 }
 
+/** 判断空白段落是否正在编辑。 */
 const isEditingParagraph = (node) => node?.data?.mokiEmptyParagraph;
 
+/** 识别不同列表之间的分隔空白。 */
 function separatesLists(node, parent, state) {
   if (!isEditingParagraph(node) || !parent || !state) return false;
   const index = state.indexStack.at(-1);
@@ -47,6 +49,7 @@ export function configureEditingWhitespace(ctx, { readOnly = false } = {}) {
       createGapCursor: true,
       toMarkdown: {
         ...schema.toMarkdown,
+        /** 在序列化时保留必要的空行。 */
         runner(state, node) {
           if (!node.content.size) {
             const parent = state.top();
@@ -81,9 +84,14 @@ export function configureEditingWhitespace(ctx, { readOnly = false } = {}) {
     return {
       ...schema,
       parseDOM: [
-        { tag: 'br[data-is-inline="true"]', getAttrs: () => ({ isInline: true }) },
+        {
+          tag: 'br[data-is-inline="true"]',
+          /** 解析空白节点属性。 */
+          getAttrs: () => ({ isInline: true }),
+        },
         ...schema.parseDOM,
       ],
+      /** 渲染空白段落。 */
       toDOM: (node) =>
         node.attrs.isInline && !readOnly
           ? ['br', { 'data-type': 'hardbreak', 'data-is-inline': 'true' }]
@@ -95,6 +103,7 @@ export function configureEditingWhitespace(ctx, { readOnly = false } = {}) {
     join: [...(options.join || []), joinEditingParagraphs],
     handlers: {
       ...options.handlers,
+      /** 还原空白对应的文本。 */
       text: (node) => node.value,
       // CommonMark 会跨空行合并同类列表。单独的换行标签再次解析后可作为空段落分隔列表。
       html: Object.assign(

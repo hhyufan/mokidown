@@ -8,6 +8,7 @@ import useLspStore from '@store/useLspStore';
 import { completionTypes, loadMermaidLanguage, tokenClass } from '@/services/mermaidLanguage/editor';
 
 // 仅渲染语言服务支持的行内格式。图表文字和符号名来自外部文件，即使含 HTML 也按纯文本插入。
+/** 生成图表候选项说明。 */
 function documentation(parts) {
   const content = document.createElement('div');
   for (const { kind, text } of parts) {
@@ -26,6 +27,7 @@ const glyphs = {
   constant: '#', struct: '◇', property: 'P', value: '=', function: 'ƒ',
   operator: '→', snippet: '{}',
 };
+/** 选择补全类型图标。 */
 function completionIcon({ type }) {
   const icon = document.createElement('span');
   icon.className = 'mermaid-completion-icon';
@@ -37,24 +39,30 @@ function completionIcon({ type }) {
 
 const setTokens = StateEffect.define();
 const tokens = StateField.define({
+  /** 创建初始语法状态。 */
   create: () => Decoration.none,
+  /** 随编辑事务更新语法状态。 */
   update(value, transaction) {
     const effect = transaction.effects.find(item => item.is(setTokens));
     return effect ? effect.value : value.map(transaction.changes);
   },
+  /** 向编辑器提供扩展字段。 */
   provide: field => EditorView.decorations.from(field),
 });
 
 const highlight = ViewPlugin.fromClass(class {
+  /** 绑定图表编辑视图。 */
   constructor(view) {
     this.refresh(view);
     this.unsubscribe = useLspStore.subscribe(state => {
       if (!state.enabled) closeCompletion(view);
     });
   }
+  /** 处理代码或视口变化。 */
   update(update) {
     if (update.docChanged) this.refresh(update.view);
   }
+  /** 重新计算图表提示。 */
   async refresh(view) {
     const doc = view.state.doc;
     const source = doc.toString();
@@ -65,12 +73,14 @@ const highlight = ViewPlugin.fromClass(class {
       Decoration.mark({ class: tokenClass(kind) }).range(from, to));
     view.dispatch({ effects: setTokens.of(Decoration.set(marks)) });
   }
+  /** 释放视图扩展资源。 */
   destroy() {
     this.destroyed = true;
     this.unsubscribe();
   }
 });
 
+/** 构造当前光标的补全列表。 */
 async function completions(context) {
   const { state, pos } = context;
   if (state.readOnly || !useLspStore.getState().enabled) return null;
@@ -91,6 +101,7 @@ async function completions(context) {
       detail: item.detail,
       info: item.documentation ? () => documentation(language.inlineMarkdown(item.documentation)) : undefined,
       type: completionTypes[item.kind]?.toLowerCase(),
+      /** 应用候选文本并定位光标。 */
       apply(view, completion) {
         if (view.state.doc !== state.doc) return;
         if (item.kind === 'snippet' || item.snippet) {
@@ -117,8 +128,10 @@ export const mermaidCodeLanguage = {
       override: [completions], defaultKeymap: false, interactionDelay: 0,
       icons: false,
       addToOptions: [{ render: completionIcon, position: 20 }],
+      /** 确定提示框样式。 */
       tooltipClass: () => 'moki-mermaid-completions',
       // 即使靠近窗口边缘，也让上下文帮助留在补全面板内。
+      /** 对齐补全列表与说明浮层。 */
       positionInfo: () => ({ class: 'mermaid-completion-help' }),
     }),
     Prec.highest(keymap.of([...completionKeymap, { key: 'Tab', run: acceptCompletion }])),

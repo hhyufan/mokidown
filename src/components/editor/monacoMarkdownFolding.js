@@ -12,6 +12,7 @@ import { compactModelValue, sourceModelValue } from './monacoBase64Projection';
 export function createMarkdownFoldingProvider(documentIds, analysis) {
   const cache = new WeakMap();
   return {
+    /** 为 Markdown 模型提供折叠范围。 */
     async provideFoldingRanges(model, _context, token) {
       if (token.isCancellationRequested) return [];
       const version = model.getVersionId();

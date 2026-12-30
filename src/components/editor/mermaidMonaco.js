@@ -1,6 +1,7 @@
 import useLspStore from '@store/useLspStore';
 import { completionTypes, loadMermaidLanguage, tokenClass } from '@/services/mermaidLanguage/editor';
 
+/** 将图表坐标换算为模型范围。 */
 function range(model, start, end) {
   const from = model.getPositionAt(start);
   const to = model.getPositionAt(end);
@@ -11,6 +12,7 @@ function range(model, start, end) {
 }
 
 // 排除首尾围栏及闭合围栏前的换行。保留正文的原始行尾格式和最后一个可编辑列，包括空行的唯一一列。
+/** 识别文档内的图表代码块。 */
 function blocksOf(model, language) {
   const text = model.getValue();
   if (model.getLanguageId() === 'mermaid') return [{ text, start: 0 }];
@@ -32,6 +34,7 @@ export function bindMermaidMonaco(monaco, editor, readOnly = false) {
   let cache;
   let previous = new Map();
 
+  /** 读取当前图表片段。 */
   async function read(model) {
     const version = model.getVersionId();
     const id = model.getLanguageId();
@@ -47,6 +50,7 @@ export function bindMermaidMonaco(monaco, editor, readOnly = false) {
     return cache;
   }
 
+  /** 将图表标记绘制到模型。 */
   async function paint() {
     const model = editor.getModel();
     if (!model) return;
@@ -72,6 +76,7 @@ export function bindMermaidMonaco(monaco, editor, readOnly = false) {
     marks.set(decorations);
   }
 
+  /** 清除上一次图表装饰。 */
   const reset = () => {
     clearTimeout(timer);
     cache = undefined;
@@ -91,6 +96,7 @@ export function bindMermaidMonaco(monaco, editor, readOnly = false) {
     const { CompletionItemKind, CompletionItemInsertTextRule } = monaco.languages;
     listeners.push(monaco.languages.registerCompletionItemProvider(['markdown', 'mermaid'], {
       triggerCharacters: [' ', ':', '-', '=', '.', '&', '@', '{', ',', '>', '(', '[', '|', '"'],
+      /** 提供当前位置可用的图表补全。 */
       async provideCompletionItems(model, position, _context, cancellation) {
         if (!useLspStore.getState().enabled || editor.getModel() !== model) return;
         const current = await read(model);

@@ -9,6 +9,7 @@ import { TEXT_COLOR_PRESETS, normalizeTextColor } from '@utils/color';
 import { editorPopupBounds, placeEditorPopup } from './editorPopupPlacement';
 import './text-color-picker.scss';
 
+/** 绘制移除文字颜色的图标。 */
 function ClearBrushIcon() {
   return (
     <svg
@@ -49,6 +50,7 @@ export default function TextColorPicker({
     if (!anchor) return undefined;
     const panel = panelRef.current;
     const win = anchor.ownerDocument.defaultView;
+    /** 对齐取色浮层与触发按钮。 */
     const position = () => {
       if (!anchor.isConnected || !panel) return;
       const area = getBounds?.();
@@ -94,6 +96,7 @@ export default function TextColorPicker({
   useEffect(() => {
     if (!anchor) return undefined;
     const doc = anchor.ownerDocument;
+    /** 点击外部时取消选色。 */
     const outside = (event) => {
       if (
         !anchor.contains(event.target) &&

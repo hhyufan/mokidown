@@ -78,6 +78,7 @@ const Hint = forwardRef(function Hint(
       typeof handler === 'function' &&
       typeof events[key] === 'function'
     ) {
+      /** 在转发事件时兼容浮层触发器。 */
       forwarded[key] = (...args) => {
         handler(...args);
         events[key](...args);

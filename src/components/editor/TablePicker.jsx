@@ -24,6 +24,7 @@ export default function TablePicker({
     if (!anchor) return undefined;
     const panel = panelRef.current;
     const window = anchor.ownerDocument.defaultView;
+    /** 将表格选择面板对齐按钮。 */
     const position = (reveal = false) => {
       if (!anchor.isConnected) return;
       const area = scroller?.getBoundingClientRect() ?? getBounds?.();
@@ -49,7 +50,9 @@ export default function TablePicker({
         visibility: rect.bottom > bounds.top && rect.top < bounds.bottom && maxHeight > 0 ? 'visible' : 'hidden',
       });
     };
+    /** 更新候选行列数。 */
     const update = () => position();
+    /** 适应候选网格的尺寸。 */
     const resizePopup = () => position(true);
     position(true);
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
@@ -72,6 +75,7 @@ export default function TablePicker({
   useEffect(() => {
     if (!anchor) return undefined;
     const doc = anchor.ownerDocument;
+    /** 点击外部时关闭网格。 */
     const outside = (event) => {
       if (!anchor.contains(event.target) && !panelRef.current?.contains(event.target)) onDismiss();
     };
@@ -81,6 +85,7 @@ export default function TablePicker({
   useEffect(() => {
     const panel = panelRef.current;
     let axis = '', accumulated = 0, lastTime = 0;
+    /** 滚轮调整表格范围。 */
     const wheel = (event) => {
       const control = event.target.closest?.('.moki-ui-input-number');
       if (!control?.contains(document.activeElement) || !event.deltaY || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -102,8 +107,10 @@ export default function TablePicker({
     panel.addEventListener('wheel', wheel, { passive: false });
     return () => panel.removeEventListener('wheel', wheel);
   }, []);
+  /** 按选定行列数插入表格。 */
   const insert = (r, c) => { if (tableDimensions(r, c)) onInsert(r, c); };
   // 网格滑过时行列数也会跟着变；MokiDown UI 的 InputNumber 清空时给到 null，回落到 1 免得空值。
+  /** 限制行列在允许范围内。 */
   const clamp = (value, max) => Math.min(max, Math.max(1, value ?? 1));
   const panel = <div ref={panelRef} className={anchor ? 'ft__table-panel ft__table-panel--anchored' : 'ft__table-panel'} role="dialog" aria-label={t(resize ? 'table.resize' : 'table.insert')}
     onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose(); } }}>

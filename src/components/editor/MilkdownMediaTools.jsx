@@ -61,10 +61,12 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
   const inputRef = useRef(null);
   const pickerOpen = useRef(false);
   const applying = useRef(false);
+  /** 跟随媒体选区更新工具栏。 */
   const update = useCallback((value) => {
     current.current = value;
     setSurface(value);
   }, []);
+  /** 清除媒体编辑目标。 */
   const clear = useCallback((focus = false) => {
     const value = current.current;
     current.current = null;
@@ -74,6 +76,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
     value.view.dispatch(value.view.state.tr.setMeta(mediaEditorKey, null));
     if (focus) value.view.focus();
   }, []);
+  /** 提交媒体属性修改。 */
   const commit = useCallback(
     (value = current.current, finish = false) => {
       if (applying.current) return true;
@@ -121,6 +124,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
     },
     [clear, t, update],
   );
+  /** 为选中媒体展示操作区。 */
   const show = useCallback(
     (kind, target, focus = false, element) => {
       if (readOnly) return;
@@ -173,6 +177,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
   useImperativeHandle(
     ref,
     () => ({
+      /** 打开媒体编辑入口。 */
       open(kind) {
         const view = getView();
         if (view) show(kind, mediaAt(view, view.state.selection.from, kind), true);
@@ -194,6 +199,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
     if (!ready || !root) return undefined;
     let gesture;
     const imageSelector = 'img[src]:not(.ProseMirror-separator)';
+    /** 换算图片上的相对坐标。 */
     const imagePoint = (event, view) => {
       const target = event.target;
       const block = target.closest?.('p');
@@ -212,6 +218,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
       const right = event.clientX >= (box.left + box.right) / 2;
       return { media, pos: right !== rtl ? media.to : media.from };
     };
+    /** 启动指针交互。 */
     const begin = (event) => {
       gesture = null;
       if (event.button !== 0 || event.shiftKey || event.pointerType === 'touch') return;
@@ -220,6 +227,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
       const point = imagePoint(event, view);
       gesture = { view, point, doc: view.state.doc, x: event.clientX, y: event.clientY, dragged: false };
     };
+    /** 按指针位移更新预览。 */
     const move = (event, release = false) => {
       if (!release && !(event.buttons & 1)) return;
       if (!gesture || gesture.view.isDestroyed || gesture.view.state.doc !== gesture.doc) return;
@@ -240,9 +248,13 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
         view.dispatch(view.state.tr.setSelection(selection).setMeta('pointer', true));
       }
     };
+    /** 跟踪媒体上的指针移动。 */
     const movePointer = (event) => move(event);
+    /** 提交移动结果并释放捕获。 */
     const releasePointer = (event) => move(event, true);
+    /** 取消未完成的指针操作。 */
     const cancelPointer = () => { gesture = null; };
+    /** 显示媒体专用菜单。 */
     const contextMenu = (event) => {
       if (event.target.closest?.('.milkdown-media-inline')) return;
       const element = event.target.closest?.('a, img[src], [data-moki-empty-image]');
@@ -258,6 +270,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
         openImageMenu(event, [{
           key: 'open-image-tab',
           label: t('media.openImageTab'),
+          /** 执行媒体菜单项。 */
           run: () => openImageTab(address, element.alt, documentPath),
         }], 'preview');
         return;
@@ -278,6 +291,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
         /* 指针移动期间，输入规则可能已替换目标 DOM 节点。 */
       }
     };
+    /** 按点击目标触发媒体操作。 */
     const click = (event) => {
       const image = event.target.closest?.(`${imageSelector}, [data-moki-empty-image]`);
       const view = getView();
@@ -305,6 +319,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
         view,
       });
     };
+    /** 响应媒体快捷键。 */
     const keydown = (event) => {
       if (event.target.closest?.('.milkdown-media-inline')) {
         if (event.key === 'Enter' && !event.isComposing) {
@@ -329,6 +344,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
       }
       if (event.key === 'Escape') clear();
     };
+    /** 点击外部时关闭浮层。 */
     const outside = (event) => {
       const value = current.current;
       if (!value || pickerOpen.current || value.dom.contains(event.target)) return;
@@ -354,10 +370,12 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
       document.removeEventListener('pointerdown', outside, true);
     };
   }, [ready, rootRef, getView, readOnly, show, clear, commit, openImageMenu, openImageTab, t, documentPath]);
+  /** 更新媒体输入值。 */
   const change = (patch) => {
     update({ ...current.current, ...patch, dirty: true });
     setError('');
   };
+  /** 从本地选择媒体文件。 */
   const chooseFile = async () => {
     const value = current.current;
     pickerOpen.current = true;
@@ -380,6 +398,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
       pickerOpen.current = false;
     }
   };
+  /** 从正文移除当前媒体。 */
   const remove = () => {
     const value = current.current;
     if (!value) return;
@@ -398,6 +417,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
     }
     clear(true);
   };
+  /** 保存图片预览的编辑结果。 */
   const savePreview = (edit = previewEdit) => {
     const value = preview;
     if (!value?.target || !edit) return;
@@ -428,6 +448,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
     });
     setPreviewEdit(null);
   };
+  /** 在预览中选择替换图片。 */
   const choosePreviewFile = async () => {
     pickerOpen.current = true;
     try {
@@ -575,6 +596,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
             boundsRef: previewBoundsRef,
             original: readOnly ? undefined : resolvedPreview?.original,
             originalPending: !resolvedPreview && previewSource?.rendered?.startsWith('blob:'),
+            /** 同步预览显示状态。 */
             onVisibleChange: (visible) => {
               if (!visible) {
                 setPreview(null);

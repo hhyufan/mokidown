@@ -126,6 +126,7 @@ export function useImageGestures({
     if (!points.current.delete(event.pointerId) || points.current.size) return;
     setDragging(false);
   };
+  /** 定位图片所属的预览窗格。 */
   const paneOf = (event) =>
     linkedViewport?.current?.contains(event.currentTarget)
       ? linkedViewport.current
@@ -180,21 +181,30 @@ export function useImageGestures({
       else update({ ...live.current, scale: 1, x: 0, y: 0 }, 'doubleClick');
     },
   };
+  /** 按给定角度旋转图片。 */
   const rotate = (degrees, action) =>
     update({ ...live.current, rotate: live.current.rotate + degrees }, action);
   /** 工具栏和快捷键共享操作。适配尺寸对应倍数 1，实际大小由原始宽度与布局宽度之比决定。 */
   const actions = {
+    /** 按步长放大当前图像。 */
     onZoomIn: () => {
       const scale = live.current.scale;
       const next = scale * (1 + scaleStep);
       zoom(scale < 1 ? Math.min(1, next) : next, null, 'zoomIn');
     },
+    /** 缩小时保留允许的最小比例。 */
     onZoomOut: () => zoom(live.current.scale / (1 + scaleStep), null, 'zoomOut'),
+    /** 将图片逆时针旋转。 */
     onRotateLeft: () => rotate(-90, 'rotateLeft'),
+    /** 将图片顺时针旋转。 */
     onRotateRight: () => rotate(90, 'rotateRight'),
+    /** 沿水平方向翻转。 */
     onFlipX: () => update({ ...live.current, flipX: !live.current.flipX }, 'flipX'),
+    /** 沿垂直方向翻转。 */
     onFlipY: () => update({ ...live.current, flipY: !live.current.flipY }, 'flipY'),
+    /** 恢复初始视图变换。 */
     onReset: () => update(initialTransform, 'reset'),
+    /** 按原始像素尺寸显示。 */
     onActualSize: () => {
       const img = image.current;
       const naturalWidth = img?.naturalWidth || Number(img?.dataset.naturalWidth);

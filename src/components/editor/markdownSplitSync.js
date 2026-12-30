@@ -56,11 +56,13 @@ export function bindMonacoFoldControls(editor, getDocumentId) {
   let timer;
   let active = true;
   let hoverLine;
+  /** 标记对应的源码行。 */
   const markLine = (line, className) => ({
     range: { startLineNumber: line, endLineNumber: line, startColumn: 1, endColumn: 1 },
     options: { firstLineDecorationClassName: className },
   });
 
+  /** 安装分屏联动监听。 */
   const bind = () => {
     foldingListener?.dispose();
     model = null;
@@ -82,6 +84,7 @@ export function bindMonacoFoldControls(editor, getDocumentId) {
       });
     });
   };
+  /** 提示当前指针对应的内容。 */
   const showHover = (line) => {
     const region = line ? model?.getRegionAtLine(line) : null;
     const next = region?.startLineNumber === line ? line : undefined;
@@ -108,6 +111,7 @@ export function bindMonacoFoldControls(editor, getDocumentId) {
 /** 将源码中已折叠的行范围按起始行同步给预览，范围未变时复用上次结果。返回取消订阅的函数。 */
 export function bindMarkdownFolding(editor, setRanges) {
   let disposed = false;
+  /** 刷新两栏定位关系。 */
   const update = () => {
     if (disposed) return;
     const regions = editor.saveViewState()?.contributionsState?.[foldingId]?.collapsedRegions || [];
@@ -140,6 +144,7 @@ export function toggleMonacoSection(editor, line) {
   return true;
 }
 
+/** 按相邻锚点插值换算坐标。 */
 function interpolate(anchors, value, from) {
   const to = 1 - from;
   let low = 0;
@@ -166,12 +171,14 @@ export function bindMarkdownScroll(editor, preview) {
   let expectedPreview;
   let writingEditor = false;
   let geometryObserver;
+  /** 读取分栏可用尺寸。 */
   const readPaneSize = () => {
     const { width, height } = editor.getLayoutInfo();
     return `${width}:${height}:${preview.clientWidth}:${preview.clientHeight}`;
   };
   let paneSize = readPaneSize();
 
+  /** 测量正文与源码锚点。 */
   const measure = () => {
     const height = editor.getLayoutInfo().height;
     const editorEnd = Math.max(0, editor.getScrollHeight() - height);
@@ -191,6 +198,7 @@ export function bindMarkdownScroll(editor, preview) {
     return result;
   };
 
+  /** 同步另一栏的滚动位置。 */
   const sync = () => {
     frame = 0;
     if (preview.querySelector('.markdown-jump-target')) return;
@@ -206,10 +214,13 @@ export function bindMarkdownScroll(editor, preview) {
       writingEditor = false;
     }
   };
+  /** 合并连续滚动请求。 */
   const schedule = () => {
     if (!frame && resizeTimer === null) frame = requestAnimationFrame(sync);
   };
+  /** 丢弃旧定位缓存。 */
   const invalidate = () => { anchors = undefined; schedule(); };
+  /** 布局变化后使测量值失效。 */
   const invalidateGeometry = () => {
     const nextSize = readPaneSize();
     // 初次观察或正文块重排也会触发通知。两栏尺寸不变时只更新锚点，避免吞掉紧随其后的预览滚动。
@@ -223,6 +234,7 @@ export function bindMarkdownScroll(editor, preview) {
     // 拖动分隔条结束后再测量，避免每帧遍历全部 Markdown 块。
     resizeTimer = setTimeout(() => { resizeTimer = null; schedule(); }, 80);
   };
+  /** 处理预览滚动事件。 */
   const handlePreview = () => {
     if (expectedPreview === preview.scrollTop) { expectedPreview = undefined; return; }
     if (resizeTimer !== null) return;
@@ -230,6 +242,7 @@ export function bindMarkdownScroll(editor, preview) {
     schedule();
   };
   // 滚轮事件可能先于滚动和尺寸回调。先切换同步方向，避免排队的源码帧覆盖用户滚动。
+  /** 使源码视口跟随预览。 */
   const followPreview = () => {
     expectedPreview = undefined;
     direction = 1;
@@ -243,6 +256,7 @@ export function bindMarkdownScroll(editor, preview) {
   const layout = editor.onDidLayoutChange(invalidateGeometry);
   const hidden = editor.onDidChangeHiddenAreas(invalidate);
   const content = editor.onDidChangeModelContent(invalidate);
+  /** 更新尺寸变化的观察对象。 */
   const reobserve = () => {
     geometryObserver?.disconnect();
     geometryObserver?.observe(preview);

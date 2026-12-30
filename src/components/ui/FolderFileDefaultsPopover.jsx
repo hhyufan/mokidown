@@ -79,6 +79,7 @@ export default function FolderFileDefaultsPopover({ directory, children }) {
 
   if (!directory) return children;
 
+  /** 保存文件夹下新建文件的默认值。 */
   const save = () =>
     draft === null || useFileStore.getState().setFolderFileDefaults(directory, draft);
   /** 显式确认草稿。校验未通过时返回 false，保持浮层打开并标出无效字段。 */

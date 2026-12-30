@@ -17,10 +17,12 @@ export const mathSymbolSnippets = [
 const codes = mathSymbolSnippets.map(([, snippet]) => snippet.toLowerCase());
 
 // 表里到底有没有以这一段开头的编码。
+/** 判断宏前缀是否存在候选。 */
 export const hasCandidate = (query) => codes.some((code) => code.startsWith(query.toLowerCase()));
 
 // 纯宏名（`\pi`）后面紧跟字母就会粘成另一个控制序列（`\pir`），所以补一个分隔空格；
 // 带反斜杠的下一个宏能自己截断前一个，因此宏接宏不需要空格。
+/** 判断宏后是否需要分隔字符。 */
 export const needsSeparator = (snippet) => /^\\\p{L}+$/u.test(snippet);
 
 // 编码已经打全（`\alpha`）时不再补全：列表一开着就会拦住方向键，而向上/向下正是

@@ -30,6 +30,7 @@ export function parseMarkdownAnalysis(source) {
 export function markdownImageAt(source, offset) {
   const tree = parser.parse(source);
   const definitions = new Map();
+  /** 查找目标章节。 */
   const find = (node) => {
     const { start, end } = node.position;
     if (offset < start.offset || offset > end.offset) return null;
@@ -52,6 +53,7 @@ export function markdownImageAt(source, offset) {
     }
     return null;
   };
+  /** 收集引用定义。 */
   const collectDefinitions = (node) => {
     if (node.type === 'definition' && !definitions.has(node.identifier)) {
       definitions.set(node.identifier, node.url);
@@ -87,10 +89,12 @@ export function markdownBlockKey(blocks) {
 }
 
 // 以同类节点的文档顺序连接 Markdown 行号和 ProseMirror 位置，不依赖标题文本唯一。
+/** 计算 Markdown 折叠锚点。 */
 export function markdownFoldAnchors(source) {
   const anchors = [];
   const { blocks, folds } = parseMarkdownAnalysis(source);
   const ends = new Map(folds.map(({ kind, start, end }) => [`${kind}:${start}`, end]));
+  /** 遍历章节节点提取锚点。 */
   const visit = (nodes) => {
     for (const node of nodes) {
       const kind = { heading: 'heading', code: 'code_block', listItem: 'list_item' }[node.type];
@@ -128,6 +132,7 @@ export function markdownFoldingRanges(source) {
 export function markdownBase64Ranges(source) {
   if (!/data:image\//i.test(source)) return [];
   const ranges = [];
+  /** 递归访问可折叠内容。 */
   const visit = (node) => {
     if (['image', 'definition', 'html'].includes(node.type)) {
       const { start, end } = node.position;
@@ -154,6 +159,7 @@ export function markdownBase64Ranges(source) {
   return ranges;
 }
 
+/** 收集可隐藏的文档范围。 */
 function collectFoldingRanges(blocks, documentEnd) {
   const headings = blocks
     .filter((node) => node.type === 'heading')
@@ -166,6 +172,7 @@ function collectFoldingRanges(blocks, documentEnd) {
     .filter(({ headingEnd, end: sectionEnd }) => headingEnd < sectionEnd - 1)
     .map(({ start, end: sectionEnd }) => ({ kind: 'heading', start, end: sectionEnd - 1 }));
   const ranges = [...sections];
+  /** 扫描节点边界生成范围。 */
   const visit = (nodes) => {
     for (const node of nodes) {
       const { start, end } = node.position;
@@ -186,7 +193,9 @@ function collectFoldingRanges(blocks, documentEnd) {
   return ranges;
 }
 
+/** 判断当前节点是否为列表。 */
 const isList = (node) => node.tagName === 'ol' || node.tagName === 'ul';
+/** 创建折叠状态标识。 */
 const foldMarker = () => ({
   type: 'element',
   tagName: 'span',
@@ -209,6 +218,7 @@ export function rehypeMarkdownSections() {
         blocks.length,
       ).map((section) => [section.start, section.end]),
     );
+    /** 准备列表层级与折叠信息。 */
     function prepareLists(node) {
       if (!node.children) return;
       for (const child of node.children) {

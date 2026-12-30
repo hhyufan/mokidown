@@ -41,7 +41,9 @@ let wallpaperCache;
 function encodeWallpaper(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
+    /** 读取完成后转交资源内容。 */
     reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    /** 报告资源读取失败。 */
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
@@ -201,6 +203,7 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
     let currentRevision = initial.revision;
     let loadTimeout;
 
+    /** 更新原生网页视图状态。 */
     const update = () => {
       frame = 0;
       if (!opened || disposed || !presenting) return;
@@ -227,15 +230,19 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
           if (layoutPending && !frame) update();
         });
     };
+    /** 合并同帧的布局请求。 */
     const schedule = () => {
       if (!frame && !disposed && presenting) frame = requestAnimationFrame(update);
     };
     scheduleLayout.current = schedule;
+    /** 将最新边界发送给原生窗口。 */
     const flushLayout = () => {
       if (frame) cancelAnimationFrame(frame);
       update();
     };
+    /** 请求后端关闭当前网页会话。 */
     const close = () => invoke('native_web_preview_close', { id }).catch(() => {});
+    /** 释放原生会话关联资源。 */
     const release = () => {
       // React 卸载不会销毁原生子窗口。先使在途的可见布局失效，再释放控制器。
       presenting = false;
@@ -244,6 +251,7 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
       void close();
     };
     const observers = observeNativePreview(element, schedule, dispose);
+    /** 报告加载失败并停止更新。 */
     const fail = (error) => {
       if (disposed || failed) return;
       failed = true;
@@ -254,6 +262,7 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
       setState({ type: 'error', message: String(error?.message || error) });
       release();
     };
+    /** 切换到页面加载状态。 */
     const beginLoading = () => {
       clearTimeout(loadTimeout);
       failedNavigation = -1;
@@ -274,6 +283,7 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
       }, LOAD_TIMEOUT_MS);
     };
 
+    /** 处理当前网页会话的原生事件。 */
     events.onmessage = (event) => {
       if (disposed || failed) return;
       if (event.revision != null && event.revision !== currentRevision) return;
@@ -313,6 +323,7 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
       opened = true;
       flushLayout();
     }, fail);
+    /** 请求网页跳转到目标地址。 */
     const navigate = (next) => {
       if (next.revision <= currentRevision) return;
       if (failed) {
@@ -332,6 +343,7 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
           if (currentRevision === next.revision) fail(error);
         });
     };
+    /** 随标签激活状态显示或隐藏网页。 */
     const setActive = (next) => {
       if (disposed || failed || presenting === next) return;
       presenting = next;
@@ -351,6 +363,7 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
       update();
     });
     resize.observe(element);
+    /** 注销事件并取消剩余布局任务。 */
     function dispose() {
       if (disposed) return;
       disposed = true;
@@ -358,12 +371,14 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
       scheduleLayout.current = null;
       activeSession.current = null;
       clearTimeout(loadTimeout);
+      /** 忽略销毁后迟到的原生消息。 */
       events.onmessage = () => {};
       if (frame) cancelAnimationFrame(frame);
       resize.disconnect();
       observers.disconnect();
       window.removeEventListener('pagehide', onPageHide);
     }
+    /** 页面退出时释放原生视图。 */
     const onPageHide = (event) => {
       if (!event.persisted) dispose();
     };

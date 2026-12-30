@@ -3,8 +3,10 @@ import { Decoration, ViewPlugin } from '@codemirror/view';
 import useConfigStore from '@store/useConfigStore';
 
 const tabSize = new Compartment();
+/** 读取代码块制表宽度。 */
 const configuredTabSize = () => Math.max(1, Number(useConfigStore.getState().tabSize) || 4);
 
+/** 定位需要缩进标记的行。 */
 function indentedLines(view) {
   const { doc, tabSize } = view.state;
   const lines = [];
@@ -59,29 +61,45 @@ function indentedLines(view) {
 
 export const milkdownCodeIndent = [
   tabSize.of(EditorState.tabSize.of(configuredTabSize())),
-  ViewPlugin.fromClass(class {
-    constructor(view) {
-      this.decorations = indentedLines(view);
-      const syncTabSize = () => {
-        const size = configuredTabSize();
-        if (view.state.tabSize !== size)
-          view.dispatch({ effects: tabSize.reconfigure(EditorState.tabSize.of(size)) });
-      };
-      // 设置变更前后打开的代码块共用同一个扩展。
-      queueMicrotask(() => { if (this.unsubscribe) syncTabSize(); });
-      this.unsubscribe = useConfigStore.subscribe((state, previous) => {
-        if (state.tabSize !== previous.tabSize) syncTabSize();
-      });
-    }
+  ViewPlugin.fromClass(
+    class {
+      /** 初始化当前视图的缩进装饰。 */
+      constructor(view) {
+        this.decorations = indentedLines(view);
+        /** 同步配置中的制表宽度。 */
+        const syncTabSize = () => {
+          const size = configuredTabSize();
+          if (view.state.tabSize !== size)
+            view.dispatch({ effects: tabSize.reconfigure(EditorState.tabSize.of(size)) });
+        };
+        // 设置变更前后打开的代码块共用同一个扩展。
+        queueMicrotask(() => {
+          if (this.unsubscribe) syncTabSize();
+        });
+        this.unsubscribe = useConfigStore.subscribe((state, previous) => {
+          if (state.tabSize !== previous.tabSize) syncTabSize();
+        });
+      }
 
-    update(update) {
-      if (update.docChanged || update.viewportChanged || update.startState.tabSize !== update.state.tabSize)
-        this.decorations = indentedLines(update.view);
-    }
+      /** 在文档或视口变化时重算。 */
+      update(update) {
+        if (
+          update.docChanged ||
+          update.viewportChanged ||
+          update.startState.tabSize !== update.state.tabSize
+        )
+          this.decorations = indentedLines(update.view);
+      }
 
-    destroy() {
-      this.unsubscribe();
-      this.unsubscribe = null;
-    }
-  }, { decorations: (plugin) => plugin.decorations }),
+      /** 释放缩进监听。 */
+      destroy() {
+        this.unsubscribe();
+        this.unsubscribe = null;
+      }
+    },
+    {
+      /** 向视图返回缩进标记。 */
+      decorations: (plugin) => plugin.decorations,
+    },
+  ),
 ];

@@ -17,12 +17,41 @@ export function sanitizeMilkdownHtml(value) {
 }
 
 export const htmlBlockSchema = $nodeSchema('html_block', () => ({
-  group: 'block', atom: true, isolating: true, defining: true,
+  group: 'block',
+  atom: true,
+  isolating: true,
+  defining: true,
   attrs: { value: { default: '' } },
-  parseDOM: [{ tag: 'div[data-type="html_block"]', getAttrs: (dom) => ({ value: dom.dataset.value || '' }) }],
-  toDOM: (node) => ['div', { 'data-type': 'html_block', 'data-value': node.attrs.value, class: 'md-preview__html-block', contenteditable: 'false' }, node.attrs.value],
-  parseMarkdown: { match: (node) => node.type === 'mokiHtmlBlock', runner: (state, node, type) => state.addNode(type, { value: node.value }) },
-  toMarkdown: { match: (node) => node.type.name === 'html_block', runner: (state, node) => state.addNode('html', undefined, node.attrs.value) },
+  parseDOM: [
+    {
+      tag: 'div[data-type="html_block"]',
+      /** 提取 HTML 源码属性。 */
+      getAttrs: (dom) => ({ value: dom.dataset.value || '' }),
+    },
+  ],
+  /** 输出 HTML 块占位容器。 */
+  toDOM: (node) => [
+    'div',
+    {
+      'data-type': 'html_block',
+      'data-value': node.attrs.value,
+      class: 'md-preview__html-block',
+      contenteditable: 'false',
+    },
+    node.attrs.value,
+  ],
+  parseMarkdown: {
+    /** 匹配 Markdown 中的 HTML。 */
+    match: (node) => node.type === 'mokiHtmlBlock',
+    /** 将原始标记写入节点。 */
+    runner: (state, node, type) => state.addNode(type, { value: node.value }),
+  },
+  toMarkdown: {
+    /** 识别编辑器内的 HTML 节点。 */
+    match: (node) => node.type.name === 'html_block',
+    /** 还原 HTML 源码。 */
+    runner: (state, node) => state.addNode('html', undefined, node.attrs.value),
+  },
 }));
 
 export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, view, getPos) => {
@@ -44,18 +73,22 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
   done.setAttribute('aria-label', i18n.t('editor.finishHtml'));
   done.dataset.mokiTooltip = i18n.t('editor.finishHtml');
   toolbar.append(label, done); panel.append(toolbar, input); dom.append(preview, button, panel);
+  /** 绘制受控的 HTML 预览。 */
   const render = () => {
     dom.dataset.value = node.attrs.value;
     preview.innerHTML = sanitizeMilkdownHtml(node.attrs.value);
     preview.dataset.empty = String(!preview.textContent.trim() && !preview.querySelector('img, video, audio, svg, hr, table'));
     if (input.value !== node.attrs.value) input.value = node.attrs.value;
   };
+  /** 同步内容与预览高度。 */
   const resize = () => { input.style.height = 'auto'; input.style.height = `${Math.max(120, input.scrollHeight)}px`; };
+  /** 转入源码编辑态。 */
   const edit = () => {
     if (!view.editable) return;
     editing = true; preview.hidden = true; panel.hidden = false; input.hidden = false; button.hidden = true;
     input.focus(); resize();
   };
+  /** 结束编辑并恢复预览。 */
   const finish = () => {
     if (!editing) return;
     editing = false; render(); input.hidden = true; panel.hidden = true; preview.hidden = false; button.hidden = !view.editable;
@@ -81,6 +114,7 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
   render();
   return {
     dom,
+    /** 节点更新后重绘内容。 */
     update(nextNode) {
       if (nextNode.type !== node.type) return false;
       const changed = nextNode.attrs.value !== node.attrs.value; node = nextNode;
@@ -93,8 +127,10 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
       }
       return true;
     },
+    /** 隔离内嵌控件事件。 */
     stopEvent: (event) =>
       panel.contains(event.target) || button.contains(event.target) || preview.contains(event.target),
+    /** 忽略预览内部结构变化。 */
     ignoreMutation: () => true,
   };
 });

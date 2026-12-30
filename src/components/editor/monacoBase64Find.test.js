@@ -17,12 +17,14 @@ import {
 const image = 'data:image/png;base64,' + 'ABCD'.repeat(100);
 
 // 使用 Monaco 实际的文本树、查找命令和撤销栈。仅替代界面服务和分词器。
+/** 初始化可搜索折叠图片的测试编辑器。 */
 function setup(source, options = {}) {
   const monaco = {
     Range,
     editor: {
       EndOfLinePreference: { LF: 1 },
       EditorOption: { wordSeparators: 0 },
+      /** 为查找控制器构造带图片占位的文本模型。 */
       createModel: (value) =>
         new TextModel(
           value,
@@ -30,9 +32,20 @@ function setup(source, options = {}) {
           TextModel.DEFAULT_CREATION_OPTIONS,
           null,
           new UndoRedoService(),
-          { requestRichLanguageFeatures() {} },
+          {
+            /** 模拟请求完整语言能力的接口。 */
+            requestRichLanguageFeatures() {},
+          },
           { onDidChange: Event.None },
-          { createInstance: () => ({ dispose() {}, handleDidChangeContent() {} }) },
+          {
+            /** 按测试依赖创建查找控制器实例。 */
+            createInstance: () => ({
+              /** 模拟资源释放，允许被测对象执行卸载流程。 */
+              dispose() {},
+              /** 将模型变化通知查找状态。 */
+              handleDidChangeContent() {},
+            }),
+          },
         ),
     },
   };
@@ -40,23 +53,32 @@ function setup(source, options = {}) {
   const state = {
     searchString: 'Moki',
     replaceString: 'Test',
+    /** 模拟输入改变查找目标。 */
     change(next) {
       Object.assign(this, next);
     },
     ...options,
   };
   const editor = {
+    /** 返回当前绑定的测试文档模型。 */
     getModel: () => model,
+    /** 按名称提供用例需要的编辑器扩展。 */
     getContribution: () => controller,
+    /** 取出模拟编辑器当前选区供操作或断言使用。 */
     getSelection: () => model.getFullModelRange(),
+    /** 提供查找控制器依赖的编辑器选项。 */
     getOption: () => '()[]-',
+    /** 标记替换操作的撤销边界。 */
     pushUndoStop: () => model.pushStackElement(),
+    /** 执行替换命令并记录模型改动。 */
     executeCommand(_name, command) {
       const edits = [];
+      /** 收集本次替换产生的编辑操作。 */
       const add = (range, text) => edits.push({ range, text });
       command.getEditOperations(model, {
         addEditOperation: add,
         addTrackedEditOperation: add,
+        /** 跟踪编辑后需要恢复的选区。 */
         trackSelection() {},
       });
       model.pushEditOperations(null, edits, () => null);
@@ -65,15 +87,24 @@ function setup(source, options = {}) {
   const find = Object.assign(Object.create(FindModelBoundToEditorModel.prototype), {
     _state: state,
     _editor: editor,
-    _decorations: { getFindScopes: () => null },
+    _decorations: {
+      /** 读取当前限定查找的选区。 */
+      getFindScopes: () => null,
+    },
+    /** 强制重新计算查找结果。 */
     research() {
       state.matchesCount = this._findMatches(null, false, MATCHES_LIMIT).length;
     },
   });
   const controller = {
+    /** 提供被测模块需要的当前状态快照。 */
     getState: () => state,
     _model: find,
-    _widget: { _getAriaLabel: () => model.getLineContent(1) },
+    _widget: {
+      /** 提供查找控件所需的无障碍名称。 */
+      _getAriaLabel: () => model.getLineContent(1),
+    },
+    /** 模拟对全部匹配执行替换。 */
     replaceAll: () => find.replaceAll(),
   };
   const stop = bindBase64Find(editor, monaco);
@@ -153,9 +184,11 @@ it('达到 Monaco 上限后仍按 LF 匹配正则，保留 CRLF、捕获组与�
 
 it('展开后可查找图片原文，收起后再次排除，普通正文中的同名前缀仍可搜索', () => {
   const { model, stop } = setup('MokiBase64\n' + image);
+  /** 读取当前查找命中的内容与范围。 */
   const matches = (term) => model.findMatches(term, null, false, true, null, false);
   expect(matches('MokiBase64')).toHaveLength(1);
   expect(matches('ABCD')).toHaveLength(0);
+  /** 切换测试查找选项并更新结果。 */
   const toggle = (open) =>
     toggleBase64Projection(model, new Range(2, 1, 2, model.getLineMaxColumn(2)), open);
   toggle(true);

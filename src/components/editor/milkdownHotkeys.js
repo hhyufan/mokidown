@@ -66,6 +66,7 @@ const navigation = ['markdownNextCellOrIndent', 'markdownPrevCellOrOutdent'];
 const commandIds = [...Object.keys(commands), ...navigation, 'markdownTextColor'];
 export const milkdownHotkeys = $prose((ctx) => new Plugin({
   props: {
+    /** 将即时渲染快捷键映射到编辑命令。 */
     handleKeyDown(view, event) {
       if (!view.editable || isImeComposing(event) ||
         event.target.closest?.('.cm-editor, input, textarea, select, button')) return false;

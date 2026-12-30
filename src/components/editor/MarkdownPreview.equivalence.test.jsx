@@ -8,10 +8,19 @@ import { textPreviewPlan } from '@/workers/textPreviewPlan';
 import { parseMarkdownAnalysis } from './markdownSections';
 import MarkdownPreview from './MarkdownPreview';
 
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({}) }));
+vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
+  useFileManager: () => ({}),
+}));
 vi.mock('@/services/markdownAnalysis', () => ({ markdownAnalysis: { analyze: vi.fn() } }));
-vi.mock('./MarkdownCodePre', () => ({ default: () => null }));
-vi.mock('./MermaidRenderer', () => ({ default: () => null }));
+vi.mock('./MarkdownCodePre', () => ({
+  /** 在用例中省略 MarkdownCodePre 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
+vi.mock('./MermaidRenderer', () => ({
+  /** 在用例中省略 MermaidRenderer 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 
 const source = [
   '# 概览 🌿',
@@ -45,6 +54,7 @@ async function openPreview(text, preview) {
   const view = render(React.createElement(MarkdownPreview));
   await act(async () => {});
   const area = view.container.querySelector('.md-preview');
+  /** 收集预览输出中需要跨渲染路径对照的特征。 */
   const snapshot = () => {
     const clone = area.cloneNode(true);
     for (const heading of clone.querySelectorAll('[aria-labelledby]')) {

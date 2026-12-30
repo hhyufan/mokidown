@@ -22,6 +22,7 @@ export default function ReaderSourceEditor({
   const [error, setError] = useState('');
   latest.current = { info, content, dark, config, onReady, onPositionChange };
 
+  /** 设置只读源码的编辑器选项。 */
   const options = (value) => ({
     theme: getMonacoThemeName(value.dark),
     fontSize: value.config.fontSize || 14,
@@ -48,6 +49,7 @@ export default function ReaderSourceEditor({
     let editor;
     let model;
     let cursor;
+    /** 挂载阅读器的源码视图。 */
     const mount = async () => {
       try {
         await Promise.all([initMonacoShiki(), document.fonts?.ready]);

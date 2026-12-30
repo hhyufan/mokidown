@@ -14,8 +14,11 @@ const schema = new Schema({
     text: { group: 'inline' },
   },
 });
+/** 判断给定节点是否是源文展示节点。 */
 const isSource = (node) => ['math', 'image', 'table'].includes(node.type.name);
+/** 构造包含源码标记的段落。 */
 const paragraph = (text) => schema.node('paragraph', null, schema.text(text));
+/** 收集文档中符合源文条件的节点。 */
 function matches(visit, doc) {
   const result = [];
   visit(doc, (node, pos) => {

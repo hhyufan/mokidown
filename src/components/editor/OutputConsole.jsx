@@ -22,6 +22,7 @@ import './output-console.scss';
 const LABELS = { javascript: 'JavaScript', python: 'Python', csharp: 'C#', java: 'Java', kotlin: 'Kotlin', rust: 'Rust' };
 const TerminalPane = lazyWithRetry(() => import('./TerminalPane'));
 
+/** 推导终端的初始工作目录。 */
 function terminalDirectory(folder, filePath = '') {
   const separator = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
   const path = folder || filePath.slice(0, separator + 1);
@@ -30,6 +31,7 @@ function terminalDirectory(folder, filePath = '') {
   return trimmed && !/^[a-z]:$/i.test(trimmed) ? trimmed : path;
 }
 
+/** 绘制控制台操作图标。 */
 function Icon({ type }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
     {type === 'run' ? <path d="m8 5 11 7-11 7z" /> : type === 'stop' ? <rect x="6" y="6" width="12" height="12" rx="1" /> :
@@ -81,6 +83,7 @@ export default function OutputConsole() {
   const panelRef = useRef(null);
   const resizeFrame = useRef(0);
   const inputComposing = useRef(false);
+  /** 结束面板高度调整。 */
   const finishResize = () => {
     const drag = resize.current;
     if (!drag) return;
@@ -120,6 +123,7 @@ export default function OutputConsole() {
     pendingInput.current = null; setSending(false); setInput('');
   }, [state.runId]);
   useEffect(() => {
+    /** 解析运行命令的快捷键。 */
     const shortcut = (event) => {
       if (isCapturingShortcut() || isImeComposing(event)) return;
       const action = matchAction(event, 'app')?.id;
@@ -144,17 +148,20 @@ export default function OutputConsole() {
   // 需要时通过标签栏按钮或 Ctrl+J / Ctrl+Shift+M 呼出。组件保持挂载，
   // 以便快捷键和问题文档清理逻辑在收起状态下继续生效。
   if (!visible && !terminalDirectories.length) return null;
+  /** 切换输出或终端工具。 */
   const selectTool = (tab) => {
     if (tool === tab) state.setOpen(false);
     else state.setToolTab(tab);
   };
 
+  /** 选择本地运行程序。 */
   const browse = async (language) => {
     try {
       const selected = await open({ multiple: false, title: t('console.chooseRuntime', { language: LABELS[language] }), filters: [{ name: t('console.executableFilter'), extensions: ['exe', '*'] }] });
       if (typeof selected === 'string') state.setRuntimePath(language, selected);
     } catch (error) { state.append('stderr', `${error?.message || error}\n`); }
   };
+  /** 向当前进程提交输入。 */
   const send = async (event) => {
     event.preventDefault();
     if (inputComposing.current || pendingInput.current) return;
@@ -171,6 +178,7 @@ export default function OutputConsole() {
       if (pendingInput.current === token) { pendingInput.current = null; setSending(false); }
     }
   };
+  /** 复制控制台输出。 */
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(state.logs.map((entry) => entry.text).join(''));

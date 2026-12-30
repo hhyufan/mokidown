@@ -8,8 +8,16 @@ import useThemeStore from '@store/useThemeStore';
 globalThis.React = React;
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key }),
-  initReactI18next: { type: '3rdParty', init: () => {} },
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
+  initReactI18next: {
+    type: '3rdParty',
+    /** 为测试中的国际化初始化保留兼容入口。 */
+    init: () => {},
+  },
 }));
 
 afterEach(() => {
@@ -82,6 +90,7 @@ describe('PluginUiBlocks', () => {
 
   it('mounts the gallery lightbox inside the editor bounds', async () => {
     const bounds = document.createElement('div');
+    /** 提供界面块定位所需的可见边界。 */
     bounds.getBoundingClientRect = () => ({ left: 174, top: 62, width: 720, height: 460 });
     const blocks = [{ type: 'imageGallery', items: [{
       id: 'one', src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB', caption: 'Example image',
@@ -98,6 +107,7 @@ describe('PluginUiBlocks', () => {
 
   it('keeps the filter selection controlled and sends the option value without its count', () => {
     const onAction = vi.fn();
+    /** 构造展示基本组件的视图内容。 */
     const view = (selected) => (
       <PluginUiBlocks onAction={onAction} viewModel={{ blocks: [{
         type: 'filterBar', id: 'filter', selected,
@@ -124,6 +134,7 @@ describe('PluginUiBlocks', () => {
   it('commits caption edits once on Enter or blur and keeps the image identity and metadata', () => {
     const onAction = vi.fn();
     const meta = { album: 3 };
+    /** 为交互用例创建可更新的视图内容。 */
     const view = (caption) => (
       <PluginUiBlocks onAction={onAction} viewModel={{ blocks: [{
         type: 'imageGallery', id: 'album', captionActionId: 'rename', captionPlaceholder: 'Caption',
@@ -157,6 +168,7 @@ describe('PluginUiBlocks', () => {
     const item = {
       id: 'lake', src: 'https://example.test/b.jpg', caption: 'Lake', tags: ['Shore'], meta: { page: 1 },
     };
+    /** 为状态变化构造插件视图数据。 */
     const view = (actions) => (
       <PluginUiBlocks onAction={onAction} viewModel={{ blocks: [{
         type: 'imageGallery', id: 'album', items: [item], ...actions,
@@ -313,6 +325,7 @@ describe('PluginUiBlocks', () => {
       { id: 'wide', src: 'https://example.test/wide.png', caption: 'Wide' },
       { id: 'tall', src: 'https://example.test/tall.png', caption: 'Tall' },
     ];
+    /** 组合多种界面控件用于检查组件渲染。 */
     const gallery = (items) => <PluginUiBlocks viewModel={{ blocks: [{ type: 'imageGallery', items }] }} />;
     const { rerender } = render(gallery(images));
 

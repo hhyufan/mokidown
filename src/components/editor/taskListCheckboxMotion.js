@@ -5,6 +5,7 @@ export function observeTaskListCheckboxes(root) {
   const retracting = new WeakSet();
   let active = true;
 
+  /** 同步任务复选框动画。 */
   const sync = (button) => {
     if (!active || !root.contains(button) || retracting.has(button)) return;
     const next = button.getAttribute('aria-checked');
@@ -24,6 +25,7 @@ export function observeTaskListCheckboxes(root) {
         animation.transitionProperty === 'clip-path' && animation.effect?.pseudoElement === pseudo);
       if (motion) {
         retracting.add(button);
+        /** 切换到最新的勾选结果。 */
         const showLatest = () => {
           retracting.delete(button);
           sync(button);
@@ -37,6 +39,7 @@ export function observeTaskListCheckboxes(root) {
     button.toggleAttribute('data-task-filled', next !== 'false');
   };
 
+  /** 安装任务状态动效。 */
   const mount = (element) => {
     if (element.nodeType !== 1) return;
     if (element.matches(selector)) sync(element);

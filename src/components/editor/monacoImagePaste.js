@@ -58,8 +58,10 @@ export async function pasteMonacoClipboard(editor) {
   const selection = editor.getSelection();
   if (!model) return;
   const version = model.getVersionId();
+  /** 确认粘贴目标模型未切换。 */
   const current = () => !model.isDisposed() && editor.getModel() === model &&
     model.getVersionId() === version && editor.getSelection()?.equalsSelection(selection);
+  /** 将图片引用插入当前模型。 */
   const insert = (text) => editor.trigger('clipboard', 'paste', {
     text, pasteOnNewLine: false, multicursorText: null,
   });

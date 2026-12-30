@@ -18,6 +18,7 @@ export default function KnowledgeTree({ source, onJump, onOpen, title }) {
   }, []);
   const branches = useMemo(() => flattenTree(nodes).filter((node) => node.children.length).map((node) => node.key), [nodes]);
   const keys = expanded ?? branches;
+  /** 打开知识树中选定的条目。 */
   const activate = (node) => {
     if (node.jumpLanguage) {
       cancelAnimationFrame(feedback.current.frame);

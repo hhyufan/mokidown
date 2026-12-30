@@ -38,12 +38,14 @@ export function comparePixels(before, after, width, top, crop) {
 /** 分条比对原始像素，切换标签或收到新的磁盘版本时可以中断。 */
 async function measure(ctx, frame, left, right, signal, crop) {
   const { width, height } = frame;
+  /** 计算有效图片边界。 */
   const box = (item) => (item === crop?.source ? crop : centeredBox(frame, item));
   const leftBox = box(left);
   const rightBox = box(right);
   let changed = 0;
   let compared = 0;
   let matched = 0;
+  /** 按原图坐标读取像素。 */
   const read = (item, bounds, y, rows) => {
     ctx.clearRect(0, 0, width, rows);
     ctx.drawImage(item.image, bounds.x, bounds.y - y);
@@ -76,6 +78,7 @@ export async function compareImages(left, right, signal) {
   strip.height = Math.min(height, Math.max(1, Math.floor(262144 / width)));
   const ctx = strip.getContext('2d', { willReadFrequently: true });
   try {
+    /** 判断像素是否覆盖对应区域。 */
     const fills = (item) => item.width === width && item.height === height;
     if (fills(left) !== fills(right)) {
       const [full, source] = fills(left) ? [left, right] : [right, left];

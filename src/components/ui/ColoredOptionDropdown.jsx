@@ -48,6 +48,7 @@ export default function ColoredOptionDropdown({
           key,
           label: <ColoredOptionLabel option={option} compact={compact} />,
         })),
+        /** 选择带颜色标识的选项。 */
         onClick: ({ key }) => onChange(byKey.get(key).value),
       }}
     >

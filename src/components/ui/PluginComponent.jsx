@@ -98,6 +98,7 @@ function PluginField({ control: Control, value, emit, read, toggle, textInput, .
     queue.length = 0;
     setDraft(value);
   }, [value]);
+  /** 向宿主发送带操作标识和值的消息。 */
   const change = (input) => {
     const next = read ? read(input) : input;
     if (textInput && emit) rememberInput(pending.current, next);
@@ -300,6 +301,7 @@ export default function PluginComponent({ block, onAction, children, renderImage
               label,
               disabled,
             })),
+            /** 响应插件按钮点击。 */
             onClick: ({ key }) => emit(options[Number(key)]?.value),
           }}
         >

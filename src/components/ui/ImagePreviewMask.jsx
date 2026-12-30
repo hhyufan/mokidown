@@ -40,6 +40,7 @@ export function ImageHoverMask({ rootRef, disabled, ready = true }) {
     const root = rootRef.current;
     if (!root || disabled || !ready) return undefined;
     let active;
+    /** 隐藏图片悬停蒙版。 */
     const hide = () => {
       if (active) setRect(null);
       active = null;

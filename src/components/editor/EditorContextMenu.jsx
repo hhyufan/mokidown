@@ -11,6 +11,7 @@ import './monaco-context-menu.scss';
 export default function EditorContextMenu({ menu, onClose }) {
   const ref = useRef(null);
   const { t } = useTranslation();
+  /** 执行当前选中的菜单项。 */
   const activate = useCallback(async (item) => {
     onClose();
     try { await item.run(); }
@@ -26,7 +27,9 @@ export default function EditorContextMenu({ menu, onClose }) {
   useEffect(() => {
     if (!menu) return undefined;
     const previousFocus = document.activeElement;
+    /** 点到菜单外时关闭。 */
     const outside = (event) => { if (!ref.current?.contains(event.target)) onClose(); };
+    /** 用键盘导航和触发菜单项。 */
     const keydown = (event) => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); previousFocus?.focus?.(); return; }
       const item = menu.items.find((entry) => entry.keybinding === undefined

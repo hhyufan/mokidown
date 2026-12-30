@@ -1,22 +1,35 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { attachMonacoColorDecorations, collectCssColors, colorPresentationText } from './monacoColorDecorations';
 
+/** 生成颜色装饰用的测试色值。 */
 const color = (red, green, blue, alpha = 1) => ({ red, green, blue, alpha });
+/** 读取色块对应的样式值。 */
 const swatchStyle = () => document.getElementById('moki-monaco-color-decoration-styles');
 const mounts = [];
 
+/** 把颜色装饰挂载到受控编辑器。 */
 function attach(text) {
   const listeners = {};
+  /** 记录编辑器事件并提供释放入口。 */
   const listen = key => callback => {
     listeners[key] = callback;
-    return { dispose() { delete listeners[key]; } };
+    return {
+      /** 模拟资源释放，允许被测对象执行卸载流程。 */
+      dispose() {
+        delete listeners[key];
+      },
+    };
   };
   const model = {
+    /** 读取模拟文本模型当前持有的内容。 */
     getValue: () => text,
+    /** 把测试文本偏移换算成编辑器行列。 */
     getPositionAt: offset => ({ lineNumber: 1, column: offset + 1 }),
   };
   const editor = {
+    /** 返回当前绑定的测试文档模型。 */
     getModel: () => text === null ? null : model,
+    /** 模拟替换装饰集合并返回新标识。 */
     deltaDecorations: (_, decorations) => {
       editor.decorations = decorations;
       return [];
@@ -31,7 +44,9 @@ function attach(text) {
   return {
     editor,
     dispose: binding.dispose,
+    /** 改变模型正文并通知装饰层。 */
     change(next) { text = next; listeners.change(); },
+    /** 切换到另一模型并通知监听器。 */
     switch(next) { text = next; listeners.switch(); },
   };
 }
@@ -67,6 +82,7 @@ describe('monacoColorDecorations', () => {
     vi.useFakeTimers();
     const left = attach('#ff0000 #00ff00 #ff0000');
     const right = attach('rgb(255, 0, 0) #0000ff');
+    /** 读取当前颜色面板的显示状态。 */
     const palette = () => Array.from(swatchStyle().sheet.cssRules, rule => rule.selectorText);
     const red = '.monaco-color-swatch--255-0-0-100';
     const blue = '.monaco-color-swatch--0-0-255-100';

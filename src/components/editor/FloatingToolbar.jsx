@@ -25,6 +25,7 @@ import './floating-toolbar.scss';
 
 const TOOLBAR_POSITION_KEY = 'mokidown:floating-toolbar-position';
 
+/** 绘制清除格式的橡皮图标。 */
 function EraserIcon() {
   return (
     <svg
@@ -171,6 +172,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
   const normalizedActiveColor = normalizeTextColor(activeColor || '', true);
   const hasActiveColor = Boolean(normalizedActiveColor);
   const displayColor = normalizedActiveColor || lastColor;
+  /** 测量工具栏可用区域。 */
   const bounds = useCallback(
     () => boundsRef?.current?.getBoundingClientRect() || getToolbarBounds(),
     [boundsRef],
@@ -191,6 +193,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
     [onInsert],
   );
 
+  /** 将文字颜色应用到选区。 */
   const applyTextColor = useCallback(
     (rawColor) => {
       const normalized = normalizeTextColor(rawColor, true);
@@ -209,6 +212,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
     [runAction],
   );
 
+  /** 临时展示候选文字颜色。 */
   const previewTextColor = useCallback((rawColor) => {
     const normalized = normalizeTextColor(rawColor, true);
     if (!normalized) return;
@@ -216,6 +220,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
     setPickerColor(normalized);
   }, []);
 
+  /** 移除当前文字颜色。 */
   const clearTextColor = useCallback(() => {
     runAction({
       type: 'insert',
@@ -234,6 +239,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
     [],
   );
 
+  /** 展开调色板。 */
   const openColorPicker = useCallback(
     (anchor) => {
       colorAnchorRef.current = anchor;
@@ -249,6 +255,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
     [activeColor, getActiveColor, lastColor],
   );
 
+  /** 单击使用当前颜色。 */
   const handleColorClick = useCallback(
     (event) => {
       colorAnchorRef.current = event.currentTarget;
@@ -261,6 +268,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
     [applyTextColor, displayColor],
   );
 
+  /** 双击打开颜色选择。 */
   const handleColorDoubleClick = useCallback(
     (event) => {
       window.clearTimeout(colorClickTimerRef.current);
@@ -270,6 +278,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
     [openColorPicker],
   );
 
+  /** 处理颜色按钮的右键选项。 */
   const handleColorContextMenu = useCallback(
     (event) => {
       event.preventDefault();
@@ -369,6 +378,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
 
   // 窗口尺寸变化后重新约束工具栏位置，避免越界。
   useEffect(() => {
+    /** 按容器尺寸重新定位工具栏。 */
     const handleResize = () => {
       setPosition((current) => {
         const next = clampPosition(current, toolbarRef.current?.getBoundingClientRect(), bounds());

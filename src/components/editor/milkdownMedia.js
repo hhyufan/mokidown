@@ -136,6 +136,7 @@ export const milkdownMediaImageView = $view(imageSchema.node, () => (initialNode
     dom.setAttribute('aria-label', i18n.t('media.imageAddress'));
     dom.dataset.mokiTooltip = i18n.t('media.imageAddress');
   }
+  /** 将媒体属性写回当前节点。 */
   const updateAttrs = () => {
     if (!empty) {
       dom.setAttribute('src', node.attrs.src);
@@ -146,6 +147,7 @@ export const milkdownMediaImageView = $view(imageSchema.node, () => (initialNode
   updateAttrs();
   return {
     dom,
+    /** 同步视图中的媒体内容。 */
     update(next) {
       if (next.type !== node.type || !next.attrs.src !== empty) return false;
       if (next.attrs.src !== node.attrs.src) {
@@ -163,6 +165,7 @@ export const milkdownMediaImageView = $view(imageSchema.node, () => (initialNode
       }
       return true;
     },
+    /** 忽略媒体元素内部变化。 */
     ignoreMutation: () => true,
   };
 });
@@ -174,7 +177,9 @@ export const milkdownMediaEditor = $prose(
     new Plugin({
       key: mediaEditorKey,
       state: {
+        /** 创建媒体装饰状态。 */
         init: () => null,
+        /** 按事务调整媒体装饰。 */
         apply(tr, value) {
           const next = tr.getMeta(mediaEditorKey);
           if (next !== undefined)
@@ -188,6 +193,7 @@ export const milkdownMediaEditor = $prose(
         },
       },
       props: {
+        /** 向文档提供媒体标记。 */
         decorations(state) {
           const value = mediaEditorKey.getState(state);
           if (!value) return null;
@@ -200,6 +206,7 @@ export const milkdownMediaEditor = $prose(
               key: value.key,
               side: -1,
               marks: [],
+              /** 隔离媒体控件的输入事件。 */
               stopEvent: () => true,
               ignoreSelection: true,
             }),

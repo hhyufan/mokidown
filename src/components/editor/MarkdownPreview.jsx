@@ -177,9 +177,11 @@ const sanitizeSchema = {
 const remarkPlugins = [remarkGfm, remarkTaskListSpacing, remarkMath, remarkMarkdownHtml];
 const noFolds = [];
 
+/** 为每个脚注保留单个返回链接。 */
 function rehypeSingleFootnoteBackref() {
   return (tree) => {
     let seen;
+    /** 定位脚注中的回跳节点。 */
     const visit = (node) => {
       if (node.tagName === 'li' && /^user-content-fn-/.test(node.properties?.id || '')) {
         seen = false;
@@ -187,6 +189,7 @@ function rehypeSingleFootnoteBackref() {
         seen = undefined;
       } else visitChildren(node);
     };
+    /** 遍历子项并整理脚注链接。 */
     const visitChildren = (node) => {
       if (!node.children) return;
       node.children = node.children.filter((child) => {
@@ -262,7 +265,7 @@ function headingText(children) {
  * @returns {Function} 供 React Markdown 使用的标题渲染函数。
  */
 function makeHeading(tag, foldControl) {
-  return function Heading({ children, node, ...props }) {
+  return /** 绘制带定位标识的标题。 */ function Heading({ children, node, ...props }) {
     const labelId = useId();
     const id = slugify(headingText(children));
     const control = foldControl(props['data-md-heading']);
@@ -291,6 +294,7 @@ function makeHeading(tag, foldControl) {
  */
 function MarkdownImage({ src, alt, documentPath, onPreviewImage, ...props }) {
   const resolved = useMarkdownImage(src, documentPath);
+  /** 生成当前内容预览。 */
   const preview = (event) => {
     if (!src || (event.type === 'keydown' && !['Enter', ' '].includes(event.key))) return;
     event.preventDefault();
@@ -328,7 +332,16 @@ const MarkdownView = memo(function MarkdownView({ content, components, taskCasca
 const requestIdle =
   typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function'
     ? window.requestIdleCallback.bind(window)
-    : (cb) => setTimeout(() => cb({ timeRemaining: () => 16, didTimeout: false }), 16);
+    : (cb) =>
+        setTimeout(
+          () =>
+            cb({
+              /** 为无空闲调度接口的环境提供帧预算。 */
+              timeRemaining: () => 16,
+              didTimeout: false,
+            }),
+          16,
+        );
 
 const cancelIdle =
   typeof window !== 'undefined' && typeof window.cancelIdleCallback === 'function'
@@ -370,6 +383,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   const containerRef = useRef(null);
   const { menu, openMenu, closeMenu } = useEditorContextMenu(activeTabId);
   useEffect(closeMenu, [closeMenu, rawContent]);
+  /** 按预览目标构建右键菜单。 */
   const handleContextMenu = (event) => {
     const image = event.target.closest?.('img[data-moki-original-src]');
     const href = event.target.closest?.('a[href]')?.getAttribute('href');
@@ -390,6 +404,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
         ...(address ? [{
           key: 'open-image-tab',
           label: t('media.openImageTab'),
+          /** 用独立标签打开图片。 */
           run: () => openImageTab(address, image?.alt, documentPath),
         }, { key: 'image-separator', separator: true }] : []),
         {
@@ -397,11 +412,13 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
           label: i18n.t('editor.menu.copy'),
           ...editingShortcutOf('copy'),
           disabled: !selected,
+          /** 复制当前选区。 */
           run: () => navigator.clipboard.writeText(selected),
         },
         {
           key: 'copyAll',
           label: i18n.t('editor.menu.copyAll'),
+          /** 复制完整文档源码。 */
           run: () => navigator.clipboard.writeText(rawContent),
         },
         {
@@ -410,6 +427,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
           keybinding: snapshotBinding,
           shortcut: formatKeybinding(snapshotBinding),
           runOnPress: true,
+          /** 打开选中内容的快照工具。 */
           run: () => openSnapshotPayload(snapshotPayload),
         },
         {
@@ -418,6 +436,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
           keybinding: quickSnapshotBinding,
           shortcut: formatKeybinding(quickSnapshotBinding),
           runOnPress: true,
+          /** 直接生成当前快照。 */
           run: () => runQuickSnapshot(snapshotPayload),
         },
         { key: 's1', separator: true },
@@ -425,6 +444,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
           key: 'selectAll',
           label: i18n.t('editor.menu.selectAll'),
           ...editingShortcutOf('selectAll'),
+          /** 选中预览区正文。 */
           run: () => {
             const range = document.createRange();
             range.selectNodeContents(root);
@@ -479,6 +499,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
     if (!container) return;
     const blocks = Array.from(container.querySelectorAll(':scope > .md-preview__source-block'));
     const foldedLines = new Set(foldedRanges.map(({ start }) => start));
+    /** 判断当前块是否被折叠。 */
     const isFolded = (line) => foldedLines.has(line) || Boolean(localLines?.has(line));
     let hiddenUntil = 0;
     let rangeIndex = 0;
@@ -503,10 +524,12 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   useEffect(() => {
     if (containerRef.current) return observePreviewBlockSelection(containerRef.current);
   }, [content]);
+  /** 查找跳转对应的代码块。 */
   const resolveCodeTarget = useCallback(
     (language, index) => findCodeBlock(containerRef.current, language, index),
     [],
   );
+  /** 跳转前准备代码块的可见状态。 */
   const beforeCodeJump = useCallback((target) => {
     requestMarkdownLineJump(activeTabId, Number(target.dataset.sourceLine));
   }, [activeTabId]);
@@ -592,6 +615,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
 
     const pending = [];
     const viewport = paintViewport ? container.getBoundingClientRect() : null;
+    /** 为可见代码应用 Prism 高亮。 */
     const highlight = (element) => {
       try {
         Prism.highlightElement(element);
@@ -619,8 +643,10 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
     if (pending.length === 0) return;
 
     let i = 0;
+    /** 在空闲时间处理待高亮队列。 */
     const work = (deadline) => {
       idleJobRef.current = null;
+      /** 判断当前帧能否继续高亮。 */
       const hasTime = () =>
         deadline.didTimeout || (deadline.timeRemaining && deadline.timeRemaining() > 4);
 
@@ -638,8 +664,10 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
     idleJobRef.current = requestIdle(work, { timeout: 500 });
   }, [addLangTags, cancelHighlightJob]);
 
+  /** 跳转到指定大纲标题。 */
   const navigateToOutline = useCallback((detail) => {
     let target;
+    /** 将大纲条目解析为预览元素。 */
     const resolveTarget = () => {
       if (!target?.isConnected) {
         target = outlineHighlightTarget(findOutlineDomTarget(containerRef.current, detail));
@@ -656,6 +684,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   }, navigateToOutline);
   useEffect(() => {
     if (!visible) return undefined;
+    /** 响应外部大纲定位事件。 */
     const handler = (event) => {
       const detail = event.detail ?? {};
       if (detail.tabId && detail.tabId !== activeTabId) return;
@@ -685,6 +714,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   useLayoutEffect(() => {
     toggleFoldRef.current = onToggleFold;
   }, [onToggleFold]);
+  /** 生成可交互的折叠控件。 */
   const foldControl = useCallback(
     (sourceLine) => {
       const line = Number(sourceLine);
@@ -718,6 +748,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
 
   const components = useMemo(
     () => ({
+      /** 包装预览容器并保留块属性。 */
       div: ({ node: _node, children, className, ...props }) => (
         <div className={className} {...props}>
           {props['data-md-code'] != null && (
@@ -733,6 +764,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
           {children}
         </div>
       ),
+      /** 绘制支持任务状态的列表项。 */
       li: ({ node, children, ...props }) => (
         <li {...props} data-outline-line={node?.position?.start?.line}>
           {foldControl(props['data-md-item'])}
@@ -740,6 +772,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
         </li>
       ),
       code: CodeBlock,
+      /** 渲染可运行或预览的代码块。 */
       pre: (props) => (
         <MarkdownCodePre
           {...props}
@@ -755,6 +788,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
       h4: makeHeading('h4', foldControl),
       h5: makeHeading('h5', foldControl),
       h6: makeHeading('h6', foldControl),
+      /** 处理预览中的链接导航。 */
       a: ({ href, children, id, className, ...props }) => {
         if (href?.startsWith('#')) {
           return (
@@ -817,11 +851,13 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
           </a>
         );
       },
+      /** 包装表格以容纳宽内容。 */
       table: ({ children, ...props }) => (
         <div className="md-preview__table-wrap">
           <table {...props}>{children}</table>
         </div>
       ),
+      /** 将任务复选框绑定到文档状态。 */
       input: ({ type, checked, ...props }) => {
         if (type === 'checkbox') {
           if (props.className === 'md-preview__task-checkbox') {
@@ -841,14 +877,23 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
         }
         return <input type={type} {...props} />;
       },
+      /** 保留折叠详情的展开状态。 */
       details: ({ children, ...props }) => <details {...props}>{children}</details>,
+      /** 渲染详情块标题。 */
       summary: ({ children, ...props }) => <summary {...props}>{children}</summary>,
+      /** 展示删除线文本。 */
       del: ({ children }) => <del>{children}</del>,
+      /** 展示带底色的标记文本。 */
       mark: ({ children }) => <mark>{children}</mark>,
+      /** 渲染上标内容。 */
       sup: ({ children, ...props }) => <sup {...props}>{children}</sup>,
+      /** 渲染下标内容。 */
       sub: ({ children }) => <sub>{children}</sub>,
+      /** 显示缩写的完整说明。 */
       abbr: ({ children, ...props }) => <abbr {...props}>{children}</abbr>,
+      /** 按键帽样式展示快捷键。 */
       kbd: ({ children }) => <kbd className="md-preview__kbd">{children}</kbd>,
+      /** 加载文档引用的图片。 */
       img: ({ src, alt, ...props }) => (
         <MarkdownImage {...props} src={src} alt={alt} documentPath={documentPath}
           onPreviewImage={setImagePreview} />
@@ -873,6 +918,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   useImperativeHandle(
     ref,
     () => ({
+      /** 定位预览滚动容器。 */
       getScrollContainer: () => containerRef.current,
     }),
     [],
@@ -935,6 +981,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
             boundsRef: previewBoundsRef || containerRef,
             original: previewImage?.original,
             originalPending: !previewImage && imagePreview.src?.startsWith('blob:'),
+            /** 同步图片预览开关状态。 */
             onVisibleChange: (open) => { if (!open) setImagePreview(null); },
             toolbarExtra: (
               <MarkdownImageActions

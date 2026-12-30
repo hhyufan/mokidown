@@ -20,6 +20,7 @@ export default function CodeBlockExecution({ blockKey, language, source, filePat
   }, [run.runId]);
   const running = isBlockRunning(run.status);
   const stale = run.runId && (run.source !== source || run.language !== language);
+  /** 向正在运行的代码块提交输入。 */
   const submit = async (event) => {
     event.preventDefault();
     if (composing.current || pendingInput.current) return;

@@ -8,9 +8,14 @@ import FolderFileDefaultsPopover from './FolderFileDefaultsPopover';
 globalThis.React = React;
 vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal()),
-  useTranslation: () => ({ t: (key) => key }),
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
 }));
 vi.mock('@hooks/useFileManager', () => ({
+  /** 根据测试目录返回建议的新文件名。 */
   getNextNewFileName: async (_directory, { stem, extension }) => {
     const nextStem = stem === 'Draft' ? 'Draft (2)' : stem || 'Untitled (2)';
     return { index: stem === nextStem ? 1 : 2, stem: nextStem, name: nextStem + extension };
@@ -18,7 +23,9 @@ vi.mock('@hooks/useFileManager', () => ({
 }));
 
 const directory = '/notes';
+/** 提供指定目录的文件默认值。 */
 const getDefaults = () => useFileStore.getState().getFolderFileDefaults(directory);
+/** 显示目录新建文件设置浮层。 */
 const show = async (onCreate) => {
   render(
     <FolderFileDefaultsPopover directory={directory}>

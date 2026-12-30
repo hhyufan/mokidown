@@ -37,6 +37,7 @@ export function useMarkdownHistoryComparison(
     let requested = null;
     let hasResult = false;
     let disposed = false;
+    /** 发布仍有效的比对结果。 */
     const publish = (modified, data) => {
       const entry = {
         original,
@@ -57,6 +58,7 @@ export function useMarkdownHistoryComparison(
         return { ...entry, layout: previous.layout };
       });
     };
+    /** 回传计算异常。 */
     const fail = (error) => {
       if (disposed) return;
       clearTimeout(watchdog);
@@ -72,6 +74,7 @@ export function useMarkdownHistoryComparison(
         attempt,
       }));
     };
+    /** 在主线程创建比较任务。 */
     const openInline = () => {
       if (loadingInline) return;
       loadingInline = true;
@@ -87,6 +90,7 @@ export function useMarkdownHistoryComparison(
           fail(error);
         });
     };
+    /** 创建独立的对比会话。 */
     const open = () => {
       if (import.meta.env.DEV || typeof Worker === 'undefined') {
         openInline();
@@ -100,6 +104,7 @@ export function useMarkdownHistoryComparison(
         openInline();
         return;
       }
+      /** 线程不可用时改在页面计算。 */
       fallback = () => {
         clearTimeout(watchdog);
         if (!worker) return;
@@ -111,6 +116,7 @@ export function useMarkdownHistoryComparison(
         active = null;
         openInline();
       };
+      /** 按请求标识分派线程结果。 */
       worker.onmessage = ({ data }) => {
         clearTimeout(watchdog);
         if (active && requested === active) {
@@ -121,6 +127,7 @@ export function useMarkdownHistoryComparison(
         active = null;
         run();
       };
+      /** 线程失败后恢复备用计算。 */
       worker.onerror = (event) => {
         event.preventDefault();
         fallback();
@@ -129,6 +136,7 @@ export function useMarkdownHistoryComparison(
       worker.postMessage({ original });
       run();
     };
+    /** 提交一轮文档比较。 */
     const run = () => {
       if (disposed || active || !requested) return;
       if (!worker && !inlineCompare) {
@@ -158,6 +166,7 @@ export function useMarkdownHistoryComparison(
         fail(error);
       }
     };
+    /** 登记当前比较客户端。 */
     clientRef.current = (content, compareIdentical) => {
       const previous = completed.current.find(
         (entry) => entry.original === original && entry.modified === content,

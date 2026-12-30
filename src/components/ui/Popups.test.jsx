@@ -28,6 +28,7 @@ it('merges wrapper classes without emitting warnings when the dialog updates', (
 });
 
 it('unmounts the dialog content after close when destroyOnHidden is set', async () => {
+  /** 查找当前可交互的弹窗容器。 */
   const dialog = (open) => (
     <Modal open={open} destroyOnHidden>
       <input defaultValue="新文件" />

@@ -28,6 +28,7 @@ export default function MarkdownMathCompletionMenu({ request, onClose }) {
   }, [query]);
   const visible = Boolean(request) && items.length > 0;
   // 焦点全程留在编辑器里，所以插入只能靠 request，不能让列表抢焦点。
+  /** 插入选中的公式补全项。 */
   const choose = useCallback((index) => {
     const item = items[index];
     if (item) request.select(item[1]);
@@ -38,6 +39,7 @@ export default function MarkdownMathCompletionMenu({ request, onClose }) {
     if (!visible) return undefined;
     const anchor = anchorRef.current;
     const list = anchor.firstElementChild;
+    /** 对齐光标和候选面板。 */
     const position = () => {
       const point = request.getAnchor();
       anchor.style.visibility = point && window.innerHeight - point.y >= 40 ? 'visible' : 'hidden';
@@ -62,6 +64,7 @@ export default function MarkdownMathCompletionMenu({ request, onClose }) {
   }, [active]);
   useEffect(() => {
     if (!visible) return undefined;
+    /** 用键盘切换或确认补全。 */
     const keyDown = (event) => {
       if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
       if (request.isCurrent && !request.isCurrent()) return;
@@ -90,6 +93,7 @@ export default function MarkdownMathCompletionMenu({ request, onClose }) {
         ? step > 0 ? 0 : items.length - 1
         : (index + step + items.length) % items.length));
     };
+    /** 点击面板外取消补全。 */
     const outside = (event) => {
       if (!event.target.closest?.('.moki-math-completion')) onClose();
     };

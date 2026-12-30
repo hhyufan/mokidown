@@ -38,6 +38,7 @@ export default function GitFileTimeline() {
   const data = loaded?.file === file && loaded?.gitPath === gitPath ? loaded.data : null;
   const online = githubFileHistoryUrl(data?.githubRemote, data?.githubRef, data?.path);
 
+  /** 展示历史查询失败原因。 */
   const notifyError = useCallback(
     (failure) => {
       const code = failure?.message || String(failure);
@@ -52,6 +53,7 @@ export default function GitFileTimeline() {
     [t],
   );
 
+  /** 加载文件提交历史。 */
   const load = useCallback(
     async (offset = 0, interactive = false) => {
       if (!eligible) return;
@@ -86,6 +88,7 @@ export default function GitFileTimeline() {
     [eligible, file, gitPath, notifyError],
   );
 
+  /** 取消待完成的历史请求。 */
   const cancelPending = useCallback(() => {
     request.current++;
     comparisonRequest.current++;
@@ -100,6 +103,7 @@ export default function GitFileTimeline() {
     };
   }, [cancelPending, load]);
 
+  /** 按选定修订打开对比。 */
   const openRevision = async (revision) => {
     const images = [revision.path, data.path].every(isImageAddress);
     if (!images) prepareComparisonRenderer([revision.path, data.path].every(isMarkdownPath));

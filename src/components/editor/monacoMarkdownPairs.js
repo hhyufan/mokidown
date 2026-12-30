@@ -21,16 +21,19 @@ function insideFence(model, lineNumber) {
  * 输入法组字时暂停补全，提交后再刷新语言菜单。解绑时一并还原为菜单预留的底部空间。
  */
 export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
+  /** 确认活动模型使用 Markdown。 */
   const isMarkdown = () => editor.getModel()?.getLanguageId() === 'markdown';
   let composing = false, disposed = false, popupQueued = false;
   let popupKey = '', fenceContext;
   let originalPadding;
+  /** 还原补全菜单占用的空间。 */
   const releaseRoom = () => {
     if (!originalPadding) return;
     const padding = originalPadding;
     originalPadding = undefined;
     editor.updateOptions({ padding });
   };
+  /** 为围栏候选列表预留空间。 */
   const makeRoom = (distance) => {
     const scrollTop = editor.getScrollTop();
     const available = Math.max(0, editor.getScrollHeight() - editor.getLayoutInfo().height - scrollTop);
@@ -41,6 +44,7 @@ export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
     }
     editor.setScrollTop(scrollTop + distance, monaco.editor.ScrollType.Immediate);
   };
+  /** 随编辑器偏好更新配对选项。 */
   const updateOptions = () => {
     popupKey = '';
     fenceContext = null;
@@ -56,12 +60,14 @@ export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
   updateOptions();
 
   // 同一行内连续输入复用围栏状态。切换模型、整篇重置或修改更早的行时重新计算。
+  /** 判断输入位置是否在代码区域。 */
   const inCode = (model, lineNumber) => {
     if (fenceContext?.model !== model || fenceContext.lineNumber !== lineNumber) {
       fenceContext = { model, lineNumber, inside: insideFence(model, lineNumber) };
     }
     return fenceContext.inside;
   };
+  /** 读取当前插入位置。 */
   const cursor = () => {
     if (!isMarkdown() || composing || editor.getOption(monaco.editor.EditorOption.readOnly)) return null;
     const selections = editor.getSelections();
@@ -70,22 +76,26 @@ export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
     const model = editor.getModel();
     return { model, lineNumber, column, line: model.getLineContent(lineNumber) };
   };
+  /** 识别等待选择语言的围栏。 */
   const pendingFence = (position) => {
     if (!position || position.column !== position.line.length + 1
       || !markdownPairEnabled(activeMarkdownPairs(useConfigStore.getState()), '`')) return null;
     const pending = readMarkdownFence(position.line);
     return pending && !inCode(position.model, position.lineNumber) ? pending : null;
   };
+  /** 将配对编辑提交到模型。 */
   const apply = (edits, lineNumber, column) => {
     editor.pushUndoStop();
     editor.executeEdits('markdown-smart-pairs', edits, [new monaco.Selection(lineNumber, column, lineNumber, column)]);
     editor.pushUndoStop();
   };
+  /** 补齐代码围栏并应用语言。 */
   const commitFence = (position, { indent, fence }, language) => {
     const { lineNumber, column, model } = position;
     const text = [`${indent}${fence}${language}`, indent, `${indent}${fence}`].join(model.getEOL());
     apply([{ range: new monaco.Range(lineNumber, 1, lineNumber, column), text }], lineNumber + 1, indent.length + 1);
   };
+  /** 让弹出列表跟随围栏状态。 */
   const syncPopup = () => {
     popupQueued = false;
     if (disposed) return;
@@ -96,6 +106,7 @@ export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
     popupKey = nextKey;
     if (!pending || !editor.hasTextFocus()) { showCodeLanguageMenu(null); return; }
     const { model, lineNumber, column } = position;
+    /** 校验当前补全会话。 */
     const current = () => {
       if (disposed) return false;
       const now = cursor();
@@ -106,8 +117,10 @@ export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
       scroller: editor.getDomNode(),
       makeRoom,
       releaseRoom,
+      /** 判断点击目标是否在候选菜单内。 */
       containsTarget: (target) => editor.getDomNode()?.contains(target),
       onScroll: editor.onDidScrollChange,
+      /** 计算菜单锚点。 */
       getAnchor: () => {
         if (!current()) return null;
         const start = editor.getScrolledVisiblePosition({ lineNumber, column: pending.indent.length + 1 });
@@ -117,11 +130,15 @@ export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
         const top = box.top + point.top;
         return { left: box.left + start.left, top, bottom: top + point.height };
       },
+      /** 确认代码语言。 */
       select: (language) => { if (current()) commitFence(position, pending, language); },
+      /** 撤销自动补齐。 */
       undo: () => { if (current()) editor.trigger('markdown-smart-pairs', 'undo', null); },
+      /** 恢复源码焦点。 */
       focus: () => { if (!disposed && editor.getModel() === model) editor.focus(); },
     });
   };
+  /** 延迟更新语言候选。 */
   const schedulePopup = () => {
     if (popupQueued) return;
     popupQueued = true;
@@ -145,8 +162,11 @@ export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
       const preference = activeMarkdownPairs(useConfigStore.getState());
       const { model, lineNumber, column, line } = position;
       const offset = column - 1;
+      /** 停止补全并释放菜单。 */
       const stop = () => { event.preventDefault(); event.stopPropagation(); };
+      /** 构造配对符号的编辑范围。 */
       const range = (from, to) => new monaco.Range(lineNumber, from + 1, lineNumber, to + 1);
+      /** 执行一次可撤销的配对操作。 */
       const edit = (edits, cursorColumn) => {
         stop();
         apply(edits, lineNumber, cursorColumn);

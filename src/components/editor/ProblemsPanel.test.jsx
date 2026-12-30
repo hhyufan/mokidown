@@ -8,7 +8,10 @@ import useFileStore from '@store/useFileStore';
 import i18n from '@/i18n';
 globalThis.React = React;
 const mock = vi.hoisted(() => ({ open: vi.fn() }));
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({ openFileFromPath: mock.open }) }));
+vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
+  useFileManager: () => ({ openFileFromPath: mock.open }),
+}));
 const range = { start: { line: 6, character: 3 }, end: { line: 6, character: 9 } };
 beforeEach(() => {
   i18n.changeLanguage('zh');

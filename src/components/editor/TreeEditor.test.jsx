@@ -7,15 +7,24 @@ import TreeEditor from './TreeEditor';
 
 globalThis.React = ReactRuntime;
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key }),
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
   // @/i18n 初始化时要用它。缺了它，只要有依赖链把 @/i18n 拉进来
   // （测试 → useEditorStore → untitledFileName → @/i18n）就会整体报错。
-  initReactI18next: { type: '3rdParty', init: () => {} },
+  initReactI18next: {
+    type: '3rdParty',
+    /** 为测试中的国际化初始化保留兼容入口。 */
+    init: () => {},
+  },
 }));
 
 const tabId = 'tree-editor-test';
 const originalRangeRects = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
 const originalRangeBounds = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect');
+/** 为树形编辑器创建测试文档和编辑环境。 */
 function setup(source = 'Root\n  Child >js++\nOther\n', props = {}) {
   setBuffer(tabId, source);
   const tab = { id: tabId, name: 'test.mgtree', content: source, modified: false };
@@ -26,8 +35,16 @@ function setup(source = 'Root\n  Child >js++\nOther\n', props = {}) {
 beforeEach(() => {
   localStorage.clear();
   window.matchMedia = vi.fn().mockImplementation(() => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() }));
-  Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] });
-  Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value: () => new DOMRect() });
+  Object.defineProperty(Range.prototype, 'getClientRects', {
+    configurable: true,
+    /** 为无排版引擎的环境提供空选区矩形列表。 */
+    value: () => [],
+  });
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    /** 返回空的选区边界以允许光标定位。 */
+    value: () => new DOMRect(),
+  });
 });
 afterEach(() => {
   cleanup(); clearBuffer(tabId);
@@ -37,6 +54,7 @@ afterEach(() => {
   else delete Range.prototype.getBoundingClientRect;
 });
 
+/** 替换树节点标题并触发内容更新。 */
 async function replaceTitle(element, html) {
   await act(async () => {
     element.innerHTML = html;

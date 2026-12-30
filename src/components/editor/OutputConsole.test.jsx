@@ -9,8 +9,12 @@ import OutputConsole from './OutputConsole';
 import useProblemsStore from '@store/useProblemsStore';
 
 globalThis.React = React;
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({ openFileFromPath: vi.fn() }) }));
+vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
+  useFileManager: () => ({ openFileFromPath: vi.fn() }),
+}));
 vi.mock('@/services/scriptRunner', () => ({
+  /** 为控制台输出指定测试脚本语言。 */
   getScriptLanguage: (name = '') => ((name || '').toLowerCase().endsWith('.py') ? 'python' : null),
   scriptRunner: { runCurrent: vi.fn(), stop: vi.fn(), sendInput: vi.fn(async () => true) },
 }));

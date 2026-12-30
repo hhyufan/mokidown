@@ -25,6 +25,7 @@ import {
   milkdownTextColorMark,
 } from './milkdownTextColorMark';
 
+/** 识别代码编辑器当前语言。 */
 function codeBlockLanguageForCm(view, cmElement) {
   try {
     const block = cmElement?.closest?.('.milkdown-code-block');
@@ -46,6 +47,7 @@ function codeBlockLanguageForCm(view, cmElement) {
   return 'plaintext';
 }
 
+/** 将正文选区序列化为 Markdown。 */
 function serializeProseSelection(state, serialize) {
   const { selection, schema } = state;
   const fallback = state.doc.textBetween(selection.from, selection.to, '\n\n');
@@ -64,6 +66,7 @@ function serializeProseSelection(state, serialize) {
   }
 }
 
+/** 提取选区渲染后的网页内容。 */
 function renderedHtmlSelection(view, tab, target) {
   const selected = selectedMarkdownHtml(view.dom);
   if (selected) return captureRenderedSelection(selected.root, tab, selected.range);
@@ -75,6 +78,7 @@ function renderedHtmlSelection(view, tab, target) {
   return captureRenderedSelection(block, tab, blockRange);
 }
 
+/** 从文档状态生成快照。 */
 function snapshotFromEditorState({ state, codeState, language, serialize, tab, readRenderedSelection }) {
   const fileName = tab.name || '';
   const documentPath = tab.path || '';
@@ -148,6 +152,7 @@ export function extractMilkdownSnapshot(editor, cmElement, fileName, documentPat
     language: cm && codeBlockLanguageForCm(view, activeCmEl),
     serialize,
     tab,
+    /** 读取当前可见选区文本。 */
     readRenderedSelection: () => captureRenderedSelection(view.dom, tab),
   });
 }
@@ -210,6 +215,7 @@ export function milkdownContextItems({
     serialize,
     tab,
   };
+  /** 读取菜单操作所需快照。 */
   const readSnapshot = () => renderedPayload || snapshotFromEditorState(snapshotState);
   const doc = cm ? cm.state.doc : view.state.doc;
   const selectedImage = cm || renderedPayload ? '' : selectedImageSource(view.state);
@@ -217,7 +223,9 @@ export function milkdownContextItems({
     : cm ? cm.state.sliceDoc(selection.main.from, selection.main.to)
     : selection.node?.type.name === 'html_block' ? selection.node.attrs.value
     : view.state.doc.textBetween(selection.from, selection.to, '\n\n');
+  /** 判断菜单对应的视图是否仍有效。 */
   const current = () => cm ? cm.dom.isConnected && cm.state.doc === doc : !view.isDestroyed && view.state.doc === doc;
+  /** 在命令执行前恢复选区。 */
   const restore = () => {
     if (!current()) return false;
     if (cm) { cm.dispatch({ selection }); cm.focus(); }
@@ -228,22 +236,26 @@ export function milkdownContextItems({
     }
     return true;
   };
+  /** 将编辑动作应用到选区。 */
   const edit = (text) => {
     if (!restore()) return;
     if (cm) cm.dispatch(cm.state.replaceSelection(text));
     else if (text === '') view.dispatch(view.state.tr.deleteSelection().scrollIntoView());
     else editor.action(insert(text, true));
   };
+  /** 恢复焦点后调用编辑器命令。 */
   const run = (command, payload) => {
     if (!restore()) return;
     editor.action((ctx) => ctx.get(commandsCtx).call(command.key, payload));
     view.focus();
   };
+  /** 执行历史回退或重做。 */
   const history = (command, direction) => {
     if (!restore()) return;
     if (!replayHistory?.(direction)) editor.action((ctx) => ctx.get(commandsCtx).call(command.key));
     view.focus();
   };
+  /** 构建编辑菜单条目。 */
   const item = (key, action, disabled = false) => ({
     key, label: t(`editor.menu.${key}`), ...editingShortcutOf(key), run: action, disabled,
   });
@@ -252,6 +264,7 @@ export function milkdownContextItems({
     getActiveMilkdownTextColor(view.state, milkdownTextColorMark.type(ctx)),
   );
   const hotkeys = getResolvedHotkeys();
+  /** 解析菜单快捷键。 */
   const binding = (id) => ({ keybinding: hotkeys[id], shortcut: formatKeybinding(hotkeys[id]) });
   return [
     item('undo', () => history(undoCommand, -1), undoDepth(view.state) === 0 && !canReplayHistory?.(-1)),
@@ -273,6 +286,7 @@ export function milkdownContextItems({
       label: t('editor.menu.snapshot'),
       ...binding('captureSnapshot'),
       runOnPress: true,
+      /** 打开选区快照面板。 */
       run: () => openSnapshotPayload(readSnapshot()),
     },
     {
@@ -280,20 +294,28 @@ export function milkdownContextItems({
       label: t('editor.menu.quickSnapshot'),
       ...binding('quickSnapshot'),
       runOnPress: true,
+      /** 快速生成选区快照。 */
       run: () => runQuickSnapshot(readSnapshot()),
     },
     { key: 's3', separator: true },
-    { key: 'bold', label: t('toolbar.bold'), ...binding('markdownBold'), disabled: inCode, run: () => run(toggleStrongCommand) },
-    { key: 'italic', label: t('toolbar.italic'), ...binding('markdownItalic'), disabled: inCode, run: () => {
+    { key: 'bold', label: t('toolbar.bold'), ...binding('markdownBold'), disabled: inCode,
+      /** 切换选区粗体。 */
+      run: () => run(toggleStrongCommand) },
+    { key: 'italic', label: t('toolbar.italic'), ...binding('markdownItalic'), disabled: inCode,
+      /** 切换选区斜体。 */
+      run: () => {
       if (!restore()) return;
       editor.action((ctx) => toggleMark(emphasisSchema.type(ctx), { marker: '*' })(view.state, view.dispatch.bind(view)));
     } },
-    { key: 'strikethrough', label: t('toolbar.strikethrough'), ...binding('markdownStrikethrough'), disabled: inCode, run: () => run(toggleStrikethroughCommand) },
+    { key: 'strikethrough', label: t('toolbar.strikethrough'), ...binding('markdownStrikethrough'), disabled: inCode,
+      /** 切换删除线。 */
+      run: () => run(toggleStrikethroughCommand) },
     {
       key: 'textColor',
       label: activeTextColor ? t('toolbar.clearTextColor') : t('toolbar.textColor'),
       ...binding('markdownTextColor'),
       disabled: inCode,
+      /** 修改选区文字颜色。 */
       run: () => {
         if (!restore()) return;
         editor.action((ctx) => {
@@ -311,8 +333,14 @@ export function milkdownContextItems({
       },
     },
     { key: 's4', separator: true },
-    { key: 'heading', label: t('editor.menu.heading2'), ...binding('markdownHeading2'), disabled: inCode, run: () => run(wrapInHeadingCommand, 2) },
-    { key: 'blockquote', label: t('toolbar.blockquote'), ...binding('markdownQuote'), disabled: inCode, run: () => run(wrapInBlockquoteCommand) },
-    { key: 'code', label: t('toolbar.code'), ...binding('markdownCodeBlock'), disabled: inCode, run: () => run(createCodeBlockCommand, '') },
+    { key: 'heading', label: t('editor.menu.heading2'), ...binding('markdownHeading2'), disabled: inCode,
+      /** 将当前块转换为二级标题。 */
+      run: () => run(wrapInHeadingCommand, 2) },
+    { key: 'blockquote', label: t('toolbar.blockquote'), ...binding('markdownQuote'), disabled: inCode,
+      /** 将选区包进引用块。 */
+      run: () => run(wrapInBlockquoteCommand) },
+    { key: 'code', label: t('toolbar.code'), ...binding('markdownCodeBlock'), disabled: inCode,
+      /** 插入未指定语言的代码块。 */
+      run: () => run(createCodeBlockCommand, '') },
   ];
 }

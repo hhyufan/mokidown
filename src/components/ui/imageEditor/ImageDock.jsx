@@ -6,6 +6,7 @@ import FloatingSurface from '../FloatingSurface';
 export default function ImageDock({ options, children, locked }) {
   const dock = useRef(null);
   const drag = useRef(null);
+  /** 记录工具栏拖动起点。 */
   function start(e) {
     if (locked || e.button !== 0 || drag.current) return;
     e.preventDefault();
@@ -13,12 +14,14 @@ export default function ImageDock({ options, children, locked }) {
     drag.current = { id: e.pointerId, x: e.clientX - offset.e, y: e.clientY - offset.f };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
+  /** 在画布可用边界内移动工具栏。 */
   function move(e) {
     const point = drag.current;
     if (locked || point?.id !== e.pointerId) return;
     dock.current.style.setProperty('--dock-x', e.clientX - point.x + 'px');
     dock.current.style.setProperty('--dock-y', e.clientY - point.y + 'px');
   }
+  /** 还原工具栏默认位置。 */
   function reset() {
     dock.current.style.removeProperty('--dock-x');
     dock.current.style.removeProperty('--dock-y');

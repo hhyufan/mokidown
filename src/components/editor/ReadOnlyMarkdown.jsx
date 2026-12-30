@@ -56,9 +56,11 @@ const rehypePlugins = [
   [rehypeHighlight, { detect: false, ignoreMissing: true }],
 ];
 
+/** 识别待展示的标题信息。 */
 function heading(level) {
+  /** 提取标题的文字内容。 */
   const text = (node) => node?.value || node?.children?.map(text).join('') || '';
-  return function Heading({ node, children, ...props }) {
+  return /** 绘制可跳转的只读标题。 */ function Heading({ node, children, ...props }) {
     const id = text(node)
       .toLowerCase()
       .replace(/[^\w\u4e00-\u9fff\s-]/g, '')
@@ -68,6 +70,7 @@ function heading(level) {
   };
 }
 
+/** 解析只读文档中的图片地址。 */
 function ReaderImage({ src, alt, documentPath, node: _node, ...props }) {
   const resolved = useMarkdownImage(src, documentPath);
   return (
@@ -81,6 +84,7 @@ function ReaderImage({ src, alt, documentPath, node: _node, ...props }) {
   );
 }
 
+/** 展示只读图表预览。 */
 function ReaderMermaid({ code, dark, eager }) {
   const [pending, setPending] = useState(true);
   return (
@@ -126,11 +130,13 @@ const ReadOnlyMarkdown = memo(function ReadOnlyMarkdown({
       h4: heading(4),
       h5: heading(5),
       h6: heading(6),
+      /** 包装多行预格式内容。 */
       pre: ({ node, children, ...props }) => {
         const isMermaid = node?.children.some((child) => child.tagName === 'code' &&
           child.properties?.className?.includes('language-mermaid'));
         return isMermaid ? children : <pre {...props}>{children}</pre>;
       },
+      /** 为代码片段选择高亮方式。 */
       code: ({ className, children, node: _node, ...props }) => {
         if (className?.includes('language-mermaid')) {
           return (
@@ -143,13 +149,17 @@ const ReadOnlyMarkdown = memo(function ReadOnlyMarkdown({
           </code>
         );
       },
+      /** 按阅读模式加载图片。 */
       img: (props) => <ReaderImage {...props} documentPath={documentPath} />,
+      /** 保留只读的任务状态。 */
       input: ({ node: _node, ...props }) => <input {...props} disabled readOnly />,
+      /** 为宽表格提供滚动区域。 */
       table: ({ children, node: _node, ...props }) => (
         <div className="md-preview__table-wrap">
           <table {...props}>{children}</table>
         </div>
       ),
+      /** 处理阅读页链接跳转。 */
       a: ({ href, children, node: _node, ...props }) => (
         <a
           {...props}

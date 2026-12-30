@@ -53,12 +53,14 @@ export default function HtmlPreview({
   const viewportRef = useRef(null);
   const iframeRef = useRef(null);
   const { syncFrameTheme, wallpaperProps } = usePreviewFrame(iframeRef, {
+    /** 同步预览导航目标。 */
     onNavigate: (url) => {
       setNavigationUrl(url);
       setAddress(url);
       setError('');
     },
   });
+  /** 注入内容尺寸上报逻辑。 */
   const injectSizing = (frame) => {
     try {
       const doc = frame?.contentDocument;
@@ -69,6 +71,7 @@ export default function HtmlPreview({
       );
       const script = doc.createElement('script');
       script.src = url;
+      /** 脚本加载完成后测量页面。 */
       script.onload = () => URL.revokeObjectURL(url);
       doc.head.append(script);
     } catch {
@@ -82,6 +85,7 @@ export default function HtmlPreview({
   latestSource.current = source;
 
   useEffect(() => {
+    /** 处理预览框架的通信消息。 */
     const receive = (event) => {
       const frame = iframeRef.current;
       if (event.source !== frame?.contentWindow) return;
@@ -105,6 +109,7 @@ export default function HtmlPreview({
 
   useLayoutEffect(() => {
     const element = viewportRef.current;
+    /** 读取预览内容尺寸。 */
     const measure = () => {
       const { clientWidth: width, clientHeight: height } = element;
       if (width && height)
@@ -129,7 +134,9 @@ export default function HtmlPreview({
       timer: 0,
     };
     sessionRef.current = session;
+    /** 结束页面预览会话。 */
     const close = () => invoke('html_preview_close', { id: session.id }).catch(() => {});
+    /** 立即提交积压的预览更新。 */
     session.flush = async (reload = false) => {
       if (session.closed) return;
       session.reload ||= reload;
@@ -207,6 +214,7 @@ export default function HtmlPreview({
     setNavigationUrl(null);
   }, [frame?.url]);
 
+  /** 重新加载当前预览。 */
   const refreshPreview = () => {
     if (error || !frame) {
       setRetry((value) => value + 1);
@@ -221,9 +229,11 @@ export default function HtmlPreview({
   };
   useEffect(() => {
     if (!menu) return undefined;
+    /** 收起预览上下文菜单。 */
     const closeMenu = (event) => {
       if (!event.target.closest('.html-preview__menu')) setMenu(null);
     };
+    /** 清除菜单的挂载状态。 */
     const clearMenu = () => setMenu(null);
     window.addEventListener('pointerdown', closeMenu, true);
     window.addEventListener('blur', clearMenu);

@@ -41,6 +41,7 @@ export default function Timeline() {
     !/^[a-z][a-z\d+.-]*:\/\//i.test(tab.path) &&
     !tab.path.startsWith('content://');
 
+  /** 加载当前文档的版本列表。 */
   const load = useCallback(async () => {
     const request = ++requestRef.current;
     if (!eligible || !tab.path) {
@@ -66,6 +67,7 @@ export default function Timeline() {
     }
   }, [eligible, tab?.path]);
 
+  /** 使正在加载的版本请求失效。 */
   const cancelLoad = useCallback(() => {
     requestRef.current++;
   }, []);
@@ -84,6 +86,7 @@ export default function Timeline() {
   useEffect(() => {
     if (!eligible || !tab?.path) return undefined;
     let frame = 0;
+    /** 重新获取时间轴数据。 */
     const refresh = ({ path }) => {
       if (path !== tab.path || frame) return;
       frame = requestAnimationFrame(() => {
@@ -103,6 +106,7 @@ export default function Timeline() {
     };
   }, [eligible, tab?.path, load]);
 
+  /** 为选中版本打开对比。 */
   const openDiff = async (timestamp) => {
     if (!tab?.path) return;
     prepareComparisonRenderer(isMarkdownComparison(tab, { tabId: activeTabId }));

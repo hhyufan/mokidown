@@ -7,6 +7,7 @@ import { invoke } from '@utils/tauriInvoke';
 globalThis.React = React;
 vi.mock('@utils/tauriInvoke', () => ({ invoke: vi.fn().mockResolvedValue(undefined) }));
 afterEach(() => { cleanup(); delete window.__TAURI_INTERNALS__; vi.clearAllMocks(); });
+/** 挂载只读 Markdown 以核对内容和交互。 */
 const view = (content) => render(<ReadOnlyMarkdown content={content} documentPath="/docs/a.md" dark={false} fontSize={14} lineHeight={24} />);
 
 it('renders Markdown, math, tables and disabled tasks without an editor or run controls', () => {

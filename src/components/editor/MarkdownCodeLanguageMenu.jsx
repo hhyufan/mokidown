@@ -30,6 +30,7 @@ export default function MarkdownCodeLanguageMenu({ request, onClose }) {
   useLayoutEffect(() => {
     if (!visible) return undefined;
     const anchor = anchorRef.current;
+    /** 根据代码块锚点摆放语言菜单。 */
     const position = (reveal = false) => {
       let point = request.getAnchor();
       const bounds = editorPopupBounds(window, scroller?.getBoundingClientRect());
@@ -54,7 +55,9 @@ export default function MarkdownCodeLanguageMenu({ request, onClose }) {
       anchor.style.setProperty('--code-language-height', `${Math.min(targetHeight, maxHeight)}px`);
     };
     let frame = 0;
+    /** 响应可用空间变化。 */
     const resize = () => position(true);
+    /** 跟随锚点重新定位。 */
     const track = () => {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
@@ -81,6 +84,7 @@ export default function MarkdownCodeLanguageMenu({ request, onClose }) {
   }, [request, scroller, visible, estimatedHeight]);
   useEffect(() => {
     if (!visible) return undefined;
+    /** 通过键盘选择代码语言。 */
     const keyDown = (event) => {
       if (event.isComposing) return;
       if (!anchorRef.current?.contains(event.target) && !request.containsTarget(event.target)) {
@@ -106,6 +110,7 @@ export default function MarkdownCodeLanguageMenu({ request, onClose }) {
       if (undo) request.undo();
       request.focus();
     };
+    /** 点击外部时隐藏菜单。 */
     const outside = (event) => {
       if (!event.target.closest?.('.moki-code-language-dropdown')) onClose();
     };
@@ -130,6 +135,7 @@ export default function MarkdownCodeLanguageMenu({ request, onClose }) {
             ...(!query ? [{ key: 'plain', label: t('editor.codeLanguagePlainText') }] : []),
             ...languages.map(([key, label]) => ({ key, label })),
           ],
+          /** 应用选中的代码语言。 */
           onClick: ({ key, domEvent }) => {
             if (domEvent.type === 'keydown') {
               domEvent.preventDefault();

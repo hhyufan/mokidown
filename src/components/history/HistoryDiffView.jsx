@@ -62,16 +62,20 @@ import { prepareMonacoRuntime } from '@utils/monacoRuntimeBoot';
 import { buildMonacoFontFamily, watchMonacoFonts } from '@utils/monacoFonts';
 import './history.scss';
 
+/** 格式化历史时间戳。 */
 function formatTime(timestamp) {
   return new Date(timestamp).toLocaleString();
 }
 
+/** 统一对比用的换行。 */
 const normalizeLines = (text) => text.replace(/\r\n|\r/g, '\n');
 const NO_CHANGES = [];
 const COMPARISON_OPEN_TIMEOUT_MS = 15000;
+/** 生成初始差异折叠状态。 */
 const defaultFoldState = () => ({ defaultExpanded: false, overrides: new Map() });
 const sourceHotkeys = Object.keys(MONACO_ACTION_IDS);
 
+/** 读取指定 Git 引用的内容。 */
 async function readGitReference(external, { path, reference }) {
   const content = await invoke('git_reference_text', {
     directory: external.repository, gitPath: external.gitEdit.gitPath, path, reference,
@@ -79,14 +83,17 @@ async function readGitReference(external, { path, reference }) {
   return { success: true, content: content ?? '', missing: content === null };
 }
 
+/** 规范化用于匹配的路径。 */
 function comparablePath(path) {
   const normalized = String(path || '').replaceAll('\\', '/');
   return /^(?:[a-z]:|\/\/)/i.test(normalized) ? normalized.toLowerCase() : normalized;
 }
 
+/** 为应用后的版本记录历史。 */
 async function captureAppliedHistory(path, previousContent, content, restoredFrom, onError) {
   if (!path || /^[a-z][a-z\d+.-]*:\/\//i.test(path)) return;
   let accessDenied = false;
+  /** 保存当前内容快照。 */
   const capture = async (...args) => {
     try {
       return (await historyCapture(...args)) !== false || !args[2]?.force;
@@ -109,6 +116,7 @@ async function captureAppliedHistory(path, previousContent, content, restoredFro
     onError(accessDenied ? 'history.snapshotAccessDenied' : 'history.snapshotFailed');
 }
 
+/** 挂载源码历史对比编辑器。 */
 function MonacoHistoryDiff({
   original,
   modified,
@@ -139,6 +147,7 @@ function MonacoHistoryDiff({
   const contextEditorRef = useRef(null);
   const [contextMenu, setContextMenu] = useState(null);
   const [colorPick, setColorPick] = useState(null);
+  /** 撤下差异菜单。 */
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
   const originalModelRef = useRef(null);
   const modifiedModelRef = useRef(null);
@@ -178,6 +187,7 @@ function MonacoHistoryDiff({
     let cancelled = false;
     let revealFrame = 0;
     const listeners = [];
+    /** 反馈对比加载错误。 */
     const fail = (failure) => {
       if (!cancelled) setError(String(failure?.message || failure));
     };
@@ -252,6 +262,7 @@ function MonacoHistoryDiff({
         );
         listeners.push(
           attachMonacoColorDecorations(monaco, modifiedEditor, setColorPick, {
+            /** 判断是否能执行对比操作。 */
             interactive: () => !latestRef.current.busy,
           }),
         );
@@ -284,6 +295,7 @@ function MonacoHistoryDiff({
           ? mountHistorySourceArrows(containerRef.current, modifiedEditor)
           : null;
         if (arrows) listeners.push(arrows);
+        /** 同步左右面板布局。 */
         const updateSplit = () => {
           if (cancelled || !containerRef.current) return;
           const offset =
@@ -297,7 +309,9 @@ function MonacoHistoryDiff({
         let computedVersion = -1;
         let computed;
         let expandInitial = props.initiallyExpanded;
+        /** 读取已折叠的差异范围。 */
         const readFolds = () => diff.saveViewState?.()?.modelState?.collapsedRegions;
+        /** 向宿主报告本次对比状态。 */
         const reportComparison = () => {
           if (!computed || computedVersion !== modifiedModel.getVersionId()) return;
           const regions = readFolds();
@@ -318,8 +332,10 @@ function MonacoHistoryDiff({
               }),
             );
         }
+        /** 取得当前侧的选区。 */
         const getSelection = () =>
           (side === 'original' ? originalEditor : modifiedEditor).getSelection();
+        /** 同步依赖选区的操作状态。 */
         const updateSelectionReady = () => {
           latestRef.current.onSelectionReady(
             computedVersion === modifiedModel.getVersionId() &&
@@ -372,6 +388,7 @@ function MonacoHistoryDiff({
             reportComparison();
           }),
         );
+        /** 恢复变更并保留选中侧。 */
         const restore = (changes, selection, selectedSide) => {
           if (latestRef.current.busy || computedVersion !== modifiedModel.getVersionId()) return;
           const content = restoreSelectedHistoryChanges(
@@ -392,6 +409,7 @@ function MonacoHistoryDiff({
           ]);
           modifiedEditor.pushUndoStop();
         };
+        /** 回退指定的差异区块。 */
         const restoreChange = (change) => {
           const originalSide = !change.modifiedEndLineNumber;
           const startLineNumber = originalSide
@@ -406,6 +424,7 @@ function MonacoHistoryDiff({
             originalSide ? 'original' : 'modified',
           );
         };
+        /** 刷新差异行间的操作箭头。 */
         const updateArrows = (changes) => {
           if (!arrows) return;
           const { arrowLabels: labels, busy: locked } = latestRef.current;
@@ -425,6 +444,7 @@ function MonacoHistoryDiff({
                       after: !me,
                       direction: 'right',
                       label: labels.revert,
+                      /** 应用替换版本。 */
                       run: () => restoreChange(replacement),
                     });
                   const addition = historyAddition(change);
@@ -433,6 +453,7 @@ function MonacoHistoryDiff({
                       line: addition.modifiedStartLineNumber,
                       direction: 'left',
                       label: labels.remove,
+                      /** 作为新增内容应用。 */
                       run: () => restoreChange(addition),
                     });
                   return actions;
@@ -440,18 +461,22 @@ function MonacoHistoryDiff({
           );
         };
         apiRef.current = {
+          /** 定位指定的差异区块。 */
           goToDiff(direction) {
             diff.goToDiff(direction);
           },
+          /** 请求重排差异操作入口。 */
           refreshArrows() {
             if (computedVersion === modifiedModel.getVersionId())
               updateArrows(diff.getLineChanges());
           },
+          /** 批量展开或收起未改动部分。 */
           setAllFolds(expanded) {
             if (expanded) diff.showAllUnchangedRegions?.();
             else diff.collapseAllUnchangedRegions?.();
             reportComparison();
           },
+          /** 提取选中的源码文本。 */
           getSelectedContent() {
             if (computedVersion !== modifiedModel.getVersionId()) return null;
             const changes = diff.getLineChanges();
@@ -570,6 +595,7 @@ function MonacoHistoryDiff({
     if (!active || noChanges) closeContextMenu();
   }, [active, closeContextMenu, noChanges]);
 
+  /** 处理源码对比快捷键。 */
   const handleSourceKeyDown = (event) => {
     const editor = contextEditorRef.current;
     const keyboard = event.nativeEvent;
@@ -709,6 +735,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     const base = external.gitBase;
     if (external.repository && !base) return;
     let request = 0;
+    /** 异步读取对比基准内容。 */
     const read = async () => {
       const id = ++request;
       const result = await (base
@@ -752,6 +779,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     let active = true;
     let issued = 0;
     let applied = 0;
+    /** 加载最新工作版本。 */
     const readCurrent = async () => {
       if (external.gitEdit?.layer === 'index') {
         return readGitReference(external, { path: external.gitEdit.path, reference: null });
@@ -770,6 +798,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
       }
       return result?.blockedReason === 'missing' ? { content: '', missing: true } : null;
     };
+    /** 按请求序号读取外部文件。 */
     const read = () => {
       const request = ++issued;
       const write = externalWrite.current;
@@ -803,6 +832,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
   const currentMissing = disk?.missing ?? gitEdit?.expectedMissing ?? false;
   const draft = draftState?.comparison === diff ? draftState?.content : null;
   const modified = draft ?? current;
+  /** 将编辑结果写入对比草稿。 */
   const writeDraft = useCallback(
     (content) => {
       const previous = draftRef.current;
@@ -815,6 +845,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     },
     [current, currentMissing, diff],
   );
+  /** 同步未保存的草稿状态。 */
   const updateDraft = useCallback(
     (content) => {
       if (!diff || useHistoryStore.getState().diff !== diff) return;
@@ -827,6 +858,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
   );
   useEffect(() => {
     if (!active || !diff || !editable || busy) return undefined;
+    /** 处理对比页面快捷键。 */
     const onKeyDown = (event) => {
       const direction = markdownUndoDirection(event);
       if (!direction || useHistoryStore.getState().diff !== diff) return;
@@ -861,14 +893,17 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
   }, [active, busy, current, currentMissing, diff, editable, gitEdit, t, writeDraft]);
+  /** 在源码编辑器就绪后连接控制器。 */
   const handleMonacoReady = useCallback(
     (value) => setMonacoReady(value ? { diff, renderAttempt } : null),
     [diff, renderAttempt],
   );
+  /** 向用户报告源码编辑器异常。 */
   const handleMonacoError = useCallback(
     (value) => setMonacoError(value ? { diff, renderAttempt, message: value } : null),
     [diff, renderAttempt],
   );
+  /** 渲染行对齐后恢复定位。 */
   const handleMarkdownAligned = useCallback(
     (value) =>
       setMarkdownAligned((current) => {
@@ -897,6 +932,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
   const currentDiff = (rendered ? preview : renderedDiff)?.modified === modifiedText;
   const noChanges = identical || (rendered && currentDiff && Boolean(preview?.identical));
   const showEmpty = !gitEdit && noChanges && (!rendered || draft == null);
+  /** 忽略过期加载尝试。 */
   const isCurrentAttempt = (state) =>
     state?.diff === diff && state?.renderAttempt === renderAttempt;
   const renderError = rendered
@@ -931,6 +967,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     }
   }, [active, diffReady, openFailure, rendered]);
   if (!diff) return null;
+  /** 关闭当前对比提示。 */
   const dismiss = async () => {
     const closed = await closeComparison(diff, openFileFromPath);
     if (closed !== false && diff.pluginId) {
@@ -967,11 +1004,13 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     !showEmpty &&
     currentDiff &&
     (rendered ? markdownFoldSummary.expandedCount > 0 : Boolean(renderedDiff?.foldableCount));
+  /** 统一两侧对比折叠状态。 */
   const setAllFolds = (expanded) => {
     setMarkdownFolds({ ...defaultFoldState(), defaultExpanded: expanded });
     editorRef.current?.setAllFolds(expanded);
   };
 
+  /** 从渲染预览撤销指定修改。 */
   const revertPreviewChange = (change) => {
     if (!currentDiff || busy) return;
     const fromHistory = !change.modifiedEndLineNumber;
@@ -994,6 +1033,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     );
   };
 
+  /** 持久化对比中的修改。 */
   const saveChanges = async (content, rollback = false, stayOpen = false) => {
     if (busy || saveInFlight.current || useHistoryStore.getState().diff !== diff) return;
     saveInFlight.current = true;
@@ -1034,6 +1074,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     }
   };
 
+  /** 保存外部对比文件。 */
   const saveExternal = async (content, stayOpen = false, savedHunkTarget) => {
     if (busy || saveInFlight.current || !editable || !external?.modifiedPath ||
         useHistoryStore.getState().diff !== diff)
@@ -1052,12 +1093,14 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
       let written = content;
       if (gitEdit) {
         const worktree = gitEdit.layer === 'worktree';
+        /** 定位差异要应用的目标。 */
         const findTarget = () =>
           useEditorStore
             .getState()
             .tabs.find(
               (item) => !item.builtin && comparablePath(item.path) === comparablePath(path),
             );
+        /** 提交选定的变更。 */
         const apply = async () => {
           if (worktree) {
             const tab = findTarget();
@@ -1119,10 +1162,12 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     }
   };
 
+  /** 为当前对比注册区块保存入口。 */
   saveHunkRef.current = (content, savedHunkTarget) => external
     ? saveExternal(content, true, savedHunkTarget)
     : saveChanges(content, false, true);
 
+  /** 将回退结果写回目标。 */
   const applyRevert = async (content) => {
     if (busy || content === modified) return;
     // showDiff 的改动留给插件或用户确认。版本列表沿用历史回退，已有编辑稿时仍先更新草稿。
@@ -1140,6 +1185,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     }
   };
 
+  /** 分派插件提供的差异操作。 */
   const runPluginAction = async (action) => {
     if (busy || useHistoryStore.getState().diff !== diff) return;
     setPendingDiff(diff);

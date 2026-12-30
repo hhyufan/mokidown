@@ -10,6 +10,7 @@ import './mermaid-renderer.scss';
 // Milkdown 每次编辑都会替换行内预览挂载点。以持续存在的代码块为键，只缓存主题与前景色，不保留源码和旧 SVG。
 const surfaceInks = new WeakMap();
 
+/** 取得当前图表绘制容器。 */
 function getSurface(node, surfaceRef) {
   return surfaceRef?.current ?? node?.closest('.milkdown-code-block') ?? node;
 }

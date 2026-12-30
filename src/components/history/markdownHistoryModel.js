@@ -10,6 +10,7 @@ const renderedLineKinds = {
   thematicBreak: 'hr',
 };
 
+/** 按渲染文本拆分行内片段。 */
 function renderedTextFragments(node, lines) {
   if (!node.position || !['text', 'inlineCode'].includes(node.type)) {
     return node.children?.flatMap((child) => renderedTextFragments(child, lines)) ?? [];
@@ -25,6 +26,7 @@ function renderedTextFragments(node, lines) {
   });
 }
 
+/** 取得文本对应的渲染行范围。 */
 function renderedLineSpans(block, lines) {
   if (block.type === 'listItem' && block.position) {
     return [
@@ -55,6 +57,7 @@ function renderedLineSpans(block, lines) {
   return block.children?.flatMap((child) => renderedLineSpans(child, lines)) ?? [];
 }
 
+/** 提取任务勾选状态及位置。 */
 function taskMarkers(block, lines) {
   const start = block.position?.start;
   const match = start && typeof block.checked === 'boolean' &&
@@ -95,6 +98,7 @@ export function alignBlocks(left, right, hunks) {
   const ends = [];
   let originalLine = 1;
   let modifiedLine = 1;
+  /** 追加当前行的对比数据。 */
   const append = (originalCount, modifiedCount, hunk) => {
     const length = Math.max(originalCount, modifiedCount);
     if (hunk) ends[slots.length] = slots.length + length - 1;

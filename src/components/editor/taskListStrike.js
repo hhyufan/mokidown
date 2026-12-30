@@ -1,9 +1,11 @@
 const svgNamespace = 'http://www.w3.org/2000/svg';
 const selector = '.md-preview__task-strike';
 
+/** 按换行位置拆分任务文本。 */
 function linesForLabel(label, lineHeight) {
   const range = label.ownerDocument.createRange();
   const lines = [];
+  /** 收集需要绘制删除线的文本行。 */
   const collect = (node) => {
     let rects;
     if (node.nodeType === 3) {
@@ -36,6 +38,7 @@ function linesForLabel(label, lineHeight) {
 export function observeTaskListStrikes(root) {
   const { defaultView: win } = root.ownerDocument;
   let frame = 0;
+  /** 更新任务完成时的删除线。 */
   const update = () => {
     frame = 0;
     const overlays = [...root.querySelectorAll(selector)].map((svg) => {
@@ -78,6 +81,7 @@ export function observeTaskListStrikes(root) {
         if (checked) svg.dataset.dimmed = '';
         else if (svg.hasAttribute('data-dimmed')) {
           const retraction = svg.getAnimations().find((animation) => animation.transitionProperty === 'stroke-dashoffset');
+          /** 还原文本原有颜色。 */
           const restoreColor = () => {
             if (svg.dataset.drawn === 'false') delete svg.dataset.dimmed;
           };
@@ -87,6 +91,7 @@ export function observeTaskListStrikes(root) {
       }
     }
   };
+  /** 合并连续的删除线重绘。 */
   const schedule = () => { if (!frame) frame = win.requestAnimationFrame(update); };
   const observer = new MutationObserver((records) => {
     if (records.some(({ target, attributeName }) => target.nodeType !== 1

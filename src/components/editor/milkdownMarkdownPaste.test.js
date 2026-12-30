@@ -19,6 +19,7 @@ const schema = new Schema({
   },
 });
 
+/** 构造支持粘贴事务的编辑器和剪贴板环境。 */
 function pasteFixture(source = '****', position = 3, type = 'paragraph') {
   const doc = schema.nodes.doc.create(null, schema.nodes[type].create(null, schema.text(source)));
   const plugin = createMarkdownPastePlugin({ get: vi.fn(() => () => null) });
@@ -27,9 +28,14 @@ function pasteFixture(source = '****', position = 3, type = 'paragraph') {
     state: EditorState.create({ doc, selection: TextSelection.create(doc, position), plugins: [history(), plugin] }),
   };
   view.dispatch = vi.fn((tr) => { view.state = view.state.apply(tr); });
-  const paste = (text, extra = {}) => plugin.props.handlePaste(view, {
-    clipboardData: { getData: (format) => ({ 'text/plain': text, ...extra })[format] || '' },
-  });
+  /** 发送包含指定 Markdown 内容的粘贴事件。 */
+  const paste = (text, extra = {}) =>
+    plugin.props.handlePaste(view, {
+      clipboardData: {
+        /** 按剪贴板格式返回用例准备的文本。 */
+        getData: (format) => ({ 'text/plain': text, ...extra })[format] || '',
+      },
+    });
   return { view, paste };
 }
 
