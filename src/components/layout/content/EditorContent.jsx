@@ -58,6 +58,8 @@ import WelcomeScreen from '@components/moki/WelcomeScreen';
 // Markdown 相关渲染器保持在懒加载边界之后，确保非 Markdown 文件仍然走
 // 轻量的 Monaco 路径；纯预览模式使用可编辑的所见即所得，分栏预览则只读。
 const HistoryDiffView = lazy(loadHistoryDiffView);
+const loadImageDiff = () => import('@components/history/imageDiff/ImageComparison');
+const ImageDiff = lazy(loadImageDiff);
 const loadSnapshotModal = () => import('@components/overlays/SnapshotModal');
 
 /**
@@ -166,9 +168,10 @@ function SnapshotOverlay() {
 }
 
 function ComparisonRenderer({ comparison, active, onResolveRecovery }) {
-  const [{ attempt, View }, setRenderer] = useState(() => ({ attempt: 0, View: HistoryDiffView }));
+  const images = comparison.external?.imageComparison;
+  const [{ attempt, View }, setRenderer] = useState(() => ({ attempt: 0, View: images ? ImageDiff : HistoryDiffView }));
   const retry = () =>
-    setRenderer(({ attempt }) => ({ attempt: attempt + 1, View: lazy(loadHistoryDiffView) }));
+    setRenderer(({ attempt }) => ({ attempt: attempt + 1, View: lazy(images ? loadImageDiff : loadHistoryDiffView) }));
   return (
     <RendererErrorBoundary
       key={attempt}

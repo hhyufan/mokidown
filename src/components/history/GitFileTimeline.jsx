@@ -8,6 +8,7 @@ import useConfigStore from '@store/useConfigStore';
 import useEditorStore from '@store/useEditorStore';
 import useHistoryStore from '@store/useHistoryStore';
 import useNotificationStore from '@store/useNotificationStore';
+import { isImageAddress } from '@utils/imageFileTypes';
 import { fileName, filePath, githubFileHistoryUrl } from '@utils/gitHistory';
 import { formatHistoryTime } from '@utils/historyFormat';
 import { isAndroidRuntime } from '@utils/platform';
@@ -100,11 +101,12 @@ export default function GitFileTimeline() {
   }, [cancelPending, load]);
 
   const openRevision = async (revision) => {
-    prepareComparisonRenderer([revision.path, data.path].every(isMarkdownPath));
+    const images = [revision.path, data.path].every(isImageAddress);
+    if (!images) prepareComparisonRenderer([revision.path, data.path].every(isMarkdownPath));
     const id = ++comparisonRequest.current;
     setSelected({ file, hash: revision.hash });
     try {
-      const [{ modified: reference }, local] = await Promise.all([
+      const [{ modified: reference }, local] = images ? [{ modified: '' }, ''] : await Promise.all([
         invoke('git_compare_revisions', {
           directory: data.root,
           gitPath,
@@ -124,6 +126,10 @@ export default function GitFileTimeline() {
           modified: local ?? '',
           repository: data.root,
           gitReference: revision.hash,
+          imageComparison: images ? {
+            left: { git: true, path: revision.path, reference: revision.hash },
+            right: { path: filePath(data.root, data.path) },
+          } : undefined,
           gitEdit: { gitPath, path: data.path, layer: 'worktree', expectedMissing: local === null },
           originalPath: filePath(data.root, revision.path),
           modifiedPath: filePath(data.root, data.path),

@@ -25,6 +25,7 @@ function comparisonIdentity(sourceTabId, external) {
 }
 
 function viewModeFor(external) {
+  if (external?.imageComparison) return 'pair';
   return external &&
     [external.originalPath, external.modifiedPath].every(isMarkdownPath)
     ? 'preview'
@@ -52,8 +53,8 @@ const useHistoryStore = create((set, get) => ({
 
   /** 设置或清空当前对比，不创建标签。外部对比默认使用源码视图，历史记录默认使用预览视图。 */
   setDiff: (diff) => {
-    const viewMode = diff?.external ? 'edit' : 'preview';
-    if (diff) {
+    const viewMode = diff?.external?.imageComparison ? 'pair' : diff?.external ? 'edit' : 'preview';
+    if (diff && !diff.external?.imageComparison) {
       const source = useEditorStore.getState().tabs.find(
         (tab) => tab.id === (diff.sourceTabId ?? diff.tabId),
       );
@@ -81,7 +82,7 @@ const useHistoryStore = create((set, get) => ({
       ? `${RECOVERY_TAB_PREFIX}${recoveryId}`
       : existing?.tabId ?? `diff:${crypto.randomUUID()}`;
     const viewMode = get().comparisonModes[id] ?? viewModeFor(external);
-    prepareComparisonRenderer(viewMode === 'preview');
+    if (!external?.imageComparison) prepareComparisonRenderer(viewMode === 'preview');
     const comparison = {
       tabId: id,
       sourceTabId,
@@ -131,11 +132,19 @@ const useHistoryStore = create((set, get) => ({
     });
   },
 
+  setImageComparisonMode: (tabId, mode) => {
+    if (!get().comparisons[tabId]?.external?.imageComparison || !['pair', 'difference'].includes(mode)) return;
+    set((state) => ({
+      comparisonModes: { ...state.comparisonModes, [tabId]: mode },
+      ...(state.diff?.tabId === tabId && { viewMode: mode }),
+    }));
+  },
+
   /** 切换指定对比的预览和源码视图，省略标识时使用当前对比。独立标签各自记住视图模式。 */
   toggleViewMode: (tabId) => {
     const state = get();
     const diff = tabId == null ? state.diff : comparisonForTab(state, tabId);
-    if (!diff) return;
+    if (!diff || diff.external?.imageComparison) return;
     const mode = state.comparisonModes[diff.tabId] ?? state.viewMode;
     const viewMode = mode === 'preview' ? 'edit' : 'preview';
     prepareComparisonRenderer(viewMode === 'preview');
@@ -172,13 +181,13 @@ const useHistoryStore = create((set, get) => ({
   },
 
   /**
-   * 退出对比并返回修改侧文件，恢复草稿只关闭对比。
+   * 退出文本对比并返回修改侧文件，恢复草稿和图片只关闭对比。
    * 需要从磁盘打开文件来替换对比标签时，等打开成功再丢弃对比记录。
    */
   closeComparison: (comparison, openFile) => {
     const editor = useEditorStore.getState();
     const external = comparison.external;
-    if (external?.recoveryId) {
+    if (external?.recoveryId || external?.imageComparison) {
       get().clearDiff(comparison);
       return;
     }

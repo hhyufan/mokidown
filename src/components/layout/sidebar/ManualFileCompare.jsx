@@ -6,6 +6,7 @@ import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import { useTranslation } from 'react-i18next';
 import { open } from '@tauri-apps/plugin-dialog';
 import { isAndroidRuntime } from '@utils/platform';
+import { isImageAddress } from '@utils/imageFileTypes';
 import { readFileContent } from '@utils/tauriApi';
 import { decodeTextBytes, MAX_TEXT_BYTES } from '@utils/textFilePolicy';
 import { isMarkdownPath, prepareComparisonRenderer } from '@utils/editorRendererBoot';
@@ -53,12 +54,14 @@ export default function ManualFileCompare() {
   };
   const compare = async () => {
     const { left, right } = files;
-    prepareComparisonRenderer([left.path, right.path].every(isMarkdownPath));
+    const images = [left, right].map((side) => isImageAddress(side.name));
+    if (images[0] !== images[1]) return reportError(new Error('mixedImages'));
+    if (!images[0]) prepareComparisonRenderer([left.path, right.path].every(isMarkdownPath));
     const tabId = useEditorStore.getState().activeTabId;
     setError('');
     setBusy(true);
     try {
-      const [original, modified] = await Promise.all([readSelection(left), readSelection(right)]);
+      const [original, modified] = images[0] ? ['', ''] : await Promise.all([readSelection(left), readSelection(right)]);
       if (useEditorStore.getState().activeTabId !== tabId) return;
       useHistoryStore.getState().openFileComparison(
         tabId,
@@ -66,6 +69,7 @@ export default function ManualFileCompare() {
         {
           modified,
           pickedFiles: !!left.file,
+          imageComparison: images[0] ? { left, right } : undefined,
           originalPath: left.path,
           modifiedPath: right.path,
           originalName: left.name,

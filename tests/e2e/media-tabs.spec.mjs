@@ -45,6 +45,11 @@ async function mockFiles(page, textFiles) {
           return args.handler;
         }
         if (command === 'plugin:event|unlisten') return events.delete(args.eventId);
+        if (command === 'git_workspace_status') return { repository: window.mediaRepo || null };
+        if (command === 'git_image_blob') {
+          if (args.path === 'added.png') return null;
+          return args.reference === 'HEAD' ? window.headPng : window.otherPng;
+        }
         if (command === 'read_binary_file' && args.path.endsWith('/before.png'))
           return { content_base64: window.otherPng, mime_type: 'image/png' };
         const name = args.path?.split('/').at(-1);
@@ -53,7 +58,8 @@ async function mockFiles(page, textFiles) {
         if (command === 'read_directory_page') {
           return [{ name: 'image.png', path: '/fixtures/image.png', is_dir: false }];
         }
-        if (command === 'read_binary_file' && name === 'image.png') {
+        if (command === 'read_binary_file' && name === 'removed.png') throw new Error('not found');
+        if (command === 'read_binary_file' && (name === 'image.png' || name === 'added.png')) {
           return { content_base64: window.mediaPng ?? png, mime_type: 'image/png' };
         }
         if (command === 'write_binary_file') {
@@ -437,4 +443,193 @@ test('external replacement updates HTML and Markdown images in Milkdown and in t
     window.mediaEvent('resource-changed', { directory: '/fixtures', names: ['before.png'] });
   });
   await expect.poll(widths).toEqual([93, 93]);
+});
+
+async function comparePictures(page) {
+  await page.getByRole('button', { name: /手动文件对比|Compare Files/ }).click();
+  for (const [index, path] of ['/fixtures/before.png', '/fixtures/image.png'].entries()) {
+    await page.evaluate(value => { window.mediaPick = value; }, path);
+    await page.locator('.workspace-compare-picker__row button').nth(index).click();
+  }
+  await page.locator('.workspace-compare-picker__actions button').last().click();
+  return page.locator('.image-diff');
+}
+
+test('manual image comparison links both panes, computes pixel deltas and follows disk changes', async ({ page }) => {
+  await mockFiles(page, {});
+  await page.evaluate(() => {
+    window.otherPng = window.makePng(100);
+    window.mediaPng = window.makePng(100, true);
+  });
+  const diff = await comparePictures(page);
+  await expect(diff.locator('img')).toHaveCount(2);
+  await expect(diff.locator('small').first()).toContainText('100 × 64 px');
+  await diff.locator('img').last().hover({ force: true });
+  await page.mouse.wheel(0, -100);
+  const layers = diff.locator('.image-diff__layer');
+  await expect.poll(() => layers.evaluateAll(list => list.map(layer => layer.style.transform.includes('1.25')))).toEqual([true, true]);
+  await diff.getByText(/差异图|^Difference$/).click();
+  const canvas = diff.locator('canvas');
+  await expect(canvas).toBeVisible();
+  await expect(diff.locator('.image-diff__footer [role=status]')).toContainText('20');
+  const pixel = () => canvas.evaluate(el => [...el.getContext('2d').getImageData(1, 1, 1, 1).data]);
+  expect(await pixel()).toEqual([203, 0, 0, 255]);
+  await page.evaluate(() => {
+    window.mediaPng = window.otherPng;
+    window.mediaEvent('resource-changed', { directory: '/fixtures', names: ['image.png'] });
+  });
+  await expect.poll(pixel).toEqual([0, 0, 0, 255]);
+  await expect(diff.locator('.image-diff__footer')).toContainText(/像素相同|Identical pixels/);
+  await diff.getByRole('button', { name: /编辑右侧文件|Edit right file/ }).click();
+  await expect(page.locator('.media-file-preview')).toBeVisible();
+  await page.locator('[data-tab-id^="diff:"]').click();
+  await expect(canvas).toBeVisible();
+});
+
+test('difference aligns an off-center crop, keeps context and exports the selected view', async ({ page }) => {
+  await mockFiles(page, {});
+  await page.evaluate(() => {
+    const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height });
+    const full = makeCanvas(900, 640);
+    const ctx = full.getContext('2d');
+    const image = ctx.createImageData(full.width, full.height);
+    for (let i = 0; i < image.data.length / 4; i++) {
+      image.data.set([i & 255, (i >> 8) & 255, 220 - (i >> 16), 255], i * 4);
+    }
+    ctx.putImageData(image, 0, 0);
+    ctx.clearRect(0, 0, 10, 10);
+    const crop = makeCanvas(128, 96);
+    const c = crop.getContext('2d');
+    c.drawImage(full, -101, -258);
+    window.otherPng = full.toDataURL().split(',')[1];
+    window.mediaPng = crop.toDataURL().split(',')[1];
+    c.fillStyle = '#ff0000';
+    c.fillRect(40, 40, 5, 4);
+    window.markedPng = crop.toDataURL().split(',')[1];
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (command, args) => {
+      if (command === 'plugin:dialog|save') return '/fixtures/result.png';
+      if (command === 'write_binary_file') {
+        window.savedView = args.contentBase64;
+        return;
+      }
+      return invoke(command, args);
+    };
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      async write([item]) { window.copiedView = await item.getType('image/png'); },
+    } });
+  });
+  const diff = await comparePictures(page);
+  await diff.getByText(/差异图|^Difference$/).click();
+  const canvas = diff.locator('canvas');
+  const status = diff.locator('.image-diff__footer [role=status]');
+  const toggle = diff.locator('[data-tool="crop"]');
+  const pixel = (x, y) => canvas.evaluate((el, [x, y]) =>
+    Array.from(el.getContext('2d').getImageData(x, y, 1, 1).data), [x, y]);
+  await expect(status).toContainText(/裁剪框内像素一致|Identical pixels in crop/);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(await pixel(1, 1)).toEqual([0, 0, 0, 0]);
+  expect((await pixel(147, 320))[2]).toBe(216);
+  expect((await pixel(400, 310))[2]).toBeLessThan(216);
+  await diff.locator('[data-tool="save"]').click();
+  await expect.poll(() => canvas.evaluate(el => window.savedView === el.toDataURL().split(',')[1])).toBe(true);
+  await toggle.click();
+  expect((await pixel(100, 258))[2]).toBe(217);
+  expect((await pixel(101, 257))[2]).toBe(217);
+  expect(await pixel(101, 258)).toEqual([0, 0, 0, 255]);
+  expect(await pixel(147, 320)).toEqual([0, 0, 0, 255]);
+  expect((await pixel(400, 310))[2]).toBe(216);
+  await diff.locator('[data-tool="copy"]').click();
+  await expect.poll(() => canvas.evaluate(async el => {
+    if (!window.copiedView) return false;
+    const data = new Uint8Array(await window.copiedView.arrayBuffer());
+    const expected = atob(el.toDataURL().split(',')[1]);
+    return expected.length === data.length && data.every((byte, i) => byte === expected.charCodeAt(i));
+  })).toBe(true);
+  await page.evaluate(() => {
+    window.mediaPng = window.markedPng;
+    window.mediaEvent('resource-changed', { directory: '/fixtures', names: ['image.png'] });
+  });
+  await expect(status).toContainText(/框内 20 个像素|20 changed pixels in crop/);
+  expect(await pixel(147, 320)).toEqual([0, 0, 0, 255]);
+  expect((await pixel(142, 299))[2]).toBe(216);
+  await toggle.click();
+  expect((await pixel(147, 320))[2]).toBeGreaterThan(60);
+
+  // Reverse the comparison. Expanding the canvas should find the same original coordinates.
+  await page.evaluate(() => {
+    [window.otherPng, window.mediaPng] = [window.mediaPng, window.otherPng];
+    window.mediaEvent('resource-changed', { directory: '/fixtures', names: ['before.png', 'image.png'] });
+  });
+  await expect(diff.locator('small').first()).toContainText('128 × 96 px');
+  await expect(diff.locator('small').last()).toContainText('900 × 640 px');
+  await expect(status).toContainText(/框内 20 个像素|20 changed pixels in crop/);
+  await toggle.click();
+  expect((await pixel(142, 299))[2]).toBe(216);
+  expect(await pixel(147, 320)).toEqual([0, 0, 0, 255]);
+
+  // With multiple identical placements, use centered native pixels instead of guessing a crop.
+  await page.evaluate(async () => {
+    const tile = new Image();
+    tile.src = 'data:image/png;base64,' + window.otherPng;
+    await tile.decode();
+    const full = Object.assign(document.createElement('canvas'), { width: 400, height: 200 });
+    const context = full.getContext('2d');
+    context.drawImage(tile, 0, 0);
+    context.drawImage(tile, 272, 104);
+    window.mediaPng = full.toDataURL().split(',')[1];
+    window.mediaEvent('resource-changed', { directory: '/fixtures', names: ['image.png'] });
+  });
+  await expect(diff.locator('small').last()).toContainText('400 × 200 px');
+  await expect(canvas).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+  expect(await pixel(135, 52)).toEqual([0, 0, 0, 0]);
+  expect((await pixel(136, 52))[2]).toBe(217);
+});
+
+test('Git image tabs use one pane for additions and deletions and follow the index with signed sizes', async ({ page }) => {
+  await mockFiles(page, {});
+  await page.evaluate(async () => {
+    window.mediaPng = window.makePng(100);
+    window.headPng = window.makePng(80);
+    window.otherPng = window.makePng(200, true);
+    window.mediaRepo = {
+      root: '/fixtures', branch: 'main', branches: ['main'],
+      changes: [
+        { layer: 'worktree', code: '?', path: 'added.png' },
+        { layer: 'worktree', code: 'D', path: 'removed.png' },
+        { layer: 'index', code: 'M', path: 'image.png' },
+      ],
+    };
+    const { default: files } = await import('/src/store/useFileStore.js');
+    const { default: config } = await import('/src/store/useConfigStore.js');
+    config.getState().setConfig('gitChangesMarkdownOnly', false);
+    files.getState().setCurrentDir(window.mediaRepo.root);
+  });
+  await page.locator('.sidebar__tab').filter({ hasText: /变动|Changes/ }).click();
+  const rows = page.locator('.workspace-changes__list button[data-selected]');
+  const diff = page.locator('.image-diff');
+  for (const [file, status] of [['added.png', 'Added'], ['removed.png', 'Deleted']]) {
+    await rows.filter({ hasText: file }).click();
+    await expect(diff.locator('.image-diff__status')).toHaveText(status);
+    await expect(diff.locator('.image-diff__viewport:visible')).toHaveCount(1);
+    await expect(diff.locator('img')).toHaveCount(1);
+    await expect(diff.getByRole('radiogroup')).toHaveCount(0);
+  }
+  await rows.filter({ hasText: 'image.png' }).click();
+  await expect(diff.locator('img').first()).toHaveJSProperty('naturalWidth', 80);
+  await expect(diff.locator('img').last()).toHaveJSProperty('naturalWidth', 200);
+  await expect(diff.locator('.image-diff__percent')).toHaveCSS('border-top-width', '0px');
+  const delta = diff.locator('[data-delta]');
+  await expect(delta).toHaveText(/^\+/);
+  const color = el => getComputedStyle(el).color;
+  expect(await delta.evaluate(color)).toBe(await diff.locator('[data-side="after"] strong').evaluate(color));
+  await page.evaluate(() => {
+    window.otherPng = window.makePng(8);
+    window.mediaEvent('resource-changed', { directory: '/fixtures/.git', names: ['index'] });
+  });
+  await expect(diff.locator('img').last()).toHaveJSProperty('naturalWidth', 8);
+  await expect(delta).toHaveText(/^−/);
+  expect(await delta.evaluate(color)).toBe(await diff.locator('[data-side="before"] strong').evaluate(color));
+  expect(await page.evaluate(() => window.mediaCalls.some(call => call.command === 'git_workspace_diff'))).toBe(false);
 });

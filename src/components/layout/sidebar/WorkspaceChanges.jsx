@@ -22,6 +22,7 @@ import { ExplorerIcon } from './explorer/ExplorerNavigation';
 import './explorer/file-tree.scss';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import { watchGitReference } from '@/services/resourceWatch';
+import { isImageAddress } from '@utils/imageFileTypes';
 import { fileName, filePath } from '@utils/gitHistory';
 import { textSearchRange } from '@utils/searchMatching';
 import { openEditorLink } from '@utils/editorLinks';
@@ -448,9 +449,10 @@ export default function WorkspaceChanges({ directory }) {
   const compareChange = (change) => {
     const { root: repositoryRoot } = repository;
     const originalPath = change.oldPath || change.path;
-    prepareComparisonRenderer([originalPath, change.path].every(isMarkdownPath));
+    const images = [originalPath, change.path].every(isImageAddress);
+    if (!images) prepareComparisonRenderer([originalPath, change.path].every(isMarkdownPath));
     void runComparison(async () => {
-      const { original, modified } = await invoke('git_workspace_diff', {
+      const { original, modified } = images ? { original: '', modified: '' } : await invoke('git_workspace_diff', {
         directory: repositoryRoot,
         gitPath,
         path: change.path,
@@ -465,6 +467,11 @@ export default function WorkspaceChanges({ directory }) {
           repository: repositoryRoot,
           modified,
           gitBase: base,
+          imageComparison: images ? {
+            left: { git: true, ...base },
+            right: staged ? { git: true, path: change.path, reference: null }
+              : { path: filePath(repositoryRoot, change.path) },
+          } : undefined,
           gitEdit: {
             gitPath,
             path: change.path,
