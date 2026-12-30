@@ -5,21 +5,41 @@ const htmlHeading = /^\s*<h([1-6])(?:\s[^>]*)?>(.*)$/i;
 const htmlLookahead = 10;
 const normalizeLabel = (text) => text.replace(/\s+/g, ' ').trim();
 
+/**
+ * 对齐用户点击时的旧条目与刷新后的大纲。常规点击直接返回原条目。
+ * 同名同级条目按出现顺序匹配，数量改变时无法确定原目标，取消这次跳转。
+ */
+export function resolveOutlineItem(item, previous, current) {
+  if (previous === current) return item;
+  const matches = (entry) =>
+    entry.type === item.type && entry.text === item.text &&
+    entry.level === item.level && entry.indent === item.indent;
+  const before = previous.filter(matches);
+  const after = current.filter(matches);
+  if (before.length !== after.length) return null;
+  return after[before.indexOf(item)] ?? null;
+}
+
 function labelOf(node) {
   if (node.type === 'html') return '';
   if (node.type === 'image' || node.type === 'imageReference') return node.alt || '';
   if (node.type === 'text') {
-    // Keep the visible label of reference links whose definition is missing.
+    // 引用定义缺失时，保留链接中可见的文字。
     return node.value.replace(/\[([^\]]+)\]\[[^\]]*\]/g, '$1');
   }
   return node.children?.map(labelOf).join('') ?? node.value ?? ' ';
 }
 
-export function extractItems(content) {
+/**
+ * 提取标题、嵌套列表和任务状态，所有行号均从 1 开始。
+ * @param {string} content 原始 Markdown。
+ * @param {Array} [parsedBlocks] 后台分析已经转换好的节点，传入后可省去重复解析。
+ */
+export function extractItems(content, parsedBlocks) {
   if (!content) return [];
   const items = [];
   let currentHeadingLevel = 0;
-  const blocks = parseMarkdownBlocks(content);
+  const blocks = parsedBlocks ?? parseMarkdownBlocks(content);
   const tasks = new Map(
     collectTasks(
       { children: blocks },
@@ -59,7 +79,7 @@ export function extractItems(content) {
         }
       }
       addHeading(level, normalizeLabel(text.replace(/<[^>]*>/g, '')), line, indent);
-      // An unclosed heading can make the parser consume the rest of the block as HTML.
+      // 未闭合的标题可能把后续 Markdown 一并吞入 HTML，需继续解析余下内容。
       if (!closing.test(text) && end === i && i + 1 < lines.length) {
         visit(parseMarkdownBlocks(lines.slice(i + 1).join('\n')), indent, line);
         return;
@@ -109,13 +129,83 @@ export function extractItems(content) {
   return items;
 }
 
-// Each top-level heading is pushed/popped once. Long lists no longer scan backwards
-// through every preceding list item to find their collapsed ancestors.
+/** 列表通过结束行识别子项，顶层标题则看相邻条目是否仍属于当前章节。 */
+function canCollapseItem(item, next) {
+  return (
+    item.endLine != null ||
+    (item.type === 'heading' &&
+      !item.indent &&
+      Boolean(next) &&
+      (next.type !== 'heading' || next.indent > 0 || next.level > item.level))
+  );
+}
+
+/** 行号、列表序号和勾选状态可能随编辑改变。把可含任意分隔符的正文放在键的末尾。 */
+function collapseKey(item) {
+  return `${item.type}:${item.level ?? item.parentLevel}:${item.indent ?? 0}:${item.text}`;
+}
+
+/** 只改正文或勾选任务时，条目和位置不变的同名章节也可沿用当前折叠。 */
+function sameOutlinePosition(item, other) {
+  return (
+    item.line === other.line &&
+    item.endLine === other.endLine &&
+    item.type === other.type &&
+    item.level === other.level &&
+    item.parentLevel === other.parentLevel &&
+    item.indent === other.indent &&
+    item.text === other.text
+  );
+}
+
+/**
+ * 将同一文档的折叠状态从旧大纲迁移到新大纲。结构或行号改变时只保留两边都唯一且仍有
+ * 子项的分支，不按同名章节的出现顺序猜测。线性扫描，避免全部折叠后逐项查找。
+ * @param {Array} previous 折叠时的大纲条目。
+ * @param {Array} current 更新后的完整条目，包含当前窗口之外和已隐藏的行。
+ * @param {Record<number, boolean>} collapsed 按旧条目索引保存的折叠状态。
+ * @returns {Record<number, boolean>} 按新条目索引保存的折叠状态。
+ */
+export function remapOutlineCollapse(previous, current, collapsed) {
+  if (
+    previous === current ||
+    (previous.length === current.length &&
+      previous.every((item, i) => sameOutlinePosition(item, current[i])))
+  )
+    return collapsed;
+  const candidates = new Map();
+  for (const index of Object.keys(collapsed)) {
+    const item = previous[index];
+    if (collapsed[index] && item?.text) candidates.set(collapseKey(item), { from: Number(index) });
+  }
+  if (!candidates.size) return {};
+  // 未折叠的同名项也会造成歧义。先排除旧大纲中的重复，再记录新位置。
+  for (let index = 0; index < previous.length; index++) {
+    const key = collapseKey(previous[index]);
+    const match = candidates.get(key);
+    if (match && match.from !== index) candidates.delete(key);
+  }
+  for (let index = 0; index < current.length; index++) {
+    const key = collapseKey(current[index]);
+    const match = candidates.get(key);
+    if (!match) continue;
+    if (match.to != null) candidates.delete(key);
+    else match.to = index;
+  }
+  const next = {};
+  for (const { to } of candidates.values()) {
+    if (to != null && canCollapseItem(current[to], current[to + 1])) next[to] = true;
+  }
+  return next;
+}
+
+/**
+ * 计算层级关系和折叠后的可见性。每个祖先只进出栈各一次，
+ * 每行用折叠计数判断可见性，避免长列表反复向前扫描。
+ */
 export function outlineRows(items, collapsed) {
   const ancestors = [];
   const lists = [];
-  // Keep running counts instead of scanning every ancestor/list for each row:
-  // long lists otherwise make this O(n²).
   let collapsedAncestors = 0;
   let collapsedLists = 0;
   return items.map((item, index) => {
@@ -131,12 +221,7 @@ export function outlineRows(items, collapsed) {
       if (collapsed[popped.index]) collapsedLists -= 1;
     }
     const hidden = collapsedAncestors > 0 || collapsedLists > 0;
-    const next = items[index + 1];
-    const canCollapse =
-      item.endLine != null ||
-      (section &&
-        Boolean(next) &&
-        (next.type !== 'heading' || next.indent > 0 || next.level > item.level));
+    const canCollapse = canCollapseItem(item, items[index + 1]);
     const parent = lists.at(-1)?.index ?? ancestors.at(-1)?.index;
     if (section) {
       ancestors.push({ level: item.level, index });

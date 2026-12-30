@@ -1,15 +1,38 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { OutlineRow } from '@components/ui/Primitives';
+import WindowedList from '@components/ui/WindowedList';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from '@components/ui';
 import { useMarkdownAnalysis } from '@hooks/useMarkdownAnalysis';
 import { useMarkdownJumpFeedback } from '@hooks/useMarkdownJumpFeedback';
-import { outlineRows } from '@utils/markdownOutline';
+import { useOutlineJumpWhenReady } from '@hooks/useOutlineJumpWhenReady';
+import { outlineRows, remapOutlineCollapse, resolveOutlineItem } from '@utils/markdownOutline';
 import useConfigStore from '@store/useConfigStore';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import './outline.scss';
 
-const expandedOutline = {};
+const WINDOW_THRESHOLD = 240;
+// 字号 13px、行高 1.5、上下各 3px。标题和列表均为单行省略。
+const ROW_HEIGHT = 13 * 1.5 + 6;
+const noChildren = new Map();
+const expanded = {};
+
+/** 索引只在同一份大纲中有效。渲染新窗口前先迁移，避免旧索引短暂隐藏其他分支。 */
+function useOutlineCollapse(tabId, items) {
+  const [snapshot, setSnapshot] = useState(null);
+  const save = useCallback((indices) => {
+    setSnapshot(Object.keys(indices).length ? { tabId, items, indices } : null);
+  }, [tabId, items]);
+  let collapsed = snapshot?.indices ?? expanded;
+  if (snapshot && (snapshot.tabId !== tabId || snapshot.items !== items)) {
+    collapsed = snapshot.tabId === tabId
+      ? remapOutlineCollapse(snapshot.items, items, collapsed)
+      : expanded;
+    save(collapsed);
+  }
+  return [collapsed, save];
+}
 
 function groupRows(rows, minLevel) {
   const children = new Map();
@@ -45,24 +68,39 @@ function groupChildren(rows, children, minLevel) {
  * 解析当前缓冲区中的标题与列表层级，支持折叠、展开以及与编辑区/预览区的
  * 双向跳转联动。
  */
-function OutlineView({ activeTabId, content }) {
+function OutlineView({ activeTabId, content, refresh }) {
   const { t } = useTranslation();
   const cascade = useConfigStore((s) => s.markdownTaskCascade !== false);
   const showJump = useMarkdownJumpFeedback(activeTabId);
-  const [collapsed, setCollapsed] = useState({});
   const { value: items, pending } = useMarkdownAnalysis(activeTabId, content, 'outline');
-
-  const headings = useMemo(() => items.filter((it) => it.type === 'heading'), [items]);
-  const minLevel = useMemo(
-    () =>
-      headings.length > 0
-        ? headings.reduce((level, heading) => Math.min(level, heading.level), 6)
-        : 1,
-    [headings],
+  const [collapsed, setCollapsed] = useOutlineCollapse(activeTabId, items);
+  const navigate = useCallback(({ item, previous }) => {
+    const target = resolveOutlineItem(item, previous, items);
+    if (!target) return;
+    window.dispatchEvent(
+      new CustomEvent('outline:jump', { detail: { ...target, tabId: activeTabId } }),
+    );
+  }, [activeTabId, items]);
+  const requestJump = useOutlineJumpWhenReady(
+    { tabId: activeTabId, content, pending, refresh }, navigate,
   );
 
-  const rows = useMemo(() => outlineRows(items, expandedOutline), [items]);
-  const groups = useMemo(() => groupRows(rows, minLevel), [rows, minLevel]);
+  const minLevel = useMemo(() => {
+    let min = Infinity;
+    for (const item of items) {
+      if (item.type === 'heading') min = Math.min(min, item.level);
+      if (min === 1) break;
+    }
+    return Number.isFinite(min) ? min : 1;
+  }, [items]);
+
+  // 短大纲保留原有抽屉动画。长大纲先剔除隐藏行，再按原文索引渲染视口，
+  // 这样视口从折叠分支中间开始时也能保留缩进、任务状态和跳转行号。
+  const windowed = items.length > WINDOW_THRESHOLD;
+  const collapsedRows = windowed ? collapsed : null;
+  const rows = useMemo(() => outlineRows(items, collapsedRows ?? {}), [items, collapsedRows]);
+  const visibleRows = useMemo(() => windowed ? rows.filter((row) => !row.hidden) : rows, [rows, windowed]);
+  const groups = useMemo(() => windowed ? [] : groupRows(rows, minLevel), [rows, minLevel, windowed]);
 
   // 监听工具栏发出的全局折叠/展开事件。
   useEffect(() => {
@@ -81,10 +119,13 @@ function OutlineView({ activeTabId, content }) {
       window.removeEventListener('outline:collapseAll', handleCollapseAll);
       window.removeEventListener('outline:expandAll', handleExpandAll);
     };
-  }, [rows]);
+  }, [rows, setCollapsed]);
 
   function toggleCollapse(idx) {
-    setCollapsed((prev) => ({ ...prev, [idx]: !prev[idx] }));
+    const next = { ...collapsed };
+    if (next[idx]) delete next[idx];
+    else next[idx] = true;
+    setCollapsed(next);
   }
 
   function renderToggle(index) {
@@ -106,11 +147,7 @@ function OutlineView({ activeTabId, content }) {
 
   function jump(event, item) {
     showJump(event.currentTarget, { scroll: false });
-    window.dispatchEvent(
-      new CustomEvent('outline:jump', {
-        detail: { ...item, tabId: activeTabId },
-      }),
-    );
+    requestJump({ item, previous: items });
   }
 
   function renderDrawer(drawer, index) {
@@ -141,15 +178,14 @@ function OutlineView({ activeTabId, content }) {
 
   function renderGroups(groups) {
     return groups.map(({ heading, tag: List, depth, rows: entries, drawer }) => {
-      const style = { '--outline-depth': depth };
       if (heading) {
         const { item, index, canCollapse } = heading;
         const Heading = `h${item.level}`;
         return (
           <Fragment key={index}>
-            <div
+            <OutlineRow
               className="outline__item outline__item--heading"
-              style={style}
+              depth={depth}
               onClick={(event) => jump(event, item)}
             >
               {canCollapse ? renderToggle(index) : <span />}
@@ -163,14 +199,14 @@ function OutlineView({ activeTabId, content }) {
               <span className="outline__heading-level" aria-hidden="true">
                 H{item.level}
               </span>
-            </div>
+            </OutlineRow>
             {renderDrawer(drawer, index)}
           </Fragment>
         );
       }
       return (
         <Fragment key={entries[0].index}>
-          <List className="outline__list" style={style}>
+          <OutlineRow as={List} className="outline__list" depth={depth}>
             {entries.map(({ item, index, canCollapse }) => {
               const taskState =
                 item.taskState == null
@@ -213,13 +249,25 @@ function OutlineView({ activeTabId, content }) {
                 </li>
               );
             })}
-          </List>
+          </OutlineRow>
           {renderDrawer(drawer, entries[0].index)}
         </Fragment>
       );
     });
   }
 
+  if (windowed) {
+    return (
+      <WindowedList
+        className="outline"
+        data-startup-pending={pending ? '' : undefined}
+        count={visibleRows.length}
+        rowHeight={ROW_HEIGHT}
+      >
+        {(start, end) => renderGroups(groupChildren(visibleRows.slice(start, end), noChildren, minLevel))}
+      </WindowedList>
+    );
+  }
   return <div className="outline" data-startup-pending={pending ? '' : undefined}>{renderGroups(groups)}</div>;
 }
 

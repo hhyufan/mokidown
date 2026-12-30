@@ -10,10 +10,23 @@ import { restoreBase64ModelText } from './monacoBase64Projection';
 const parser = unified().use(remarkParse).use(remarkGfm).use(remarkTaskListSpacing).use(remarkMath);
 const previewParser = parser().use(remarkMarkdownHtml);
 
+/** 按预览规则解析 Markdown，返回已处理 HTML 片段的顶层块。 */
 export function parseMarkdownBlocks(source) {
   return previewParser.runSync(previewParser.parse(source), source).children;
 }
 
+/**
+ * 大纲、预览和源码折叠共用拆分 HTML 后的语法树。完整 HTML 之后若没有空行，
+ * 初始语法树会把后续 Markdown 一并归入 HTML，此时计算折叠会漏掉同级标题。
+ */
+export function parseMarkdownAnalysis(source) {
+  const tree = previewParser.parse(source);
+  const documentEnd = tree.position.end.line + 1;
+  const blocks = previewParser.runSync(tree, source).children;
+  return { blocks, folds: collectFoldingRanges(blocks, documentEnd) };
+}
+
+/** 在源码偏移处查找 Markdown 图片、引用定义或 HTML 图片，未命中时返回 null。 */
 export function markdownImageAt(source, offset) {
   const tree = parser.parse(source);
   const definitions = new Map();
@@ -49,6 +62,7 @@ export function markdownImageAt(source, offset) {
   return find(tree);
 }
 
+/** 读取 Monaco 光标所在图片。Markdown 优先使用语法树，普通文本按所在行识别地址。 */
 export function sourceImageAt(model, position) {
   if (!model?.getLineContent || !position) return null;
   if (model.getLanguageId?.() === 'markdown' && model.getOffsetAt) {
@@ -65,6 +79,7 @@ export function sourceImageAt(model, position) {
   return null;
 }
 
+/** 对比块内容时排除源码位置和列表空行标志，避免前文增删引起无关差异。 */
 export function markdownBlockKey(blocks) {
   return JSON.stringify(blocks, (property, value) =>
     property === 'position' || property === 'spread' ? undefined : value,
@@ -74,9 +89,8 @@ export function markdownBlockKey(blocks) {
 // 以同类节点的文档顺序连接 Markdown 行号和 ProseMirror 位置，不依赖标题文本唯一。
 export function markdownFoldAnchors(source) {
   const anchors = [];
-  const blocks = parseMarkdownBlocks(source);
-  const ranges = collectFoldingRanges(blocks, source.split('\n').length + 1);
-  const ends = new Map(ranges.map(({ kind, start, end }) => [`${kind}:${start}`, end]));
+  const { blocks, folds } = parseMarkdownAnalysis(source);
+  const ends = new Map(folds.map(({ kind, start, end }) => [`${kind}:${start}`, end]));
   const visit = (nodes) => {
     for (const node of nodes) {
       const kind = { heading: 'heading', code: 'code_block', listItem: 'list_item' }[node.type];
@@ -91,7 +105,7 @@ export function markdownFoldAnchors(source) {
   return anchors;
 }
 
-// Close a heading at the next heading of equal or higher rank.
+/** 同级或更高层级的标题会结束前一节。末节延伸至 documentEnd，终点均不包含在区间内。 */
 export function headingSections(blocks, documentEnd) {
   const sections = [];
   const open = [];
@@ -105,10 +119,12 @@ export function headingSections(blocks, documentEnd) {
   return sections;
 }
 
+/** 返回源码里可折叠的标题、代码块和嵌套列表，行号从 1 开始并包含末行。 */
 export function markdownFoldingRanges(source) {
-  return collectFoldingRanges(parser.parse(source).children, source.split('\n').length + 1);
+  return parseMarkdownAnalysis(source).folds;
 }
 
+/** 未投影文档按语法节点定位图片，忽略普通代码示例中的数据地址。 */
 export function markdownBase64Ranges(source) {
   if (!/data:image\//i.test(source)) return [];
   const ranges = [];
@@ -178,8 +194,7 @@ const foldMarker = () => ({
   children: [],
 });
 
-// React Markdown renders from source positions. Retain them outside the
-// content elements so folded blocks and custom renderers share the same map.
+/** 将源码位置附到预览内容的外层节点，供折叠、滚动同步和自定义渲染器共用。 */
 export function rehypeMarkdownSections() {
   return (tree) => {
     const blocks = tree.children.filter(
