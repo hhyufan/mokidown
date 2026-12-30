@@ -292,3 +292,35 @@ it('keeps the Git revert in the draft until apply and writes the selected Git la
     directory: '/repo', layer: 'index', expected: 'after', content: 'before',
   }));
 });
+
+it('keeps the current comparison registered during close and ignores stale completions after reuse', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const history = useHistoryStore.getState();
+  const external = { originalPath: '/old.png', modifiedPath: '/new.png', imageComparison: {} };
+  const id = history.openFileComparison(null, '', external);
+  const first = useHistoryStore.getState().diff;
+  const missing = [];
+  const stop = useHistoryStore.subscribe((state) => {
+    const tab = useEditorStore.getState().getActiveTab();
+    if (tab?.builtin === 'diff' && !state.comparisons[tab.id]) missing.push(tab.id);
+  });
+  try {
+    expect(history.openFileComparison(id, '', external)).toBe(id);
+    const latest = useHistoryStore.getState().diff;
+    history.clearDiff(first);
+    expect(useHistoryStore.getState().comparisons[id]).toBe(latest);
+    history.closeComparison(latest, mock.openFile);
+    expect(mock.openFile).not.toHaveBeenCalled();
+    expect(useEditorStore.getState().activeTabId).toBeNull();
+    expect(useHistoryStore.getState().comparisons[id]).toBeUndefined();
+    const draft = { recoveryId: 'reopen', modifiedName: 'reopen.md' };
+    const recovery = history.openFileComparison(null, 'old', draft);
+    useEditorStore.getState().closeTab(recovery);
+    history.openFileComparison(null, 'new', draft);
+    await Promise.resolve();
+    expect(useHistoryStore.getState().comparisons[recovery]?.content).toBe('new');
+    expect(missing).toEqual([]);
+  } finally {
+    stop();
+  }
+});

@@ -3,8 +3,8 @@ import useEditorStore, { RECOVERY_TAB_PREFIX } from '@store/useEditorStore';
 import { isMarkdownPath, prepareComparisonRenderer } from '@utils/editorRendererBoot';
 import { explorerPathKey } from '@utils/explorerPaths';
 
+const hotData = import.meta.hot?.data;
 let comparisonSequence = Date.now();
-const previousHistory = import.meta.hot?.data?.history;
 
 /** 判断当前对比能否使用 Markdown 预览。外部文件需左右两侧都是 Markdown，历史记录则需匹配源标签及其文档类型。 */
 export function isMarkdownComparison(tab, diff) {
@@ -44,12 +44,12 @@ export function comparisonForTab(state, tabId) {
  * `diff` 始终指向当前激活的那条。切换标签时由编辑区调用 `activateComparison`
  * 把 `diff` 换成对应记录，关闭标签时再丢弃记录。
  */
-const useHistoryStore = create((set, get) => ({
-  diff: previousHistory?.diff ?? null,
-  comparisons: previousHistory?.comparisons ?? {},
-  comparisonModes: previousHistory?.comparisonModes ?? {},
+const createHistoryState = (set, get) => ({
+  diff: null,
+  comparisons: {},
+  comparisonModes: {},
   historyWrite: null,
-  viewMode: previousHistory?.viewMode ?? 'preview',
+  viewMode: 'preview',
 
   /** 设置或清空当前对比，不创建标签。外部对比默认使用源码视图，历史记录默认使用预览视图。 */
   setDiff: (diff) => {
@@ -69,7 +69,7 @@ const useHistoryStore = create((set, get) => ({
     const requested = editor.tabs.find((tab) => tab.id === tabId);
     const previous = get().comparisons[tabId];
     // 当前激活的是对比标签时，真正要对比的是它记录的原文件标签。
-    const sourceTabId = requested?.builtin === 'diff' ? (previous?.sourceTabId ?? tabId) : tabId;
+    const sourceTabId = requested?.builtin === 'diff' ? (previous?.sourceTabId ?? null) : tabId;
     const source = editor.tabs.find((tab) => tab.id === sourceTabId);
     const recoveryId = external?.recoveryId;
     const name = external?.modifiedName || label || source?.name || 'diff';
@@ -117,6 +117,11 @@ const useHistoryStore = create((set, get) => ({
   /** 丢弃关闭的对比标签记录；当前 diff 指向被丢弃的记录时清空。 */
   discardComparisons: (tabIds) => {
     const discarded = new Set(tabIds);
+    // 上次关闭的延迟回调不能删除已经重新打开的同名恢复标签。
+    for (const tab of useEditorStore.getState().tabs) {
+      if (tab.builtin === 'diff') discarded.delete(tab.id);
+    }
+    if (!discarded.size) return;
     set((state) => {
       const comparisons = { ...state.comparisons };
       const comparisonModes = { ...state.comparisonModes };
@@ -157,27 +162,19 @@ const useHistoryStore = create((set, get) => ({
     });
   },
 
-  /** 关闭一处对比：丢弃记录并关掉它自己的标签页。 */
+  /** 先让编辑器离开标签，再释放记录。迟到的保存回执不能关掉同一位置的新对比。 */
   clearDiff: (comparison) => {
-    const current = get().diff;
-    const target = comparison ?? current;
-    const tabId = target?.tabId;
-    set((state) => {
-      const comparisons = { ...state.comparisons };
-      const comparisonModes = { ...state.comparisonModes };
-      if (tabId) {
-        delete comparisons[tabId];
-        delete comparisonModes[tabId];
-      }
-      return {
-        comparisons,
-        comparisonModes,
-        diff: state.diff === target ? null : state.diff,
-      };
-    });
-    if (!tabId) return;
-    const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
-    if (tab?.builtin === 'diff') useEditorStore.getState().closeTabs([tabId]);
+    const target = comparison ?? get().diff;
+    if (!target) return;
+    const { tabId } = target;
+    const registered = get().comparisons[tabId];
+    if (registered && registered !== target) return;
+    const editor = useEditorStore.getState();
+    if (editor.tabs.some((tab) => tab.id === tabId && tab.builtin === 'diff')) {
+      editor.closeTabs([tabId]);
+    }
+    if (registered && get().comparisons[tabId] === target) get().discardComparisons([tabId]);
+    else if (get().diff === target) set({ diff: null });
   },
 
   /**
@@ -214,13 +211,23 @@ const useHistoryStore = create((set, get) => ({
 
   /** 通知时间线刷新指定路径的历史记录，连续写入同一路径也会分别发出通知。 */
   notifyHistoryWrite: (path) => set({ historyWrite: { path } }),
-}));
+});
 
-if (import.meta.hot) {
-  import.meta.hot.dispose((data) => {
-    const { diff, comparisons, comparisonModes, viewMode } = useHistoryStore.getState();
-    data.history = { diff, comparisons, comparisonModes, viewMode };
-  });
+// 编辑器与历史互相引用，已挂载的工具栏和异步回调可能仍持有之前的 store。
+// 热更新只换操作方法，保留同一份记录、当前模式和 React 订阅。
+const useHistoryStore = hotData?.historyStore ?? create(createHistoryState);
+if (hotData?.historyStore) {
+  const actions = createHistoryState(useHistoryStore.setState, useHistoryStore.getState);
+  useHistoryStore.setState(Object.fromEntries(
+    Object.entries(actions).filter(([, value]) => typeof value === 'function'),
+  ));
+} else if (hotData?.history) {
+  useHistoryStore.setState(hotData.history);
+  delete hotData.history;
+}
+if (hotData) {
+  hotData.historyStore = useHistoryStore;
+  import.meta.hot.accept();
 }
 
 export default useHistoryStore;

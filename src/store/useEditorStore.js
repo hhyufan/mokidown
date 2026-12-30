@@ -318,8 +318,8 @@ const createEditorState = (set, get) => ({
        * @param {{ id: string, name: string, sourceTabId: string }} comparison 对比标签信息。
        */
       openComparisonTab: ({ id, name, sourceTabId }) => {
-        const { tabs, tabRenderList, activeTabId } = get();
-        flushEditorBuffer(activeTabId);
+        flushEditorBuffer(get().activeTabId);
+        const { tabs, tabRenderList } = get();
         if (tabs.some((tab) => tab.id === id)) {
           const source = tabs.find((tab) => tab.id === sourceTabId);
           const ext = name.includes('.') ? name.split('.').pop() : source?.ext || '';
@@ -772,10 +772,6 @@ const createEditorState = (set, get) => ({
         }
         const remaining = tabs.filter((tab) => !requested.has(tab.id));
         const diffTabs = closing.filter((tab) => tab.builtin === 'diff').map((tab) => tab.id);
-        if (diffTabs.length) {
-          // 等标签和激活状态更新完再释放对应比较数据，避免订阅者读到半更新的视图。
-          queueMicrotask(() => useHistoryStore.getState().discardComparisons(diffTabs));
-        }
         // 关闭最后一个网页标签时同步收起网页分屏，否则分屏用的原生网页视图会留在原地。
         const closedWebTab = closing.some((tab) => tab.builtin === 'web');
         const remainingWebTab = remaining.some((tab) => tab.builtin === 'web');
@@ -789,6 +785,8 @@ const createEditorState = (set, get) => ({
             ? { settingsSplit: false, settingsReturnTabId: null }
             : {}),
         });
+        // 先发布新的活动标签，再清理已关闭的对比，避免留下能被延迟清理误删的新记录。
+        if (diffTabs.length) useHistoryStore.getState().discardComparisons(diffTabs);
       },
 
       /**
