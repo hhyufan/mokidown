@@ -15,7 +15,6 @@ import useThemeStore from '@store/useThemeStore';
 import useEditorStore from '@store/useEditorStore';
 import useUpdateStore from '@store/useUpdateStore';
 import { preloadMonacoEditor } from '@utils/monacoRuntimeBoot';
-import { prepareReaderDragPreview } from '@/services/readerWindows';
 import '@styles/prism-theme.scss';
 
 installTauriEventCleanupGuard();
@@ -52,14 +51,11 @@ export async function mountEditor() {
     const frame = waitForVisibleAssets(background);
     announceMainWindowReady(frame);
     void frame.then(() => {
-      // 欢迎页先完成首屏绘制，空闲时再为首次打开文件预热编辑器。
+      // 桌面端让打开动作触发渲染器预载，避免欢迎页空闲时创建额外的 WebView 和分词器。
       const idle = window.requestIdleCallback ?? ((callback) => setTimeout(callback, 50));
       idle(() => {
         void useUpdateStore.getState().check({ startup: true });
-        void prepareReaderDragPreview().catch((error) =>
-          console.warn('[reader] Could not prepare drag preview:', error),
-        );
-        if (!useEditorStore.getState().activeTabId) {
+        if (!window.__TAURI_INTERNALS__ && !useEditorStore.getState().activeTabId) {
           void preloadMonacoEditor().catch(() => {});
         }
       }, { timeout: 1000 });

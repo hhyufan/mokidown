@@ -46,7 +46,7 @@ import i18n from '@/i18n';
 import { untitledFileName } from '@utils/untitledFileName';
 import { explorerPathKey, splitFileName } from '@utils/pathUtils';
 import { DEFAULT_FILE_EXTENSION } from '@utils/newFileDefaults';
-import { isMarkdownPath, loadMilkdownEditor } from '@utils/editorRendererBoot';
+import { prepareWorkspaceRenderer } from '@utils/editorRendererBoot';
 import { decodeTextBytes, MAX_TEXT_BYTES, TextFileError } from '@utils/textFilePolicy';
 import { rasterImageType, rasterImageTypes } from '@utils/imageFileTypes';
 
@@ -756,23 +756,21 @@ export function useFileManager() {
 
       // external 标签打开；首次保存再走另存为并把本地路径登记到服务端。
 
-      if (
-        useEditorStore.getState().viewMode === 'preview' &&
-        isMarkdownPath(fileName)
-      ) {
-        void loadMilkdownEditor().catch(() => {});
-      }
       try {
         // 重新选中标签时必须对照上次确认的磁盘版本，否则会漏掉后台发生的外部修改。
         const existing = !options?.newlyCreated && useEditorStore.getState().getTabByPath(filePath);
+        const ext = fileName.split('.').pop() || '';
+        // 首次打开时让渲染器与磁盘读取并行。已打开的标签直接复用当前实例和缓冲区。
+        if (!existing && !options?.activate) {
+          const tab = { name: fileName, path: filePath, ext };
+          void prepareWorkspaceRenderer(tab, useEditorStore.getState().viewMode).catch(() => {});
+        }
         const result = options?.newlyCreated
           ? { success: true, content: '' }
           : existing
             ? { ...existing, success: true }
             : await readFileContent(filePath);
         if (result.success) {
-          const ext = fileName.split('.').pop() || '';
-
           const alreadyOpen = useEditorStore.getState().getTabByPath(filePath);
           // 读盘时可能已从另一个入口打开同一文档。监听与版本核对必须沿用标签的真实路径。
           if (!options?.newlyCreated && alreadyOpen) filePath = alreadyOpen.path;

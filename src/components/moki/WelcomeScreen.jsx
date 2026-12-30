@@ -1,3 +1,4 @@
+import { preloadMonacoEditor } from '@utils/monacoRuntimeBoot';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +13,10 @@ import { GUEST_USER_SCOPE } from '@store/userScope';
 import { useFileManager } from '@hooks/useFileManager';
 import MokiSprite from './MokiSprite';
 import MokiAmbient from './MokiAmbient';
+
+function prepareNewDocument() {
+  void preloadMonacoEditor().catch(() => {});
+}
 
 /** 提供新建、打开文件和打开文件夹的入口，并列出当前访客最近使用的四个文件。 */
 export default function WelcomeScreen() {
@@ -39,6 +44,8 @@ export default function WelcomeScreen() {
           <button
             type="button"
             className="moki-action moki-action--primary"
+            onPointerEnter={prepareNewDocument}
+            onFocus={prepareNewDocument}
             onClick={() => useEditorStore.getState().createUntitledTab()}
           >
             <FileAddOutlined />
