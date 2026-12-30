@@ -17,7 +17,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { createRoot } from 'react-dom/client';
+import { importWithRetry } from '@utils/lazyWithRetry';
+import { getLangDisplay } from '@utils/codeLanguageLabel';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import MarkdownTreeBlock from './MarkdownTreeBlock';
@@ -85,6 +86,7 @@ import { history } from '@milkdown/kit/plugin/history';
 import { clipboard } from '@milkdown/kit/plugin/clipboard';
 import { codeBlockComponent, codeBlockConfig } from '@milkdown/kit/component/code-block';
 import { milkdownCodeIndent } from './milkdownCodeIndent';
+import { createSourceNodeVisitor } from './milkdownSourceNodes';
 import {
   $ctx,
   $inputRule,
@@ -139,38 +141,6 @@ import { rust } from '@codemirror/legacy-modes/mode/rust';
 import { ruby } from '@codemirror/legacy-modes/mode/ruby';
 import { yaml } from '@codemirror/legacy-modes/mode/yaml';
 import { toml } from '@codemirror/legacy-modes/mode/toml';
-import Prism from '@utils/prismGlobal';
-import 'prismjs/components/prism-markup';
-import 'prismjs/components/prism-markup-templating';
-import 'prismjs/components/prism-css';
-import 'prismjs/components/prism-clike';
-import 'prismjs/components/prism-javascript';
-import 'prismjs/components/prism-jsx';
-import 'prismjs/components/prism-typescript';
-import 'prismjs/components/prism-tsx';
-import 'prismjs/components/prism-json';
-import 'prismjs/components/prism-bash';
-import 'prismjs/components/prism-markdown';
-import 'prismjs/components/prism-yaml';
-import 'prismjs/components/prism-python';
-import 'prismjs/components/prism-sql';
-import 'prismjs/components/prism-java';
-import 'prismjs/components/prism-c';
-import 'prismjs/components/prism-cpp';
-import 'prismjs/components/prism-csharp';
-import 'prismjs/components/prism-go';
-import 'prismjs/components/prism-rust';
-import 'prismjs/components/prism-kotlin';
-import 'prismjs/components/prism-swift';
-import 'prismjs/components/prism-scss';
-import 'prismjs/components/prism-sass';
-import 'prismjs/components/prism-php';
-import 'prismjs/components/prism-ruby';
-import 'prismjs/components/prism-toml';
-import 'prismjs/components/prism-ini';
-import 'prismjs/components/prism-lua';
-import 'prismjs/components/prism-r';
-import 'prismjs/components/prism-dart';
 import '@milkdown/kit/prose/view/style/prosemirror.css';
 import '@milkdown/kit/prose/tables/style/tables.css';
 import '@milkdown/kit/prose/gapcursor/style/gapcursor.css';
@@ -208,11 +178,8 @@ import { getBuffer, setBuffer, registerEditorBufferFlusher } from '@utils/editor
 import { hasMarkdownUndoStep } from '@utils/markdownUndo';
 import { milkdownSharedHistory, replayMilkdownHistory } from './milkdownSharedHistory';
 import { isImeComposing } from '@utils/keyboard';
-import {
-  hydrateMarkdownImages,
-  parseMarkdownLineHint,
-  resolveMarkdownLinkPath,
-} from '@utils/markdownAssets';
+import { hydrateMarkdownImages, resolveMarkdownLinkPath } from '@utils/markdownAssets';
+import { openMarkdownLink } from '@/services/markdownNavigation';
 import { observeMarkdownEnhancements } from '@utils/observeMarkdownEnhancements';
 import i18n from '@/i18n';
 import MermaidRenderer from './MermaidRenderer';
@@ -249,54 +216,6 @@ import MarkdownCodeLanguageMenu from './MarkdownCodeLanguageMenu';
 import { MATH_COMPLETION_EVENT, milkdownMathCompletion } from './milkdownMathCompletion';
 import { milkdownMathMark } from './milkdownMathMark';
 import MarkdownMathCompletionMenu from './MarkdownMathCompletionMenu';
-
-/**
- * 代码语言到展示名称的映射表。
- *
- * 用于统一代码块头部标签、语言选择器与预览模式中的语言文案展示。
- */
-const LANG_DISPLAY = {
-  html: 'HTML',
-  xml: 'XML',
-  sql: 'SQL',
-  css: 'CSS',
-  cpp: 'C++',
-  js: 'JavaScript',
-  javascript: 'JavaScript',
-  ts: 'TypeScript',
-  typescript: 'TypeScript',
-  py: 'Python',
-  python: 'Python',
-  php: 'PHP',
-  md: 'Markdown',
-  yml: 'YAML',
-  yaml: 'YAML',
-  json: 'JSON',
-  rb: 'Ruby',
-  java: 'Java',
-  c: 'C',
-  go: 'Go',
-  rust: 'Rust',
-  kotlin: 'Kotlin',
-  swift: 'Swift',
-  scss: 'SCSS',
-  sass: 'Sass',
-  bash: 'Bash',
-  shell: 'Shell',
-  sh: 'Shell',
-  mermaid: 'Mermaid',
-  jsx: 'JSX',
-  tsx: 'TSX',
-  vue: 'Vue',
-  toml: 'TOML',
-  ini: 'INI',
-  lua: 'Lua',
-  r: 'R',
-  dart: 'Dart',
-  cs: 'C#',
-  csharp: 'C#',
-  'c#': 'C#',
-};
 
 const codeHighlightStyle = HighlightStyle.define([
   { tag: tags.keyword, color: 'var(--md-code-keyword)' },
@@ -371,8 +290,7 @@ const codeMirrorTheme = CodeMirrorView.theme({
   },
   '.cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground':
     {
-      // Match CodeMirror's focused selector specificity, otherwise its opaque
-      // light-theme default (#d7d4f0) overrides the shared selection colour.
+      // 与 CodeMirror 聚焦时的选择器保持相同优先级，避免浅色主题的不透明默认色覆盖选区配色。
       backgroundColor: 'var(--selection-bg)',
     },
 });
@@ -565,12 +483,6 @@ const imageSourceInlineSchema = rawSourceNodeSchema(imageSourceInlineType, { inl
 const tableSourceBlockSchema = rawSourceNodeSchema(tableSourceBlockType, { inline: false });
 
 /**
- * 允许用户在已渲染态与源码态之间切换的 ProseMirror 插件。
- *
- * 对数学公式和表格这类原子节点，Backspace/Delete 先回退到可编辑的
- * Markdown 源码表示，降低误删成本；图片则直接整张删除。
- */
-/**
  * 解析 Markdown 图片源码，提取图片属性。
  *
  * @param {string} source Markdown 图片源码。
@@ -723,10 +635,10 @@ const mathBlockInputRule = $inputRule(
 );
 
 /**
- * 数学公式、图片和表格的“渲染态/源码态”切换插件。
+ * 在 ProseMirror 中切换块级公式和表格的渲染态与源码态。
  *
- * 负责在公式被整块选中（键盘走位、大纲跳转）或删除键命中原子渲染节点时换到可编辑源码
- * 表示，并在源码恢复成合法语法后自动重新折叠为渲染节点。
+ * 键盘或大纲定位到整块公式时展开源码。Backspace/Delete 命中非空公式或表格时
+ * 先展开源码，命中图片则直接删除。选区离开后，将能解析的源码转回渲染节点。
  */
 const mathValueEditPlugin = $prose((ctx) => {
   const blockType = mathBlockSchema.type(ctx);
@@ -745,7 +657,8 @@ const mathValueEditPlugin = $prose((ctx) => {
   const isMathNode = (node) => node?.type === blockType;
   const isEditableRenderedNode = (node) => isMathNode(node) || node?.type === imageType;
   const isSourceNode = (node) =>
-    [blockSourceType, imageSourceType, tableSourceType].includes(node?.type);
+    node?.type === blockSourceType || node?.type === imageSourceType || node?.type === tableSourceType;
+  const visitSourceNodes = createSourceNodeVisitor(isSourceNode);
   const deleteOne = (source, fromEnd) => (fromEnd ? source.slice(0, -1) : source.slice(1));
 
   const removeEmptyMathBlock = (view, pos, node, fromEnd) => {
@@ -874,7 +787,7 @@ const mathValueEditPlugin = $prose((ctx) => {
 
   return new Plugin({
     appendTransaction(transactions, _oldState, newState) {
-      // Undo and redo already restore the intended node and selection.
+      // 撤销和重做已恢复原有节点及选区。
       if (
         transactions.some((tr) => {
           const root = tr.getMeta('appendedTransaction') || tr;
@@ -907,7 +820,7 @@ const mathValueEditPlugin = $prose((ctx) => {
       let tr = null;
       const replaceSource = (pos, node, replacement) => {
         tr ||= newState.tr;
-        // Earlier replacements change positions in tr.doc, while descendants visits newState.doc.
+        // 遍历基于 newState.doc，前面的替换已改变 tr.doc 中的位置。
         tr.replaceWith(
           tr.mapping.map(pos, 1),
           tr.mapping.map(pos + node.nodeSize, -1),
@@ -915,27 +828,27 @@ const mathValueEditPlugin = $prose((ctx) => {
         );
       };
 
-      newState.doc.descendants((node, pos) => {
-        const source = node.textContent || '';
+      visitSourceNodes(newState.doc, (node, pos) => {
         if (node.type === blockSourceType) {
           const { from, to } = newState.selection;
-          if (from > pos && to < pos + node.nodeSize) return false;
+          if (from > pos && to < pos + node.nodeSize) return;
+          const source = node.textContent;
           // 空的源码块折出去只剩一只空框，写回文件还平白留下 `$$\n\n$$` 这段没写完的语法。
           // 与行内空对同一条规矩（见 foldDraft）：没什么可折的就摊着，等用户回来接着写。
-          if (!source.trim()) return false;
+          if (!source.trim()) return;
           replaceSource(pos, node, blockType.create({ value: source }));
           return;
         }
 
         if (node.type === imageSourceType) {
-          const attrs = parseImageSource(source);
+          const attrs = parseImageSource(node.textContent);
           if (!attrs) return;
           replaceSource(pos, node, imageType.create(attrs));
           return;
         }
 
         if (node.type === tableSourceType) {
-          const tableNode = parseTableSource(source, newState.schema, tableTypes);
+          const tableNode = parseTableSource(node.textContent, newState.schema, tableTypes);
           if (!tableNode) return;
           replaceSource(pos, node, tableNode);
         }
@@ -1078,24 +991,7 @@ const editIconSvg = `
 </svg>`;
 
 /**
- * 将代码块语言标识转换为界面展示名称。
- *
- * @param {string} raw 原始语言标识。
- * @returns {string} 供界面显示的语言名称。
- */
-function getLangDisplay(raw) {
-  const key = (raw || '').toLowerCase();
-  return LANG_DISPLAY[key] || key.charAt(0).toUpperCase() + key.slice(1);
-}
-
-/**
- * 阻断只读预览区域里不该落入 ProseMirror 原生选区的交互。
- *
- * 这类节点往往是第三方渲染结果或不可编辑的原子块，若放任编辑器接管，
- * 很容易生成无效 selection，导致点击、双击或触摸选区异常。
- */
-/**
- * 判断事件目标是否落在代码块工具栏等交互控件上。
+ * 识别代码块工具栏等交互控件，避免只读预览区域拦截它们的点击事件。
  *
  * @param {EventTarget | null} target 事件目标。
  * @returns {boolean} 命中编辑器工具栏控件时返回 `true`。
@@ -1457,90 +1353,6 @@ function renderMilkdownMath(root) {
 }
 
 /**
- * 在只读模式下增强代码块显示效果。
- *
- * 负责补充 Prism 高亮、Mermaid 渲染、语言标签与复制交互。
- *
- * @param {Element | null} container 代码块所在容器。
- * @param {{readOnly: boolean, mermaidRoots: Map<Element, any>}} options 增强配置。
- * @returns {void}
- */
-function enhanceCodeBlocks(container, { readOnly, mermaidRoots }) {
-  if (!container || !readOnly) return;
-  const notify = useNotificationStore.getState().notify;
-  const seenMermaid = new Set();
-
-  container.querySelectorAll('pre').forEach((pre) => {
-    const code = pre.querySelector('code');
-    if (!code) return;
-
-    const rawLang = (
-      pre.dataset.language ||
-      [...code.classList].find((item) => item.startsWith('language-'))?.replace('language-', '') ||
-      ''
-    )
-      .toLowerCase()
-      .replace(/^c#$/, 'csharp');
-
-    if (rawLang) {
-      pre.classList.add(`language-${rawLang}`);
-      code.classList.add(`language-${rawLang}`);
-    }
-
-    if (rawLang === 'mermaid') {
-      let target = pre.nextElementSibling;
-      if (!target || !target.classList.contains('md-preview__milkdown-mermaid')) {
-        target = document.createElement('div');
-        target.className = 'md-preview__milkdown-mermaid';
-        pre.after(target);
-      }
-      pre.style.display = 'none';
-      let root = mermaidRoots.get(target);
-      if (!root) {
-        root = createRoot(target);
-        mermaidRoots.set(target, root);
-      }
-      root.render(<MermaidRenderer code={code.textContent || ''} />);
-      seenMermaid.add(target);
-      return;
-    }
-
-    if (pre.style.display === 'none') pre.style.display = '';
-    if (rawLang && rawLang !== 'mermaid' && !code.querySelector(':scope > .token')) {
-      try {
-        Prism.highlightElement(code);
-      } catch (_) {
-        // 语言声明格式异常或暂不支持时，不应影响整个编辑器继续工作。
-      }
-    }
-
-    if (!rawLang || pre.querySelector(':scope > .lang-tag')) return;
-    const tag = document.createElement('button');
-    tag.className = 'lang-tag';
-    tag.textContent = getLangDisplay(rawLang);
-    tag.dataset.mokiTooltip = i18n.t('editor.copyCode');
-    tag.addEventListener('click', () => {
-      navigator.clipboard
-        .writeText(code.textContent || '')
-        .then(() => {
-          notify('success', i18n.t('preview.copiedToClipboard'), '', 2500);
-        })
-        .catch(() => {
-          notify('error', i18n.t('preview.copyFailed'), '', 2500);
-        });
-    });
-    pre.appendChild(tag);
-  });
-
-  mermaidRoots.forEach((root, node) => {
-    if (seenMermaid.has(node)) return;
-    root.unmount();
-    mermaidRoots.delete(node);
-    node.remove();
-  });
-}
-
-/**
  * 核心 Milkdown 实例。
  *
  * 负责挂载编辑器、向外暴露工具栏操作能力，并把编辑中的 Markdown
@@ -1557,9 +1369,40 @@ const milkdownFirstLinePlaceholder = $prose(() => new Plugin({
 }));
 
 function getLiveMilkdownView(ctx) {
-  // Milkdown injects a placeholder before creating its ProseMirror view.
+  // Milkdown 在创建 ProseMirror 视图前会先注入占位对象。
   const view = ctx.isInjected(editorViewCtx) ? ctx.get(editorViewCtx) : undefined;
   return view?.state && !view.isDestroyed ? view : undefined;
+}
+
+/**
+ * 失焦和页面离开可能早于 selectionchange，编辑器状态里的选区此时还没更新。
+ * 将正文内的原生选区直接映射为文档坐标，保留选择方向，不派发事务或移动焦点。
+ */
+function readMilkdownSelection(view) {
+  const { doc, selection } = view.state;
+  const saved = { anchor: selection.anchor, head: selection.head };
+  if (view.isDestroyed || view.composing || !(selection instanceof TextSelection)) {
+    return saved;
+  }
+  const native = view.root.getSelection?.() ?? view.dom.ownerDocument.getSelection();
+  // 失焦后仍然选中的文字应保留；空光标则只在编辑器聚焦时可信。
+  if (
+    native?.rangeCount !== 1 ||
+    (native.isCollapsed && !view.hasFocus()) ||
+    !view.dom.contains(native.anchorNode) ||
+    !view.dom.contains(native.focusNode)
+  ) {
+    return saved;
+  }
+  try {
+    const anchor = view.posAtDOM(native.anchorNode, native.anchorOffset, 1);
+    const head = view.posAtDOM(native.focusNode, native.focusOffset, 1);
+    return anchor >= 0 && head >= 0 && anchor <= doc.content.size && head <= doc.content.size
+      ? { anchor, head } : saved;
+  } catch {
+    // 节点视图可能正在重建，无法映射时保留编辑器已提交的选区。
+    return saved;
+  }
 }
 
 function MilkdownInner(
@@ -1643,7 +1486,7 @@ function MilkdownInner(
           ),
         );
       } catch {
-        // The editor may be between teardown/build phases; the next change will sync.
+        // 编辑器在销毁与重建之间可能暂时不可用，下一次变化时再同步。
       }
     };
     window.addEventListener('mokidown:note-mark-color', recolour);
@@ -1718,7 +1561,7 @@ function MilkdownInner(
 
       setBuffer(tabId, markdown);
 
-      // A delayed dirty callback can re-light the indicator after saving.
+      // 保存后才触发的延迟回调会再次点亮未保存标记。
       markTabDirty(tabId, true);
 
       if (!charTimerRef.current) {
@@ -1781,11 +1624,14 @@ function MilkdownInner(
 
   const editorInfo = useEditor(
     (root) => {
+      let foldSerializer;
       const foldBridge =
         !isComparison &&
-        createMilkdownFoldBridge(activeTabId, content || '', (state) =>
-          editor.ctx.get(serializerCtx)(persistentMilkdownDocument(state)),
-        );
+        createMilkdownFoldBridge(activeTabId, content || '', (state) => {
+          const doc = persistentMilkdownDocument(state);
+          if (doc === publishedDocumentRef.current) return publishedMarkdownRef.current;
+          return foldSerializer(doc);
+        });
       const editor = Editor.make()
         .config((ctx) => {
           configureEditingWhitespace(ctx, { readOnly: readOnly && !isComparison });
@@ -1819,8 +1665,7 @@ function MilkdownInner(
               const id = String(++inlinePreviewId.current);
               const className = mermaid ? 'md-preview__milkdown-mermaid-inline' : 'milkdown-knowledge-tree';
               inlinePreviewSources.current.set(id, { source, mermaid });
-              // Milkdown sanitizes and clones the preview HTML. Mount into the
-              // actual placeholder after that clone reaches the editor DOM.
+              // Milkdown 会清理并复制预览 HTML，等副本进入编辑器 DOM 后再挂载到实际占位节点。
               return `<div class="${className}" data-inline-preview="${id}" contenteditable="false"></div>`;
             },
             previewToggleButton: (previewOnlyMode) =>
@@ -1841,6 +1686,8 @@ function MilkdownInner(
         .use((ctx) => async () => {
           await ctx.wait(EditorViewReady);
           const view = ctx.get(editorViewCtx);
+          // Milkdown 会先移除 serializerCtx 再销毁视图，保留序列化器以便最后一次采集折叠行号。
+          if (foldBridge) foldSerializer = ctx.get(serializerCtx);
           const selection = !readOnly && initialEditingSelection(view.state);
           if (selection) view.dispatch(view.state.tr.setSelection(selection));
           if (foldBridge) restoreMilkdownFolds(view, foldBridge.initialFolds(view.state.doc));
@@ -1969,7 +1816,7 @@ function MilkdownInner(
                   apply(tr, decorations) {
                     const layout = tr.getMeta(comparisonLayoutKey);
                     if (layout) return comparisonDecorations(tr.doc, layout);
-                    // Keep folding and alignment attached to the previous blocks while the worker catches up.
+                    // 等待工作线程返回结果时沿用原有块的折叠和对齐状态。
                     return tr.docChanged ? mapComparisonDecorations(decorations, tr) : decorations;
                   },
                 },
@@ -2000,7 +1847,7 @@ function MilkdownInner(
     if (editorInfo.loading || (!isComparison && !active) || viewportReady) return undefined;
     const root = wrapperRef.current;
     const editor = editorRef.current;
-    // Slow or unavailable lazy code views must not hide the whole document.
+    // 代码视图加载较慢或失败时，仍需及时显示正文。
     const deadline = performance.now() + 400;
     let frame = 0;
     const prepareViewport = () => {
@@ -2035,7 +1882,7 @@ function MilkdownInner(
         }
       });
     } catch {
-      // Ignore until editor view is mounted.
+      // 视图挂载后再读取文字颜色。
     }
   }, [active, editorInfo.loading]);
 
@@ -2156,10 +2003,7 @@ function MilkdownInner(
       stopView = registerDocumentViewState(
         'milkdown',
         () => activeTabId,
-        () => {
-          const { anchor, head } = view.state.selection;
-          return { anchor, head };
-        },
+        () => readMilkdownSelection(view),
       );
     });
     const saveSelection = () => {
@@ -2341,13 +2185,24 @@ function MilkdownInner(
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
 
-    const run = () =>
-      enhanceCodeBlocks(wrapper, {
-        readOnly,
-        mermaidRoots: mermaidRootsRef.current,
+    // 独立只读视图才需要 Prism。异步模块返回时可能已经切换文件或卸载。
+    let disposed = false;
+    let stop;
+    void importWithRetry(() => import('./milkdownReadOnlyCodeBlocks'))
+      .then(({ enhanceCodeBlocks }) => {
+        if (disposed) return;
+        const mermaidRoots = mermaidRootsRef.current;
+        stop = observeMarkdownEnhancements(wrapper, 'pre', () => {
+          enhanceCodeBlocks(wrapper, { mermaidRoots });
+        });
+      })
+      .catch((error) => {
+        if (!disposed) console.warn('[milkdown] Could not load read-only code blocks:', error);
       });
-
-    return observeMarkdownEnhancements(wrapper, 'pre', run);
+    return () => {
+      disposed = true;
+      stop?.();
+    };
   }, [isComparison, readOnly, renderTick]);
 
   useEffect(() => {
@@ -2415,30 +2270,7 @@ function MilkdownInner(
       event.stopPropagation();
       event.nativeEvent?.stopImmediatePropagation?.();
       event.stopImmediatePropagation?.();
-      const fileName = target.path.split(/[\\/]/).pop() || target.path;
-      const lineHint =
-        parseMarkdownLineHint(target.hash) ||
-        parseMarkdownLineHint(
-          [
-            anchor.textContent || '',
-            anchor.getAttribute('aria-label') || '',
-            anchor.querySelector('img')?.getAttribute('alt') || '',
-            anchor.querySelector('img')?.dataset.mokiTooltip || '',
-          ]
-            .filter(Boolean)
-            .join(' '),
-        );
-
-      void openFileFromPath(target.path, fileName).then(() => {
-        if (!lineHint?.line) return;
-        window.setTimeout(() => {
-          window.dispatchEvent(
-            new CustomEvent('editor:jump-to-line', {
-              detail: { line: lineHint.line },
-            }),
-          );
-        }, 150);
-      });
+      void openMarkdownLink(target, anchor, openFileFromPath);
     };
 
     wrapper.addEventListener('click', handleLinkClick, true);
@@ -2823,7 +2655,7 @@ const MilkdownMarkdownEditor = forwardRef(function MilkdownMarkdownEditor(
         },
     ),
   );
-  // External replacements reset the editor. Ordinary typing and saves keep its undo history.
+  // 外部替换正文时重建编辑器，普通输入和保存保留原实例及撤销历史。
   const fallback = useMemo(() => {
     const tab = useEditorStore.getState().tabs.find((t) => t.id === documentVersion.id);
     return getBuffer(documentVersion.id, tab?.content || '');

@@ -211,7 +211,7 @@ export async function resolvePastedImage(file, index = 0, source = '') {
   } else if (src && !src.startsWith('data:')) {
     name = src.split(/[\\/]/).pop() || fallback;
   }
-  return { src, name: name.replace(/([\\\[\]])/g, '\\$1') };
+  return { src, name: name.replace(/([\\[\]])/g, '\\$1') };
 }
 
 async function insertPastedImages(view, ctx, files, sources) {
@@ -233,9 +233,10 @@ async function insertPastedImages(view, ctx, files, sources) {
       view.state.selection.eq(state.selection)) insertMarkdown(view, ctx, markdown.join('\n\n'));
 }
 
-// Source copied from a code editor often includes highlighted HTML. Prefer
-// Markdown in that case; rendered rich text (chat/markdown previews) is parsed
-// from HTML so headings, tables and code blocks keep their structure.
+/**
+ * 按剪贴板内容选择图片、表格、Markdown 或富文本粘贴路径。
+ * 源码编辑器常附带高亮 HTML，优先解析 Markdown；网页富文本则通过 HTML 保留标题、表格和代码块。
+ */
 export const createMarkdownPastePlugin = (ctx) =>
   new Plugin({
     props: {
@@ -265,7 +266,7 @@ export const createMarkdownPastePlugin = (ctx) =>
         try {
           mode = JSON.parse(data.getData('vscode-editor-data') || '{}').mode;
         } catch {
-          /* Optional source metadata. */
+          // 来源信息可选，解析失败时继续根据内容判断。
         }
         // 非 Markdown 来源（如 VS Code 的 plaintext）也可能复制出 **...** 文本，
         // 只要文本本身带 Markdown 结构就继续解析，不能直接放弃。

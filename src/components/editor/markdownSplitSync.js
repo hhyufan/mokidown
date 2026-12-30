@@ -1,31 +1,53 @@
-import { setDocumentViewState } from '@utils/documentViewState';
+import { getDocumentViewState, setDocumentViewState } from '@utils/documentViewState';
 
 const foldingId = 'editor.contrib.folding';
 
-export function restoreMonacoViewState(editor, state) {
+/** 复用模型时只从最新快照更新折叠行号，保留源码视图自己的光标、滚动及其他状态。 */
+export function restoreMonacoViewState(editor, state, documentId) {
+  const latest = documentId && getDocumentViewState(documentId, 'monaco');
+  state ??= latest;
   if (!state) return;
-  if (state.cursorState && state.viewState) editor.restoreViewState(state);
-  else editor.getContribution(foldingId)?.restoreViewState(state.contributionsState?.[foldingId]);
+  const folds = state.contributionsState?.[foldingId];
+  const regions = latest?.contributionsState?.[foldingId]?.collapsedRegions;
+  const updated = regions && regions !== folds?.collapsedRegions;
+  const folding = updated ? { ...folds, collapsedRegions: regions } : folds;
+  if (state.cursorState && state.viewState) {
+    editor.restoreViewState(updated ? {
+      ...state, contributionsState: { ...state.contributionsState, [foldingId]: folding },
+    } : state);
+  } else editor.getContribution(foldingId)?.restoreViewState(folding);
 }
 
+/** 并行准备折叠模型与语言分词器，渲染前完成首屏着色。等待期间切换了文档就放弃本次刷新。 */
 export async function prepareMonacoViewport(editor) {
   const model = editor?.getModel();
   if (!model) return;
   const folding = editor.getContribution(foldingId);
   const scheduler = folding?.updateScheduler;
-  // Run the already queued initial fold scan without waiting for the typing debounce.
+  // 提前执行已排队的首次折叠扫描，无需等待键入防抖间隔。
   if (scheduler?.task && scheduler.isTriggered()) scheduler.trigger(scheduler.task, 0);
-  await Promise.all([
+  // 非首选语言的语法可能仍在按需加载。任一辅助功能失败，仍等待另一项完成并交接首帧。
+  const [ranges, tokens] = await Promise.allSettled([
     folding?.getFoldingModel(),
     import('monaco-editor/esm/vs/editor/common/languages.js')
       .then(({ TokenizationRegistry }) => TokenizationRegistry.getOrCreate(model.getLanguageId())),
   ]);
-  if (editor.getModel() !== model) return;
-  const lastLine = editor.getVisibleRanges().at(-1)?.endLineNumber;
-  if (lastLine) model.tokenization.forceTokenization(lastLine);
+  if (editor.getModel() !== model || model.isDisposed()) return;
+  if (ranges.status === 'rejected') console.warn('[startup] Monaco folding unavailable:', ranges.reason);
+  if (tokens.status === 'rejected') console.warn('[startup] Monaco tokenizer unavailable:', tokens.reason);
+  const visible = editor.getVisibleRanges();
+  const lastLine = visible.at(-1)?.endLineNumber;
+  if (lastLine && tokens.status === 'fulfilled' && tokens.value) {
+    // forceTokenization 会从首个未分词的行算起。只同步补齐两屏以内的缺口，折叠行不计入预算。
+    // 恢复到更远的位置时，Monaco 已对可见行做了局部分词，后台会继续补齐跨行上下文。
+    const lines = visible.reduce((sum, range) => sum + range.endLineNumber - range.startLineNumber + 1, 0);
+    const first = lastLine - 2 * lines + 1;
+    if (first <= 1 || model.tokenization.isCheapToTokenize(first)) model.tokenization.forceTokenization(lastLine);
+  }
   editor.render(true);
 }
 
+/** 同步折叠按钮的悬停、动画和文档视图状态。切换模型时重新绑定，返回函数可解除监听。 */
 export function bindMonacoFoldControls(editor, getDocumentId) {
   const animated = editor.createDecorationsCollection();
   const hovered = editor.createDecorationsCollection();
@@ -83,6 +105,7 @@ export function bindMonacoFoldControls(editor, getDocumentId) {
   };
 }
 
+/** 将源码中已折叠的行范围按起始行同步给预览，范围未变时复用上次结果。返回取消订阅的函数。 */
 export function bindMarkdownFolding(editor, setRanges) {
   let disposed = false;
   const update = () => {
@@ -104,6 +127,7 @@ export function bindMarkdownFolding(editor, setRanges) {
   };
 }
 
+/** 请求切换指定起始行的折叠状态。返回 true 表示已发起请求，模型变更或未命中折叠起点时跳过。 */
 export function toggleMonacoSection(editor, line) {
   const model = editor?.getModel();
   const pending = editor?.getContribution(foldingId)?.getFoldingModel();
@@ -130,6 +154,10 @@ function interpolate(anchors, value, from) {
   return a[to] + Math.max(0, Math.min(1, fraction)) * (b[to] - a[to]);
 }
 
+/**
+ * 以预览块对应的源码行建立锚点，在相邻锚点间插值，实现分栏双向滚动。
+ * 内容、折叠或布局变化时重新测量。返回函数可清除监听、计时器和待执行的同步帧。
+ */
 export function bindMarkdownScroll(editor, preview) {
   let frame = 0;
   let resizeTimer = null;
@@ -184,14 +212,15 @@ export function bindMarkdownScroll(editor, preview) {
   const invalidate = () => { anchors = undefined; schedule(); };
   const invalidateGeometry = () => {
     const nextSize = readPaneSize();
-    // Reflow can move the preview's scroll anchor. Keep that movement from
-    // changing the source scroll position when the resize settles.
-    if (paneSize !== nextSize) direction = 0;
+    // 初次观察或正文块重排也会触发通知。两栏尺寸不变时只更新锚点，避免吞掉紧随其后的预览滚动。
+    if (paneSize === nextSize) return invalidate();
+    // 重新排版可能移动预览滚动锚点，分栏尺寸变化后仍以源码栏的位置为准。
+    direction = 0;
     paneSize = nextSize;
     anchors = undefined;
     if (frame) { cancelAnimationFrame(frame); frame = 0; }
     clearTimeout(resizeTimer);
-    // Measuring all Markdown blocks on every drag frame competes with painting the panes.
+    // 拖动分隔条结束后再测量，避免每帧遍历全部 Markdown 块。
     resizeTimer = setTimeout(() => { resizeTimer = null; schedule(); }, 80);
   };
   const handlePreview = () => {
@@ -200,8 +229,7 @@ export function bindMarkdownScroll(editor, preview) {
     direction = 1;
     schedule();
   };
-  // A wheel event can precede both the scroll event and the resize callback.
-  // Do not let a queued Monaco frame overwrite the user's new position.
+  // 滚轮事件可能先于滚动和尺寸回调。先切换同步方向，避免排队的源码帧覆盖用户滚动。
   const followPreview = () => {
     expectedPreview = undefined;
     direction = 1;

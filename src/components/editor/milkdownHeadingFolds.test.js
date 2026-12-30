@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { history, redo, undo, undoDepth } from '@milkdown/kit/prose/history';
 import { Schema } from '@milkdown/kit/prose/model';
 import { EditorState } from '@milkdown/kit/prose/state';
 import { EditorView } from '@milkdown/kit/prose/view';
-import { createMilkdownHeadingFoldsPlugin } from './milkdownHeadingFolds';
+import { createMilkdownHeadingFoldsPlugin, restoreMilkdownFolds } from './milkdownHeadingFolds';
 import { createMilkdownFoldBridge } from './milkdownFoldBridge';
-import { getDocumentViewState, restoreDocumentViewStates, setDocumentViewState } from '@utils/documentViewState';
-import { bindMonacoFoldControls } from './markdownSplitSync';
+import {
+  captureDocumentViewState, getDocumentViewState, renameDocumentViewState,
+  restoreDocumentViewStates, setDocumentViewState, snapshotDocumentViewStates,
+} from '@utils/documentViewState';
+import { bindMonacoFoldControls, restoreMonacoViewState } from './markdownSplitSync';
 
 const config = vi.hoisted(() => ({ state: { markdownFolding: true }, listeners: new Set() }));
 vi.mock('@store/useConfigStore', () => ({ default: {
@@ -29,7 +33,7 @@ const schema = new Schema({ nodes: {
 } });
 const p = (text = 'body') => schema.nodes.paragraph.create(null, schema.text(text));
 const views = [];
-function fixture(kind = 'heading', options) {
+function fixture(kind = 'heading', options, plugins = []) {
   const block = kind === 'heading' ? schema.nodes.heading.create(null, schema.text('Heading'))
     : kind === 'code' ? schema.nodes.code_block.create(null, schema.text('code'))
       : kind === 'leaf' ? schema.nodes.bullet_list.create(null, schema.nodes.list_item.create(null, p('leaf')))
@@ -40,7 +44,7 @@ function fixture(kind = 'heading', options) {
   const mount = document.createElement('div');
   document.body.append(mount);
   const view = new EditorView(mount, {
-    state: EditorState.create({ doc, plugins: [createMilkdownHeadingFoldsPlugin(options)] }),
+    state: EditorState.create({ doc, plugins: [...plugins, createMilkdownHeadingFoldsPlugin(options)] }),
   });
   views.push(view);
   return { view, button: view.dom.querySelector('.md-preview__fold') };
@@ -150,6 +154,112 @@ it('exports a Milkdown-created fold for Monaco to restore without affecting othe
   expect(getDocumentViewState('doc', 'monaco').contributionsState['editor.contrib.folding'].collapsedRegions)
     .toEqual([{ startLineNumber: 1, endLineNumber: 3, isCollapsed: true }]);
   expect(getDocumentViewState('other', 'monaco')).toBeUndefined();
+});
+
+const foldingId = 'editor.contrib.folding';
+const collapsed = (start) => ({ startLineNumber: start, endLineNumber: start + 2, isCollapsed: true });
+
+function editBeforeFold() {
+  const code = '~~~js\ncode\n~~~';
+  const serialize = vi.fn(({ doc }) => doc.children.map((node) =>
+    node.type.name === 'code_block' ? code : node.textContent,
+  ).join('\n\n'));
+  const { view, button } = fixture('code', createMilkdownFoldBridge('doc', code + '\n\nbody', serialize), [history()]);
+  button.click();
+  view.dispatch(view.state.tr.insert(0, p('prefix')));
+  for (const char of 'abc') view.dispatch(view.state.tr.insertText(char, 1));
+  return { view, serialize };
+}
+
+it('连续编辑不逐键重算折叠行号，模式切换和会话快照采集最新结果', () => {
+  const { view, serialize } = editBeforeFold();
+  expect(serialize).not.toHaveBeenCalled();
+  const saved = captureDocumentViewState('doc', 'monaco');
+  expect(saved.contributionsState[foldingId].collapsedRegions).toEqual([collapsed(3)]);
+  expect(serialize).toHaveBeenCalledTimes(1);
+  snapshotDocumentViewStates(['doc']);
+  expect(serialize).toHaveBeenCalledTimes(1);
+  view.dispatch(view.state.tr.insert(0, p('more')));
+  const snapshot = snapshotDocumentViewStates(['doc']);
+  expect(snapshot.doc.monaco.contributionsState[foldingId].collapsedRegions).toEqual([collapsed(5)]);
+  expect(serialize).toHaveBeenCalledTimes(2);
+});
+
+it('编辑后立即展开会清掉平移前的旧折叠，不再解析正文', () => {
+  const { view, serialize } = editBeforeFold();
+  view.dom.querySelector('.md-preview__fold').click();
+  expect(getDocumentViewState('doc', 'monaco').contributionsState[foldingId].collapsedRegions).toEqual([]);
+  expect(serialize).not.toHaveBeenCalled();
+});
+
+it('尚未导入折叠的桥接也可以直接写回当前文档', () => {
+  const { view } = fixture();
+  const bridge = createMilkdownFoldBridge('doc', '', () => '# Heading\n\nbody');
+  bridge.onFoldsChanged(view.state, new Set([0]), new Set());
+  expect(getDocumentViewState('doc', 'monaco').contributionsState[foldingId].collapsedRegions)
+    .toEqual([collapsed(1)]);
+});
+
+it('采集前撤销到初始文档会复用原文，重做只写回最后一次位置', () => {
+  const { view, serialize } = editBeforeFold();
+  const depth = undoDepth(view.state);
+  expect(depth).toBeGreaterThan(0);
+  for (let i = 0; i < depth; i++) expect(undo(view.state, view.dispatch)).toBe(true);
+  const original = captureDocumentViewState('doc', 'monaco');
+  expect(original.contributionsState[foldingId].collapsedRegions).toEqual([collapsed(1)]);
+  expect(serialize).not.toHaveBeenCalled();
+  for (let i = 0; i < depth; i++) expect(redo(view.state, view.dispatch)).toBe(true);
+  const edited = captureDocumentViewState('doc', 'monaco');
+  expect(edited.contributionsState[foldingId].collapsedRegions).toEqual([collapsed(3)]);
+  expect(serialize).toHaveBeenCalledTimes(1);
+});
+
+it.each(['删除折叠块', '整篇替换', '恢复展开'])('编辑后%s不会在稍后采集时写回过期折叠', (action) => {
+  const { view, serialize } = editBeforeFold();
+  const { tr, doc } = view.state;
+  const start = doc.firstChild.nodeSize;
+  if (action === '删除折叠块') view.dispatch(tr.delete(start, start + doc.child(1).nodeSize));
+  else if (action === '整篇替换') view.dispatch(tr.replaceWith(0, doc.content.size, p('other')));
+  else restoreMilkdownFolds(view, new Set());
+  const saved = captureDocumentViewState('doc', 'monaco');
+  expect(saved.contributionsState[foldingId].collapsedRegions).toEqual([]);
+  expect(serialize).not.toHaveBeenCalled();
+});
+
+it('会话恢复带入的新折叠不会被旧视图的待采集状态覆盖', () => {
+  const { view, serialize } = editBeforeFold();
+  const restored = { contributionsState: { [foldingId]: { collapsedRegions: [collapsed(9)] } } };
+  restoreDocumentViewStates({ doc: { monaco: restored } });
+  view.destroy();
+  expect(getDocumentViewState('doc', 'monaco')).toEqual(restored);
+  expect(serialize).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('销毁视图前同步最后的折叠，改名后不写回旧文档（改名 %s）', (rename) => {
+  const { view, serialize } = editBeforeFold();
+  if (rename) renameDocumentViewState('doc', 'renamed');
+  view.destroy();
+  const saved = getDocumentViewState(rename ? 'renamed' : 'doc', 'monaco');
+  expect(saved.contributionsState[foldingId].collapsedRegions).toEqual([collapsed(3)]);
+  if (rename) expect(getDocumentViewState('doc', 'monaco')).toBeUndefined();
+  expect(serialize).toHaveBeenCalledTimes(1);
+});
+
+it('切回已有 Monaco 模型只合并新的折叠区间，保留光标、滚动和其他贡献状态', () => {
+  editBeforeFold();
+  const editor = { restoreViewState: vi.fn() };
+  const cached = {
+    cursorState: [{ position: { lineNumber: 1, column: 2 } }],
+    viewState: { scrollTop: 42 },
+    contributionsState: { other: { keep: true }, [foldingId]: { provider: 'syntax', collapsedRegions: [collapsed(1)] } },
+  };
+  captureDocumentViewState('doc', 'monaco');
+  restoreMonacoViewState(editor, cached, 'doc');
+  expect(editor.restoreViewState).toHaveBeenCalledWith({
+    ...cached,
+    contributionsState: { other: { keep: true }, [foldingId]: { provider: 'syntax', collapsedRegions: [collapsed(3)] } },
+  });
+  expect(cached.contributionsState[foldingId].collapsedRegions).toEqual([collapsed(1)]);
 });
 
 it.each(['heading', 'item', 'code'])('retains collapsed %s on disabling, then rotates before hiding', (kind) => {

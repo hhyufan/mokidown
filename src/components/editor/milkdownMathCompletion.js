@@ -118,6 +118,8 @@ export const milkdownMathCompletion = $prose(() => new Plugin({
           };
           detail = {
             query: hit.query,
+            // React 可能仍在显示上一次输入的列表。键盘事件只归当前控制序列处理。
+            isCurrent: () => Boolean(current()),
             // x 是控制序列片段的起点，列表就跟在它下面；y 是光标所在行的下沿。
             getAnchor: () => {
               const now = current();

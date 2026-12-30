@@ -229,13 +229,20 @@ test('the inline bubble is centred on the formula it previews', async ({ page })
     // 气泡贴着公式所在那一行：旧写法挂在段落起点，这里会空出一整行的高度。
     expect(slot.y - box.y - box.height).toBeGreaterThanOrEqual(0);
     expect(slot.y - box.y - box.height).toBeLessThan(20);
-    // 尾巴由 ::after 画出，正对着下方的公式；描边走真实边框，几何不变。
-    expect(await bubble.evaluate((node) => getComputedStyle(node, '::after').content)).not.toBe(
-      'none',
-    );
-    expect(await bubble.evaluate((node) => getComputedStyle(node).borderTopColor)).toBe(
-      'rgb(229, 229, 231)',
-    );
+    // 公式与普通提示共用箭头，填充和描边分层绘制，箭头要贴住气泡下边缘。
+    const arrow = bubble.locator('.moki-math-preview__arrow');
+    await expect(arrow).toBeVisible();
+    const tip = await arrow.boundingBox();
+    expect(Math.abs(tip.x + tip.width / 2 - (box.x + box.width / 2))).toBeLessThan(1);
+    expect(Math.abs(tip.y - (box.y + box.height))).toBeLessThan(3);
+    const edge = await arrow.evaluate((node) => ({
+      stroke: getComputedStyle(node, '::after').backgroundColor,
+      border: getComputedStyle(node.parentElement).borderBottomColor,
+      fill: getComputedStyle(node, '::before').backgroundColor,
+    }));
+    expect(edge.stroke).toBe(edge.border);
+    expect(edge.stroke).not.toBe('rgba(0, 0, 0, 0)');
+    expect(edge.fill).not.toBe(edge.stroke);
   };
   // 草稿：`$$` 还没闭合，气泡挂在 widget 自带的零宽锚点上，锚点摆在正文正中。
   const typing = await openEditor(page, '字'.repeat(120));
@@ -259,6 +266,20 @@ test('double-clicking into the source keeps the bubble on its own formula', asyn
   expect(bubble.y + bubble.height).toBeLessThan(formula.y);
 });
 
+test('刚聚焦时 Ctrl+End 和 Ctrl+Home 在选区事件到达前同步正文位置', async ({ page }) => {
+  const editor = await openEditor(page, '上面一行\n\n下面一行');
+  const positions = await editor.evaluate((root) => {
+    window.trial.selectTextblock(0, 'end');
+    // 两段等长，跨段后 DOM 内偏移相同。与聚焦在同一轮内派发，不等待异步 selectionchange。
+    return ['End', 'Home'].map((key) => {
+      root.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }));
+      const native = document.getSelection();
+      return [window.trial.state().selection.head, native.focusNode.textContent, native.focusOffset];
+    });
+  });
+  expect(positions).toEqual([[11, '下面一行', 4], [1, '上面一行', 0]]);
+});
+
 test('the inline bubble moves out of the way when it does not fit', async ({ page }) => {
   // 第一行写公式：上方就是编辑区上沿，气泡应当翻到正文下方，尾巴跟着翻到气泡上沿。
   const editor = await openEditor(page);
@@ -270,11 +291,9 @@ test('the inline bubble moves out of the way when it does not fit', async ({ pag
   const flipped = await bubble.boundingBox();
   const slot = await editor.locator('.moki-math-draft').boundingBox();
   expect(flipped.y).toBeGreaterThanOrEqual(slot.y + slot.height);
-  const tail = await bubble.evaluate((node) => {
-    const style = getComputedStyle(node, '::after');
-    return { top: style.borderTopWidth, bottom: style.borderBottomWidth, y: style.top };
-  });
-  expect(tail).toEqual({ top: '1px', bottom: '0px', y: '-6px' });
+  const tail = await bubble.locator('.moki-math-preview__arrow').boundingBox();
+  expect(tail.y).toBeLessThan(flipped.y);
+  expect(Math.abs(tail.y + tail.height - flipped.y)).toBeLessThan(3);
   // 有地方待着就不翻：公式所在行上方还有整段正文，气泡保持浮在正文之上。
   const room = await openEditor(page, '上面一行\n\n下面一行');
   await room.click();
@@ -308,12 +327,9 @@ test('the inline bubble moves out of the way when it does not fit', async ({ pag
   const wide = await edge.locator('.moki-math-draft').boundingBox();
   expect(shifted.x + shifted.width).toBeLessThanOrEqual(pane.x + pane.width + 0.5);
   expect(shifted.x).toBeGreaterThan(pane.x);
-  const shiftedTail = await edgeBubble.evaluate((node) => {
-    const { x } = node.getBoundingClientRect();
-    const style = getComputedStyle(node);
-    const scale = parseFloat(style.getPropertyValue('--moki-preview-scale'));
-    const inset = parseFloat(getComputedStyle(node, '::after').left);
-    return { x: x + (inset + node.clientLeft) * scale, padding: 10 * scale };
+  const shiftedTail = await edgeBubble.locator('.moki-math-preview__arrow').evaluate((node) => {
+    const { x, width } = node.getBoundingClientRect();
+    return { x: x + width / 2, padding: width / 2 + node.parentElement.clientLeft };
   });
   const target = Math.min(shifted.x + shifted.width - shiftedTail.padding,
     Math.max(shifted.x + shiftedTail.padding, wide.x + wide.width / 2));
@@ -744,15 +760,26 @@ const pressTo = async (page, key, head) => {
   await expect.poll(() => page.evaluate(() => window.trial.state().selection.head)).toBe(head);
 };
 
-// 进编辑态只认两下手势：双击（上面两条）和贴在公式边上的退格/删除（下面两条）。
-// 光标怎么走到边界上用真实手势：点在公式一侧的白话文字里，Home/End 对齐行首行尾（7 与 16），
-// 再走三格——夹具里公式两头正好各是三个字符（`正文 ` 与 ` 结尾`），落点即 10 与 13。
+// 点在“正|文”或“结|尾”之间。按固定像素偏移可能直接点到行首或行尾，漏测 Home / End。
+// 等原生点击落成可见的折叠光标，再对齐行首或行尾（7、16），走三格到公式边界（10、13）。
 const walkToMathEdge = async (page, editor, side) => {
-  const box = await editor.locator('[data-moki-math-mark]').boundingBox();
-  await page.mouse.click(side === 'right' ? box.x + box.width + 30 : box.x - 30, box.y + box.height / 2);
-  await pressTo(page, side === 'right' ? 'End' : 'Home', side === 'right' ? 16 : 7);
+  const right = side === 'right';
+  const { x, y, color } = await editor.locator('[data-moki-math-mark]').evaluate((math, right) => {
+    const text = right ? math.nextSibling : math.previousSibling;
+    const range = document.createRange();
+    range.setStart(text, right ? text.length - 1 : 1);
+    range.collapse(true);
+    const { left, top, height } = range.getBoundingClientRect();
+    return { x: left, y: top + height / 2, color: getComputedStyle(math.closest('p')).color };
+  }, right);
+  await page.mouse.click(x, y);
+  await expect(editor).toHaveCSS('caret-color', color);
+  const start = right ? 15 : 8;
+  await expect.poll(() => page.evaluate(() => window.trial.state().selection))
+    .toMatchObject({ anchor: start, head: start });
+  await pressTo(page, right ? 'End' : 'Home', right ? 16 : 7);
   for (let step = 1; step <= 3; step++) {
-    await pressTo(page, side === 'right' ? 'ArrowLeft' : 'ArrowRight', side === 'right' ? 16 - step : 7 + step);
+    await pressTo(page, right ? 'ArrowLeft' : 'ArrowRight', right ? 16 - step : 7 + step);
   }
 };
 
@@ -847,14 +874,18 @@ test('a formula clicked open shows its source with the bubble, and keeps editing
   await expect.poll(() => visibleMarkers(editor)).toEqual(['$', '$']);
   // 气泡跟着源码走：点开那一下就摆着，方向键在源码里挪位也甩不掉。
   await expect(bubbles).toHaveCount(1);
-  // 点正文正中落成的光标在 `x` 之后（11），方向键只在源码里挪位。
-  await pressTo(page, 'ArrowLeft', 10);
+  // 渲染后的公式中点随字体可能对应 x 或 ^ 之后。方向键必须精确移动一个字符。
+  const head = await page.evaluate(() => window.trial.state().selection.head);
+  expect([11, 12]).toContain(head);
+  await pressTo(page, 'ArrowLeft', head - 1);
   await expect(bubbles).toHaveCount(1);
-  await pressTo(page, 'ArrowRight', 11);
+  await pressTo(page, 'ArrowRight', head);
   await expect(bubbles).toHaveCount(1);
   // 接着打字只改这一段的源码：贴在边界那一笔照样落进正文里。
   await page.keyboard.type('Q');
-  expect(await page.evaluate(() => window.trial.markdown())).toContain('正文 $xQ^2$ 结尾');
+  expect(await page.evaluate(() => window.trial.markdown())).toContain(
+    head === 11 ? '正文 $xQ^2$ 结尾' : '正文 $x^Q2$ 结尾',
+  );
   await expect(bubbles).toHaveCount(1);
   // 退格删掉的还是刚打进去的那个字符，公式本身不动。
   await page.keyboard.press('Backspace');
@@ -953,6 +984,9 @@ test('Enter inside an inline formula lifts it onto its own line as a block formu
 }) => {
   const editor = await openEditor(page, '正文 $a + b$ 结尾');
   await editFormula(page, editor);
+  const offset = await page.evaluate(() => window.trial.state().selection.head - 4);
+  expect(offset).toBeGreaterThan(0);
+  expect(offset).toBeLessThan('a + b'.length);
   await page.keyboard.press('Enter');
   expect(await docBlocks(page)).toEqual([
     { type: 'paragraph', text: '正文 ' },
@@ -962,11 +996,11 @@ test('Enter inside an inline formula lifts it onto its own line as a block formu
   expect(await page.evaluate(() => window.trial.markdown())).toBe(
     '正文 \n\n$$\na + b\n$$\n\n 结尾\n',
   );
-  // 块级源码态一到位，预览就排在源码块上方；光标还停在按 Enter 前那个字符后面（`a` 之后）。
+  // 提升为块公式后，光标应保持在按 Enter 前同一个源码偏移，不依赖平台字体宽度。
   await expect(editor.locator('.moki-math-preview--block')).toHaveCount(1);
   await page.keyboard.type('\\gamma ');
   expect(await page.evaluate(() => window.trial.markdown())).toBe(
-    '正文 \n\n$$\na\\gamma  + b\n$$\n\n 结尾\n',
+    '正文 \n\n$$\n' + 'a + b'.slice(0, offset) + '\\gamma ' + 'a + b'.slice(offset) + '\n$$\n\n 结尾\n',
   );
 });
 
@@ -1245,6 +1279,27 @@ test('revealing an existing formula keeps typing inside its body', async ({ page
   expect(await page.evaluate(() => window.trial.state().parent)).toBe('paragraph');
 });
 
+for (const [key, expected] of [['Home', 'Ztail'], ['ArrowLeft', 'taiZl']]) {
+  test(`聚焦恢复不能撤回刚按下的 ${key}`, async ({ page }) => {
+    const editor = await openEditor(page, 'tail');
+    // 浏览器移动光标以后，文档上的 selectionchange 监听器可能还没把落点交给编辑器。
+    // 在窗口捕获阶段模拟此时的聚焦恢复，避免靠定时器或机器负载碰运气。
+    await page.evaluate(() => {
+      window.addEventListener('keydown', () => {
+        window.addEventListener('selectionchange', () => {
+          window.trial.refocus();
+          window.focusRestored = true;
+        }, { capture: true, once: true });
+      }, { capture: true, once: true });
+    });
+    await editor.locator('p').click();
+    await page.keyboard.press(key);
+    await page.waitForFunction(() => window.focusRestored);
+    await page.keyboard.type('Z');
+    await expect(editor.locator('p')).toHaveText(expected);
+  });
+}
+
 test('an abandoned $$ stays visible source instead of an empty formula', async ({ page }) => {
   const editor = await openEditor(page, 'tail');
   await page.locator('p').first().click();
@@ -1462,7 +1517,9 @@ test('moving across syntax boundaries does not dirty the file and read-only prev
   ).toEqual(rendered);
   await page.evaluate(() => window.trial.selectTextblock(1));
   await expect(editor.locator('p .moki-markdown-marker:visible')).toHaveCount(2);
-  await page.mouse.click(1, 1);
+  // 编辑器的留白也会转交焦点，显式移出编辑器，避免再次选中首行标题。
+  await editor.blur();
+  await expect(editor).not.toBeFocused();
   await expect(editor.locator('.moki-markdown-marker:visible')).toHaveCount(0);
   expect(await page.evaluate(() => window.trial.markdown())).toBe(original);
   expect(await page.evaluate(() => window.trial.dirty())).toBe(false);
@@ -1711,6 +1768,8 @@ test('clicking the closing backtick, code padding, or following prose keeps the 
   expect(await page.evaluate(() => window.trial.markdown().trimEnd())).toBe('`321321`A3333');
 
   await editor.locator('code').click();
+  // 松开鼠标后才展开反引号，后面的正文会随之右移。等两枚标记出现再测量落点。
+  await expect.poll(() => visibleMarkers(editor)).toEqual(['`', '`']);
   const point = await editor.locator('p').evaluate((paragraph) => {
     const text = paragraph.lastChild;
     const range = document.createRange();

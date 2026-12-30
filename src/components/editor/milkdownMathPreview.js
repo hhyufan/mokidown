@@ -1,25 +1,8 @@
 /**
- * 公式的实时预览。
- *
- * 块级公式在源码态把预览排在源码块上方。行内公式是一段挂着 `math` mark 的 LaTeX
- * 正文：没在编辑时用 KaTeX 覆盖层压住正文，编辑时正文露出来、预览浮到正文上方。
- * 逐字符输入必然经过许多临时不成立的中间态（`\` → `\a` → `\alpha`），所以气泡沿用
- * 上一次成功的样子，避免预览在输入过程中跳成报错文案。
- * 末尾那个宏还没打完时也不喂 KaTeX：`\in`、`\inf` 恰好是它认得的前缀，
- * 真会排出「属于」和 `inf`，看着就像补全挑错了符号。
- *
- * 行内公式只要展开源码就预览：单击、双击与贴边退格揭开的都是同一种状态，气泡跟着源码走。
- * 什么时候算「在编辑这条公式」由 milkdownMathMark 的 isMathEditing 一处说了算——严格在内、
- * 被鼠标点开过、或正踩在画出来的那枚 `$` 上。贴着边界路过不算，实时语法读的是同一个条件，
- * 两边一起翻态才不会出现「正文还压在覆盖层底下、两头却摆着 `$`」。
- * 光标贴在公式边界上时，inclusive:false 把下一笔字送到正文外面：左右两边打字都写正文，
- * 不续写公式。要往式子里写就双击掀源码，或走一格进正文再打字。
- *
- * 从零写一条公式走的是草稿：连打两个 `$` 由实时语法补成一对，光标停在中间，那两枚定界符
- * 按编辑态同款摆成淡色（本插件的活儿），光标一走就把定界符删掉、正文挂上 mark 折成公式。
- * 在行内公式里按 Enter 是把它抬成块级式子，式子还是那一行：块级源码态能多行，行内 mark 不能
- * 跨段落。抬到列表里时公式留在项内部（列表保持完整），抬到表格里时排在整张表之后，只有标题
- * 这种抬走就没了的地方改成把光标送出公式，绝不从中间劈开它。
+ * 块级公式在源码上方预览。行内公式平时用 KaTeX 覆盖 LaTeX，编辑时显示源码和预览气泡。
+ * 气泡沿用最后一次成功的结果，避免未写完的宏触发错误或提前显示较短的宏（如输入 \infty 时途经 \in）。
+ * 实时语法和预览共用 isMathEditing 判断何时展开，确保 `$` 定界符和源码同时显示。
+ * 输入成对 `$` 后先保留字面草稿，选区离开时再折成 math 标记，详见 foldDraft。
  */
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { Plugin, TextSelection } from '@milkdown/kit/prose/state';
@@ -134,8 +117,7 @@ function mathRanges(doc, type) {
 // 「什么时候算在编辑这条公式」由 milkdownMathMark 的 isMathEditing 统一判定，实时语法画 `$`
 // 用的是同一个条件；这里再判一次就会出现两个插件各说各话的状态。
 
-// Live syntax owns the single click. The second click puts the caret inside
-// the formula after the browser's word selection, using the revealed source.
+// 单击由实时语法处理，双击先等浏览器完成选词，再把光标放进已经展开的公式。
 function revealDoubleClickedMath(view, event) {
   const { state } = view;
   if (!view.editable || event.button !== 0 || event.detail !== 2) return;
@@ -158,7 +140,14 @@ function revealDoubleClickedMath(view, event) {
     // 光标要是跟状态里已有的选区一样，PM 就不再去动 DOM 选区，随后 Chromium 那份
     // （`$\in$` 量到 8→9，选中正是开头那个反斜杠）原样盖回来。等它写完，这一下才算落定。
     window.setTimeout(() => {
-      if (view.isDestroyed || !view.state.doc.eq(state.doc)) return;
+      if (view.isDestroyed) return;
+      const { doc, selection } = view.state;
+      if (doc !== state.doc) {
+        // 离开块级公式时，源码块会自动折回渲染节点，整篇文档的引用因而变化。
+        // 只允许继续操作仍被选中的原公式，其他位置发生编辑或光标已离开则放弃。
+        if (selection.to < range.from || selection.from > range.to || range.to > doc.content.size) return;
+        if (!doc.slice(range.from, range.to).eq(state.doc.slice(range.from, range.to))) return;
+      }
       view.dispatch(editInside(view.state, math, range, pos));
     }, 0);
   }
@@ -223,9 +212,11 @@ function mathDraft(state, ranges) {
   return draft;
 }
 
-// 光标底下这条行内式子占的那一格：文档坐标的区间、正文、光标在正文里的偏移。已经折好的
-// 取 mark 区间；还摊着的草稿取那两枚字面 `$` 连同两侧被裁掉的空白，与 foldDraft 同一套取舍。
-// 抬块级与「把光标送出公式」两条路共读这一份，免得判据分叉。
+/**
+ * 定位光标所在的行内公式，选区非空或未命中时返回 null。
+ * from、to 是替换整条公式的文档范围，草稿包含两侧 `$` 和空白。
+ * body 只含 LaTeX，cut 是光标在 body 内的偏移，用于提升到块级公式后恢复光标。
+ */
 export function inlineMathSlot(state) {
   const { selection, doc } = state;
   const math = state.schema.marks[mathMarkName];
@@ -266,8 +257,7 @@ function joinProse(head, tail) {
   return head.append(tail);
 }
 
-// 列表项里的公式抬到列表项内部：列表保持完整，公式放在当前项的 block 部分，尾巴那半截另起一个
-// 列表项插在当前项后面（有序列表续上原编号）。项里式子前后的其他块跟着各自那半截走。
+// 公式块和原有子块留在当前列表项内，式子后面同段的文字移到新的列表项，沿用列表编号。
 function liftInlineMathInsideList(view, slot, blockType) {
   const { state } = view;
   const $caret = state.selection.$from;
@@ -356,7 +346,7 @@ function liftInlineMathInPlace(view, slot, blockType) {
   const $caret = state.selection.$from;
   // 只搬段落里的公式：标题抬走就把标题本身弄没了。
   if ($caret.parent.type.name !== 'paragraph') return false;
-  // 列表与表格另走一条：式子要排在容器外面跟列表、表格同级，不许缩进项内或留在格子后头。
+  // 列表和表格由各自的分支安排落点，避免在单元格内插入块或破坏列表结构。
   const outer = $caret.node(-1);
   if (outer?.type.name === 'list_item' || cellTypes.includes(outer?.type.name)) return false;
   const paragraph = $caret.parent.type;
@@ -379,12 +369,11 @@ function liftInlineMathInPlace(view, slot, blockType) {
   return true;
 }
 
-// Enter 落在行内公式里：这条式子整条抬成块级源码态，落点按所在的容器分三条——列表里排在列表
-// 外面（劈成前后两个同级列表、尾巴续当列表项）、表格里排在整张表后面、正文段落里排在原格。
-// 式子本身还是那一行、一个换行符都不插（块级源码态里 Enter 本来就是插换行，想分行接着按就是）。
-// 光标停在原来那个字符后面，位置没挪，只是搬进了块里。
-// 非拦不可：mark 只能在同一个 textblock 里活着，默认的 splitBlock 会把
-// `$a + b$` 从中间劈成 `$a$` 与 `$ + b$` 两条公式，写回文件就是一段坏语法（实测）。
+/**
+ * 将行内公式整体转换为源码块，避免 Enter 拆断 math 标记。转换与之前的输入分开撤销。
+ * 列表内保留当前项，单元格内的公式移至整张表后，普通段落在原处拆分。
+ * 标题等容器不允许转换时返回 false，由调用方决定如何移动光标。
+ */
 export function liftInlineMath(view, slot) {
   const blockType = view.state.schema.nodes[blockSource];
   if (!blockType) return false;
@@ -442,7 +431,7 @@ function fitBubbleContent(bubble) {
   const box = content.getBoundingClientRect();
   const range = bubble.ownerDocument.createRange();
   range.selectNodeContents(formula);
-  // KaTeX can intentionally position visible parts outside the formula's layout box.
+  // KaTeX 的可见内容可能超出公式布局框，测量时要包含这些部分。
   const edges = { top: box.top, right: box.right, bottom: box.bottom, left: box.left };
   for (const rect of range.getClientRects()) {
     if (!rect.width || !rect.height) continue;
@@ -527,15 +516,8 @@ export const milkdownMathPreview = $prose(() => {
         return from === to && from >= memory.from && to <= memory.to ? memory : null;
       },
     },
-    // 贴在公式尾巴打字算续写这条公式：mark 是 inclusive:false，本来这一笔会被送到正文外面
-    // （`$x^2$` 尾巴上打字变成 `$x^2$A`）。光标一走到右边界就把正文那串 marks 记成待插入的
-    // marks，这一笔才落进式子的尾巴——进编辑态不必先用退格把源码掀开。
-    // 已经摊开的公式里，PM 每敲一个字就把 storedMarks 清空，同一个事务再把 mark 按回去，
-    // 光标停在尾巴上也还是在正文里打字。
-    // 左边界不按回去：`$` 左边是白话文字的地盘，在那儿打字就该写正文；要往式子头上写，
-    // 再走一格进正文，或按 Delete 掀源码（enterAtEdge 自己会把 mark 按上）。从前左右一视同仁，
-    // 于是「先落在外面一笔、光标正好停在新排出来的左边界」之后，第二笔起全被灌进正文头上——
-    // 实时语法那份「下一笔在公式外面」的意思（storedMarks 里没有 math）只活得过一笔。
+    // ProseMirror 输入后会清除待插入样式。为已点开的公式恢复 math 标记，允许在边界续写。
+    // 若实时语法已显式指定下一笔写在公式外，则保留它设置的样式。
     appendTransaction(transactions, oldState, state) {
       if (liveSyntaxKey.getState(state)?.pointer) return null;
       const math = state.schema.marks[mathMarkName];
@@ -546,7 +528,6 @@ export const milkdownMathPreview = $prose(() => {
       const { selection } = state;
       if (!selection.empty) return null;
       const { $from } = selection;
-      // 只在公式已点开时才把 math mark 按回去：点开过的公式里打字要续写，没点开的边界打字写正文。
       const clicked = previewKey.getState(state);
       if (!clicked) return null;
       const current = state.storedMarks;
@@ -596,7 +577,7 @@ export const milkdownMathPreview = $prose(() => {
       return {
         update() {
           if (!scroller?.isConnected) updateScroller();
-          // Measure after both plugins have updated the source text and its delimiters.
+          // 等实时语法和预览插件都更新完源码及定界符后，再测量位置。
           queueMicrotask(refit);
         },
         destroy() {

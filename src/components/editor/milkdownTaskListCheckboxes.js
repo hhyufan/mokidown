@@ -23,8 +23,7 @@ function listItemView(node, view) {
     contentDOM,
     update(next) {
       const checked = next.attrs.checked;
-      // ProseMirror normally replaces a list item when its checked attribute
-      // changes. Reuse the row so descendants keep their DOM and animations.
+      // 仅勾选状态变化时复用原行，避免 ProseMirror 重建子节点并打断动画。
       if (typeof checked !== typeof current.attrs.checked
         || !next.hasMarkup(current.type, { ...current.attrs, checked }, current.marks)) return false;
       if (checked !== current.attrs.checked) dom.dataset.checked = String(checked);
@@ -78,9 +77,13 @@ function decorations(doc) {
         strike.setAttribute('aria-hidden', 'true');
         button.append(strike);
         button.addEventListener('mousedown', (event) => event.preventDefault());
-        button.addEventListener('click', () => {
+        button.addEventListener('click', (event) => {
           const position = getPos();
-          if (typeof position === 'number') toggle(view, position - 2);
+          if (typeof position !== 'number') return;
+          toggle(view, position - 2);
+          // mousedown 保留了原选区，但首次鼠标操作后仍需让正文接收撤销快捷键。
+          // 键盘激活保留复选框焦点，触屏操作避免唤起软键盘。
+          if (event.detail > 0 && event.pointerType !== 'touch' && !view.hasFocus()) view.focus();
         });
         return button;
       }, { key: 'moki-task-checkbox', side: -1, stopEvent: () => true, ignoreSelection: true }),
@@ -89,6 +92,7 @@ function decorations(doc) {
   return DecorationSet.create(doc, widgets);
 }
 
+/** 把任务勾选及其级联变更合并为一次可撤销操作。Enter 根据传入的规则转换任务标记或续写未勾选项。 */
 export function milkdownTaskListCheckboxes(marker, convertMarker) {
   return $prose(() => new Plugin({
     key: taskListKey,

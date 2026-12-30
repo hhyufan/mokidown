@@ -10,6 +10,7 @@ import { observeFoldDrawers } from './markdownFoldDrawer';
 const key = new PluginKey('moki-markdown-folds');
 const isList = (node) => node.type.name === 'ordered_list' || node.type.name === 'bullet_list';
 
+/** 按文档位置集合恢复折叠，不写入撤销历史。集合未变化时跳过派发。 */
 export function restoreMilkdownFolds(view, positions) {
   const folded = key.getState(view.state)?.folded;
   if (folded?.size === positions.size && [...positions].every((position) => folded.has(position)))
@@ -17,6 +18,7 @@ export function restoreMilkdownFolds(view, positions) {
   view.dispatch(view.state.tr.setMeta(key, { restore: positions }).setMeta('addToHistory', false));
 }
 
+/** 展开所有遮住大纲跳转目标的折叠区间，保留其余折叠状态。 */
 export function revealMilkdownOutlineTarget(view, position) {
   const state = key.getState(view.state);
   if (!state) return;
@@ -127,6 +129,7 @@ function updateControls(view, pending) {
   }
 }
 
+/** 跟踪编辑后的折叠位置，将光标移出隐藏区间，并通过 initialFolds 和 onFoldsChanged 与外部同步。 */
 export const createMilkdownHeadingFoldsPlugin = (options = {}) => new Plugin({
   key,
   state: {
@@ -151,6 +154,7 @@ export const createMilkdownHeadingFoldsPlugin = (options = {}) => new Plugin({
     const pending = new Map();
     updateControls(view, pending);
     const stopDrawers = observeFoldDrawers(view.dom);
+    const stopFoldState = options.registerFoldState?.();
     const unsubscribe = useConfigStore.subscribe((next, previous) => {
       if (next.markdownFolding !== previous.markdownFolding) {
         view.dispatch(view.state.tr.setMeta(key, true).setMeta('addToHistory', false));
@@ -161,14 +165,17 @@ export const createMilkdownHeadingFoldsPlugin = (options = {}) => new Plugin({
       const previousFolds = key.getState(previous);
       if (currentFolds !== previousFolds) {
         updateControls(view, pending);
-        const changed = !view.state.doc.eq(previous.doc)
+        if (!currentFolds.folded.size && !previousFolds.folded.size) return;
+        const docChanged = !view.state.doc.eq(previous.doc);
+        const changed = docChanged
           || currentFolds.folded.size !== previousFolds.folded.size
           || [...currentFolds.folded].some((pos) => !previousFolds.folded.has(pos));
-        if (changed && (currentFolds.folded.size || previousFolds.folded.size)) {
-          options.onFoldsChanged?.(view.state, currentFolds.folded, previousFolds.folded);
+        if (changed) {
+          options.onFoldsChanged?.(view.state, currentFolds.folded, previousFolds.folded, docChanged);
         }
       }
     }, destroy() {
+      stopFoldState?.();
       stopDrawers();
       unsubscribe();
       clearFoldAnimations(pending);

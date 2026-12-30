@@ -21,9 +21,9 @@ const inlineLinkPattern = /(?<!\\)!?\[([^\n[\]]*)\]\((?:[^()\n]|\([^()\n]*\))*\)
 const graphemes = Intl.Segmenter && new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const autoOpenedFences = new WeakSet();
 const inlineCompositions = new WeakMap();
+const focusTimes = new WeakMap();
 
-// Typing the full language name already opens the block. A following Enter
-// confirms that fence once, rather than inserting an empty first code line.
+// 输入完整语言名时已自动打开代码块，紧接的 Enter 只确认一次，避免在代码首行插入空行。
 function clearFenceConfirmation(view) {
   return autoOpenedFences.delete(view.dom.closest('.milkdown-code-block'));
 }
@@ -57,7 +57,7 @@ export const milkdownFenceConfirmation = [
   }),
 ];
 
-// Preserve unfinished delimiters verbatim through the Markdown serializer.
+/** 保留尚未闭合的行内源码，让 Markdown 序列化器原样写出定界符。 */
 export const milkdownInlineSyntaxSource = $nodeSchema(sourceTypeName, () => ({
   inline: true,
   group: 'inline',
@@ -144,18 +144,17 @@ function offsetForMarks(parts, marks) {
   return offset;
 }
 
-// 光标正踩在第几格定界符上，只有实时语法自己知道。公式预览读这一格，才能和这里画出的 `$`
-// 用同一个「在编辑」判定——两边各判各的，就会出现正文压在覆盖层底下、两边却摆着 `$` 的矛盾态。
-// 只读预览不挂实时语法，压根没有格子可问。
+/**
+ * 读取虚拟定界符内的光标位置，未安装实时语法插件时返回 null。
+ * 拖选期间与公式预览共用按下时的光标，避免预览仍覆盖正文时提前显示 `$`。
+ */
 export function delimiterCaret(state) {
   const syntax = liveSyntaxKey.getState(state);
   if (!syntax) return null;
   return syntax.pointer ? syntax.pointer.caret : syntax.caret;
 }
 
-// 按下到抬起之间那一段，标记层冻在点击前的选区上：原生选词与拖动选中正在进行，正文不能在
-// 指针底下重排。公式预览摊开源码要读同一个选区，否则源码先摊开、`$` 等抬起才补上，
-// 中间露出一拍只有 `\alpha` 的样子。
+/** 返回用于绘制行内标记和公式的选区。指针按下期间冻结原选区，避免重排干扰浏览器选词和拖选。 */
 export function pendingPointerSelection(state) {
   return liveSyntaxKey.getState(state)?.pointer?.selection ?? state.selection;
 }
@@ -237,8 +236,7 @@ function adjacentVisibleDelimiter(state, $pos, forward) {
   return adjacent;
 }
 
-// A mark delimiter has no ProseMirror document positions of its own. Keep
-// its caret offset in plugin state and leave the document untouched.
+// 定界符不占用正文位置，其内部光标偏移只写入插件状态。
 function selectDelimiterPosition(view, $pos, boundary, offset, scroll = true, math) {
   const tr = view.state.tr.setSelection(TextSelection.create(view.state.doc, $pos.pos));
   const meta = { pointer: null, math };
@@ -265,6 +263,53 @@ function selectDelimiterPosition(view, $pos, boundary, offset, scroll = true, ma
   tr.setMeta(liveSyntaxKey, meta);
   view.dispatch(scroll ? tr.scrollIntoView() : tr);
   return true;
+}
+
+/**
+ * 聚焦后的短时间内，ProseMirror 会检查并恢复选区。此时若浏览器已经移动光标，
+ * 而 selectionchange 仍在排队，恢复动作可能覆盖刚按下的键。让浏览器计算字形与
+ * 视觉行的边界，在同一次按键里同步文档选区。只有 Ctrl+Home/End 可跨普通段落。
+ */
+function moveAfterFocus(view, event) {
+  const focused = focusTimes.get(view);
+  if (focused == null || event.timeStamp - focused > 200) return false;
+  const line = event.key === 'Home' || event.key === 'End';
+  if (!line && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return false;
+  const native = view.dom.ownerDocument.getSelection();
+  const text = native?.focusNode;
+  const inParagraph = (node) => node?.nodeType === Node.TEXT_NODE
+    && node.parentElement?.tagName === 'P' && view.dom.contains(node);
+  if (!native?.isCollapsed || !native.modify || !inParagraph(text)) return false;
+  const offset = native.focusOffset;
+  const left = event.key === 'Home' || event.key === 'ArrowLeft';
+  if (!line && (left ? offset === 0 : offset === text.length)) return false;
+  if (event.ctrlKey) native.modify('move', left ? 'backward' : 'forward', 'documentboundary');
+  else native.modify('move', left ? 'left' : 'right', line ? 'lineboundary' : 'character');
+  const target = native.focusNode;
+  if (target !== text && !(event.ctrlKey && inParagraph(target))) {
+    native.collapse(text, offset);
+    return false;
+  }
+  if (target === text && native.focusOffset === offset) return false;
+  const pos = view.posAtDOM(target, native.focusOffset);
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)).scrollIntoView());
+  return true;
+}
+
+/** 段落首尾的虚拟标记没有独立的文档位置，Home / End 需要显式落在标记外侧。 */
+function moveToOuterDelimiter(view, end) {
+  const { state } = view;
+  const { $cursor } = state.selection;
+  if (!$cursor || $cursor.parent.type.name !== 'paragraph') return false;
+  const target = state.doc.resolve(end ? $cursor.end() : $cursor.start());
+  const boundary = delimiterBoundary(state, target);
+  // 公式源码允许在末尾续写，继续使用公式编辑器的原生光标。
+  if (!boundary || boundary.parts.some(({ mark }) => mark?.type.name === mathMarkName)) return false;
+  const caret = view.coordsAtPos($cursor.pos);
+  const edge = view.coordsAtPos(target.pos, end ? -1 : 1);
+  // 自动换行后的中间行由浏览器定位，不能跳过整段。
+  if (caret.bottom <= edge.top || caret.top >= edge.bottom) return false;
+  return selectDelimiterPosition(view, target, boundary, end ? boundary.text.length : 0);
 }
 
 function moveAcrossDelimiters(view, direction) {
@@ -295,7 +340,8 @@ function moveAcrossDelimiters(view, direction) {
     const selection = TextSelection.findFrom(state.doc.resolve(edge), direction);
     if (selection instanceof TextSelection) {
       const next = delimiterBoundary(state, selection.$from);
-      if (next || caret)
+      // 最外侧的虚拟偏移已经恢复为默认值，仍要跨过两个文本块之间的间隙。
+      if (next || caret || boundary)
         return moveTo(selection.$from, next, direction < 0 ? next?.text.length : 0);
     }
   }
@@ -308,12 +354,11 @@ const serializeInline = (serialize, schema, content) =>
     '',
   );
 
-// 行内公式的两个 `$` 不在文档里，是画出来的：光标切在它们中间那一格时，退格/删除吃掉的是
-// 正文最后一个字或者公式外面的字，那两枚定界符怎么都删不掉——初次打出来的那对能删，正因为
-// 它还摊在文档里（见 mathDraftRange）。所以这一键不删字符，先把整条公式落成字面文本，摊成
-// 和成对手势一样的草稿：草稿的 `$` 是真字符，同样的按键再走一下就正常删掉，光标一走开又折回
-// 公式。不照粗体那样直接拆 mark：交回 remark 的是裸 LaTeX，写回文件少两个 `$`。
-// 由公式预览插件排在「贴在边上那一下先掀源码」之后调用：源码还没露出来就谈不上删定界符。
+/**
+ * 删除键命中虚拟 `$` 时，把整条公式还原为带字面定界符的草稿，保留外层样式。
+ * forward 为真时检查光标右侧（Delete），否则检查左侧（Backspace）。
+ * 返回 true 表示已处理本次按键，第二次按键才会真正删除字符，撤销可单独恢复公式。
+ */
 export function unfoldMathPair(view, forward) {
   const { state } = view;
   const { empty, $from } = state.selection;
@@ -338,8 +383,7 @@ export function unfoldMathPair(view, forward) {
         .removeMark(part.from, part.to, part.mark)
         .insertText(suffix, part.to, part.to, shared)
         .insertText(prefix, part.from, part.from, shared);
-      // 定界符落在文档里原来那一格，光标原地不动，下一键删的就是它。左半边那枚先插进去，
-      // 右半边的坐标要跟着挪一位。
+      // 右端先插入，避免改动左端的位置。两端都插好后，右端光标还要加上左定界符的长度。
       const caret = (part.opens ? part.from : part.to + prefix.length) + offset - start;
       view.dispatch(tr.setSelection(TextSelection.create(tr.doc, caret)).scrollIntoView());
       return true;
@@ -370,7 +414,7 @@ function deleteDelimiter(ctx, view, event) {
   const forward = event.key === 'Delete';
   const target = adjacentVisibleDelimiter(state, $from, forward);
   const range = target?.part;
-  // The formula plugin preserves math delimiters by unfolding them into a draft.
+  // 公式插件会先将公式展开成草稿，保留两侧定界符。
   if (range?.mark?.type.name === mathMarkName) return false;
   const preference = activeMarkdownPairs(useConfigStore.getState());
   if (!range?.mark) {
@@ -503,8 +547,7 @@ function boundaryMarkers(state, $pos, boundary, offset, revealMark) {
     }));
   }
   if (!widgetBeforeCaret && boundary.closingLength && offset >= boundary.closingLength) {
-    // With a collapsed closing delimiter, keep the DOM selection outside the
-    // preceding style span without drawing an additional caret.
+    // 收起结束标记时，把 DOM 选区留在前一个样式节点之外，避免多绘制一个光标。
     markers.unshift(Decoration.widget(position, (view) => {
       const edge = view.dom.ownerDocument.createElement('span');
       edge.className = 'moki-markdown-native-edge';
@@ -591,8 +634,7 @@ function beginDelimiterSelectionDrag(view, down, { $pos, boundary, offset }) {
   window.addEventListener('pointercancel', () => release(), { signal });
   window.addEventListener('blur', () => release(), { signal });
   view.dom.addEventListener('blur', () => release(), { signal });
-  // Freeze the expanded syntax until the final hit-test. Collapsing it on the
-  // first selection transaction moves the text under the pointer.
+  // 拖选结束并确定落点前保持语法展开，否则首个选区事务就会让指针下的文字移位。
   view.dispatch(view.state.tr.setMeta(liveSyntaxKey, { pointer }));
   return true;
 }
@@ -637,7 +679,8 @@ function inlineTextHit(view, inline, { clientX, clientY }) {
     if (!node.length || node.parentElement?.closest('.ProseMirror-widget')) continue;
     range.selectNodeContents(node);
     for (const { left, right, top, bottom } of range.getClientRects()) {
-      if (clientX >= left && clientX <= right && clientY >= top && clientY < bottom) {
+      // MouseEvent 的坐标是整像素，字形边界是小数。第一列不足一个像素时仍属该字形。
+      if (clientX >= Math.floor(left) && clientX <= right && clientY >= Math.floor(top) && clientY < bottom) {
         return { from: view.posAtDOM(node, 0), to: view.posAtDOM(node, node.length) };
       }
     }
@@ -656,8 +699,7 @@ function inlineGapHit(view, block, selector, { clientX, clientY }) {
         text = before ? text.previousSibling : text.nextSibling;
       }
       if (text?.nodeType !== Node.TEXT_NODE) continue;
-      // A single separator shares the click area with the adjacent style's margin.
-      // Leave longer, intentionally spaced runs to normal text hit testing.
+      // 单个分隔空格与相邻行内样式共用点击区，多空格仍由浏览器逐字定位。
       const separator = before ? /(?:^|[^ \u00a0])[ \u00a0]$/ : /^[ \u00a0](?![ \u00a0])/;
       if (!separator.test(text.data)) continue;
       const offset = before ? text.length - 1 : 0;
@@ -668,7 +710,7 @@ function inlineGapHit(view, block, selector, { clientX, clientY }) {
       for (const space of range.getClientRects()) {
         if (!space.width || clientY < space.top || clientY >= space.bottom) continue;
         const edge = space.left + space.right < box.left + box.right ? box.left : box.right;
-        if (clientX < Math.min(space.left, edge) || clientX > Math.max(space.right, edge)) continue;
+        if (clientX < Math.floor(Math.min(space.left, edge)) || clientX > Math.max(space.right, edge)) continue;
         const from = view.posAtDOM(text, offset);
         const to = view.posAtDOM(text, offset + 1);
         return { from, to, position: before ? to : from };
@@ -698,7 +740,7 @@ function beginInlinePointerGesture(view, event, inline, gap) {
   const mathElement = event.target.closest?.('[data-moki-math-mark]');
   const mathFrom = mathElement && view.posAtDOM(mathElement, 0);
   const mathTo = mathElement && view.posAtDOM(mathElement, mathElement.childNodes.length);
-  // Capture the side of real text before the decorations can change the layout.
+  // 装饰可能引起重排，先记录指针落在实际文本的哪一侧。
   const textHit = mathElement ? null : inlineTextHit(view, inline, event);
   const taskCodeRow = event.target.closest?.('li[data-task-state]')?.querySelector('p code');
   const taskDoc = taskCodeRow && view.state.doc;
@@ -720,7 +762,7 @@ function beginInlinePointerGesture(view, event, inline, gap) {
       cancel();
       return;
     }
-    // A presentation update must not paint an old PM selection over a newer DOM selection.
+    // 刷新装饰时，避免用旧的 ProseMirror 选区覆盖浏览器刚更新的选区。
     if (!nativeSelectionIsCommitted(view)) return;
     cancel();
     const { state } = view;
@@ -729,8 +771,7 @@ function beginInlinePointerGesture(view, event, inline, gap) {
     let math = null;
     if (clicked && view.hasFocus() && $cursor) {
       if (gap && $cursor.pos >= gap.from && $cursor.pos <= gap.to && $cursor.pos !== gap.position) {
-        // Resolve this explicit gap hit while the caret is still hidden.
-        // The document keeps the separator and keyboard navigation can still enter it.
+        // 光标仍隐藏时处理本次间隙点击。保留文档中的分隔空格，方向键仍能移入。
         tr.setSelection(TextSelection.create(tr.doc, gap.position));
         $cursor = tr.selection.$cursor;
       }
@@ -838,7 +879,7 @@ function alignVirtualCaret(view) {
   for (const side of [1, -1]) {
     const text = side > 0 ? $head.nodeAfter : $head.nodeBefore;
     if (!text?.isText) continue;
-    // Sample the adjoining text on this line, past any widgets at the selection.
+    // 跳过选区处的装饰节点，用同一行的相邻文字测量光标位置。
     const rect = view.coordsAtPos($head.pos + side, -side);
     if (rect.bottom <= rect.top || middle < rect.top || middle > rect.bottom) continue;
     ({ top, bottom } = rect);
@@ -927,7 +968,7 @@ function openCodeFence(view, $pos, language, autoOpened = false) {
   tr.setSelection(TextSelection.create(tr.doc, codePos + 1));
   view.dispatch(tr.scrollIntoView());
   const block = view.nodeDOM(codePos);
-  // If ProseMirror did not focus the node view during dispatch, focus it now.
+  // 若派发事务后节点视图仍未获得焦点，在这里补上。
   if (!block?.contains(view.dom.ownerDocument.activeElement)) view.focus();
   if (autoOpened && block) autoOpenedFences.add(block);
   return true;
@@ -982,7 +1023,7 @@ function completeClosedAsterisk(view, $pos, value) {
   const mark = type.create({ marker: '*' });
   const from = $pos.start();
   const tr = closeHistory(state.tr).insertText('*', $pos.pos);
-  // Remove just the delimiters, leaving existing inline marks and surrounding text intact.
+  // 只删除定界符，保留已有行内样式和周围文字。
   tr.delete(from + closing.from, from + end).delete(from + start, from + opening.to);
   const contentEnd = from + closing.from - 2;
   tr.addMark(from + start, contentEnd, mark);
@@ -1018,8 +1059,7 @@ function typeAsterisk(view, $pos, value, text) {
     const offset = $pos.parentOffset;
     const edit = markdownAsteriskEdit(value, offset);
     if (!edit) return false;
-    // In front of existing text, or after its last character, the second star
-    // extends the delimiter instead of inserting an empty pair.
+    // 在已有文字前或最后一个字符后，第二个星号延长定界符，避免插入空标记对。
     const left = value[offset - 2] || '',
       right = value[offset] || '';
     if (
@@ -1042,7 +1082,7 @@ function typeAsterisk(view, $pos, value, text) {
     /^ {0,3}\*{4}$/.test(value) &&
     emptyAsteriskPair(value, $pos.parentOffset) === 2
   ) {
-    // The third typed asterisk also starts the existing thematic break shortcut.
+    // 第三个星号也可能触发分隔线快捷输入。
     const type = state.schema.nodes.hr;
     const index = $pos.index(-1);
     if ($pos.node(-1).canReplaceWith(index, index + 1, type)) {
@@ -1221,7 +1261,7 @@ function completeInlinePair(view, $pos, value, text, composition, paste = false)
   if (!type) return false;
   const nextMarks = type.create({ marker: symbol }).addToSet(marks);
   const from = $pos.pos - width;
-  // The IME has already inserted its committed text; ordinary typing hasn't.
+  // 输入法确认的文字已经写入文档，替换区间必须包含它。普通输入和粘贴尚未写入。
   const insertedLength = composition?.length ?? 0;
   const tr = composition ? state.tr : closeHistory(state.tr);
   if (paste) tr.setMeta('paste', true).setMeta('uiEvent', 'paste');
@@ -1232,6 +1272,10 @@ function completeInlinePair(view, $pos, value, text, composition, paste = false)
   return true;
 }
 
+/**
+ * 把粘贴的单行文本填入光标两侧的空标记对，用一次粘贴事务完成样式转换。
+ * 选区非空、输入法正在组词或不符合配对规则时返回 false，交给常规粘贴流程。
+ */
 export function completePastedInlinePair(view, text) {
   const { empty, $from } = view.state.selection;
   if (
@@ -1257,7 +1301,7 @@ function handleSmartTextInput(view, from, to, text) {
     if (text === '`') return typeBacktick(view, $pos, value);
     if (from === state.selection.from && pendingCodeFence(view)) {
       if (text === ' ') {
-        // Keep Markdown whitespace instead of Chromium's trailing nonbreaking space.
+        // 保留 Markdown 中的普通空格，避免 Chromium 把行尾空格换成不换行空格。
         view.dispatch(state.tr.insertText(text, from, to).scrollIntoView());
         return true;
       }
@@ -1279,7 +1323,7 @@ function handleSmartTextInput(view, from, to, text) {
   if (typeEscapeDollar(view, $pos, value, text)) return true;
   if (typeDollar(view, $pos, value, text, preference)) return true;
   if (completeInlinePair(view, $pos, value, text)) return true;
-  // Explicitly exiting an inline mark takes precedence over DOM mark inheritance.
+  // 显式退出行内样式后，下一次输入应优先采用指定样式，忽略 DOM 继承的样式。
   if (
     text &&
     state.storedMarks &&
@@ -1310,6 +1354,7 @@ function handleSmartTextInput(view, from, to, text) {
   return true;
 }
 
+/** 将虚拟定界符的光标、拖选和输入法状态保存在插件中，让装饰变化与正文编辑分离。 */
 export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
   key: liveSyntaxKey,
   state: {
@@ -1379,6 +1424,7 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
     if (source.type.name !== sourceTypeName) return null;
     const parsed = ctx.get(parserCtx)(source.textContent);
     const paragraph = parsed.firstChild;
+    // 只有能逐字还原为原始源码的单段内容才转回行内节点，避免吞掉尚未写完的语法。
     if (parsed.childCount !== 1 || paragraph?.type.name !== 'paragraph'
       || serializeInline(ctx.get(serializerCtx), state.schema, paragraph.content) !== source.textContent) return null;
     const nodes = [];
@@ -1404,6 +1450,11 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
     },
     handleTextInput: handleSmartTextInput,
     handleDOMEvents: {
+      focus(view, event) {
+        if (event.target === view.dom) focusTimes.set(view, event.timeStamp);
+        return false;
+      },
+      // 组词期间浏览器可能多次替换候选文本。记录空标记对的初始位置和内容，等确认后再识别。
       compositionstart(view) {
         inlineCompositions.delete(view);
         const { empty, $from } = view.state.selection;
@@ -1418,7 +1469,7 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
         const pending = inlineCompositions.get(view);
         inlineCompositions.delete(view);
         if (!pending) return false;
-        // Let ProseMirror commit the browser's composition before changing marks.
+        // 等待 ProseMirror 提交组词结果。只有原位置新增了纯文本且两侧内容不变，才转换标记。
         setTimeout(() => {
           if (view.isDestroyed || view.composing || !view.editable) return;
           const { $from: before, value, previousId } = pending;
@@ -1433,20 +1484,30 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
             || !$pos.parent.content.cut(offset + length).eq(before.parent.content.cut(offset))) return;
           const text = $pos.parent.textBetween(offset, offset + length);
           const id = liveSyntaxKey.getState(view.state).composition;
-          // Keep the conversion in the same undo group even if the IME
-          // candidate was visible for longer than the normal history delay.
+          // 沿用本次组词的事务编号，即使选词耗时超过历史分组间隔，也能一次撤销输入和样式转换。
           if (text.length === length) completeInlinePair(view, $pos, value, text, { length, id: id !== previousId ? id : null });
         }, 0);
         return false;
       },
       keydown(view, event) {
         inlinePointerGestures.get(view)?.finish();
+        const boundary = event.key === 'Home' || event.key === 'End';
         if (view.editable && !view.composing && !isImeComposing(event)
-          && !event.ctrlKey && !event.metaKey && !event.altKey && !event.target.closest?.('.cm-editor, input, textarea, button')
+          && (!event.ctrlKey || boundary) && !event.metaKey && !event.altKey
+          && !event.target.closest?.('.cm-editor, input, textarea, button')
           && view.state.selection.empty) {
           const { from, to } = view.state.selection;
+          if (!event.shiftKey && !event.ctrlKey && boundary
+            && moveToOuterDelimiter(view, event.key === 'End')) {
+            event.preventDefault();
+            return true;
+          }
           if (!event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
             && moveAcrossDelimiters(view, event.key === 'ArrowLeft' ? -1 : 1)) {
+            event.preventDefault();
+            return true;
+          }
+          if (!event.shiftKey && moveAfterFocus(view, event)) {
             event.preventDefault();
             return true;
           }
@@ -1464,8 +1525,7 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
       mousedown(view, event) {
         if (event.button === 0) return handleInlinePointer(view, event);
         if (event.button !== 2 || !event.target.closest?.('a[href]')) return false;
-        // Focusing here would insert markers and move the link before the
-        // media context menu receives the browser's contextmenu event.
+        // 此时聚焦会插入标记，在媒体菜单收到 contextmenu 前移动链接。
         event.preventDefault();
         return true;
       },
@@ -1559,8 +1619,7 @@ export const milkdownBlockSelection = $prose(
     }),
 );
 
-// Validate completed links and images with the same Markdown parser used to
-// load documents. Input rules keep the conversion in the normal undo history.
+/** 用加载文档时的 Markdown 解析器校验刚闭合的链接和图片。通过输入规则转换，支持原生撤销。 */
 export const milkdownInlineLinkRule = $inputRule(
   (ctx) =>
     new InputRule(inlineLinkPattern, (state, match, start, end) => {

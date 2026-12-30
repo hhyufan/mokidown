@@ -1,8 +1,11 @@
-import { getDocumentViewState, setDocumentViewState } from '@utils/documentViewState';
+import {
+  getDocumentViewState, registerDocumentViewState, requestDocumentViewStateSave, setDocumentViewState,
+} from '@utils/documentViewState';
 import { markdownFoldAnchors } from './markdownSections';
 
 const foldingId = 'editor.contrib.folding';
 
+/** 按节点类型和出现顺序，将 ProseMirror 文档位置映射到 Markdown 源码的折叠锚点。 */
 export function milkdownFoldPositions(doc, source) {
   const groups = new Map();
   for (const anchor of markdownFoldAnchors(source)) {
@@ -21,12 +24,59 @@ export function milkdownFoldPositions(doc, source) {
   return positions;
 }
 
+/**
+ * 在 Monaco 行范围和富文本节点位置之间同步折叠状态。
+ * 恢复时同时匹配起止行，写回时仅替换本插件管理的区间，保留其他折叠。
+ * 显式开合立即写回，连续编辑只保留最新状态，在切换模式、会话采集或销毁视图时换算行号。
+ */
 export function createMilkdownFoldBridge(documentId, source, serialize) {
   let previousPositions = new Map();
   let initialDoc;
   let initialRegions;
   let initialPositions;
+  let pending;
+
+  function readPendingFolds() {
+    if (!pending) return undefined;
+    const saved = getDocumentViewState(documentId, 'monaco') || {};
+    const contribution = saved.contributionsState?.[foldingId] || {};
+    // 会话恢复或新视图已经接管折叠状态时，旧视图的销毁回调不能再写回旧结果。
+    if (pending.regions !== contribution.collapsedRegions) {
+      pending = undefined;
+      return undefined;
+    }
+    const { state, folded, previousFolded } = pending;
+    const positions = folded.size
+      ? milkdownFoldPositions(state.doc, initialDoc && state.doc.eq(initialDoc) ? source : serialize(state))
+      : new Map();
+    const managedLines = new Set([...previousFolded]
+      .map((pos) => previousPositions.get(pos)?.start).filter(Boolean));
+    for (const pos of folded) if (positions.has(pos)) managedLines.add(positions.get(pos).start);
+    const regions = (contribution.collapsedRegions || [])
+      .filter((region) => !managedLines.has(region.startLineNumber));
+    for (const pos of folded) {
+      const anchor = positions.get(pos);
+      if (anchor && anchor.end > anchor.start) regions.push({
+        startLineNumber: anchor.start, endLineNumber: anchor.end, isCollapsed: true,
+      });
+    }
+    previousPositions = positions;
+    pending = undefined;
+    // 仅更新折叠 memento，保留 Monaco 光标、滚动和其他 contribution 状态。
+    return {
+      ...saved,
+      contributionsState: {
+        ...saved.contributionsState,
+        [foldingId]: { ...contribution, collapsedRegions: regions.sort((a, b) => a.startLineNumber - b.startLineNumber) },
+      },
+    };
+  }
+
   return {
+    /** 接入会话已有的合并采集机制，返回的注销函数在销毁时补采最后一批输入。 */
+    registerFoldState() {
+      return registerDocumentViewState('monaco', () => documentId, readPendingFolds);
+    },
     initialFolds(doc) {
       const saved = getDocumentViewState(documentId, 'monaco');
       const regions = saved?.contributionsState?.[foldingId]?.collapsedRegions;
@@ -40,30 +90,13 @@ export function createMilkdownFoldBridge(documentId, source, serialize) {
         .filter(([, anchor]) => anchor.end != null && lines.get(anchor.start) === anchor.end).map(([pos]) => pos));
       return initialPositions;
     },
-    onFoldsChanged(state, folded, previousFolded) {
-      const positions = milkdownFoldPositions(state.doc, state.doc.eq(initialDoc) ? source : serialize(state));
-      const saved = getDocumentViewState(documentId, 'monaco') || {};
-      const contribution = saved.contributionsState?.[foldingId] || {};
-      const managedLines = new Set([...previousFolded]
-        .map((pos) => previousPositions.get(pos)?.start).filter(Boolean));
-      for (const pos of folded) if (positions.has(pos)) managedLines.add(positions.get(pos).start);
-      const regions = (contribution.collapsedRegions || [])
-        .filter((region) => !managedLines.has(region.startLineNumber));
-      for (const pos of folded) {
-        const anchor = positions.get(pos);
-        if (anchor && anchor.end > anchor.start) regions.push({
-          startLineNumber: anchor.start, endLineNumber: anchor.end, isCollapsed: true,
-        });
-      }
-      // 仅更新折叠 memento，保留 Monaco 光标、滚动和其他 contribution 状态。
-      setDocumentViewState(documentId, 'monaco', {
-        ...saved,
-        contributionsState: {
-          ...saved.contributionsState,
-          [foldingId]: { ...contribution, collapsedRegions: regions.sort((a, b) => a.startLineNumber - b.startLineNumber) },
-        },
-      });
-      previousPositions = positions;
+    onFoldsChanged(state, folded, previousFolded, docChanged) {
+      // 连续编辑会平移节点，移除旧行号时必须使用上次写回的坐标。
+      const regions = getDocumentViewState(documentId, 'monaco')?.contributionsState?.[foldingId]?.collapsedRegions;
+      if (pending && pending.regions === regions) previousFolded = pending.previousFolded;
+      pending = { state, folded, previousFolded, regions };
+      if (docChanged && folded.size) requestDocumentViewStateSave();
+      else setDocumentViewState(documentId, 'monaco', readPendingFolds());
     },
   };
 }

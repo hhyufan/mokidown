@@ -6,6 +6,48 @@ function setMarkdownFolding(page, enabled) {
   }, enabled);
 }
 
+test('分栏长文中紧跟 HTML 的同级标题可独立折叠，源码和预览互相同步', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  await page.evaluate(async () => {
+    const { default: store } = await import('/src/store/useEditorStore.js');
+    // 字符数和行数都超过后台分析阈值，HTML 与下一标题之间刻意不留空行。
+    const content = '# 甲节\n\n<div>甲节说明</div>\n# 乙节\n\n乙节正文\n\n# 丙节\n\n'
+      + ('后续内容'.repeat(14) + '\n\n').repeat(600);
+    store.getState().openFile({ path: '/html-fold.md', name: 'html-fold.md', content });
+    store.getState().setViewMode('split');
+  });
+  const source = page.locator('.editor-content__editor--half .monaco-editor .view-lines').first();
+  const preview = page.locator('.editor-content__preview--half');
+  const body = preview.getByText('乙节正文', { exact: true });
+  const first = preview.getByRole('heading', { name: '甲节', exact: true }).getByRole('button');
+  const second = preview.getByRole('heading', { name: '乙节', exact: true }).getByRole('button');
+  await expect(source).toContainText('乙节正文', { timeout: 20000 });
+  await expect(page.locator('.editor-content__editor--half .codicon-folding-expanded').first())
+    .toBeAttached({ timeout: 20000 });
+  await expect(body).toBeVisible({ timeout: 20000 });
+  await second.click();
+  await expect(second).toHaveAttribute('aria-expanded', 'false');
+  await expect(body).toBeHidden();
+  await expect(source).not.toContainText('乙节正文');
+  await expect(preview.getByText('甲节说明', { exact: true })).toBeVisible();
+  await expect(preview.getByRole('heading', { name: '丙节', exact: true })).toBeVisible();
+
+  await page.evaluate(async () => {
+    const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+    const editor = monaco.editor.getEditors()[0];
+    // Monaco 命令接收从 0 开始的行号，分别对应乙节（第 4 行）和甲节（第 1 行）。
+    await editor.getAction('editor.unfold').run({ selectionLines: [3] });
+    await editor.getAction('editor.fold').run({ selectionLines: [0] });
+  });
+  await expect(first).toHaveAttribute('aria-expanded', 'false');
+  await expect(preview.getByText('甲节说明', { exact: true })).toBeHidden();
+  await expect(second).toHaveAttribute('aria-expanded', 'true');
+  await expect(body).toBeVisible();
+  await expect(source).toContainText('乙节正文');
+});
+
 test('folds created in Milkdown are restored in Monaco on the first mode switch', async ({ page }) => {
   test.setTimeout(60000);
   await page.goto('/');
@@ -39,6 +81,57 @@ test('folds created in Milkdown are restored in Monaco on the first mode switch'
   await expect(milkdown.getByText('Hidden child')).toBeVisible();
   await setMode('split');
   await expect(preview.getByText('Hidden child')).toBeVisible();
+});
+
+test('在折叠区前插入段落后立即切回分栏，已有 Monaco 模型恢复移动后的折叠', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  await page.evaluate(async () => {
+    const { default: store } = await import('/src/store/useEditorStore.js');
+    store.getState().openFile({
+      path: '/shift-fold.md', name: 'shift-fold.md',
+      content: 'Opening\n\n# Section\n\nHidden body\n\n# Next\n\nVisible body',
+    });
+    store.getState().setViewMode('split');
+  });
+  const source = page.locator('.editor-content__editor--half .monaco-editor .view-lines').first();
+  const preview = page.locator('.editor-content__preview--half');
+  await expect(source).toContainText('Hidden', { timeout: 20000 });
+  await expect(preview.getByText('Hidden body')).toBeVisible({ timeout: 20000 });
+  const model = await page.evaluateHandle(async () => {
+    const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+    const editor = monaco.editor.getEditors()[0];
+    editor.setPosition({ lineNumber: 1, column: 2 });
+    return editor.getModel();
+  });
+  const setMode = (mode) => page.evaluate(async (value) => {
+    (await import('/src/store/useEditorStore.js')).default.getState().setViewMode(value);
+  }, mode);
+  await setMode('preview');
+  const milkdown = page.locator('.milkdown-editor');
+  await milkdown.locator('h1').first().getByRole('button').click();
+  await expect(milkdown.getByText('Hidden body')).toBeHidden();
+  await milkdown.getByText('Opening', { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('added');
+  await setMode('split');
+  await expect(source).toContainText('added');
+  await expect(source).toContainText('Visible');
+  await expect(source).not.toContainText('Hidden');
+  await expect(preview.getByText('added', { exact: true })).toBeVisible();
+  await expect(preview.getByRole('heading', { name: 'Section', exact: true }).getByRole('button'))
+    .toHaveAttribute('aria-expanded', 'false');
+  await expect(preview.getByText('Hidden body')).toBeHidden();
+  await expect(preview.getByText('Visible body')).toBeVisible();
+  const restored = await page.evaluate(async (original) => {
+    const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+    const editor = monaco.editor.getEditors()[0];
+    return { reused: editor.getModel() === original, cursor: editor.getPosition() };
+  }, model);
+  await model.dispose();
+  expect(restored).toEqual({ reused: true, cursor: { lineNumber: 1, column: 2 } });
 });
 
 function foldGeometry(button) {
