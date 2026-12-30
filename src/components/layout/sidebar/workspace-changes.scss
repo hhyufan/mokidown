@@ -382,7 +382,7 @@
   }
 }
 
-.workspace-compare-popup .ant-popover-inner {
+.workspace-compare-popup .moki-ui-popover-inner {
   background-color: var(--surface);
   border: 1px solid var(--border);
 }
@@ -418,7 +418,7 @@ html[data-theme='dark'] .workspace-changes__status {
     gap: 6px;
     min-width: 0;
     > svg,
-    > .anticon {
+    > .moki-ui-icon {
       flex: none;
     }
     > div {

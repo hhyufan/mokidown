@@ -16,9 +16,14 @@ const editSource = /Edit image source|修改图源/;
 test('a Base64 image supports click preview and a right-to-left image-only selection', async ({ page }) => {
   await open(page, `上文\n\n![image.png](${picture})\n\n下文\n`);
   const image = page.locator('.milkdown-editor img[alt="image.png"]');
+  await image.hover();
+  await expect(page.locator('.moki-ui-image-overlay .moki-ui-image-mask-info')).toHaveText(/预览|Preview/);
   await image.click();
-  const preview = page.locator('.milkdown-media-preview-host .ant-image-preview');
+  const preview = page.locator('.editor-image-preview-host .moki-ui-image-preview');
   await expect(preview).toBeVisible();
+  await expect(preview).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(preview).not.toHaveAttribute('data-moki-popup-surface');
+  await expect(page.locator('.moki-ui-image-preview-mask')).toHaveCSS('background-color', 'rgba(8, 12, 23, 0.54)');
   await page.keyboard.press('Escape');
   await expect(preview).toBeHidden();
   const { x, y, width, height } = await image.boundingBox();
@@ -28,6 +33,56 @@ test('a Base64 image supports click preview and a right-to-left image-only selec
   await page.mouse.up();
   await expect.poll(() => page.evaluate(() => window.trial.state().selection.type)).toBe('node');
   await expect(preview).toBeHidden();
+});
+
+test('local image resolution keeps the same canvas and transparent backdrop on every frame', async ({ page }) => {
+  await page.addInitScript((data) => {
+    window.__TAURI_INTERNALS__ = {
+      invoke: async (command) => {
+        if (command !== 'read_binary_file') return null;
+        if (window.waitForPreview) await new Promise((resolve) => { window.resolveLocalImage = resolve; });
+        return { content_base64: data.split(',')[1], mime_type: 'image/svg+xml' };
+      },
+    };
+  }, picture);
+  const content = '上文\n\n![image.png](C:/images/example.svg)\n\n下文';
+  await page.goto('/tests/milkdown-flow-harness.html?wallpaper&content=' + encodeURIComponent(content));
+  const thumbnail = page.locator('.milkdown-editor img[alt="image.png"]');
+  await expect(thumbnail).toHaveAttribute('src', /^blob:/);
+  await thumbnail.evaluate(async (img) => {
+    await img.decode();
+    window.waitForPreview = true;
+    window.framesWithPreview = [];
+    const watch = () => {
+      const dialog = document.querySelector('.moki-ui-image-preview');
+      if (dialog) {
+        const stage = dialog.querySelector('.moki-ui-image-preview-stage');
+        window.firstStage ??= stage;
+        const style = getComputedStyle(dialog);
+        window.framesWithPreview.push({
+          sameStage: stage === window.firstStage,
+          transparent: style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none',
+          visible: !!stage && getComputedStyle(stage).opacity === '1',
+        });
+      }
+      window.nextFrame = requestAnimationFrame(watch);
+    };
+    watch();
+  });
+  await thumbnail.click();
+  await page.waitForFunction(() => window.resolveLocalImage && window.framesWithPreview.length > 2, null, { timeout: 5000 });
+  const img = page.locator('.moki-ui-image-preview-img');
+  const initial = await img.getAttribute('src');
+  await page.locator('.moki-ui-image-preview-operations-operation-zoomOut').click();
+  await page.evaluate(() => window.resolveLocalImage());
+  await expect(img).not.toHaveAttribute('src', initial);
+  await expect(img).toHaveCSS('transform', 'matrix(0.7, 0, 0, 0.7, 0, 0)');
+  const frames = await page.evaluate(() => {
+    cancelAnimationFrame(window.nextFrame);
+    return window.framesWithPreview;
+  });
+  expect(frames.length).toBeGreaterThan(2);
+  expect(frames.every((f) => f.sameStage && f.transparent && f.visible)).toBe(true);
 });
 
 test('task-list drag selection spans inline code on either side', async ({ page }) => {
@@ -66,7 +121,7 @@ test('toolbar link uses an inline form; cancel leaves bytes unchanged; apply ren
     window.trial.toolbar('link');
   });
   await expect(form(page)).toBeVisible();
-  await expect(page.locator('.ant-modal')).toHaveCount(0);
+  await expect(page.locator('.moki-ui-modal')).toHaveCount(0);
   await expect(address(page)).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(form(page)).toHaveCount(0);
@@ -105,7 +160,7 @@ test('handwritten links edit destination without losing inline formatting; unlin
   await expect(page.locator('.milkdown-editor')).toContainText('新名称');
 });
 
-test('inserting images requires an address, supplies alt, previews through antd and can be replaced inline', async ({
+test('inserting images requires an address, supplies alt, previews through MokiDown UI and can be replaced inline', async ({
   page,
 }) => {
   await open(page);
@@ -118,14 +173,17 @@ test('inserting images requires an address, supplies alt, previews through antd 
   const image = page.locator('.milkdown-editor > p > img[src]');
   await expect(image).toHaveAttribute('alt', /.+/);
   await image.click();
-  await expect(page.locator('.milkdown-media-preview-host .ant-image-preview')).toBeVisible();
+  await expect(page.locator('.editor-image-preview-host .moki-ui-image-preview')).toBeVisible();
   const editorBounds = await page.locator('.md-preview--milkdown').boundingBox();
-  const previewBounds = await page.locator('.milkdown-media-preview-host .ant-image-preview-wrap').boundingBox();
+  const previewBounds = await page.locator('.editor-image-preview-host .moki-ui-image-preview-wrap').boundingBox();
+  const previewImage = await page.locator('.editor-image-preview-host .moki-ui-image-preview-img').boundingBox();
+  expect(previewImage.x + previewImage.width / 2).toBeCloseTo(previewBounds.x + previewBounds.width / 2, 0);
+  expect(previewImage.y + previewImage.height / 2).toBeCloseTo(previewBounds.y + previewBounds.height / 2, 0);
   for (const edge of ['x', 'y', 'width', 'height']) {
     expect(previewBounds[edge]).toBeCloseTo(editorBounds[edge], 0);
   }
   await page.keyboard.press('Escape');
-  await expect(page.locator('.ant-image-preview')).not.toBeVisible();
+  await expect(page.locator('.moki-ui-image-preview')).not.toBeVisible();
   await image.click({ button: 'right' });
   await address(page).fill('https://example.com/holiday-photo.png');
   await label(page).fill('');
@@ -155,7 +213,7 @@ test('read only images preview but expose no editing controls', async ({ page })
   await image.hover();
   await expect(page.locator('.milkdown-media-tools')).toHaveCount(0);
   await image.click();
-  await expect(page.locator('.ant-image-preview')).toBeVisible();
+  await expect(page.locator('.moki-ui-image-preview')).toBeVisible();
   await expect(page.getByRole('button', { name: editSource })).toHaveCount(0);
   await expect(page.getByRole('button', { name: editDescription })).toHaveCount(0);
 });
@@ -174,26 +232,27 @@ test('hover never opens editing; right click opens a pinned toolbar; preview edi
   await expect(page.locator('.monaco-context-menu')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await image.click();
-  const tools = page.locator('.milkdown-media-preview-tools');
+  const tools = page.locator('.moki-ui-image-preview-extra');
   await expect(tools).toBeVisible();
   await tools.getByRole('button', { name: editDescription }).click();
   await tools.locator('input').fill('新的说明');
   await tools.locator('input').press('Enter');
   await expect(image).toHaveAttribute('alt', '新的说明');
-  await expect(page.locator('.ant-image-preview')).toBeVisible();
+  await expect(page.locator('.moki-ui-image-preview')).toBeVisible();
   await tools.getByRole('button', { name: editSource }).click();
   const replacement = picture + '#replacement';
   await tools.locator('input').fill(replacement);
   await tools.locator('input').press('Enter');
   await expect(image).toHaveAttribute('src', replacement);
-  await expect(page.locator('.ant-image-preview-img')).toHaveAttribute('src', replacement);
+  await expect(page.locator('.moki-ui-image-preview-img')).toHaveAttribute('src', replacement);
   const native = await page
-    .locator('.ant-image-preview-operations-operation')
+    .locator('.moki-ui-image-preview-operations-operation')
     .first()
     .boundingBox();
   const added = await tools.locator('button').first().boundingBox();
   expect(Math.abs(native.y + native.height / 2 - added.y - added.height / 2)).toBeLessThan(3);
-  await page.screenshot({ path: 'test-results/milkdown-preview-toolbar.png' });
+  await page.mouse.move(12, 12);
+  await page.screenshot({ path: 'test-results/milkdown-preview-toolbar.png', animations: 'disabled' });
   await page.keyboard.press('Escape');
 });
 
@@ -215,7 +274,7 @@ test('preview source input opens the native image picker and refreshes the image
   }, picture.split(',')[1]);
   const image = page.locator('.milkdown-editor img[src]');
   await image.click();
-  const tools = page.locator('.milkdown-media-preview-tools');
+  const tools = page.locator('.moki-ui-image-preview-extra');
   await tools.getByRole('button', { name: editSource }).click();
   const editor = page.locator('.milkdown-media-preview-editor');
   await expect(editor.locator('input')).toBeVisible();
@@ -223,7 +282,7 @@ test('preview source input opens the native image picker and refreshes the image
   await expect
     .poll(() => page.evaluate(() => window.trial.markdown()))
     .toContain('C:/images/picked.svg');
-  await expect(page.locator('.ant-image-preview-img')).toHaveAttribute('src', /^blob:/);
+  await expect(page.locator('.moki-ui-image-preview-img')).toHaveAttribute('src', /^blob:/);
   expect(
     await page.evaluate(() =>
       window.mediaCalls.some(
