@@ -45,6 +45,7 @@ export default function FileNameField({
   useLayoutEffect(() => {
     const field = fieldRef.current, name = nameMeasureRef.current, ext = extMeasureRef.current;
     let scheduled = null;
+    /** 测量名称输入区宽度。 */
     const measure = () => {
       scheduled = null;
       const width = field.clientWidth;

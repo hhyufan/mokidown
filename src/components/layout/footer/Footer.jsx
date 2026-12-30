@@ -25,6 +25,7 @@ import './footer.scss';
 
 const PREVIEW_EXT = /^(mgtree|html?|xhtml|svg)$/i;
 
+/** 绘制预览模式图标。 */
 function EyeIcon() {
   return (
     <svg
@@ -41,6 +42,7 @@ function EyeIcon() {
   );
 }
 
+/** 绘制源码模式图标。 */
 function CodeIcon() {
   return (
     <svg
@@ -57,6 +59,7 @@ function CodeIcon() {
   );
 }
 
+/** 绘制路径分隔箭头。 */
 function ChevronIcon() {
   return (
     <svg
@@ -127,6 +130,7 @@ function Footer() {
   const bcOverflowRef = useRef(false);
 
   // 底部路径面包屑的横向滚动与自定义滚动条同步。
+  /** 更新路径栏横向滚动状态。 */
   const updateBcScrollbar = useCallback(() => {
     const el = bcScrollRef.current;
     const thumb = bcThumbRef.current;
@@ -158,6 +162,7 @@ function Footer() {
     el.addEventListener('scroll', updateBcScrollbar, { passive: true });
     // React 合成事件中的 `onWheel` 默认是被动监听，无法安全阻止默认滚动；
     // 这里改用原生非被动监听，把纵向滚轮转为面包屑横向滚动。
+    /** 将滚轮位移应用到路径栏。 */
     const onWheel = (e) => {
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       e.preventDefault();
@@ -195,6 +200,7 @@ function Footer() {
     }
   }, [activeTab?.path]);
 
+  /** 打开路径分段对应的菜单。 */
   const handleSegmentClick = useCallback(
     async (index) => {
       if (isWebDemo()) {
@@ -230,6 +236,7 @@ function Footer() {
     [pathSegments, openDropdown, activeTab?.path, t],
   );
 
+  /** 打开所选文件。 */
   const handleFileItemClick = useCallback(
     async (item) => {
       setOpenDropdown(null);
@@ -240,6 +247,7 @@ function Footer() {
     [openFileFromPath],
   );
 
+  /** 定位面包屑对应的目录。 */
   const handleOpenBreadcrumbFolder = useCallback(
     (path) => {
       if (!path || isSafUri(path) || isWebDemo() || path.startsWith('web:')) return;
@@ -258,6 +266,7 @@ function Footer() {
     ],
     [t],
   );
+  /** 显示当前网页链接操作。 */
   const handleWebLinkMenu = useCallback(
     ({ key }) => {
       if (!webUrl) return;
@@ -267,6 +276,7 @@ function Footer() {
     [webUrl],
   );
 
+  /** 绘制路径选择列表。 */
   const renderDropdown = useCallback(
     (index) => () => {
       const items = directoryContents[index];
@@ -401,6 +411,7 @@ function Footer() {
                                     key: 'openFolder',
                                     label: t('sidebar.explorer.openFolder'),
                                     disabled: !canOpenFolder,
+                                    /** 执行当前底栏命令。 */
                                     run: () => handleOpenBreadcrumbFolder(path),
                                   });
                                 }

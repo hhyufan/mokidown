@@ -19,6 +19,7 @@ export default function ServiceExtensions() {
   const [busyId, setBusyId] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
   const desktop = Boolean(window.__TAURI_INTERNALS__) && !window.AndroidBridge;
+  /** 执行服务扩展的管理操作。 */
   const act = async (action) => { setError(''); try { await action(); } catch (error) { setError(String(error?.message || error)); } };
   const officialIds = new Set(OFFICIAL_EXTENSIONS.map((entry) => entry.id));
   const cards = [

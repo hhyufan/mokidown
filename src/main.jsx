@@ -15,6 +15,7 @@ if (window.__TAURI_INTERNALS__) {
   if (import.meta.hot) import.meta.hot.dispose(unsubscribe);
 }
 
+/** 初始化应用入口并加载目标界面。 */
 async function boot() {
   const params = new URLSearchParams(location.search);
   if (params.has('drag-preview')) {

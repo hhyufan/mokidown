@@ -21,6 +21,7 @@ const expanded = {};
 /** 索引只在同一份大纲中有效。渲染新窗口前先迁移，避免旧索引短暂隐藏其他分支。 */
 function useOutlineCollapse(tabId, items) {
   const [snapshot, setSnapshot] = useState(null);
+  /** 保存当前大纲偏好。 */
   const save = useCallback((indices) => {
     setSnapshot(Object.keys(indices).length ? { tabId, items, indices } : null);
   }, [tabId, items]);
@@ -34,6 +35,7 @@ function useOutlineCollapse(tabId, items) {
   return [collapsed, save];
 }
 
+/** 将相邻条目归入同组。 */
 function groupRows(rows, minLevel) {
   const children = new Map();
   for (const row of rows) {
@@ -43,6 +45,7 @@ function groupRows(rows, minLevel) {
   return groupChildren(children.get(undefined) ?? [], children, minLevel);
 }
 
+/** 按标题层级组织下级条目。 */
 function groupChildren(rows, children, minLevel) {
   const groups = [];
   for (const row of rows) {
@@ -74,6 +77,7 @@ function OutlineView({ activeTabId, content, refresh }) {
   const showJump = useMarkdownJumpFeedback(activeTabId);
   const { value: items, pending } = useMarkdownAnalysis(activeTabId, content, 'outline');
   const [collapsed, setCollapsed] = useOutlineCollapse(activeTabId, items);
+  /** 打开标题对应的文档位置。 */
   const navigate = useCallback(({ item, previous }) => {
     const target = resolveOutlineItem(item, previous, items);
     if (!target) return;
@@ -104,6 +108,7 @@ function OutlineView({ activeTabId, content, refresh }) {
 
   // 监听工具栏发出的全局折叠/展开事件。
   useEffect(() => {
+    /** 收起全部大纲分组。 */
     const handleCollapseAll = () => {
       const next = {};
       rows.forEach(({ index, canCollapse }) => {
@@ -111,6 +116,7 @@ function OutlineView({ activeTabId, content, refresh }) {
       });
       setCollapsed(next);
     };
+    /** 展开全部大纲分组。 */
     const handleExpandAll = () => setCollapsed({});
 
     window.addEventListener('outline:collapseAll', handleCollapseAll);
@@ -121,6 +127,7 @@ function OutlineView({ activeTabId, content, refresh }) {
     };
   }, [rows, setCollapsed]);
 
+  /** 切换单个分组的展开状态。 */
   function toggleCollapse(idx) {
     const next = { ...collapsed };
     if (next[idx]) delete next[idx];
@@ -128,6 +135,7 @@ function OutlineView({ activeTabId, content, refresh }) {
     setCollapsed(next);
   }
 
+  /** 绘制展开控制按钮。 */
   function renderToggle(index) {
     return (
       <button
@@ -145,11 +153,13 @@ function OutlineView({ activeTabId, content, refresh }) {
     );
   }
 
+  /** 跳转到选中的标题。 */
   function jump(event, item) {
     showJump(event.currentTarget, { scroll: false });
     requestJump({ item, previous: items });
   }
 
+  /** 渲染大纲的折叠容器。 */
   function renderDrawer(drawer, index) {
     if (!drawer) return null;
     const closed = Boolean(collapsed[index]);
@@ -176,6 +186,7 @@ function OutlineView({ activeTabId, content, refresh }) {
     </div>;
   }
 
+  /** 递归绘制标题分组。 */
   function renderGroups(groups) {
     return groups.map(({ heading, tag: List, depth, rows: entries, drawer }) => {
       if (heading) {

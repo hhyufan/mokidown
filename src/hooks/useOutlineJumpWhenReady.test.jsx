@@ -8,13 +8,21 @@ afterEach(() => {
   clearBuffer('jump');
 });
 
+/** 挂载等待编辑器就绪的大纲跳转逻辑。 */
 function mount() {
   const refresh = vi.fn();
   const navigate = vi.fn();
   const initialProps = { tabId: 'jump', content: 'old', pending: false, refresh };
   const hook = renderHook((props) => useOutlineJumpWhenReady(props, navigate), { initialProps });
+  /** 更新目标文档或就绪条件以驱动跳转。 */
   const update = (props) => hook.rerender({ ...initialProps, ...props });
-  return { refresh, navigate, update, jump: (line) => act(() => hook.result.current({ line })) };
+  return {
+    refresh,
+    navigate,
+    update,
+    /** 记录大纲定位最终使用的文档位置。 */
+    jump: (line) => act(() => hook.result.current({ line })),
+  };
 }
 
 it('当前正文直接跳转，连续点击旧条目只执行最后一次并等待后台分析和视图提交', () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+/** 计算用于识别同一任务的键。 */
 const keyOf = (item) => `${item.kind}:${item.id}`;
 /** 延迟移除已结束的任务行，确保达到最短展示时间并留出退场动画。相同任务重新出现时优先采用新数据。 */
 export default function useTaskPresence(items, { minimumMs = 650, exitMs = 220 } = {}) {

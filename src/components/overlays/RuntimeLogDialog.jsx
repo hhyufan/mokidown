@@ -7,10 +7,12 @@ import NotificationContainer from '@components/notification/NotificationContaine
 import AppDialog from './AppDialog';
 import './runtime-logs.scss';
 
+/** 将运行日志导出到文件。 */
 async function exportLogs(entries) {
   return exportRuntimeLogs(entries);
 }
 
+/** 显示日志条目与筛选操作。 */
 function RuntimeLogDialog({ onClose }) {
   const { t } = useTranslation();
   const entries = useRuntimeLogStore((state) => state.entries);
@@ -19,6 +21,7 @@ function RuntimeLogDialog({ onClose }) {
   const [exporting, setExporting] = useState(false);
   const visible = level === 'all' ? entries : entries.filter((entry) => entry.level === level);
 
+  /** 导出选定日志并反馈结果。 */
   const handleExport = async () => {
     setExporting(true);
     try {
@@ -34,6 +37,7 @@ function RuntimeLogDialog({ onClose }) {
     }
   };
 
+  /** 清理当前日志记录。 */
   const handleDiscard = () => {
     clear();
     onClose();

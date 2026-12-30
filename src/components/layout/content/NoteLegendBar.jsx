@@ -24,6 +24,7 @@ const IGNORED_OVERLAY_SELECTOR = [
   '.md-preview__selection-cells',
 ].join(', ');
 
+/** 分解样式表中的颜色通道。 */
 function parseCssRgba(value) {
   if (!value || value === 'transparent') return null;
   const parsed = parseColor(String(value).trim(), true);
@@ -32,6 +33,7 @@ function parseCssRgba(value) {
   return { r, g, b, a: parsed.a };
 }
 
+/** 按透明度混合前后景颜色。 */
 function blendRgba(bottom, top) {
   if (!top || top.a <= 0) return bottom;
   if (top.a >= 1) return { r: top.r, g: top.g, b: top.b, a: 1 };
@@ -46,6 +48,7 @@ function blendRgba(bottom, top) {
   };
 }
 
+/** 提取背景图资源地址。 */
 function extractCssUrl(raw) {
   const trimmed = String(raw || '').trim();
   if (!trimmed.startsWith('url(') || !trimmed.endsWith(')')) return '';
@@ -59,6 +62,7 @@ function extractCssUrl(raw) {
   return inner;
 }
 
+/** 估算图例下方的叠加色。 */
 function sampleUnderlyingOverlay(legend, box) {
   const doc = legend.ownerDocument;
   const host = legend.parentElement;
@@ -118,6 +122,7 @@ function sampleUnderlyingOverlay(legend, box) {
   };
 }
 
+/** 采样壁纸底色。 */
 function sampleWallpaperBase(legend, box, baseColor, opacity, imageUrl, cacheRef, onReady) {
   if (!imageUrl || !(opacity > 0)) return baseColor;
   const doc = legend.ownerDocument;
@@ -198,6 +203,7 @@ export default function NoteLegendBar({ open = true }) {
   const imageCacheRef = useRef(null);
   const itemRefs = useRef([]);
   const previewRef = useRef({});
+  /** 读取笔记标记设置。 */
   const loadMarks = () => {
     const base = normalizeNoteMarks(savedMarks);
     const override = readNoteMarkOverride(overrideKey);
@@ -232,6 +238,7 @@ export default function NoteLegendBar({ open = true }) {
     );
   }, [savedMarks]);
 
+  /** 绘制标记效果预览。 */
   const paintPreview = useCallback((index, color) => {
     const item = itemRefs.current[index];
     if (!item) return;
@@ -242,6 +249,7 @@ export default function NoteLegendBar({ open = true }) {
     if (dot) dot.style.background = color;
   }, []);
 
+  /** 应用临时标记样式。 */
   const applyPreview = useCallback((index, color, fromColor) => {
     previewRef.current[index] = color;
     paintPreview(index, color);
@@ -260,6 +268,7 @@ export default function NoteLegendBar({ open = true }) {
   });
 
   useEffect(() => {
+    /** 预览设置中的颜色变化。 */
     const previewFromSettings = (event) => {
       const { index, color } = event.detail || {};
       if (index == null || !color || overrideRef.current?.[index]) return;
@@ -270,6 +279,7 @@ export default function NoteLegendBar({ open = true }) {
       window.removeEventListener('mokidown:note-mark-preview', previewFromSettings);
   }, [applyPreview]);
 
+  /** 按底色调整阴影颜色。 */
   const syncShadowColor = useCallback(() => {
     const legend = legendRef.current;
     if (!legend || legend.hidden) return;
@@ -351,6 +361,7 @@ export default function NoteLegendBar({ open = true }) {
     const body = doc.body;
     const host = legend.parentElement;
     let frame = null;
+    /** 合并图例重绘请求。 */
     const schedule = () => {
       if (frame !== null) return;
       frame = doc.defaultView.requestAnimationFrame(() => {
@@ -400,6 +411,7 @@ export default function NoteLegendBar({ open = true }) {
     marks.length,
   ]);
 
+  /** 同步图例展示状态。 */
   const update = (index, patch, { persist = true } = {}) => {
     if (patch.color) delete previewRef.current[index];
     setMarks((current) => {

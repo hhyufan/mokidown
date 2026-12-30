@@ -10,6 +10,7 @@ export { createDragPreviewElement };
 export async function mountDragPreview() {
   installTauriEventCleanupGuard();
   let currentToken = null;
+  /** 重绘拖出窗口的标签预览。 */
   const render = async (preview) => {
     if (!preview || preview.token === currentToken) return;
     currentToken = preview.token;

@@ -12,17 +12,30 @@ import EditorContent from './EditorContent';
 
 globalThis.React = React;
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key }),
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
   // @/i18n 初始化时要用它。缺了它，只要有依赖链把 @/i18n 拉进来
   // （测试 → useEditorStore → untitledFileName → @/i18n）就会整体报错。
-  initReactI18next: { type: '3rdParty', init: () => {} },
+  initReactI18next: {
+    type: '3rdParty',
+    /** 为测试中的国际化初始化保留兼容入口。 */
+    init: () => {},
+  },
 }));
 vi.mock('@utils/tauriApi', () => ({ openExternal: vi.fn(async () => {}) }));
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({ triggerAutoSave: vi.fn() }) }));
+vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
+  useFileManager: () => ({ triggerAutoSave: vi.fn() }),
+}));
 vi.mock('@hooks/useResponsiveLayout', () => ({
+  /** 固定用例使用的布局条件，避免受测试窗口尺寸影响。 */
   useResponsiveLayout: () => ({ isMobileLayout: false }),
 }));
 vi.mock('@components/editor/LazyMonacoEditor', () => ({
+  /** 模拟源码编辑器就绪并交付受控实例。 */
   default: React.forwardRef(({ className, onEditorReady }, _ref) => {
     React.useLayoutEffect(() => {
       if (!startupEditor) return;
@@ -33,6 +46,7 @@ vi.mock('@components/editor/LazyMonacoEditor', () => ({
   }),
 }));
 vi.mock('@components/editor/MarkdownPreview', () => ({
+  /** 模拟文档预览首次渲染完成。 */
   default: React.forwardRef(({ className, onReady }, _ref) => {
     React.useLayoutEffect(() => {
       onReady?.();
@@ -46,6 +60,7 @@ vi.mock('@components/editor/MarkdownPreview', () => ({
   }),
 }));
 vi.mock('@components/editor/MilkdownMarkdownEditor', () => ({
+  /** 用轻量内容节点验证编辑区布局与挂载状态。 */
   default: React.forwardRef(({ className }, _ref) => (
     <div className={className}>
       <a href="https://example.com/doc">
@@ -54,15 +69,23 @@ vi.mock('@components/editor/MilkdownMarkdownEditor', () => ({
     </div>
   )),
 }));
-vi.mock('@components/editor/FloatingToolbar', () => ({ default: () => null }));
-vi.mock('@components/editor/FloatingRunButton', () => ({ default: () => null }));
+vi.mock('@components/editor/FloatingToolbar', () => ({
+  /** 在用例中省略 FloatingToolbar 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
+vi.mock('@components/editor/FloatingRunButton', () => ({
+  /** 在用例中省略 FloatingRunButton 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 vi.mock('@components/editor/PluginCustomEditorView', () => ({
+  /** 挂载模拟的自定义文档预览并报告就绪。 */
   default: function CustomPreview({ className, onReady }) {
     React.useLayoutEffect(() => { onReady?.(); }, [onReady]);
     return <div className={className}>plugin preview</div>;
   },
 }));
 vi.mock('@components/history/HistoryDiffView', () => ({
+  /** 按历史模式显示可识别的对比内容。 */
   default: function HistoryDiffViewMock() {
     const mode = useHistoryStore((state) => state.viewMode);
     const diff = useHistoryStore((state) => state.diff);
@@ -76,7 +99,10 @@ vi.mock('@components/history/HistoryDiffView', () => ({
     );
   },
 }));
-vi.mock('@components/ui/Toast', () => ({ default: () => null }));
+vi.mock('@components/ui/Toast', () => ({
+  /** 在用例中省略 Toast 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 let startupEditor;
 beforeEach(() => {
   startupEditor = null;
@@ -116,6 +142,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
+/** 通过编辑器状态打开测试文件。 */
 function open(name, mode = 'edit') {
   act(() =>
     useEditorStore.setState({
@@ -127,15 +154,21 @@ function open(name, mode = 'edit') {
   );
 }
 
+/** 挂载源码编辑器以观测首次打开流程。 */
 function mountSource() {
   const model = {
+    /** 返回模型的测试语言标识以选择对应编辑逻辑。 */
     getLanguageId: () => 'cpp',
+    /** 模拟调用方检查文档模型是否已释放。 */
     isDisposed: () => false,
     tokenization: { forceTokenization: vi.fn() },
   };
   startupEditor = {
+    /** 返回当前绑定的测试文档模型。 */
     getModel: () => model,
+    /** 按名称提供用例需要的编辑器扩展。 */
     getContribution: () => null,
+    /** 提供编辑器视口覆盖的文档区间。 */
     getVisibleRanges: () => [{ startLineNumber: 1, endLineNumber: 10 }],
     render: vi.fn(),
   };
@@ -166,10 +199,17 @@ it('启动期间切换文件，旧语法加载失败不能抢先交接，新模�
   );
   const { ready, model } = mountSource();
   await vi.waitFor(() => expect(requests).toHaveLength(1));
-  const next = { ...model, getLanguageId: () => 'rust', tokenization: { forceTokenization: vi.fn() } };
+  const next = { ...model,
+    /** 返回模型的测试语言标识以选择对应编辑逻辑。 */
+    getLanguageId: () => 'rust', tokenization: { forceTokenization: vi.fn() } };
   const failure = new Error('folds unavailable');
+  /** 返回启动时绑定的编辑器模型。 */
   startupEditor.getModel = () => next;
-  startupEditor.getContribution = () => ({ getFoldingModel: () => Promise.reject(failure) });
+  /** 提供启动时可用的编辑器扩展。 */
+  startupEditor.getContribution = () => ({
+    /** 提供启动就绪判断所需的折叠模型。 */
+    getFoldingModel: () => Promise.reject(failure),
+  });
   open('next.rs');
   await vi.waitFor(() => expect(requests).toHaveLength(2));
   await act(async () => requests[0].reject(new Error('old grammar unavailable')));
@@ -190,6 +230,7 @@ it('等待分词器时切换模型并卸载，迟到的结果不能绘制旧视�
   );
   const { unmount, ready, model } = mountSource();
   await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+  /** 模拟启动完成后编辑器能读取活动模型。 */
   startupEditor.getModel = () => null;
   unmount();
   await act(async () => resolve({}));

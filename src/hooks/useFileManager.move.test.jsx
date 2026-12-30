@@ -21,7 +21,12 @@ import { useFileManager } from './useFileManager';
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }));
-vi.mock('@/i18n', () => ({ default: { t: (key) => key } }));
+vi.mock('@/i18n', () => ({
+  default: {
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  },
+}));
 
 const original = '/notes/a.md';
 const renamed = '/notes/b.md';

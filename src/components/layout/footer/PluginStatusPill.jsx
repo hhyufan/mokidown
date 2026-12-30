@@ -5,6 +5,7 @@ import usePluginContributions from '@store/usePluginContributions';
 import useSteadyStatus from '@hooks/useSteadyStatus';
 import './footer.scss';
 
+/** 绘制插件忙碌状态。 */
 const Spinner = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
     <path d="M12 3a9 9 0 1 0 9 9" />
@@ -14,6 +15,7 @@ const Spinner = () => (
 /** 按声明顺序保留相邻的分组，默认命令作为首项。冒号不能出现在插件动作标识中。 */
 function statusMenuItems(item, commands, activate) {
   const items = [];
+  /** 追加可用的插件操作。 */
   const add = (key, action) => {
     const command = action?.command ?? item.command;
     const registered = typeof command === 'string' && commands[`${item.pluginId}:${command}`];
@@ -21,6 +23,7 @@ function statusMenuItems(item, commands, activate) {
       key,
       label: action?.title || registered?.title || item.title || item.text,
       disabled: !registered || action?.disabled,
+      /** 响应状态栏项目点击。 */
       onClick: () => activate(action),
     });
   };
@@ -48,6 +51,7 @@ function statusMenuItems(item, commands, activate) {
 function StatusMenu({ item, onActivate, children }) {
   const [open, setOpen] = useState(false);
   const commands = usePluginContributions((state) => (open ? state.commands : null));
+  /** 激活指定插件入口。 */
   const activate = (action) => {
     setOpen(false);
     if (action) onActivate?.(action);
@@ -72,6 +76,7 @@ function StatusMenu({ item, onActivate, children }) {
 export default function PluginStatusPill({ item: incoming, onActivate }) {
   const item = useSteadyStatus(incoming);
   const hasActions = Boolean(item.actions?.length);
+  /** 触发绑定的插件命令。 */
   const trigger = (open) => (
     <Tooltip title={open ? null : item.title || item.text} mouseEnterDelay={0.3}>
       <button

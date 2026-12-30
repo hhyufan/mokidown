@@ -12,6 +12,7 @@ import { bindMonacoDiffFolds } from '@components/editor/monacoDiffFolds';
 import useComparisonTypography from '@hooks/useComparisonTypography';
 import '@components/editor/monaco-editor.scss';
 
+/** 计算冲突文本的行数。 */
 function countLines(content = '') {
   if (!content) return 1;
   return content.split('\n').length;
@@ -79,6 +80,7 @@ export default function MonacoConflictDiff({
     let revealFrame = 0;
     // StrictMode 会重新执行挂载副作用。跳过已经销毁的实例，
     // 避免 Worker 计算差异时对应的文档模型已被释放。
+    /** 准备左右冲突模型。 */
     const prepare = async () => {
       await prepareMonacoRuntime(latestRef.current.language);
       if (disposed || !containerRef.current) return;
@@ -225,6 +227,7 @@ export default function MonacoConflictDiff({
       );
     };
 
+    /** 延后安排差异布局。 */
     const schedule = () => {
       if (frameId == null) frameId = requestAnimationFrame(syncPaneWidths);
     };

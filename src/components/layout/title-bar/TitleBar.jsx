@@ -47,6 +47,7 @@ function TitleBar({ searchOpen, onOpenSearch, onCloseSearch, onRequestClose }) {
     if (!isDesktopWindow) return undefined;
     let active = true;
     let timer;
+    /** 刷新标题栏的窗口状态。 */
     const refresh = () => {
       appWindow.isMaximized().then((maximized) => {
         if (active) setIsMaximized(maximized);
@@ -94,12 +95,14 @@ function TitleBar({ searchOpen, onOpenSearch, onCloseSearch, onRequestClose }) {
 
   // 原生 CSS 拖拽区会先于 WebView 处理右键，导致页面无法阻止系统菜单。
   // 只用 Tauri 启动左键拖拽，让页面继续处理右键。
+  /** 通过标题栏发起窗口移动。 */
   const handleHeaderMouseDown = (event) => {
     if (!isDesktopWindow || isWindowDragExcluded(event.target)) return;
     beginWindowDrag(event, { maximized: isMaximized });
   };
 
   // 全屏时“还原”必须退出全屏，而不是 unmaximize（否则仍停留在全屏）。
+  /** 切换最大化与还原。 */
   const toggleMaximize = () => {
     if (!isDesktopWindow) return;
     const action = isFullscreen

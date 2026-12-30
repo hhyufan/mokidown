@@ -14,6 +14,7 @@ import { useFileManager } from '@hooks/useFileManager';
 import MokiSprite from './MokiSprite';
 import MokiAmbient from './MokiAmbient';
 
+/** 准备欢迎页中新建的文档。 */
 function prepareNewDocument() {
   void preloadMonacoEditor().catch(() => {});
 }

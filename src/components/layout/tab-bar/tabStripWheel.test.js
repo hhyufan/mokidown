@@ -3,15 +3,22 @@ import { installTabStripWheel } from './tabStripWheel';
 beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: false })));
 afterEach(() => vi.unstubAllGlobals());
 
+/** 创建带模拟边界和滚动位置的标签栏。 */
 function fixture() {
   let handler;
   const container = {
     scrollLeft: 0, scrollWidth: 700, clientWidth: 250,
+    /** 为布局计算提供不依赖浏览器排版的元素边界。 */
     getBoundingClientRect: () => ({ left: 20 }),
-    querySelectorAll: () => [4, 104, 284, 424, 604].map((left) => ({ getBoundingClientRect: () => ({ left: left + 20 - container.scrollLeft }) })),
+    /** 枚举参与滚轮定位的可见标签。 */
+    querySelectorAll: () => [4, 104, 284, 424, 604].map((left) => ({
+      /** 为布局计算提供不依赖浏览器排版的元素边界。 */
+      getBoundingClientRect: () => ({ left: left + 20 - container.scrollLeft }) })),
+    /** 接受被测组件的事件订阅并模拟事件源。 */
     addEventListener: (_name, fn) => { handler = fn; }, removeEventListener: vi.fn(), scrollTo: vi.fn(),
   };
   const cleanup = installTabStripWheel(container);
+  /** 构造可检查默认行为的滚轮事件。 */
   const wheel = (deltaY, extras = {}) => {
     const event = { deltaY, deltaX: 0, timeStamp: 100, preventDefault: vi.fn(), stopPropagation: vi.fn(), ...extras };
     handler(event); return event;

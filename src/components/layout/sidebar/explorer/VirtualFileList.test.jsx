@@ -8,6 +8,7 @@ globalThis.React = React;
 let frames;
 let now;
 let frameId;
+/** 按指定列表数据渲染虚拟文件视图。 */
 function paint() {
   now += 16;
   const callbacks = [...frames.values()];
@@ -20,9 +21,14 @@ beforeEach(() => {
   vi.spyOn(performance, 'now').mockImplementation(() => now);
   vi.stubGlobal('requestAnimationFrame', (callback) => { frames.set(++frameId, callback); return frameId; });
   vi.stubGlobal('cancelAnimationFrame', (id) => frames.delete(id));
-  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('ResizeObserver', class {
+    /** 模拟观察器开始监听目标节点，便于用例控制通知时机。 */
+    observe() {}
+    /** 模拟组件卸载时解除观察器订阅。 */
+    disconnect() {} });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+/** 定位给定文件对应的可见行。 */
 const row = (index, style, { deferDetails }) => <div key={index} role="listitem" data-index={index} data-details={deferDetails ? 'deferred' : 'ready'} style={style}>note{index}.md</div>;
 
 it('scrolls to the new-file field even when the directory uses a compressed scrollbar', () => {
@@ -37,10 +43,13 @@ it('scrolls to the new-file field even when the directory uses a compressed scro
 it('does not replay the previous file reveal when the list is measured again', () => {
   let measureList;
   vi.stubGlobal('ResizeObserver', class {
+    /** 记录虚拟列表测量函数以模拟行高变化。 */
     constructor(callback) { this.callback = callback; }
+    /** 模拟观察器开始监听目标节点，便于用例控制通知时机。 */
     observe(element) {
       if (element.classList.contains('file-tree__list')) measureList = this.callback;
     }
+    /** 模拟组件卸载时解除观察器订阅。 */
     disconnect() {}
   });
   const scrollTarget = { index: 99, align: 'end' };
@@ -206,6 +215,7 @@ it('retains resident filenames without skeletons while a jumped-to page is loadi
 });
 
 it('unmounts a cancelled pinned input even while the next viewport page is unavailable', () => {
+  /** 将测试条目渲染为可断言的列表行。 */
   const renderRow = (index, style) => <div role="listitem" style={style}>{index === 0 ? <input aria-label="New file" /> : `note${index}.md`}</div>;
   const { getByRole, queryByRole, rerender } = render(<VirtualFileList count={10_000_000} renderRow={renderRow} pinnedIndex={0} isRowReady={(index) => index < 100} />);
   fireEvent.keyDown(getByRole('list'), { key: 'End' }); paint();

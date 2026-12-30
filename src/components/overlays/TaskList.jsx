@@ -14,6 +14,7 @@ import './task-list.scss';
 
 // 关闭一条任务：进行中的安装是真取消，失败的只是把记录去掉，
 // 更新则回到空闲并释放已拿到的更新资源。
+/** 移除已完成的任务项。 */
 function closeTask(task) {
   if (task.close === 'discard-logs') useRuntimeLogStore.getState().clear();
   else if (task.close === 'cancel') void useLspStore.getState().cancelInstall(task.id);

@@ -10,8 +10,16 @@ import NoteLegendBar from './NoteLegendBar';
 globalThis.React = React;
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key }),
-  initReactI18next: { type: '3rdParty', init: () => {} },
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
+  initReactI18next: {
+    type: '3rdParty',
+    /** 为测试中的国际化初始化保留兼容入口。 */
+    init: () => {},
+  },
 }));
 
 beforeEach(() => {
@@ -109,6 +117,7 @@ it('synchronizes the legend shadow color with the covered background, theme and 
     const host = container.querySelector('.editor-content');
     const block = container.querySelector('[data-testid="covered-block"]');
     const legend = container.querySelector('.note-legend');
+    /** 模拟指针位置下的图例和可交互节点。 */
     document.elementsFromPoint = () => [block, host, document.body, document.documentElement];
 
     // Trigger sync via theme attribute update: light surface (#ffffff) + 20% blue block (#4091ff).

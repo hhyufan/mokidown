@@ -8,12 +8,27 @@ import useUpdateStore from '@store/useUpdateStore';
 
 globalThis.React = React;
 vi.mock('@utils/tauriApi', () => ({
-  getDirectoryContents: vi.fn(), isSafUri: () => false, safDisplayName: (path) => path,
+  getDirectoryContents: vi.fn(),
+  /** 在模拟文件系统中区分 Android 授权地址和普通路径。 */
+  isSafUri: () => false,
+  /** 为授权目录地址提供可断言的显示名称。 */
+  safDisplayName: (path) => path,
 }));
-vi.mock('@components/ui/FileTypeIcon', () => ({ default: () => null }));
-vi.mock('@hooks/useTasks', () => ({ default: () => ({ active: null }) }));
+vi.mock('@components/ui/FileTypeIcon', () => ({
+  /** 在用例中省略 FileTypeIcon 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
+vi.mock('@hooks/useTasks', () => ({
+  /** 将阅读器任务状态固定为空闲。 */
+  default: () => ({ active: null }),
+}));
 vi.mock('react-i18next', async (importOriginal) => ({
-  ...await importOriginal(), useTranslation: () => ({ t: (key) => key }),
+  ...(await importOriginal()),
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
 }));
 afterEach(() => {
   cleanup(); vi.clearAllMocks();
@@ -21,6 +36,7 @@ afterEach(() => {
   useUpdateStore.setState({ open: false });
 });
 const info = { name: 'a.md', path: 'C:\\docs\\a.md', encoding: 'UTF-16LE', lineEnding: 'CRLF' };
+/** 挂载阅读器状态栏以断言文件信息。 */
 const view = (props = {}) => render(<ReaderFooter document={info} content={'ab\r\ncd'}
   position={{ lineNumber: 2, column: 3 }} onOpenFile={vi.fn()} {...props} />);
 

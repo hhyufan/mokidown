@@ -20,36 +20,85 @@ const { markdown, nativeWindow, expand, reveal } = vi.hoisted(() => ({
 }));
 vi.mock('@utils/tauriInvoke', () => ({ invoke: vi.fn() }));
 vi.mock('@utils/tauriApi', () => ({
-  readFileContent: vi.fn(), getDirectoryContents: vi.fn(),
-  isSafUri: () => false, safDisplayName: (path) => path,
+  readFileContent: vi.fn(),
+  getDirectoryContents: vi.fn(),
+  /** 在模拟文件系统中区分 Android 授权地址和普通路径。 */
+  isSafUri: () => false,
+  /** 为授权目录地址提供可断言的显示名称。 */
+  safDisplayName: (path) => path,
 }));
-vi.mock('@hooks/useTasks', () => ({ default: () => ({ active: null, tasks: [] }) }));
+vi.mock('@hooks/useTasks', () => ({
+  /** 提供阅读器空闲任务状态。 */
+  default: () => ({ active: null, tasks: [] }),
+}));
 vi.mock('@/services/readerOpening', () => ({ expandReader: expand, revealReader: reveal }));
-vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => nativeWindow }));
+vi.mock('@tauri-apps/api/window', () => ({
+  /** 返回模拟的阅读器窗口对象。 */
+  getCurrentWindow: () => nativeWindow,
+}));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock('@utils/startupHandover', () => ({ announceMainWindowReady: vi.fn() }));
 vi.mock('@store/useConfigStore', () => ({
+  /** 固定阅读器排版并透传背景开关。 */
   default: () => ({ fontSize: 14, lineHeight: 24, backgroundEnabled }),
 }));
-vi.mock('@store/useThemeStore', () => ({ default: () => 'light' }));
-vi.mock('@hooks/useBackgroundImage', () => ({ useBackgroundImage: () => ({ url: backgroundEnabled ? 'blob:background' : null }) }));
-vi.mock('@hooks/useBackgroundSurfaces', () => ({ useBackgroundSurfaces: ({ enabled, imageUrl }) => {
-  React.useLayoutEffect(() => {
-    if (!enabled) return undefined;
-    document.documentElement.style.setProperty('--moki-background-image', imageUrl);
-    return () => document.documentElement.style.removeProperty('--moki-background-image');
-  }, [enabled, imageUrl]);
-} }));
+vi.mock('@store/useThemeStore', () => ({
+  /** 将阅读器测试主题固定为浅色。 */
+  default: () => 'light',
+}));
+vi.mock('@hooks/useBackgroundImage', () => ({
+  /** 模拟读取当前阅读背景图片。 */
+  useBackgroundImage: () => ({ url: backgroundEnabled ? 'blob:background' : null }),
+}));
+vi.mock('@hooks/useBackgroundSurfaces', () => ({
+  /** 隔离阅读背景表面的挂载与释放。 */
+  useBackgroundSurfaces: ({ enabled, imageUrl }) => {
+    React.useLayoutEffect(() => {
+      if (!enabled) return undefined;
+      document.documentElement.style.setProperty('--moki-background-image', imageUrl);
+      return () => document.documentElement.style.removeProperty('--moki-background-image');
+    }, [enabled, imageUrl]);
+  },
+}));
 vi.mock('@components/editor/ReadOnlyMarkdown', () => ({ default: markdown }));
-vi.mock('@components/editor/ReaderSourceEditor', () => ({ default: function SourceStub({ content, onReady, onPositionChange }) {
-  React.useEffect(() => { finishSource = onReady; }, [onReady]);
-  return React.createElement('div', { 'data-testid': 'source' },
-    content, React.createElement('button', { type: 'button', onClick: () => onPositionChange({ lineNumber: 5, column: 2 }) }, 'Move cursor'));
-} }));
-vi.mock('@components/ui/FileTypeIcon', () => ({ default: () => null }));
-vi.mock('@components/overlays/RuntimeLogDialog', () => ({ default: () => null }));
+vi.mock('@components/editor/ReaderSourceEditor', () => ({
+  /** 用轻量源码视图回传位置和就绪事件。 */
+  default: function SourceStub({ content, onReady, onPositionChange }) {
+    React.useEffect(() => {
+      finishSource = onReady;
+    }, [onReady]);
+    return React.createElement(
+      'div',
+      { 'data-testid': 'source' },
+      content,
+      React.createElement(
+        'button',
+        {
+          type: 'button',
+          /** 在测试中触发阅读位置变更。 */
+          onClick: () => onPositionChange({ lineNumber: 5, column: 2 }),
+        },
+        'Move cursor',
+      ),
+    );
+  },
+}));
+vi.mock('@components/ui/FileTypeIcon', () => ({
+  /** 在用例中省略 FileTypeIcon 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
+vi.mock('@components/overlays/RuntimeLogDialog', () => ({
+  /** 在用例中省略 RuntimeLogDialog 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 vi.mock('./i18n', () => ({}));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }));
+vi.mock('react-i18next', () => ({
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
+}));
 
 globalThis.React = React;
 let finishExpansion;
@@ -71,13 +120,16 @@ beforeEach(() => {
   deferContent = false;
   backgroundEnabled = false;
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
-  markdown.mockImplementation(function MarkdownStub({ content, onReady }) {
-    React.useEffect(() => {
-      finishContent = onReady;
-      if (!deferContent) onReady?.();
-    }, [onReady]);
-    return React.createElement('article', { 'data-testid': 'markdown' }, content);
-  });
+  markdown.mockImplementation(
+    /** 模拟 Markdown 阅读视图及其就绪回调。 */
+    function MarkdownStub({ content, onReady }) {
+      React.useEffect(() => {
+        finishContent = onReady;
+        if (!deferContent) onReady?.();
+      }, [onReady]);
+      return React.createElement('article', { 'data-testid': 'markdown' }, content);
+    },
+  );
   invoke.mockImplementation((command) => command === 'reader_ready'
     ? new Promise((resolve) => { finishExpansion = resolve; }) : Promise.resolve());
   readFileContent.mockImplementation((path) => invoke('read_file_content', { path }));

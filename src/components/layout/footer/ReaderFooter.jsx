@@ -25,6 +25,7 @@ export default function ReaderFooter({ document: info, content, position, onOpen
   const [error, setError] = useState('');
   const segments = useMemo(() => isSafUri(info.path)
     ? [safDisplayName(info.path)] : splitPath(info.path), [info.path]);
+  /** 拼接阅读文件完整路径。 */
   const fullPath = (index) => {
     // 重建路径时保留盘符和根目录前缀，兼容使用正斜杠的 Windows 路径。
     const built = buildFullPath(segments, index);
@@ -32,12 +33,14 @@ export default function ReaderFooter({ document: info, content, position, onOpen
     if (info.path.startsWith('\\\\')) return `\\\\${built.slice(1).replaceAll('/', '\\')}`;
     return built;
   };
+  /** 收起目录选择列表。 */
   const closeMenu = () => { request.current += 1; setMenu(null); };
 
   useEffect(() => {
     const element = scroll.current;
     if (!element) return undefined;
     element.scrollLeft = element.scrollWidth;
+    /** 横向滚动阅读路径。 */
     const wheel = (event) => {
       if (event.ctrlKey || event.metaKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
       event.preventDefault();
@@ -49,12 +52,14 @@ export default function ReaderFooter({ document: info, content, position, onOpen
 
   useEffect(() => {
     if (!menu) return undefined;
+    /** 取消当前路径菜单。 */
     const dismiss = (event) => {
       if (!footer.current?.contains(event.target) && !popup.current?.contains(event.target)) {
         request.current += 1;
         setMenu(null);
       }
     };
+    /** 处理阅读路径快捷键。 */
     const keydown = (event) => {
       if (event.key === 'Escape') {
         request.current += 1;
@@ -71,6 +76,7 @@ export default function ReaderFooter({ document: info, content, position, onOpen
 
   useEffect(() => () => { request.current += 1; }, []);
 
+  /** 浏览同目录文件。 */
   const browse = async (path, index, rect) => {
     const revision = ++request.current;
     setError('');
@@ -87,6 +93,7 @@ export default function ReaderFooter({ document: info, content, position, onOpen
       setError(failure.message || String(failure));
     }
   };
+  /** 打开选中的笔记。 */
   const choose = async (item) => {
     if (item.is_dir) { await browse(item.path, menu.index, menu.rect); return; }
     closeMenu();

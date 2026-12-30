@@ -3,17 +3,23 @@ import { installTabStripDrag } from './tabStripDrag';
 
 let cleanup;
 afterEach(() => { cleanup?.(); document.body.innerHTML = ''; });
+/** 构造可控制标签位置和指针事件的容器。 */
 function fixture(detachable = false, options = {}) {
   document.body.innerHTML = '<div id="tabs"><div data-tab-id="a"><span>A</span><input /><button>close</button></div><div data-tab-id="b">B</div><div data-tab-id="c">C</div></div>';
   const container = document.querySelector('#tabs');
   container.setPointerCapture = vi.fn();
+  /** 模拟检查拖动指针的捕获归属。 */
   container.hasPointerCapture = () => false;
   container.scrollBy = vi.fn();
+  /** 返回标签栏的拖动边界。 */
   container.getBoundingClientRect = () => ({ left: 0, right: 300, top: 0, bottom: 40 });
-  [...container.children].forEach((tab, index) => { tab.getBoundingClientRect = () => ({ left: index * 100, right: (index + 1) * 100, width: 100 }); });
+  [...container.children].forEach((tab, index) => {
+    /** 返回目标标签的布局范围。 */
+    tab.getBoundingClientRect = () => ({ left: index * 100, right: (index + 1) * 100, width: 100 }); });
   const callbacks = { onDragChange: vi.fn(), onDropTarget: vi.fn(), onReorder: vi.fn(),
     ...(detachable ? { onDetach: vi.fn() } : {}) };
   cleanup = installTabStripDrag(container, { ...callbacks, ...options });
+  /** 构造带坐标和指针编号的拖动事件。 */
   const pointer = (type, x, target = container.firstChild.firstChild, y = 0) => {
     const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, screenX: x - 1920, screenY: y, button: 0 });
     Object.defineProperty(event, 'pointerId', { value: 1 });
@@ -76,6 +82,7 @@ it('removes label truncation before measuring the ghost for native handoff', () 
 it('preserves the exact point grabbed in a tab below the title bar', () => {
   const onGhost = vi.fn();
   const { pointer, container } = fixture(true, { onGhost });
+  /** 指定首个标签的位置以测试插入边界。 */
   container.firstChild.getBoundingClientRect = () => ({ left: 20, top: 44, right: 220, width: 200, height: 36 });
   pointer('pointerdown', 90, undefined, 65);
   pointer('pointermove', 190, window, 165);
@@ -87,6 +94,7 @@ it('preserves the exact point grabbed in a tab below the title bar', () => {
 it('accepts text-node drag targets and safely ignores document/window targets', () => {
   const { container } = fixture();
   const errors = [];
+  /** 为异常拖动路径提供测试错误。 */
   const error = (event) => errors.push(event.error);
   window.addEventListener('error', error);
   try {

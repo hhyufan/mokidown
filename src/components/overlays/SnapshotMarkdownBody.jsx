@@ -101,9 +101,11 @@ const snapshotStyleProperties = [
   'list-style-type',
 ];
 
+/** 为快照网页节点应用样式。 */
 function rehypeSnapshotStyles() {
   return (tree) => {
     let style;
+    /** 递归处理快照子元素。 */
     const visit = (node) => {
       if (typeof node.properties?.style === 'string') {
         style ||= document.createElement('span').style;
@@ -125,6 +127,7 @@ function rehypeSnapshotStyles() {
   };
 }
 
+/** 限定快照中的 Markdown 选择范围。 */
 function remarkSnapshotSelection({ html }) {
   return (tree) => {
     tree.children = [{ type: 'html', value: html }];
@@ -140,6 +143,7 @@ const SNAPSHOT_REHYPE_PLUGINS = [
   rehypeKatex,
 ];
 
+/** 解析并展示卡片内的图片。 */
 function SnapshotMarkdownImage({ src, alt, documentPath, ...props }) {
   const image = useMarkdownImage(src, documentPath);
   return <img src={image?.src || src} alt={alt || ''} {...props} />;
@@ -160,9 +164,11 @@ const SnapshotMarkdownBody = memo(function SnapshotMarkdownBody({
   );
   const components = useMemo(
     () => ({
+      /** 按快照格式输出图片。 */
       img: ({ src, alt, node: _node, ...props }) => (
         <SnapshotMarkdownImage src={src} alt={alt} documentPath={documentPath} {...props} />
       ),
+      /** 保留任务勾选状态。 */
       input: ({ type, checked, className, 'aria-checked': ariaChecked }) => type === 'checkbox' && (
         <span
           role="checkbox"

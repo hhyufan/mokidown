@@ -34,6 +34,7 @@ export function matchesHotkey(event, ...actionIds) {
   return actionIds.find((id) => matchesAction(event, HOTKEY_ACTION_MAP.get(id), hotkeys[id]));
 }
 
+/** 判断按键是否命中指定操作。 */
 function matchesAction(event, action, binding) {
   return matchesKeybinding(event, binding) ||
     (binding === action.defaultKeybinding && action.aliases?.some((key) => matchesKeybinding(event, key)));

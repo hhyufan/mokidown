@@ -2,6 +2,7 @@ import { Component } from 'react';
 import { useTranslation } from 'react-i18next';
 import { reportReactError, useRuntimeLogStore } from '@/services/runtimeLogs';
 
+/** 展示可恢复的运行异常界面。 */
 function RuntimeFailure({ retry }) {
   const { t } = useTranslation();
   return <section className="runtime-logs__fallback" role="status">

@@ -48,6 +48,7 @@ const POPUPS = CONTROLS + ', ' + POSITION_ONLY;
 const POSITIONERS =
   '.moki-ui-dropdown, .moki-ui-picker-dropdown, .moki-ui-popover, .moki-ui-tooltip, .diff-hidden-lines-widget, .moki-math-completion-anchor, .language-picker';
 
+/** 收集需要贴合壁纸的界面元素。 */
 function findSurfaces(node, selector) {
   if (!(node instanceof Element)) return [];
   const matches = node.firstElementChild ? [...node.querySelectorAll(selector)] : [];
@@ -55,6 +56,7 @@ function findSurfaces(node, selector) {
   return matches;
 }
 
+/** 标记受管理的背景区域。 */
 function markSurface(surface) {
   if (surface.matches(POSITION_ONLY)) return true;
   const automatic = !surface.matches(PANELS);
@@ -69,13 +71,16 @@ function markSurface(surface) {
   return true;
 }
 
+/** 撤销区域背景标记。 */
 function unmarkSurface(surface) {
   surface.removeAttribute('data-moki-popup-surface');
   surface.classList.remove('moki-monaco-surface');
 }
 
+/** 跟踪普通面板的挂载和移除。 */
 function trackPlainSurfaces() {
   const surfaces = new Set();
+  /** 查找新增子树中的背景区域。 */
   const discover = (node) => {
     for (const surface of findSurfaces(node, CONTROLS)) {
       if (markSurface(surface)) surfaces.add(surface);
@@ -100,6 +105,7 @@ function trackPlainSurfaces() {
 
 // 传送到根节点的弹窗与工作区共用壁纸、覆盖尺寸和视口坐标。
 // 显式传递位置，避免变换后的容器改变固定背景的坐标原点。
+/** 让独立浮层与工作区背景保持对齐。 */
 export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSelector = '.app' }) {
   useLayoutEffect(() => {
     if (!enabled || !imageUrl) return trackPlainSurfaces();
@@ -113,10 +119,12 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
     const image = new Image();
     let frame = null;
     let workspaceDirty = true;
+    /** 只在样式值变化时写入。 */
     const set = (el, name, value) => {
       if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value);
     };
     set(root, '--moki-background-image', `url(${JSON.stringify(imageUrl)})`);
+    /** 换算浮层相对工作区的背景坐标。 */
     const sync = () => {
       // 工作区背景已由 CSS 覆盖整个视口，只有需要复制局部背景的弹窗才需计算坐标。
       if (!popups.size) return;
@@ -146,6 +154,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
     // 逐帧跟随：transform 动画不触发布局，ResizeObserver 收不到，而壁纸锚在
     // 世界坐标上——卡片滑到哪，窗口就该跟到哪；否则动画期间看起来是背景在滑，
     // 而不是卡片从静止的壁纸上滑过去。只在确有动画在跑时开这个小循环，停下即收。
+    /** 检查是否还有进行中的动画。 */
     const anyRunning = () => {
       for (const popup of popups) {
         if (popup.isConnected && popup.getAnimations().some((a) => a.playState === 'running'))
@@ -158,6 +167,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
       return false;
     };
     let following = false;
+    /** 动画期间逐帧跟踪位置。 */
     const follow = () => {
       if (!anyRunning()) {
         following = false;
@@ -167,6 +177,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
       sync();
       schedule();
     };
+    /** 合并同一帧的背景同步。 */
     const schedule = () => {
       if (frame !== null) return;
       frame = requestAnimationFrame(() => {
@@ -193,6 +204,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
         if (!following) follow();
       }
     });
+    /** 监听目标的布局变化。 */
     const observePosition = (element) => {
       if (positions.has(element)) return;
       positions.add(element);
@@ -201,6 +213,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
         attributeFilter: ['style', 'class', 'hidden'],
       });
     };
+    /** 发现动态挂载的弹窗。 */
     const discover = (node) => {
       const matches = findSurfaces(node, POPUPS);
       for (const popup of matches) {
@@ -272,6 +285,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
     observer.observe(document.body, { childList: true, subtree: true });
     resize.observe(workspace);
     discover(document.body);
+    /** 滚动时同步局部背景。 */
     const scroll = ({ target }) => {
       const workspaceMoved =
         target === document ||
@@ -285,6 +299,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
       schedule();
     };
     document.addEventListener('scroll', scroll, true);
+    /** 壁纸解码后重算显示范围。 */
     image.onload = () => {
       workspaceDirty = true;
       sync();

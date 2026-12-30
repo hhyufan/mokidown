@@ -47,6 +47,7 @@ export function useViewportInsets() {
     applyKeyboardInset();
 
     const vv = window.visualViewport;
+    /** 响应可见视口边界变化。 */
     const handler = () => applyKeyboardInset();
 
     vv?.addEventListener('resize', handler);

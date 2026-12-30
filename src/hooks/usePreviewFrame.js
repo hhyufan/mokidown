@@ -23,6 +23,7 @@ export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transpa
   const callbacks = useRef(null);
   callbacks.current = { onNavigate, onPage };
   const [pageTheme, setPageTheme] = useState(null);
+  /** 将最新配置同步到预览框架。 */
   const sync = useCallback(() => {
     const frame = iframeRef.current;
     if (!frame?.contentWindow) return;
@@ -46,6 +47,7 @@ export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transpa
     sync();
   }, [sync]);
   useEffect(() => {
+    /** 处理预览框架返回的页面事件。 */
     const receive = (event) => {
       const frame = iframeRef.current;
       if (!frame || event.source !== frame.contentWindow) return;

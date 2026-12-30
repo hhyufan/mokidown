@@ -3,6 +3,7 @@ import { observeActiveTab } from './tabStripVisibility';
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** 初始化可控制宽度与可见标签的滚动条。 */
 function fixture() {
   const container = { clientWidth: 1152, scrollLeft: 1474 };
   const previous = {};
@@ -18,14 +19,18 @@ function fixture() {
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      /** 仅在已观察的标签发生变化时通知可见性监听。 */
       constructor(callback) {
+        /** 模拟容器变化触发可见性重算。 */
         notify = (element) => {
           if (observed.has(element)) callback();
         };
       }
+      /** 模拟观察器开始监听目标节点，便于用例控制通知时机。 */
       observe(element) {
         observed.add(element);
       }
+      /** 模拟组件卸载时解除观察器订阅。 */
       disconnect() {
         observed.clear();
       }

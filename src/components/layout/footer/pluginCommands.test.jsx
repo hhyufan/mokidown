@@ -10,10 +10,14 @@ import TaskList from '@components/overlays/TaskList';
 import i18n from '@/i18n';
 import Footer from './Footer';
 
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({}) }));
+vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
+  useFileManager: () => ({}),
+}));
 
 const sender = vi.fn();
 const otherSender = vi.fn();
+/** 创建提供页脚命令的测试插件。 */
 const plugin = (id) =>
   createContributions({
     pkg: { id, format: 'mokidown-extension-v2' },
@@ -29,8 +33,11 @@ beforeEach(async () => {
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      /** 模拟观察器开始监听目标节点，便于用例控制通知时机。 */
       observe() {}
+      /** 模拟目标节点从观察集合移除。 */
       unobserve() {}
+      /** 模拟组件卸载时解除观察器订阅。 */
       disconnect() {}
     },
   );
@@ -69,6 +76,7 @@ it('仅当前插件的已注册命令可执行，移除任务后退场动画不�
   const task = { id: 'notes.task', title: '同步文档' };
   await first('task.add', task);
   render(<TaskList />);
+  /** 触发已注册的页脚命令并观察结果。 */
   const run = () => screen.queryByRole('button', { name: i18n.t('tasks.run') });
   expect(run()).toBeNull();
   await act(async () => {

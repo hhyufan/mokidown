@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import useEditorStore from '@store/useEditorStore';
 import { explorerPathKey, parentDirectory } from '@utils/explorerPaths';
 
+/** 计算指示条的目标位移。 */
 const transformAt = (point, scale = 1) => `translate3d(${point.x}px, ${point.y}px, 0) scaleY(${scale})`;
 
 /** 复用独立于虚拟行的当前文件指示条。行节点替换时重新定位，搜索选中状态不影响当前文件标记。 */
@@ -32,12 +33,15 @@ export default function CurrentFileIndicator({ currentPath, layerRef }) {
     const old = previous.current;
     previous.current = next;
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !marker.animate;
+    /** 取消当前位移动画。 */
     const stop = () => { animation.current?.cancel(); animation.current = null; };
+    /** 直接贴合目标文件行。 */
     const snap = (point) => {
       stop(); marker.style.opacity = point ? '1' : '0';
       if (point) { marker.style.transform = transformAt(point); paintedPath.current = point.path; paintedParent.current = point.parent; }
       marker.dataset.motion = point ? 'idle' : 'hidden';
     };
+    /** 播放选中标记过渡。 */
     const run = (frames, duration, motion, finished, easing = 'cubic-bezier(.2,.75,.25,1)') => {
       const effect = marker.animate(frames, { duration, easing, fill: 'both' });
       animation.current = effect; marker.dataset.motion = motion;
@@ -46,6 +50,7 @@ export default function CurrentFileIndicator({ currentPath, layerRef }) {
         animation.current = null; effect.cancel(); finished();
       }).catch(() => {});
     };
+    /** 首次显示文件指示条。 */
     const enter = (point) => {
       if (!point) { snap(null); return; }
       marker.style.transform = transformAt(point); marker.style.opacity = '1';

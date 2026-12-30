@@ -6,6 +6,7 @@ import ExtensionHost from './ExtensionHost';
 
 const mocks = vi.hoisted(() => ({ stop: vi.fn(), bridge: vi.fn() }));
 vi.mock('@/services/extensionBridge', () => ({
+  /** 模拟插件桥接的建立与释放。 */
   createExtensionBridge: (...args) => {
     mocks.bridge(...args);
     return { dispose: mocks.stop, send: vi.fn() };
@@ -29,6 +30,7 @@ beforeEach(() => {
     class {
       port1 = new EventTarget();
       port2 = { close: vi.fn() };
+      /** 收集测试期间创建的插件通信通道。 */
       constructor() {
         channels.push(this);
       }
@@ -63,6 +65,7 @@ it('插件未启用时不创建沙箱，停用后清理整次会话', () => {
   expect(channels[0].port2.close).toHaveBeenCalledOnce();
 });
 
+/** 把测试插件挂载到扩展宿主。 */
 function mountPlugin(permissions = []) {
   useExtensionStore.setState({
     installed: [{ package: { ...pkg, permissions }, enabled: true, settings: {} }],
@@ -71,12 +74,14 @@ function mountPlugin(permissions = []) {
   return screen.getByTitle(pkg.name).contentWindow;
 }
 
+/** 向扩展运行环境发送受控事件。 */
 function message(source, type) {
   window.dispatchEvent(new MessageEvent('message', { source, data: { type } }));
 }
 
 it('公开设置保留原实例，连接重建后旧窗口消息不能停用或接管新插件', async () => {
   const old = mountPlugin();
+  /** 应用测试所需的插件配置。 */
   const configure = (settings) => useExtensionStore.getState().configure(pkg.id, settings);
   await act(() => configure({ label: 'Reader' }));
   expect(screen.getByTitle(pkg.name).contentWindow).toBe(old);
@@ -184,6 +189,7 @@ it('遗留的开发源记录不能为正式包启动轮询', async () => {
 });
 
 it('相同摘要的开发包重新连接也更换沙箱，上一会话的迟到消息不生效', () => {
+  /** 建立扩展与模拟宿主的连接。 */
   const connect = (token) =>
     useExtensionStore.setState({
       installed: [

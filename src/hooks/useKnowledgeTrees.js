@@ -26,6 +26,7 @@ export function useKnowledgeTreesState(
   const [loaded, setLoaded] = useState(() => new Map());
   useEffect(() => {
     if (!enabled) return undefined;
+    /** 刷新可选知识树。 */
     const refresh = () => setRevision((n) => n + 1);
     window.addEventListener('focus', refresh);
     return () => window.removeEventListener('focus', refresh);
@@ -60,6 +61,7 @@ export function useKnowledgeTreesState(
   useEffect(() => {
     if (!request.length) return undefined;
     let cancelled = false;
+    /** 加载当前知识树内容。 */
     async function load() {
       const trees = [];
       const seen = new Set();

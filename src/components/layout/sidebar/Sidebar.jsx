@@ -183,6 +183,7 @@ function ExplorerToolbar() {
   const newFileDirectory = useFileStore(selectNewFileDirectory);
   const newFileDisabled = explorerMode === 'project' && projectRootCollapsed;
   const { saveCurrentFile, openFolderDialog, createFileWithDialog, createNewTab } = useFileManager();
+  /** 请求在当前目录创建文件。 */
   const createFile = () => {
     const state = useFileStore.getState();
     const { stem } = state.getFolderFileDefaults(selectNewFileDirectory(state));
@@ -190,6 +191,7 @@ function ExplorerToolbar() {
   };
 
   const [sortOpen, setSortOpen] = useState(false);
+  /** 收起排序菜单。 */
   const closeSort = useCallback(() => setSortOpen(false), []);
 
   return (
@@ -327,6 +329,7 @@ function RecentToolbar() {
   );
 }
 
+/** 显示最近打开的文档。 */
 function RecentList() {
   const { t } = useTranslation();
   const listRef = useRef(null);
@@ -341,6 +344,7 @@ function RecentList() {
 
   // 移除最近文件时只更新列表记录，保留设备上的原文件。
 
+  /** 从最近列表移除记录。 */
   const handleRemove = useCallback(async (e, f) => {
     e.stopPropagation();
     useFileStore.getState().removeRecentFile(f.path);
@@ -469,8 +473,10 @@ function Sidebar({ onOpenSettings }) {
       return undefined;
     }
     let request = 0;
+    /** 探测更新状态。 */
     const probe = () => {
       const current = ++request;
+      /** 结束更新检查并清除等待。 */
       const settle = (available) => {
         if (
           current !== request ||
@@ -528,6 +534,7 @@ function Sidebar({ onOpenSettings }) {
   const checkingUpdate = useUpdateStore((s) =>
     ['checking', 'downloading', 'installing'].includes(s.stage),
   );
+  /** 手动检查新版本。 */
   const handleCheckUpdates = () => useUpdateStore.getState().check();
   const [appVersion, setAppVersion] = useState('');
   const [versionReady, setVersionReady] = useState(() => !canCheckUpdates());

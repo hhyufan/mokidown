@@ -23,6 +23,7 @@ function ExternalFileConflictModal({ conflict, onKeep, onUseDisk, onSaveAs, onCl
   const [localContent, setLocalContent] = useState(() => getBuffer(conflict?.tabId, tab?.content || ''));
   useEffect(() => {
     if (!conflict?.tabId) return undefined;
+    /** 刷新外部冲突信息。 */
     const update = () => setLocalContent(getBuffer(conflict.tabId, tab?.content || ''));
     flushEditorBuffer(conflict.tabId);
     update();
@@ -30,6 +31,7 @@ function ExternalFileConflictModal({ conflict, onKeep, onUseDisk, onSaveAs, onCl
   }, [conflict?.tabId, tab?.content]);
   if (!conflict) return null;
   const unavailable = typeof conflict.diskContent !== 'string';
+  /** 选择磁盘版本并关闭提示。 */
   const useDisk = async () => {
     if (reloading) return;
     setReloading(true);

@@ -70,6 +70,7 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
         }
         return [];
       });
+    /** 按当前策略对工作区搜索结果排序。 */
     const sort = (items) => mode === 'files' ? items.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name)) : items;
     setState({ results: sort(local).slice(0, 100), loading: effectiveScope !== 'open', error: '', truncated: local.length > 100, skippedFiles: 0 });
     if (effectiveScope === 'open') return undefined;

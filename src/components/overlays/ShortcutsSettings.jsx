@@ -58,6 +58,7 @@ function ShortcutsSettings({ SettingGroup, SettingRow, probe = probeHotkeyAvaila
   // 面板打开期间只做一轮全量探测，避免每次重渲染都打一批 IPC。
   const probedOnceRef = useRef(false);
 
+  /** 读取本地化操作名称。 */
   const actionName = useCallback((actionId) => {
     const action = HOTKEY_ACTIONS.find((item) => item.id === actionId);
     return action ? t(action.label) : actionId;
@@ -69,10 +70,12 @@ function ShortcutsSettings({ SettingGroup, SettingRow, probe = probeHotkeyAvaila
     [t],
   );
 
+  /** 解释组合键被拒绝的原因。 */
   const refuse = useCallback((actionId, message, key) => {
     setRefusals((current) => ({ ...current, [actionId]: { message, key: `${actionId}:${key}` } }));
   }, []);
 
+  /** 移除快捷键冲突提示。 */
   const clearRefusal = useCallback((actionId) => {
     setRefusals((current) => {
       if (!(actionId in current)) return current;
@@ -222,6 +225,7 @@ function ShortcutsSettings({ SettingGroup, SettingRow, probe = probeHotkeyAvaila
   );
 
   const normalizedQuery = query.trim().toLocaleLowerCase();
+  /** 按名称或键位筛选命令。 */
   const matchesQuery = (label, keybindings) => [t(label), ...keybindings.map((key) => formatKeybinding(key))]
     .some((value) => value.toLocaleLowerCase().includes(normalizedQuery));
   const groups = HOTKEY_GROUP_ORDER

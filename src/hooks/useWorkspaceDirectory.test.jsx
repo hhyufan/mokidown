@@ -10,16 +10,23 @@ import { runWorkspaceCreate } from '@/services/workspaceFiles';
 vi.mock('@utils/tauriApi', async (importOriginal) => ({
   ...await importOriginal(),
   getDirectoryContents: vi.fn(),
+  /** 在模拟文件系统中区分 Android 授权地址和普通路径。 */
   isSafUri: (path) => path.startsWith('content://'),
   onDirectoryChanged: vi.fn(),
   startDirectoryWatching: vi.fn(),
   stopDirectoryWatching: vi.fn(),
 }));
-vi.mock('@/i18n', () => ({ default: { t: (key) => key } }));
+vi.mock('@/i18n', () => ({
+  default: {
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  },
+}));
 
 
 let changed;
 let stopListening;
+/** 等待异步工作区目录初始化完成。 */
 const settle = () => act(async () => {});
 beforeEach(() => {
   vi.useFakeTimers();
@@ -49,6 +56,7 @@ it('keeps one watcher and one refresh subscription when multiple components cons
 
 it('keeps the active watcher alive after the StrictMode setup/cleanup cycle', async () => {
   const { unmount } = renderHook(() => useWorkspaceDirectory(false), {
+    /** 提供目录恢复钩子所需的组件上下文。 */
     wrapper: ({ children }) => createElement(StrictMode, null, children),
   });
   await settle();

@@ -1,4 +1,5 @@
 // 使用指针事件，避免 Windows WebView 的原生文件拖放接管 HTML drag/drop。
+/** 为标签带安装拖出和重排逻辑。 */
 export function installTabStripDrag(container, { onDragChange, onDropTarget, onReorder, onDetach, onDragCancel,
   selector = '[data-tab-id]', getId = (element) => element.dataset.tabId, canDrag, onGhost, onMove, onRelease,
   nativeTracking = false, preventTextSelection = false }) {
@@ -6,14 +7,17 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
   let frame = null;
   let ghost = null;
   let suppressClick = false;
+  /** 取得事件对应的元素。 */
   const eventElement = (event) => typeof event.target?.closest === 'function'
     ? event.target : event.target?.parentElement;
 
+  /** 更新标签拖影的位置。 */
   const placeGhost = () => {
     if (!ghost || !gesture) return;
     ghost.style.transform = `translate3d(${gesture.x - gesture.offsetX}px, ${gesture.y - gesture.offsetY}px, 0)`;
   };
   // 拖拽跟手浮层：克隆原标签节点，让文件类型图标、名称与配色保持完全一致。
+  /** 创建拖动中的标签副本。 */
   const startGhost = () => {
     const source = gesture.source;
     if (!source) return;
@@ -44,11 +48,13 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
       token: node.dataset.previewToken, offsetX: gesture.offsetX, offsetY: gesture.offsetY,
     });
   };
+  /** 移除标签拖影。 */
   const clearGhost = () => {
     ghost?.remove();
     ghost = null;
   };
 
+  /** 查找指针对应的插入位置。 */
   const locate = () => {
     if (!onReorder) return null;
     const strip = container.getBoundingClientRect();
@@ -62,6 +68,7 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
     const box = target.getBoundingClientRect();
     return { id: target.dataset.tabId, after: gesture.x > box.left + box.width / 2 };
   };
+  /** 逐帧更新拖动位置。 */
   const tick = () => {
     if (!gesture?.dragging) return;
     const box = container.getBoundingClientRect();
@@ -74,6 +81,7 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
     onMove?.(gesture);
     if (gesture?.dragging) frame = requestAnimationFrame(tick);
   };
+  /** 提交或取消本次重排。 */
   const finish = (commit, forceDetach = false, skipNativeCancel = false) => {
     if (!gesture) return;
     const current = gesture;
@@ -90,6 +98,7 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
     onDragChange(null);
     onDropTarget(null);
   };
+  /** 记录按下位置和目标标签。 */
   const down = (event) => {
     suppressClick = false;
     if (gesture || event.button !== 0 || event.isPrimary === false) return;
@@ -108,6 +117,7 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
       offsetX: event.clientX - (Number.isFinite(box.left) ? box.left : event.clientX),
       offsetY: event.clientY - (Number.isFinite(box.top) ? box.top : event.clientY) };
   };
+  /** 超过移动阈值后开始拖动。 */
   const move = (event) => {
     if (!gesture || event.pointerId !== gesture.pointerId) return;
     gesture.x = event.clientX;
@@ -129,6 +139,7 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
       onDropTarget(gesture.target);
     }
   };
+  /** 松开时提交当前放置。 */
   const up = (event) => {
     if (event.pointerId !== gesture?.pointerId) return;
     if (gesture.dragging) {
@@ -148,42 +159,52 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
     }
     finish(true);
   };
+  /** 放弃当前拖动。 */
   const cancel = () => finish(false);
+  /** 系统取消指针时撤销。 */
   const pointerCancel = (event) => {
     if (!gesture || event.pointerId !== gesture.pointerId) return;
     // 指针离开窗口时，Windows 可能停止向 WebView 派发指针事件。
     // 此时只结束窗口内的手势，保留系统正在处理的拖拽。
     finish(false, false, nativeTracking && gesture.dragging);
   };
+  /** 失去指针捕获时收尾。 */
   const lostCapture = () => {
     if (gesture?.dragging && nativeTracking) return;
     if (gesture?.dragging && onDetach) finish(true, true);
     else cancel();
   };
+  /** 窗口失焦时终止拖放。 */
   const blur = () => {
     if (gesture?.dragging && nativeTracking) return;
     if (gesture?.dragging && onDetach) finish(true, true);
     else cancel();
   };
+  /** 用键盘中止拖动。 */
   const key = (event) => {
     if (event.key !== 'Escape') return;
     cancel();
   };
+  /** 抑制拖动后多余的点击。 */
   const click = (event) => {
     if (!suppressClick) return;
     suppressClick = false;
     event.preventDefault();
     event.stopImmediatePropagation();
   };
+  /** 结束系统级标签拖放。 */
   const nativeEnd = (event) => {
     if (ghost?.dataset.previewToken === event.detail) finish(false, false, true);
   };
+  /** 显示应用内的拖影。 */
   const showLocalGhost = (event) => {
     if (ghost?.dataset.previewToken === event.detail) ghost.style.visibility = 'visible';
   };
+  /** 系统拖影就绪时切换显示。 */
   const nativeShown = (event) => {
     if (ghost?.dataset.previewToken === event.detail) ghost.style.visibility = 'hidden';
   };
+  /** 转入原生窗口拖动。 */
   const nativeDrag = (event) => {
     if (eventElement(event)?.closest(selector)) event.preventDefault();
   };

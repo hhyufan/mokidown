@@ -32,6 +32,7 @@ export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
 
+  /** 选择并导入本地插件包。 */
   const importLocalPackage = async () => {
     setImporting(true);
     setImportError('');
@@ -54,6 +55,7 @@ export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
     }
   };
 
+  /** 连接本机开发服务。 */
   const connect = async (event) => {
     event.preventDefault();
     if (!desktop || busy || !url.trim()) return;

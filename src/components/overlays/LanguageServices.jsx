@@ -29,6 +29,7 @@ import typescriptLogo from '@/assets/devicon/typescript-original.svg';
 import './language-services.scss';
 
 const BUSY = new Set(['preparing', 'downloading', 'extracting', 'installing', 'uninstalling']);
+/** 按界面语言解析服务文案。 */
 const localize = (plugin, field, language) =>
   language.startsWith('zh') && plugin[`${field}Zh`] ? plugin[`${field}Zh`] : plugin[field];
 
@@ -74,6 +75,7 @@ const LANGUAGE_ICONS = {
 // 并排等大（JS 居左、TS 居右），共同代表二者。
 const TS_JS = 'TS_JS';
 
+/** 将服务状态映射为反馈等级。 */
 function feedbackLevel(status, message) {
   if (status === 'warning' || status === 'busy') return 'warning';
   if (status !== 'error') return undefined;
@@ -81,6 +83,7 @@ function feedbackLevel(status, message) {
   return message?.trim() === 'Plugin is busy' ? 'warning' : 'error';
 }
 
+/** 展示安装或启动结果。 */
 function ServiceFeedback({ status, message, log = false }) {
   if (!message) return null;
   const level = feedbackLevel(status, message);
@@ -178,6 +181,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
       active = false;
     };
   }, []);
+  /** 执行服务管理请求。 */
   async function act(action) {
     setError('');
     try {
@@ -186,6 +190,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
       setError(String(error?.message || error));
     }
   }
+  /** 构造当前可用的服务操作。 */
   function actions(plugin, detail = false) {
     const installed = state.installed.find((entry) => entry.manifest.id === plugin.id);
     const operation = state.operations[plugin.id];
@@ -230,6 +235,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
       </div>
     );
   }
+  /** 选择服务操作图标。 */
   function icon(plugin, large = false) {
     const cls = `language-services__icon${large ? ' language-services__icon--large' : ''}`;
     const name = iconName(plugin);
@@ -273,6 +279,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
       </span>
     );
   }
+  /** 显示服务的运行阶段。 */
   function status(plugin) {
     const installed = state.installed.find((entry) => entry.manifest.id === plugin.id);
     if (!installed) return null;

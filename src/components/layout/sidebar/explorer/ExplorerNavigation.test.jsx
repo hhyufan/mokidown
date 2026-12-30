@@ -6,9 +6,20 @@ import ExplorerNavigation from './ExplorerNavigation';
 
 globalThis.React = React;
 const mock = vi.hoisted(() => ({ loadDirectory: vi.fn(), loadFilesOnly: vi.fn(), openInExplorer: vi.fn() }));
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => mock }));
-vi.mock('@/i18n', () => ({ default: { t: (key) => key } }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }));
+vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
+  useFileManager: () => mock,
+}));
+vi.mock('@/i18n', () => ({ default: {
+  /** 以稳定的翻译键或测试文案标识界面元素。 */
+  t: (key) => key } }));
+vi.mock('react-i18next', () => ({
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
+}));
 const search = { results: [], index: 0, open: false, query: '', toggle: vi.fn(), move: vi.fn(), setQuery: vi.fn() };
 beforeEach(() => { vi.clearAllMocks(); useFileStore.setState({ currentDir: 'C:\\notes', dirHistory: ['C:\\', 'C:\\notes', 'C:\\next'], historyIndex: 1 }); });
 afterEach(cleanup);

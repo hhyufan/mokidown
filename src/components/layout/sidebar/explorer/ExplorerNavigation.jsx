@@ -60,6 +60,7 @@ export default function ExplorerNavigation({
   const historyIndex = useFileStore((state) => state.historyIndex);
   const history = useFileStore((state) => state.dirHistory);
   const { loadDirectory, loadFilesOnly, openInExplorer } = useFileManager();
+  /** 在浏览记录中前进或后退。 */
   const navigateHistory = (direction) => {
     const target = history[historyIndex + direction];
     if (!target) return;
@@ -75,6 +76,7 @@ export default function ExplorerNavigation({
     const toolbar = navigation.current;
     const explorer = toolbar?.closest('.file-tree');
     if (!explorer) return;
+    /** 处理目录导航快捷键。 */
     const handleShortcut = (event) => {
       if (
         event.defaultPrevented ||
@@ -96,6 +98,7 @@ export default function ExplorerNavigation({
   useEffect(() => {
     if (search.open) input.current?.focus();
   }, [search.open]);
+  /** 构造可用状态与提示一致的导航按钮。 */
   const button = (label, icon, onClick, disabled = false, extra = {}) => (
     <Tooltip title={label} placement="bottom" mouseEnterDelay={0.3}>
       <button

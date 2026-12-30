@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 
 const source = { fontSize: 13, lineHeight: 20 };
 const markdown = { fontSize: 14, lineHeight: 22 };
+/** 限制对比文字缩放范围。 */
 const clamp = (size) => Math.max(10, Math.min(24, size));
 
 /** 按对比记录保存临时字号偏移，源码和渲染视图分别采用各自的基础字号与行高，缩放不影响全局设置。 */
@@ -15,6 +16,7 @@ export default function useComparisonTypography(rootRef, comparison, rendered = 
     if (!root) return undefined;
     let wheelDelta = 0;
     let resetTimer;
+    /** 用修饰键和滚轮调整两侧字号。 */
     const handleWheel = (event) => {
       if (
         !(event.ctrlKey || event.metaKey) ||

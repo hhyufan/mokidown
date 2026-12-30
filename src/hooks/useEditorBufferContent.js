@@ -41,6 +41,7 @@ export function useEditorBufferSnapshot(tabId, fallback = '', delay = 220) {
   const fallbackRef = useRef(fallback);
   fallbackRef.current = fallback;
 
+  /** 从活动缓冲区同步最新正文。 */
   const refresh = useCallback(() => {
     const content = getBuffer(tabId, fallbackRef.current);
     setSnapshot((previous) =>

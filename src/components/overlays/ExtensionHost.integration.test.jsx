@@ -22,15 +22,20 @@ import VersionList from './VersionList';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 // 对比测试只替换重型渲染器和磁盘写入。版本弹窗、对比操作、宿主会话和 SDK 事件使用真实实现。
 const saveTab = vi.hoisted(() => vi.fn());
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({ saveTab }) }));
+vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
+  useFileManager: () => ({ saveTab }),
+}));
 vi.mock('@utils/editorRendererBoot', async (original) => ({
   ...(await original()),
   prepareComparisonRenderer: vi.fn(),
 }));
 vi.mock('../history/useMarkdownHistoryComparison', () => ({
+  /** 为测试提供 Markdown 历史比较状态和操作。 */
   useMarkdownHistoryComparison: (original, modified) => ({ original, modified, layout: {} }),
 }));
 vi.mock('../history/MarkdownHistoryDiff', () => ({
+  /** 通过测试按钮触发给定差异的回退请求。 */
   default: ({ onRevert }) => (
     <button
       type="button"
@@ -182,6 +187,7 @@ it('命令可在执行期间反向请求宿主，异步异常和旧清理函数�
     label: (await sdk.configuration.get()).label,
   }));
   previous();
+  /** 运行插件并收集对宿主的调用。 */
   const run = (index) => executePluginCommand(pluginId, 'notes.read', { index });
   await expect(Promise.all([run(1), run(2)])).resolves.toEqual([
     { index: 1, label: 'Notes' },
@@ -268,6 +274,7 @@ it('插件主动关闭端口时，宿主释放命令、版本列表和样式', a
   await expect(executePluginCommand(pluginId, 'notes.open')).rejects.toThrow('not running');
 });
 
+/** 模拟从插件打开版本比较。 */
 async function openVersionComparison() {
   const sdk = await activate(['editor.read']);
   const tab = {
@@ -327,6 +334,7 @@ it('版本列表中的单处回退仍直接保存，插件自定义对比的回�
   const { sdk, tab } = await openVersionComparison();
   saveTab.mockResolvedValue({ ok: true, previousContent: tab.content, savedContent: 'old\nkeep' });
   render(<HistoryDiffView />);
+  /** 提交单次回退并等待宿主更新。 */
   const revert = () => fireEvent.click(screen.getByRole('button', { name: '回退第一行' }));
   await act(async () => revert());
   expect(saveTab).toHaveBeenCalledExactlyOnceWith(tab.id, { replacement: 'old\nkeep' });
@@ -341,7 +349,9 @@ it('同一插件注册共同长前缀的路径后，可以按完整路径独立�
   const prefix = '/private/notes/' + 'folder/'.repeat(150);
   const a = prefix + 'a.md';
   const b = prefix + 'b.md';
+  /** 读取插件贡献的版本来源。 */
   const sources = () => usePluginContributions.getState().versionSources;
+  /** 按排序后的路径核对多个版本来源。 */
   const paths = () =>
     sources()
       .map((source) => source.path)
@@ -368,6 +378,7 @@ it('挂起的网络请求不阻塞激活失败上报，关闭时取消原生请�
   });
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   const sdk = await activate(['network'], {
+    /** 在插件启动时发起后台请求以测试停用清理。 */
     start: async (client) => {
       void client.net.request('/background').catch(() => {});
       await entered.promise;

@@ -31,6 +31,7 @@ export function useResponsiveLayout() {
     const mq = window.matchMedia?.(`(max-width: ${MOBILE_BREAKPOINT}px)`);
     const orientationMq = window.matchMedia?.('(orientation: portrait)');
     // 所有订阅源共用一个刷新函数，确保派生状态保持一致。
+    /** 按工作区宽度更新响应式布局。 */
     const update = () => {
       const next = getSnapshot();
       setSnapshot((previous) => (

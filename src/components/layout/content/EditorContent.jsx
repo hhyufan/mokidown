@@ -58,8 +58,10 @@ import WelcomeScreen from '@components/moki/WelcomeScreen';
 // Markdown 相关渲染器保持在懒加载边界之后，确保非 Markdown 文件仍然走
 // 轻量的 Monaco 路径；纯预览模式使用可编辑的所见即所得，分栏预览则只读。
 const HistoryDiffView = lazy(loadHistoryDiffView);
+/** 按需加载图片差异视图。 */
 const loadImageDiff = () => import('@components/history/imageDiff/ImageComparison');
 const ImageDiff = lazy(loadImageDiff);
+/** 延迟加载快照面板。 */
 const loadSnapshotModal = () => import('@components/overlays/SnapshotModal');
 
 /**
@@ -69,6 +71,7 @@ const loadSnapshotModal = () => import('@components/overlays/SnapshotModal');
  */
 const PreviewFallback = () => <div className="moki-ui-grow" />;
 
+/** 在内容挂载后通知标签就绪。 */
 function RendererReady({ tabId, onReady }) {
   useLayoutEffect(() => {
     onReady(tabId);
@@ -82,14 +85,17 @@ function RendererReady({ tabId, onReady }) {
 class RendererErrorBoundary extends Component {
   state = { error: null };
 
+  /** 记录渲染异常以触发恢复界面。 */
   static getDerivedStateFromError(error) {
     return { error };
   }
 
+  /** 上报当前页面渲染错误。 */
   componentDidCatch(error, info) {
     reportReactError(error, info);
   }
 
+  /** 显示页面内容或异常提示。 */
   render() {
     if (this.state.error) return this.props.fallback;
     return this.props.children;
@@ -127,7 +133,7 @@ function RendererLoadError({
  */
 function lazyPage(importer) {
   const Page = lazyWithRetry(importer);
-  return function DeferredPage(props) {
+  return /** 按需挂载目标标签页。 */ function DeferredPage(props) {
     const visible = props.active !== false;
     return (
       <RendererErrorBoundary fallback={visible && <RendererLoadError />}>
@@ -142,11 +148,13 @@ function lazyPage(importer) {
 const WebPageView = lazyPage(() => import('@components/editor/WebPageView'));
 const PluginDocsPage = lazyPage(() => import('./PluginDocsPage'));
 
+/** 在工作区上方显示快照。 */
 function SnapshotOverlay() {
   const [{ attempt, View }, setRenderer] = useState(() => ({
     attempt: 0,
     View: lazyWithRetry(loadSnapshotModal),
   }));
+  /** 重新加载失败的页面。 */
   const retry = () => setRenderer(({ attempt }) => ({
     attempt: attempt + 1,
     View: lazyWithRetry(loadSnapshotModal),
@@ -167,9 +175,11 @@ function SnapshotOverlay() {
   );
 }
 
+/** 按内容类型选择比较器。 */
 function ComparisonRenderer({ comparison, active, onResolveRecovery }) {
   const images = comparison.external?.imageComparison;
   const [{ attempt, View }, setRenderer] = useState(() => ({ attempt: 0, View: images ? ImageDiff : HistoryDiffView }));
+  /** 重试未成功的比较器加载。 */
   const retry = () =>
     setRenderer(({ attempt }) => ({ attempt: attempt + 1, View: lazy(images ? loadImageDiff : loadHistoryDiffView) }));
   return (
@@ -427,6 +437,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
   const [markdownPreviewTab, setMarkdownPreviewTab] = useState(null);
   const [readyEditors, setReadyEditors] = useState(() => new Set());
   const [settingsRendered, setSettingsRendered] = useState(false);
+  /** 结束设置页加载状态。 */
   const markSettingsReady = useCallback(() => setSettingsRendered(true), []);
   const visitedEditors = useRef(new Set());
   const lastSingleMode = useRef('edit');
@@ -441,16 +452,22 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     isMarkdown &&
     (viewMode === 'preview' ||
       (splitRequested && !isSplit && lastSingleMode.current === 'preview'));
+  /** 报告 Markdown 预览就绪。 */
   const markMarkdownPreviewReady = useCallback(() => {
     setMarkdownPreviewReady(true);
     setMarkdownPreviewTab(activeTabId);
   }, [activeTabId]);
+  /** 报告 HTML 预览就绪。 */
   const markHtmlPreviewReady = useCallback(() => setHtmlPreviewTab(activeTabId), [activeTabId]);
+  /** 报告媒体内容就绪。 */
   const markMediaPreviewReady = useCallback(() => setMediaPreviewTab(activeTabId), [activeTabId]);
+  /** 报告插件视图就绪。 */
   const markCustomPreviewReady = useCallback(() => setCustomPreviewTab(activeTabId), [activeTabId]);
+  /** 报告正文编辑器就绪。 */
   const markEditorReady = useCallback((id) => {
     setReadyEditors((previous) => (previous.has(id) ? previous : new Set(previous).add(id)));
   }, []);
+  /** 连接当前预览实例。 */
   const attachPreview = useCallback((handle) => {
     setPreviewSyncHandle(handle);
     if (!handle) setMarkdownPreviewReady(false);
@@ -474,6 +491,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
   useEffect(() => {
     if (!hasNoteDye) setNoteLegendOpen(false);
   }, [hasNoteDye, setNoteLegendOpen]);
+  /** 将树编辑结果写回源码。 */
   const handleTreeSourceChange = useCallback((content) => {
     const editor = monacoRef.current?.getEditor?.();
     const model = editor?.getModel();
@@ -483,6 +501,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     editor.pushUndoStop();
     return true;
   }, []);
+  /** 切换预览折叠状态。 */
   const togglePreviewFold = useCallback(
     (line) => toggleMonacoSection(splitEditor, line),
     [splitEditor],
@@ -500,6 +519,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     [showMilkdown],
   );
 
+  /** 读取当前选区的颜色。 */
   const getActiveToolbarColor = useCallback(
     () => (showMilkdown ? milkdownRef.current : monacoRef.current)?.getActiveTextColor?.() ?? null,
     [showMilkdown],
@@ -544,11 +564,13 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
         // 拖拽仍可继续，只是手指移出原始目标后的稳定性会差一些。
       }
 
+      /** 绘制拖动时的布局反馈。 */
       const paint = () => {
         frame = 0;
         workspace.style.setProperty('--split-ratio', `${finalRatio * 100}%`);
         dividerEl.setAttribute('aria-valuenow', Math.round(finalRatio * 100));
       };
+      /** 跟随指针调整分栏。 */
       const onPointerMove = (moveEvt) => {
         if (moveEvt.pointerId !== e.pointerId) return;
         const ratio = vertical
@@ -558,6 +580,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
         if (!frame) frame = requestAnimationFrame(paint);
       };
 
+      /** 结束分栏拖动并解除监听。 */
       const stop = (endEvt) => {
         if (endEvt && endEvt.pointerId !== e.pointerId) return;
         if (stopSplitDrag.current !== stop) return;
@@ -601,6 +624,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     const surface = surfaceRef.current;
     if (!container || !surface) return undefined;
 
+    /** 同步排版偏好。 */
     const applyTypography = (update) => {
       Object.entries(update).forEach(([key, value]) => {
         setConfig(key, value);
@@ -613,6 +637,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     let wheelAccumulator = 0;
     let wheelResetTimer = null;
 
+    /** 处理工作区滚轮缩放。 */
     const handleWheel = (event) => {
       if (!(event.ctrlKey || event.metaKey) || event.deltaY === 0) return;
       if (!container.contains(event.target)) return;
@@ -636,6 +661,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
       applyTypography(getNextTypographyUpdate(zoomTarget, step));
     };
 
+    /** 处理跳转外部的链接。 */
     const handleExternalClick = (event) => {
       if (
         event.button !== 0 ||
@@ -659,12 +685,14 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     let isPinching = false;
     let pinchZoomTarget = ZOOM_AREA_EDITOR;
 
+    /** 计算两指间距。 */
     const getTouchDistance = (touches) => {
       const dx = touches[0].clientX - touches[1].clientX;
       const dy = touches[0].clientY - touches[1].clientY;
       return Math.hypot(dx, dy);
     };
 
+    /** 记录双指缩放起点。 */
     const handleTouchStart = (event) => {
       if (event.touches.length !== 2) return;
       const distance = getTouchDistance(event.touches);
@@ -679,6 +707,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
       pinchLastAppliedSize = pinchInitialFontSize;
     };
 
+    /** 按触点距离调整缩放。 */
     const handleTouchMove = (event) => {
       if (!isPinching || event.touches.length !== 2) return;
       const distance = getTouchDistance(event.touches);
@@ -695,6 +724,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
       applyTypography(buildTypographyUpdate(pinchZoomTarget, nextSize));
     };
 
+    /** 结束触控缩放。 */
     const handleTouchEnd = (event) => {
       if (event.touches.length < 2) {
         isPinching = false;
@@ -812,6 +842,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     }
   }, [activeTabId, retainedEditors, showSplitTree]);
 
+  /** 取消尚未完成的页面过渡。 */
   const stopWorkspaceTransition = useCallback((preserveUpdate = false) => {
     const pending = workspaceTransition.current;
     if (!pending) return;
@@ -842,11 +873,13 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
   }, [showHistoryDiff, stopWorkspaceTransition]);
   useLayoutEffect(() => {
     // 窗口尺寸变化时立即移除旧尺寸的快照，避免遮挡调整后的编辑区。
+    /** 尺寸改变时重排工作区。 */
     const onResize = () => stopWorkspaceTransition(true);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [stopWorkspaceTransition]);
 
+  /** 对工作区切换应用过渡动画。 */
   const transitionWorkspace = useCallback(
     (update) => {
       stopWorkspaceTransition();

@@ -14,6 +14,7 @@ export default function NoteMarksSettings({ SettingGroup, SettingRow }) {
   const marks = normalizeNoteMarks(storedMarks);
   const setConfig = useConfigStore((state) => state.setConfig);
 
+  /** 更新笔记标记选项。 */
   const update = (index, patch) => {
     const next = marks.map((mark, markIndex) =>
       markIndex === index ? { ...mark, ...patch } : mark,

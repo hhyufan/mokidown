@@ -10,8 +10,12 @@ import { setBuffer } from '@utils/editorBuffer';
 import SearchDropdown from './SearchDropdown';
 globalThis.React = React;
 const mocks = vi.hoisted(() => ({ open: vi.fn() }));
-vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({ openFileFromPath: mocks.open }) }));
+vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
+  useFileManager: () => ({ openFileFromPath: mocks.open }),
+}));
 vi.mock('@utils/tauriApi', () => ({ searchFiles: vi.fn(async () => ({ results: [] })), cancelSearch: vi.fn(async () => true) }));
+/** 将搜索输入与下拉选项置于同一受控测试组件。 */
 function Harness() {
   const [open, setOpen] = useState(false);
   return <><SearchDropdown open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} /><button type="button">outside</button></>;

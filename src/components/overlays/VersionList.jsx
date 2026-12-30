@@ -14,6 +14,7 @@ export default function VersionList() {
   const { t } = useTranslation();
   const state = useVersionListStore();
   if (!state.open) return null;
+  /** 选择要查看的历史版本。 */
   const pick = (item) => {
     sendToPlugin(state.pluginId, {
       type: 'event',

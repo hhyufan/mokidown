@@ -18,6 +18,7 @@ beforeEach(() => {
   searchFiles.mockResolvedValue({ results: [] });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
+/** 推进搜索防抖计时并等待异步结果。 */
 const tick = async () => act(async () => { await vi.advanceTimersByTimeAsync(180); });
 it('applies plugin file presentation to global results, including matched content', async () => {
   const plugin = 'test.search-presentation';

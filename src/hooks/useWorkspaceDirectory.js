@@ -7,6 +7,7 @@ import i18n from '@/i18n';
 import { isLocalWorkspaceCreate, loadWorkspaceFiles, usesDirectoryIndex } from '@/services/workspaceFiles';
 
 // 在应用根节点挂载一次，统一管理当前目录的原生监听，避免各文件操作组件重复订阅。
+/** 管理当前工作区目录的读取和刷新。 */
 export function useWorkspaceDirectory(isAndroid) {
   const currentDir = useFileStore((state) => state.currentDir);
   const transitions = useRef(Promise.resolve());
@@ -19,10 +20,12 @@ export function useWorkspaceDirectory(isAndroid) {
     let revision = 0;
     let refreshing = false;
     let refreshAgain = false;
+    /** 向调用方反馈目录状态。 */
     const report = (error) => {
       if (!disposed) useNotificationStore.getState().notify('error', i18n.t('notification.error'), String(error));
     };
 
+    /** 重新请求当前目录内容。 */
     const refresh = async () => {
       if (disposed) return;
       if (refreshing) { refreshAgain = true; return; }
@@ -30,7 +33,10 @@ export function useWorkspaceDirectory(isAndroid) {
       const requestRevision = revision;
       try {
         if (usesDirectoryIndex(currentDir)) {
-          await loadWorkspaceFiles(currentDir, { isCurrent: () => !disposed && revision === requestRevision });
+          await loadWorkspaceFiles(currentDir, {
+            /** 排除目录切换前的旧请求。 */
+            isCurrent: () => !disposed && revision === requestRevision,
+          });
           return;
         }
         const contents = await getDirectoryContents(currentDir);

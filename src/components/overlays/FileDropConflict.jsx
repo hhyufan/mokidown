@@ -19,7 +19,9 @@ export default function FileDropConflict({ source, path, resolve }) {
   const extension = dot > 0 ? iconName.slice(dot + 1) : '';
   const valid = name.trim() && !/[\\/:*?"<>|]/.test(name) && !/[. ]$/.test(name)
     && Array.from(name).every((character) => character.charCodeAt(0) >= 32);
+  /** 提交重名文件处理选择。 */
   const submit = () => { if (valid) resolve(name.trim()); };
+  /** 跳过当前冲突文件。 */
   const skip = () => resolve(null);
   return <AppDialog open title={t('drag.conflictTitle')} width={420}
     rootClassName="file-drop-conflict" onCancel={skip}

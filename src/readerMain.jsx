@@ -46,6 +46,7 @@ if (import.meta.hot) import.meta.hot.dispose(stopRuntimeLogging);
 
 const ReaderSourceEditor = lazy(() => import('@components/editor/ReaderSourceEditor'));
 
+/** 展示正在打开的阅读文件名。 */
 function OpeningTitle({ preview }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
@@ -85,6 +86,7 @@ function OpeningTitle({ preview }) {
   return <span ref={ref} className="reader__title-snapshot" aria-label={preview.name} />;
 }
 
+/** 绘制阅读器的主题背景。 */
 function ReaderBackground({ enabled, imageUrl, opacity }) {
   useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSelector: '#root' });
   useLayoutEffect(() => {
@@ -123,6 +125,7 @@ export function ReaderWindow({
   const [contentReady, setContentReady] = useState(false);
   const [layoutPrepared, setLayoutPrepared] = useState(false);
   const presented = useRef(false);
+  /** 通知窗口阅读内容已可见。 */
   const markContentReady = useCallback(() => setContentReady(true), []);
   const rootRef = useRef(null);
   const activationRevision = useRef(0);
@@ -172,6 +175,7 @@ export function ReaderWindow({
     if (!reader) return undefined;
     let wheelAccumulator = 0;
     let resetTimer = null;
+    /** 处理阅读区滚轮缩放。 */
     const handleWheel = (event) => {
       if (!(event.ctrlKey || event.metaKey) || event.deltaY === 0) return;
       event.preventDefault();
@@ -207,6 +211,7 @@ export function ReaderWindow({
     let cancelled = false;
     let revision = 0;
     const subscriptions = [];
+    /** 从源文件重载阅读内容。 */
     const reload = async () => {
       if (!documentInfo.path || documentInfo.modified) {
         setLoading(false);
@@ -375,6 +380,7 @@ export function ReaderWindow({
   useEffect(() => {
     if (!native || opening) return undefined;
     const current = getCurrentWindow();
+    /** 刷新阅读窗口的当前状态。 */
     const refresh = () => {
       void current
         .isMaximized()
@@ -388,6 +394,7 @@ export function ReaderWindow({
     };
   }, [native, opening]);
 
+  /** 创建阅读器工具项。 */
   const control = async (action) => {
     try {
       await action(getCurrentWindow());
@@ -395,6 +402,7 @@ export function ReaderWindow({
       setError(failure.message || String(failure));
     }
   };
+  /** 将阅读文件交回主编辑器。 */
   const returnToEditor = async () => {
     setReturning(true);
     try {
@@ -405,6 +413,7 @@ export function ReaderWindow({
       setError(failure.message || String(failure));
     }
   };
+  /** 构建阅读器操作按钮。 */
   const button = (label, onClick, icon, className = '', pressed) => (
     <button
       type="button"
@@ -416,6 +425,7 @@ export function ReaderWindow({
       {icon}
     </button>
   );
+  /** 生成阅读器矢量图形。 */
   const svg = (children) => (
     <svg
       viewBox="0 0 24 24"
@@ -578,6 +588,7 @@ export function ReaderHost({ document: initialDocument }) {
       navigation.current += 1;
     };
   }, []);
+  /** 打开目标笔记位置。 */
   const navigate = useCallback(
     async (file) => {
       const revision = ++navigation.current;

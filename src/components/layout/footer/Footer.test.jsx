@@ -10,17 +10,39 @@ globalThis.React = React;
 const openFile = vi.hoisted(() => vi.fn());
 const loadDirectory = vi.hoisted(() => vi.fn());
 vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
   useFileManager: () => ({ openFileFromPath: openFile, loadDirectory }),
 }));
-vi.mock('@components/ui/SyncStatusIndicator', () => ({ default: () => <span>sync</span> }));
-vi.mock('@components/ui/FileTypeIcon', () => ({ default: () => <span>icon</span> }));
+vi.mock('@components/ui/SyncStatusIndicator', () => ({
+  /** 以同步占位符隔离远程服务。 */
+  default: () => <span>sync</span>,
+}));
+vi.mock('@components/ui/FileTypeIcon', () => ({
+  /** 提供用于检查页脚布局的图标占位符。 */
+  default: () => <span>icon</span>,
+}));
 vi.mock('@utils/tauriApi', () => ({
-  getDirectoryContents: vi.fn(), isSafUri: () => false, safDisplayName: () => '', showInExplorer: vi.fn(),
+  getDirectoryContents: vi.fn(),
+  /** 在模拟文件系统中区分 Android 授权地址和普通路径。 */
+  isSafUri: () => false,
+  /** 为授权目录地址提供可断言的显示名称。 */
+  safDisplayName: () => '',
+  showInExplorer: vi.fn(),
 }));
 
 beforeEach(() => {
   i18n.changeLanguage('zh');
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      /** 模拟观察器开始监听目标节点，便于用例控制通知时机。 */
+      observe() {}
+      /** 模拟目标节点从观察集合移除。 */
+      unobserve() {}
+      /** 模拟组件卸载时解除观察器订阅。 */
+      disconnect() {}
+    },
+  );
   useEditorStore.setState({
     activeTabId: 'file', viewMode: 'edit',
     tabRenderList: [{ id: 'file', name: 'note.md', ext: 'md', path: 'C:\\Notes\\note.md' }],

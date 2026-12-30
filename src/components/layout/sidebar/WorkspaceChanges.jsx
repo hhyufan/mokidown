@@ -37,6 +37,7 @@ import './workspace-changes.scss';
 
 // 仓库状态缓存：切回变动面板时先显示上次结果，再后台刷新，不再闪加载中。
 const statusCache = new Map();
+/** 将变更类型映射为翻译键。 */
 const statusKey = (directory, gitPath) => `${directory}\u0000${gitPath}`;
 
 const errors = new Set([
@@ -73,6 +74,7 @@ const statusMark = {
   U: 'M8 5v3.5m0 2v.25',
 };
 
+/** 突出显示匹配的文件名片段。 */
 function Highlight({ text, query }) {
   const value = query.trim();
   const match = value ? textSearchRange(text, value, false) : null;
@@ -86,6 +88,7 @@ function Highlight({ text, query }) {
   );
 }
 
+/** 绘制文件变更状态图标。 */
 function ChangeStatus({ code, label }) {
   return (
     <Tooltip title={label} placement="top">
@@ -111,6 +114,7 @@ function ChangeStatus({ code, label }) {
   );
 }
 
+/** 生成切换变更的工具按钮。 */
 const navButton = (label, icon, onClick, extra = {}) => (
   <Tooltip title={label} placement="bottom" mouseEnterDelay={0.3}>
     <button
@@ -125,6 +129,7 @@ const navButton = (label, icon, onClick, extra = {}) => (
   </Tooltip>
 );
 
+/** 展示并选择仓库分支。 */
 function BranchSwitcher({ repository, onSwitch, busy }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -203,6 +208,7 @@ export default function WorkspaceChanges({ directory }) {
   const [markdownOnly, setMarkdownOnly] = useState(markdownOnlySetting);
   const [searchOpen, setSearchOpen] = useState(false);
   const comparisonRequest = useRef(0);
+  /** 作废尚未返回的对比请求。 */
   const cancelComparison = useCallback(() => {
     comparisonRequest.current++;
   }, []);
@@ -308,6 +314,7 @@ export default function WorkspaceChanges({ directory }) {
 
   useEffect(() => {
     if (repository?.root) return; // 已连接仓库时由引用监听器合并窗口激活通知。
+    /** 重新查询工作区变更。 */
     const reload = () => setRefresh((value) => value + 1);
     window.addEventListener('focus', reload);
     return () => window.removeEventListener('focus', reload);
@@ -327,10 +334,12 @@ export default function WorkspaceChanges({ directory }) {
     if (!repositoryRoot) return undefined;
     const root = repositoryRoot.replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
     let timer = 0;
+    /** 合并文件变化引发的刷新。 */
     const schedule = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => setRefresh((value) => value + 1), 400);
     };
+    /** 判断路径是否位于当前仓库。 */
     const inside = (value) => {
       const path = String(value || '')
         .replaceAll('\\', '/')
@@ -342,6 +351,7 @@ export default function WorkspaceChanges({ directory }) {
       watchGitReference(repositoryRoot, 'HEAD', schedule),
     ];
     let disposed = false;
+    /** 订阅仓库变化并保留清理入口。 */
     const subscribe = (stop) => disposed ? stop?.() : stops.push(stop);
     onFileChanged((payload) => {
       if (inside(payload?.path)) schedule();
@@ -368,6 +378,7 @@ export default function WorkspaceChanges({ directory }) {
     return cancelComparison;
   }, [cancelComparison, directory, gitPath]);
 
+  /** 提取可读的 Git 错误原因。 */
   const describeError = useCallback(
     (failure) => {
       const code = failure?.kind ?? failure?.message ?? String(failure);
@@ -376,6 +387,7 @@ export default function WorkspaceChanges({ directory }) {
     [t],
   );
   const notify = useNotificationStore((state) => state.notify);
+  /** 将仓库错误显示给用户。 */
   const reportError = useCallback(
     (failure) => {
       notify('error', t('notification.error'), describeError(failure));
@@ -391,12 +403,15 @@ export default function WorkspaceChanges({ directory }) {
     notifiedErrorRef.current = message;
     notify('error', t('notification.error'), message);
   }, [currentStatus?.error, describeError, notify, t]);
+  /** 同步当前仓库状态。 */
   const update = () => {
     setRefresh((value) => value + 1);
   };
 
+  /** 切换到目标分支。 */
   const switchBranch = async (name, create) => {
     if (switchInProgress.current || !repository) return false;
+    /** 统一路径比较格式。 */
     const normalized = (path) => {
       const value = path.replaceAll('\\', '/').replace(/\/$/, '');
       return /^[a-z]:/i.test(value) ? value.toLowerCase() : value;
@@ -430,6 +445,7 @@ export default function WorkspaceChanges({ directory }) {
     }
   };
 
+  /** 在对比标签中执行指定任务。 */
   const runComparison = async (read) => {
     const request = ++comparisonRequest.current;
     const tabId = useEditorStore.getState().activeTabId;
@@ -446,6 +462,7 @@ export default function WorkspaceChanges({ directory }) {
     }
   };
 
+  /** 为选定变更准备左右版本。 */
   const compareChange = (change) => {
     const { root: repositoryRoot } = repository;
     const originalPath = change.oldPath || change.path;
@@ -502,6 +519,7 @@ export default function WorkspaceChanges({ directory }) {
       return `${path} ${oldPath || ''}`.toLowerCase().includes(normalizedQuery);
     });
 
+  /** 跳转到相邻变更。 */
   const stepChange = (step) => {
     if (!list.length) return;
     const current = list.findIndex((change) => `${change.layer}:${change.path}` === selectedChange);
@@ -511,6 +529,7 @@ export default function WorkspaceChanges({ directory }) {
     if (change) compareChange(change);
   };
 
+  /** 绘制变更文件行。 */
   const renderChange = (change) => {
     const key = `${change.layer}:${change.path}`;
     const name = fileName(change.path);
@@ -529,6 +548,7 @@ export default function WorkspaceChanges({ directory }) {
               icon: <FileTextOutlined />,
               label: t('workspaceDiff.openFile'),
               disabled: change.code === 'D',
+              /** 执行当前变更操作。 */
               onClick: () => {
                 const diff = useHistoryStore.getState().diff;
                 if (diff?.external) useHistoryStore.getState().clearDiff(diff);
@@ -539,6 +559,7 @@ export default function WorkspaceChanges({ directory }) {
               key: 'reveal',
               icon: <FolderOpenIcon />,
               label: t('workspaceDiff.reveal'),
+              /** 触发选中的仓库命令。 */
               onClick: () => {
                 void openInExplorer(
                   change.code === 'D' ? (folder ? filePath(root, folder) : root) : path,

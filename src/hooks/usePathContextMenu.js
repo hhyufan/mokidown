@@ -10,14 +10,29 @@ export default function usePathContextMenu(resetKey) {
   const { menu, openMenu, closeMenu } = useEditorContextMenu(resetKey);
   return {
     menu, closeMenu,
+    /** 为目标路径构建上下文菜单。 */
     onPathMenu(event, path, extraItems = []) {
       if (!path) return;
-      openMenu(event, [
-        { key: 'reveal', label: t('sidebar.explorer.openInExplorer'),
-          disabled: isAndroidRuntime() || isSafUri(path) || isWebDemo(), run: () => showInExplorer(path) },
-        { key: 'copyPath', label: t('editor.menu.copyPath'), run: () => navigator.clipboard.writeText(path) },
-        ...extraItems,
-      ], 'path');
+      openMenu(
+        event,
+        [
+          {
+            key: 'reveal',
+            label: t('sidebar.explorer.openInExplorer'),
+            disabled: isAndroidRuntime() || isSafUri(path) || isWebDemo(),
+            /** 在系统文件管理器中定位目标。 */
+            run: () => showInExplorer(path),
+          },
+          {
+            key: 'copyPath',
+            label: t('editor.menu.copyPath'),
+            /** 复制目标完整路径。 */
+            run: () => navigator.clipboard.writeText(path),
+          },
+          ...extraItems,
+        ],
+        'path',
+      );
     },
   };
 }

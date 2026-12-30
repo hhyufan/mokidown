@@ -31,6 +31,7 @@ export default function SidebarTabs({
     // 只按滑动导航的文字宽度计算，不再把工具栏/文件树按钮的宽度算进来。
     const tabs = probe.querySelector('.sidebar__tabs-measure');
     if (!tabs) return undefined;
+    /** 测量活动标签位置。 */
     const measure = () => {
       const style = getComputedStyle(sidebar);
       const insets = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth'].reduce(
@@ -68,6 +69,7 @@ export default function SidebarTabs({
     const active = slots.current.get(activeId);
     const slider = sliderRef.current;
     if (!list || !active || !slider) return undefined;
+    /** 移动侧栏的选中指示条。 */
     const update = () => {
       const container = list.getBoundingClientRect();
       const target = active.getBoundingClientRect();

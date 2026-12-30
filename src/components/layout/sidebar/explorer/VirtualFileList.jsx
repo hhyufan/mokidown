@@ -51,6 +51,7 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
     setMotion({ offset: 0, velocity: 0 });
   }, [resetKey]);
 
+  /** 滚动到目标文件行。 */
   const moveTo = useCallback((requestedOffset, syncScroll = true, immediate = false) => {
     const current = latest.current;
     const next = Math.max(0, Math.min(requestedOffset, current.logicalMax));
@@ -157,11 +158,13 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
   useLayoutEffect(() => {
     const node = element.current;
     let scheduled = null;
+    /** 测量虚拟列表可见范围。 */
     const measure = () => {
       scheduled = null;
       const height = node.clientHeight;
       if (height > 0) setViewport((previous) => previous === height ? previous : height);
     };
+    /** 按新视口高度重算可见行。 */
     const resize = () => { if (scheduled == null) scheduled = requestAnimationFrame(measure); };
     measure();
     const observer = new ResizeObserver(resize);
@@ -190,6 +193,7 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
 
   useEffect(() => {
     const node = element.current;
+    /** 处理文件列表滚动。 */
     const wheel = (event) => {
       const current = latest.current;
       if (event.shiftKey && !event.ctrlKey && !event.deltaX && node.scrollWidth > node.clientWidth) {

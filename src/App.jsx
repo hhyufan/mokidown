@@ -354,7 +354,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
 
   useEffect(() => {
     let cancelled = false;
-    /** 占位等待文件监听的取消函数。 */
+    /** 恢复监听尚未建立时也允许组件安全卸载。 */
     let stopTracking = () => {};
     /** 在会话监听建立前允许安全清理。 */
     let stopSessionTracking = () => {};

@@ -7,6 +7,7 @@ export const markdownJumpDuration = 4000;
 /** 为大纲和代码块跳转提供临时高亮与滚动锚定。再次跳转、换文档或卸载时取消上一轮定位。 */
 export function useMarkdownJumpFeedback(documentId) {
   const pending = useRef(null);
+  /** 移除上次跳转的标记。 */
   const clear = useCallback(() => {
     const job = pending.current;
     if (!job) return;
@@ -24,7 +25,9 @@ export function useMarkdownJumpFeedback(documentId) {
     const job = {};
     pending.current = job;
     const deadline = performance.now() + 500;
+    /** 解析目标在视图中的位置。 */
     const resolve = () => typeof target === 'function' ? target() : target;
+    /** 短暂突出本次跳转目标。 */
     const show = () => {
       const element = resolve();
       if (!element?.isConnected) {
@@ -42,6 +45,7 @@ export function useMarkdownJumpFeedback(documentId) {
       } else {
         element.classList.add('markdown-jump-target');
         if (className) element.classList.add(className);
+        /** 仅移除当前任务创建的高亮。 */
         job.removeHighlight = () => {
           element.classList.remove('markdown-jump-target');
           if (className) element.classList.remove(className);

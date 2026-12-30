@@ -9,15 +9,32 @@ const mock = vi.hoisted(() => ({
   desktop: true,
 }));
 vi.mock('@utils/tauriApi', () => ({ appWindow: mock.window }));
-vi.mock('@hooks/useResponsiveLayout', () => ({ useResponsiveLayout: () => ({ isMobileLayout: !mock.desktop, isAndroid: false }) }));
-vi.mock('./SearchDropdown', () => ({ default: () => null }));
+vi.mock('@hooks/useResponsiveLayout', () => ({
+  /** 固定用例使用的布局条件，避免受测试窗口尺寸影响。 */
+  useResponsiveLayout: () => ({ isMobileLayout: !mock.desktop, isAndroid: false }),
+}));
+vi.mock('./SearchDropdown', () => ({
+  /** 在用例中省略 SearchDropdown 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key }),
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
   // @/i18n 初始化时要用它。缺了它，只要有依赖链把 @/i18n 拉进来
   // （测试 → useEditorStore → untitledFileName → @/i18n）就会整体报错。
-  initReactI18next: { type: '3rdParty', init: () => {} },
+  initReactI18next: {
+    type: '3rdParty',
+    /** 为测试中的国际化初始化保留兼容入口。 */
+    init: () => {},
+  },
 }));
-vi.mock('@components/ui', () => ({ Tooltip: ({ children, title }) => <span data-tooltip={title}>{children}</span> }));
+vi.mock('@components/ui', () => ({
+  /** 在标题栏测试中保留提示目标并隔离浮层实现。 */
+  Tooltip: ({ children, title }) => <span data-tooltip={title}>{children}</span>,
+}));
 
 beforeEach(() => {
   vi.stubGlobal('React', React);

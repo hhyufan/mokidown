@@ -14,6 +14,7 @@ import { useStageMaxCardWidth } from '@hooks/useStageMaxCardWidth';
 import { SnapshotControlsPanel, SnapshotStagePreview } from './SnapshotStudioView';
 import './snapshot-modal.scss';
 
+/** 按当前设置生成快照样例。 */
 function getSampleCode(tabSize) {
   return [
     '\texport function greet(name) {',

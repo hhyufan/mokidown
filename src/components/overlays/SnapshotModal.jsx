@@ -144,6 +144,7 @@ export default function SnapshotModal() {
     };
   }, [useAppBackground, backgroundEnabled, backgroundUrl, dark, backgroundTransparency]);
 
+  /** 将当前卡片绘制到画布。 */
   const buildCanvas = useCallback(async () => {
     if (!payload) return null;
     const commonOptions = {
@@ -212,6 +213,7 @@ export default function SnapshotModal() {
     tabSize,
   ]);
 
+  /** 复制卡片图片。 */
   const handleCopy = useCallback(async () => {
     if (busy) return;
     setBusy('copy');
@@ -232,6 +234,7 @@ export default function SnapshotModal() {
     }
   }, [busy, buildCanvas, notify, t]);
 
+  /** 将卡片另存为文件。 */
   const handleSave = useCallback(async () => {
     if (busy) return;
     setBusy('save');
@@ -252,6 +255,7 @@ export default function SnapshotModal() {
 
   useEffect(() => {
     if (!open) return undefined;
+    /** 处理快照面板的指针定位。 */
     const onPointerDown = (event) => {
       if (!dialogRef.current?.contains(event.target)) closeSnapshot();
     };
@@ -261,6 +265,7 @@ export default function SnapshotModal() {
 
   useEffect(() => {
     if (!open) return undefined;
+    /** 处理快照界面快捷键。 */
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();

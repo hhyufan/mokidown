@@ -45,6 +45,7 @@ import { beginWindowDrag, isWindowDragExcluded } from '@utils/windowDrag';
 
 const TAB_MOTION = { duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)' };
 
+/** 播放标签关闭动画。 */
 function animateTabExit(layer, tab, scrollLeft) {
   if (!layer || !tab.element.animate) return;
   const left = tab.left - scrollLeft;
@@ -116,10 +117,12 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
     () =>
       installTabStripDrag(scrollRef.current, {
         nativeTracking: nativeDetachWatch,
+        /** 同步当前标签拖动状态。 */
         onDragChange: (id) => {
           dragRef.current = id;
           setDraggedId(id);
         },
+        /** 更新拖动中的标签替身。 */
         onGhost: (id, ghost, source, geometry) => {
           if (nativeDetachWatch)
             void beginReaderTabDetachWatch(
@@ -132,6 +135,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
               );
             });
         },
+        /** 显示即将插入的位置。 */
         onDropTarget: (target) =>
           setDropTarget((current) =>
             current?.id === target?.id && current?.after === target?.after ? current : target,
@@ -281,18 +285,22 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
     });
   }, []);
 
+  /** 生成当前标签的上下文命令。 */
   const openTabMenu = (event, tab, fromNewButton = false) => {
+    /** 取得命令的快捷键说明。 */
     const shortcutOf = (actionId) => {
       const keybinding = keybindingOf(actionId);
       return keybinding
         ? formatKeybinding(keybinding, /Mac|iPod|iPhone|iPad/.test(navigator.platform))
         : undefined;
     };
+    /** 请求关闭选定标签集合。 */
     const close = (key, targets, actionId) => ({
       key,
       label: t(`tabbar.menu.${key}`),
       shortcut: shortcutOf(actionId),
       disabled: !targets.length,
+      /** 按筛选结果批量关闭标签。 */
       run: () => onRequestCloseTabs(targets.map(({ id }) => id)),
     });
     const creation = fromNewButton
@@ -311,6 +319,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
               {
                 key: 'settings-split',
                 label: t('settings.openToSide'),
+                /** 在分栏中打开设置。 */
                 run: () => useEditorStore.getState().openSettingsTab({ split: true }),
               },
             ]
@@ -630,6 +639,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
 }
 
 // 网页标签优先显示站点 favicon，取不到时回退到 HTML 文件图标。
+/** 绘制笔记标记图例。 */
 function NoteLegendIcon({ marks = [] }) {
   const colors = [0, 1, 2].map((index) => marks[index]?.color || '#8a8a8e');
   return (
@@ -641,11 +651,13 @@ function NoteLegendIcon({ marks = [] }) {
   );
 }
 
+/** 绘制通用网页标签图标。 */
 function WebTabIcon({ tab }) {
   const urls = tab.faviconUrls || (tab.favicon ? [tab.favicon] : []);
   return <WebTabFavicon key={JSON.stringify(urls)} urls={urls} name={tab.name} />;
 }
 
+/** 加载页面站点图标。 */
 function WebTabFavicon({ urls, name }) {
   const [index, setIndex] = useState(0);
   if (!urls[index]) return <FileTypeIcon extension="html" fileName={name} size={16} />;

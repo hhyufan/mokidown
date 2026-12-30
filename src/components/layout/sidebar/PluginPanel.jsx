@@ -9,6 +9,7 @@ import { sendToPlugin } from '@utils/pluginBus';
 import { formatHistoryTime, formatHistoryBytes } from '@utils/historyFormat';
 import HistoryTimeline from '@components/history/HistoryTimeline';
 
+/** 统一插件列表的匹配文本。 */
 const normalize = (value) => String(value || '').replace(/\\/g, '/');
 
 /** 按活动文档路径匹配插件提供的版本源，在侧栏展示可折叠的时间线。无匹配时隐藏面板。 */

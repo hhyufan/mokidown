@@ -15,6 +15,7 @@ export default function SnapshotCodePreview({ code, language, options }) {
     let contentSize;
     let animationFrame = 0;
 
+    /** 挂载快照源码编辑器。 */
     const mount = async () => {
       const [runtime, tokens] = await Promise.all([
         import('@utils/snapshotMonaco'),
@@ -28,6 +29,7 @@ export default function SnapshotCodePreview({ code, language, options }) {
         : [];
       instance = runtime.createSnapshotMonaco(host, { ...options, tokens, indentWidths });
       const { editor } = instance;
+      /** 按卡片尺寸重排编辑器。 */
       const layout = () => {
         const width = host.clientWidth;
         if (!width) return;
@@ -37,6 +39,7 @@ export default function SnapshotCodePreview({ code, language, options }) {
           editor.layout({ width, height });
         }
       };
+      /** 在下一帧合并布局请求。 */
       const scheduleLayout = () => {
         if (animationFrame) return;
         animationFrame = requestAnimationFrame(() => {

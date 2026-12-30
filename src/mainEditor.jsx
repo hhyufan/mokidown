@@ -45,6 +45,7 @@ const workspace = Promise.all([
 export async function mountEditor() {
   const [{ default: App }] = await Promise.all([appModule, workspace]);
   let complete = false;
+  /** 在工作区首次就绪时完成启动交接。 */
   const onStartupReady = (background) => {
     if (complete) return;
     complete = true;

@@ -95,12 +95,14 @@ export function SnapshotStagePreview({
 
   const transparency = getBackgroundTransparency(appBackgroundTransparency, dark ? 'dark' : 'light');
 
+  /** 开始拖动卡片边缘。 */
   const startCardResize = (event) => {
     if (event.button !== 0) return;
     event.preventDefault();
     const startX = event.clientX;
     const initialWidth = effectiveCardWidth;
     setResizing(true);
+    /** 按拖动距离调整卡片。 */
     const onMove = (moveEvent) => {
       const delta = (moveEvent.clientX - startX) * 2;
       const next = Math.max(
@@ -109,6 +111,7 @@ export function SnapshotStagePreview({
       );
       onPrefChange('cardWidth', next);
     };
+    /** 结束尺寸修改。 */
     const onUp = () => {
       setResizing(false);
       window.removeEventListener('mousemove', onMove);
@@ -259,11 +262,13 @@ export function SnapshotControlsPanel({
   const framePadding = getSnapshotFramePadding(backdrop, padding);
   const activeBackdrop = framePadding ? backdrop : 'none';
 
+  /** 更新卡片周围的留白。 */
   const setFramePadding = (value) => {
     if (value > 0 && backdrop === 'none') onPrefChange('backdrop', DEFAULT_SNAPSHOT_PREFS.backdrop);
     onPrefChange('padding', value);
   };
 
+  /** 应用选中的背景方案。 */
   const selectBackdrop = (id) => {
     if (id === 'none') {
       setFramePadding(0);

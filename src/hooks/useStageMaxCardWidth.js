@@ -10,6 +10,7 @@ export function useStageMaxCardWidth(scrollRef, backdrop, padding) {
     if (!el) return undefined;
 
     const stagePad = getSnapshotFramePadding(backdrop, padding);
+    /** 测量快照舞台可用的卡片宽度。 */
     const measure = () => {
       const style = window.getComputedStyle(el);
       const padX =

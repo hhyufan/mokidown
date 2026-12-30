@@ -23,6 +23,7 @@ const mock = vi.hoisted(() => ({
 }));
 vi.mock('@hooks/useFileManager', () => ({
   getNextNewFileName: mock.nextName,
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
   useFileManager: () => ({
     loadDirectory: mock.loadDirectory,
     openFileFromPath: mock.openFileFromPath,
@@ -30,7 +31,10 @@ vi.mock('@hooks/useFileManager', () => ({
     createNextFileInDirectory: mock.createNext,
   }),
 }));
-vi.mock('@components/ui/FileTypeIcon', () => ({ default: () => <span data-rich-icon="true" /> }));
+vi.mock('@components/ui/FileTypeIcon', () => ({
+  /** 用标记元素代替异步加载的文件图标。 */
+  default: () => <span data-rich-icon="true" />,
+}));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn() }));
 vi.mock('@utils/tauriApi', () => ({
   deleteFile: vi.fn(),
@@ -38,27 +42,44 @@ vi.mock('@utils/tauriApi', () => ({
   readDirectoryPage: vi.fn(),
   readFileHead: vi.fn(),
   closeDirectoryIndex: vi.fn(async () => {}),
+  /** 在模拟文件系统中区分 Android 授权地址和普通路径。 */
   isSafUri: () => false,
+  /** 为授权目录地址提供可断言的显示名称。 */
   safDisplayName: (path) => path,
 }));
 vi.mock('@store/useNotificationStore', () => ({
-  default: { getState: () => ({ notify: mock.notify }) },
+  default: {
+    /** 提供被测模块需要的当前状态快照。 */
+    getState: () => ({ notify: mock.notify }),
+  },
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key }),
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
   // @/i18n 初始化时要用它。缺了它，只要有依赖链把 @/i18n 拉进来
   // （测试 → useEditorStore → untitledFileName → @/i18n）就会整体报错。
-  initReactI18next: { type: '3rdParty', init: () => {} },
+  initReactI18next: {
+    type: '3rdParty',
+    /** 为测试中的国际化初始化保留兼容入口。 */
+    init: () => {},
+  },
 }));
-vi.mock('@/i18n', () => ({ default: { t: (key) => key } }));
+vi.mock('@/i18n', () => ({ default: {
+  /** 以稳定的翻译键或测试文案标识界面元素。 */
+  t: (key) => key } }));
 beforeEach(() => {
   vi.clearAllMocks();
   usePluginContributions.setState({ fileBadges: [], filePresentations: [] });
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      /** 模拟观察器开始监听目标节点，便于用例控制通知时机。 */
       observe() {}
+      /** 模拟组件卸载时解除观察器订阅。 */
       disconnect() {}
     },
   );
@@ -140,6 +161,7 @@ it.each([['file list', FileTree], ['project tree', ProjectExplorer]])('retains t
   readFileHead.mockResolvedValue(new TextEncoder().encode('header'));
   try {
     const { container } = render(<Explorer />);
+    /** 准备待删除路径上的已有文档。 */
     const existing = () => container.querySelector('[data-path="/notes/test.md"]');
     await waitFor(() => expect(existing()).toBeInTheDocument());
     const original = existing();
@@ -179,6 +201,7 @@ it('commits each draft once and waits for its write before choosing the next num
   let finish;
   mock.createNext.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
   render(<FileTree />);
+  /** 从文件树触发删除请求。 */
   const request = () => window.dispatchEvent(new Event('explorer:newFileRequest'));
   act(request);
   const previous = await screen.findByDisplayValue('12 (2)');
@@ -222,6 +245,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
+/** 展开删除确认框并等待可交互。 */
 function openConfirmation() {
   const view = render(<FileTree />);
   fireEvent.click(view.container.querySelector('.file-tree__item-del'));

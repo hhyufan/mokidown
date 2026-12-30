@@ -38,6 +38,7 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
 
+  /** 应用选中的背景图资源。 */
   async function installImage(blob, name) {
     await validateBackgroundImage(blob);
     const id = await saveBackgroundImage(blob);
@@ -59,6 +60,7 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
     await deleteBackgroundImage(previous).catch(() => {});
   }
 
+  /** 从本地选择壁纸。 */
   async function selectImage() {
     if (!window.__TAURI_INTERNALS__) {
       input.current?.click();
@@ -82,6 +84,7 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
     }
   }
 
+  /** 保存用户上传的背景图。 */
   async function uploadImage(event) {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -96,6 +99,7 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
     }
   }
 
+  /** 移除自定义壁纸。 */
   async function removeImage() {
     const id = config.backgroundImage;
     config.loadConfig(
@@ -186,7 +190,9 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
                       [mode]: value,
                     })
                   }
-                  tooltip={{ formatter: (value) => `${value}%` }}
+                  tooltip={{
+                    /** 显示背景设置的当前值。 */
+                    formatter: (value) => `${value}%` }}
                 />
                 <span>{getBackgroundTransparency(config.backgroundTransparency, mode)}%</span>
               </div>

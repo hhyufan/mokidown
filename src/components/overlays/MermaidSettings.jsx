@@ -14,6 +14,7 @@ import {
 import { SettingGroup, SettingRow } from './SettingsFields';
 import './mermaid-settings.scss';
 
+/** 按用途组织图表选项。 */
 function groupOptions(groups, t) {
   return Object.entries(groups).map(([group, entries]) => ({
     label: t(`settings.notes.mermaid.group.${group}`),
@@ -21,6 +22,7 @@ function groupOptions(groups, t) {
   }));
 }
 
+/** 绘制背景模式缩略图。 */
 function BackdropSwatchArt({ pattern }) {
   return (
     <span className="mermaid-backdrop-chip__sample" data-pattern={pattern} aria-hidden="true">
@@ -52,12 +54,14 @@ function BackdropSwatchArt({ pattern }) {
   );
 }
 
+/** 选择图表底纹类型。 */
 function BackdropPatternPicker({ label, options, value, onChange }) {
   const chipRefs = useRef([]);
   const dragging = useRef(false);
   const count = options.length;
   const selected = Math.max(0, options.findIndex((option) => option.value === value));
 
+  /** 将焦点移到相邻背景选项。 */
   const moveSelection = (nextIndex) => {
     const clamped = Math.max(0, Math.min(count - 1, nextIndex));
     if (options[clamped] && options[clamped].value !== value) {
@@ -66,6 +70,7 @@ function BackdropPatternPicker({ label, options, value, onChange }) {
     chipRefs.current[clamped]?.focus();
   };
 
+  /** 处理底纹选择快捷键。 */
   const handleKeyDown = (event) => {
     if (count <= 1) return;
     if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
@@ -131,6 +136,7 @@ export default function MermaidSettings() {
   const previewLabel = useId();
   const fallbackDescription = useId();
 
+  /** 应用图表偏好变化。 */
   const update = (key, value) => {
     setConfig('mermaid', { ...useConfigStore.getState().mermaid, [key]: value });
     if (key === 'fallbackTheme') setEngine('official');

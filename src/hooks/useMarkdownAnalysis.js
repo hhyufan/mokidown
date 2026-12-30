@@ -4,6 +4,7 @@ import { extractItems } from '@utils/markdownOutline';
 import { shouldAnalyzeInWorker } from '@utils/markdownSize';
 
 const EMPTY_ITEMS = [];
+/** 向分析服务提交最新的 Markdown 文本。 */
 function analyze(content, type) {
   return type === 'outline' ? extractItems(content) : content;
 }

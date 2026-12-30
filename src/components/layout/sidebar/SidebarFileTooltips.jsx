@@ -1,5 +1,6 @@
 import MilkdownTooltips from '@components/editor/MilkdownTooltips';
 
+/** 将文件提示锚定到可见内容边缘。 */
 function anchorAtContentEdge(row, list) {
   const { top, height } = row.getBoundingClientRect();
   const content = list.closest('.sidebar__content') ?? list;

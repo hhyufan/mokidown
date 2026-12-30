@@ -2,6 +2,7 @@
 // 而本文件的断言写的是中文。按仓库既有做法（见 FileTree.delete / History 等）显式 mock。
 vi.mock('@/i18n', () => ({
   default: {
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
     t: (key) =>
       ({
         'sync.conflict.removedMessage': '原文件已被删除或移动',
@@ -20,6 +21,7 @@ import { describe, expect, it, vi } from 'vitest';
 import ExternalFileConflictNotice from './ExternalFileConflictNotice';
 
 vi.mock('./ExternalFileConflictModal', () => ({
+  /** 用可关闭的模拟对比框验证外部冲突操作。 */
   default: ({ onClose }) => <div role="dialog"><button type="button" onClick={onClose}>稍后处理</button></div>,
 }));
 

@@ -25,6 +25,7 @@ export function useTransitionedView(ref, requested, enabled = true) {
   useLayoutEffect(() => {
     if (committed.current === requested) return undefined;
     let current = true;
+    /** 跟随内容切换状态更新过渡效果。 */
     const update = (animated) => {
       if (!current) return;
       committed.current = requested;

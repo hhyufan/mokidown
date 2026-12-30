@@ -43,12 +43,14 @@ function startSession(entry, frame) {
   let stopWaiting;
   const timer = setTimeout(() => fail(i18n.t('pluginErrors.startTimeout')), STARTUP_TIMEOUT_MS);
 
+  /** 取消插件启动超时检测。 */
   function stopStartupWatch() {
     clearTimeout(timer);
     stopWaiting?.();
     stopWaiting = undefined;
   }
 
+  /** 终止当前扩展会话。 */
   function stop() {
     if (stopped) return;
     stopped = true;
@@ -67,12 +69,14 @@ function startSession(entry, frame) {
     frame.srcdoc = '';
   }
 
+  /** 记录插件失败原因并清理。 */
   function fail(message) {
     if (stopped) return;
     stop();
     reportExtensionFailure(entry, message);
   }
 
+  /** 绑定插件与宿主的通信端口。 */
   function attach(event) {
     if (stopped || event.source !== frame.contentWindow) return;
     if (event.data?.type === 'mokidown:extension-error') {
@@ -161,6 +165,7 @@ function DevelopmentSession({ id }) {
   useEffect(() => {
     let stopped = false,
       timer;
+    /** 定期检查开发服务更新。 */
     const poll = async () => {
       await useExtensionStore.getState().refreshDevelopment(id);
       if (!stopped) timer = setTimeout(poll, DEVELOPMENT_POLL_MS);

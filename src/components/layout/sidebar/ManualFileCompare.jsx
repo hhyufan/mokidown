@@ -15,6 +15,7 @@ import useHistoryStore from '@store/useHistoryStore';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
 import './workspace-changes.scss';
 
+/** 读取候选对比文件。 */
 async function readSelection(selection) {
   if (selection.file) {
     if (selection.file.size > MAX_TEXT_BYTES) throw new Error('comparisonTooLarge');
@@ -36,14 +37,17 @@ export default function ManualFileCompare() {
   const desktop = Boolean(window.__TAURI_INTERNALS__) && !isAndroidRuntime();
   const title = t('workspaceDiff.manual');
 
+  /** 切换当前待选侧。 */
   const select = (side, file) => {
     setError('');
     setFiles((previous) => ({ ...previous, [side]: file }));
   };
+  /** 展示文件选择失败信息。 */
   const reportError = (failure) => {
     const code = failure?.kind ?? failure?.message ?? String(failure);
     setError(t(`workspaceDiff.errors.${code}`, { defaultValue: code }));
   };
+  /** 打开文件选择器。 */
   const pick = async (side) => {
     try {
       const path = await open({ multiple: false });
@@ -52,6 +56,7 @@ export default function ManualFileCompare() {
       reportError(failure);
     }
   };
+  /** 用已选文件创建对比标签。 */
   const compare = async () => {
     const { left, right } = files;
     const images = [left, right].map((side) => isImageAddress(side.name));

@@ -13,7 +13,13 @@ import { getNextNewFileName, useFileManager } from './useFileManager';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }));
 const language = vi.hoisted(() => ({ current: 'en' }));
-vi.mock('@/i18n', () => ({ default: { t: (key) => key === 'file.untitledName' ? (language.current === 'zh' ? '未命名.md' : 'Untitled.md') : key } }));
+vi.mock('@/i18n', () => ({
+  default: {
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) =>
+      key === 'file.untitledName' ? (language.current === 'zh' ? '未命名.md' : 'Untitled.md') : key,
+  },
+}));
 
 let disk;
 beforeEach(() => {
@@ -40,6 +46,7 @@ afterEach(() => { cleanup(); for (const tab of useEditorStore.getState().tabs) c
 it('waits for the Android provider to check each candidate filename', async () => {
   const calls = [];
   window.AndroidSaf = {
+    /** 模拟消息通道发送，供用例检查发出的数据。 */
     postMessage(raw) {
       const { id, method, args } = JSON.parse(raw);
       calls.push([method, ...args]);
@@ -86,8 +93,22 @@ it('opens the latest saved draft while the next draft owns the Explorer position
   useFileStore.setState({ currentDir: '/notes' });
   const { result } = renderHook(useFileManager);
   await act(async () => {
-    await result.current.createNextFileInDirectory('/notes', { stem: '12', extension: '.md' }, { reveal: () => false });
-    await result.current.createNextFileInDirectory('/notes', { stem: '12', extension: '.md' }, { reveal: () => false });
+    await result.current.createNextFileInDirectory(
+      '/notes',
+      { stem: '12', extension: '.md' },
+      {
+        /** 模拟新建文件暂时无法在目录中定位。 */
+        reveal: () => false,
+      },
+    );
+    await result.current.createNextFileInDirectory(
+      '/notes',
+      { stem: '12', extension: '.md' },
+      {
+        /** 模拟目录展开后仍未定位到目标文件。 */
+        reveal: () => false,
+      },
+    );
   });
   expect(useFileStore.getState().createdFileReveal).toBeNull();
   expect(useEditorStore.getState().activeTabId).toBe('/notes/12 (2).md');

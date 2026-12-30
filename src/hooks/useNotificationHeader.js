@@ -8,6 +8,7 @@ export function useNotificationHeader(active = true) {
     if (!active || !header) return undefined;
     const root = header.ownerDocument.documentElement;
     const property = '--moki-notification-header-bottom';
+    /** 跟踪通知区相对于标题栏的位置。 */
     const update = () => {
       root.style.setProperty(property, `${header.getBoundingClientRect().bottom}px`);
     };

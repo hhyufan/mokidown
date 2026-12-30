@@ -14,6 +14,7 @@
 const primary = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform)
   ? 'Meta'
   : 'Ctrl';
+/** 选择当前系统的主修饰键。 */
 const mod = (key, modifier = '') => primary === 'Meta'
   ? [modifier, primary, key].filter(Boolean).join('+')
   : [primary, modifier, key].filter(Boolean).join('+');
@@ -226,6 +227,7 @@ export const DEFAULT_HOTKEYS = Object.freeze(
 export const HOTKEY_GROUP_ORDER = ['file', 'navigation', 'tabs', 'window', 'run', 'editor',
   'editing', 'markdown', 'explorer', 'search', 'terminal', 'tree'];
 
+/** 检测两个快捷键是否争用同一组合。 */
 function hotkeysOverlap(first, second, keybinding) {
   if (!first || !second || first.scope === second.scope) return true;
   if ([first.id, second.id].includes('toggleSidebar') &&

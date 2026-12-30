@@ -8,10 +8,12 @@ export const COLOR_PICK_PREVIEW_EVENT = 'color-picker:preview';
 export const COLOR_PICK_PICKED_EVENT = 'color-picker:picked';
 export const COLOR_PICK_CANCELLED_EVENT = 'color-picker:cancelled';
 
+/** 区分主动取消与取色异常。 */
 function isAbortError(error) {
   return typeof error === 'object' && error !== null && error.name === 'AbortError';
 }
 
+/** 使用浏览器吸管读取屏幕颜色。 */
 async function pickWithEyeDropper(signal) {
   if (typeof window === 'undefined' || typeof window.EyeDropper !== 'function') {
     return { status: 'unavailable' };
@@ -26,6 +28,7 @@ async function pickWithEyeDropper(signal) {
   }
 }
 
+/** 从当前主题取得放大镜配色。 */
 function readLoupePalette(style) {
   const fill = parseColor(style.getPropertyValue('--surface'));
   const accent = parseColor(style.getPropertyValue('--accent'));
@@ -41,6 +44,7 @@ function readLoupePalette(style) {
 }
 
 // 放大镜取样直接读取屏幕像素，不受取色窗口背景影响。
+/** 获取放大镜需要的背景信息。 */
 async function readLoupeWallpaper(style, signal) {
   if (!document.body.classList.contains('moki-has-background')) return undefined;
   try {
@@ -74,6 +78,7 @@ async function readLoupeWallpaper(style, signal) {
   }
 }
 
+/** 连接系统取色会话与界面预览。 */
 async function runNativeSession(onPreview, signal) {
   const sessionId = crypto.randomUUID();
   const cancelled = { status: 'cancelled' };
@@ -81,6 +86,7 @@ async function runNativeSession(onPreview, signal) {
   const settled = new Promise((resolve) => {
     settle = resolve;
   });
+  /** 通知原生端终止采样。 */
   const abort = () => settle(cancelled);
   signal.addEventListener('abort', abort, { once: true });
   const unlisten = [];
@@ -133,13 +139,17 @@ export function usePickColor() {
     };
   }, []);
 
+  /** 选择可用的取色方式。 */
   const pick = useCallback(async () => {
     if (sessionRef.current || document.hidden) return { status: 'cancelled' };
     const controller = new AbortController();
     const { signal } = controller;
     sessionRef.current = controller;
+    /** 取消当前颜色选择。 */
     const cancel = () => controller.abort();
+    /** 视图不可见时结束取色。 */
     const checkVisibility = () => { if (document.hidden) cancel(); };
+    /** 响应取色期间的退出键。 */
     const onKeyDown = (event) => { if (event.key === 'Escape') cancel(); };
     window.addEventListener('blur', cancel);
     window.addEventListener('pagehide', cancel);

@@ -13,7 +13,9 @@ export default function useExplorerSearch({ root, recursive, onMatch, version, p
   const reveal = useRef(onMatch);
   reveal.current = onMatch;
   const operation = useRef(0);
+  /** 清除已失效的搜索选中项。 */
   const invalidateSelection = useCallback(() => { operation.current++; }, []);
+  /** 定位到指定的文件命中项。 */
   const select = useCallback(async (item) => {
     const request = ++operation.current;
     try { await reveal.current?.(item, () => request === operation.current); }
@@ -44,11 +46,22 @@ export default function useExplorerSearch({ root, recursive, onMatch, version, p
     }, 180);
     return () => { active = false; invalidateSelection(); clearTimeout(timer); task?.cancel(); };
   }, [root, query, open, caseSensitive, recursive, version, providers, select, invalidateSelection]);
+  /** 切换相邻匹配结果。 */
   const move = (delta) => {
     if (!state.results.length) return;
     const index = (state.index + delta + state.results.length) % state.results.length;
     setState((old) => ({ ...old, index }));
     void select(state.results[index]);
   };
-  return { ...state, open, query, setQuery, caseSensitive, setCaseSensitive, toggle: () => setOpen((value) => !value), move };
+  return {
+    ...state,
+    open,
+    query,
+    setQuery,
+    caseSensitive,
+    setCaseSensitive,
+    /** 展开或收起文件查找。 */
+    toggle: () => setOpen((value) => !value),
+    move,
+  };
 }

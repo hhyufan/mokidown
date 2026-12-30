@@ -21,6 +21,7 @@ export function SettingGroup({ label }) {
 /** 并排显示设置说明和控件。只对字符串标签和说明高亮搜索结果，保留自定义节点。 */
 export function SettingRow({ label, desc, descriptionId, children }) {
   const searchQuery = useContext(SettingsSearchContext);
+  /** 标出设置文案中的搜索匹配。 */
   const highlight = (text) =>
     searchQuery && typeof text === 'string' ? (
       <SearchHighlight text={text} query={searchQuery} />

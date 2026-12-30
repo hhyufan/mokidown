@@ -18,18 +18,26 @@ import i18n from '@/i18n';
 import { normalizeMarkdownPairs } from '@utils/markdownPairs';
 
 globalThis.React = React;
-vi.mock('@components/ui/JsonCodeEditor', () => ({ default: () => null }));
+vi.mock('@components/ui/JsonCodeEditor', () => ({
+  /** 在用例中省略 JsonCodeEditor 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 const { default: SettingsModal } = await import('./SettingsModal');
 const managedFiles = vi.hoisted(() => ({ load: vi.fn(), open: vi.fn() }));
 vi.mock('@/services/settingsDocuments', () => ({ loadSettingsDocument: managedFiles.load }));
 vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
   useFileManager: () => ({ openFileFromPath: managedFiles.open }),
 }));
 vi.mock('@hooks/useResponsiveLayout', () => ({
+  /** 固定用例使用的布局条件，避免受测试窗口尺寸影响。 */
   useResponsiveLayout: () => ({ isMobileLayout: false, isPortrait: false }),
 }));
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: vi.fn(async () => 'test') }));
-vi.mock('./LanguageServices', () => ({ default: () => null }));
+vi.mock('./LanguageServices', () => ({
+  /** 在用例中省略 LanguageServices 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock('@tauri-apps/plugin-fs', () => ({
@@ -59,16 +67,23 @@ beforeEach(() => {
   vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() });
   vi.stubGlobal('matchMedia', () => ({
     matches: false,
+    /** 兼容旧式媒体查询订阅。 */
     addListener() {},
+    /** 模拟取消旧式媒体查询监听。 */
     removeListener() {},
+    /** 接受被测组件的事件订阅并模拟事件源。 */
     addEventListener() {},
+    /** 模拟卸载时解除事件响应函数。 */
     removeEventListener() {},
   }));
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      /** 模拟观察器开始监听目标节点，便于用例控制通知时机。 */
       observe() {}
+      /** 模拟目标节点从观察集合移除。 */
       unobserve() {}
+      /** 模拟组件卸载时解除观察器订阅。 */
       disconnect() {}
     },
   );
@@ -98,6 +113,7 @@ describe('切换配置文件目录', () => {
   };
   const ordinary = { id: 'note', path: initial + '\\notes\\local-settings.jsonc', modified: true };
   const notify = vi.fn();
+  /** 构造供设置页选择的目录数据。 */
   const directory = () =>
     screen.getByPlaceholderText(i18n.t('settings.documents.directoryPlaceholder'));
   let editor, config, notifications;
@@ -125,6 +141,7 @@ describe('切换配置文件目录', () => {
     useNotificationStore.setState(notifications, true);
   });
 
+  /** 在目录控件中输入目标位置。 */
   function enterDirectory(value) {
     const field = directory();
     fireEvent.change(field, { target: { value } });
@@ -167,6 +184,7 @@ describe('切换配置文件目录', () => {
 
   it('目录选择器返回后重新检查编辑状态，确认无修改时只关闭原配置标签', async () => {
     await act(async () => render(<SettingsModal />));
+    /** 触发选择器并提交模拟选项。 */
     const pick = () =>
       fireEvent.click(within(directory().closest('.setting-row')).getByRole('button'));
     let choose;
@@ -197,6 +215,7 @@ describe('切换配置文件目录', () => {
         }),
       );
       await act(async () => render(<SettingsModal />));
+      /** 通过设置界面的文件入口选择测试文件。 */
       const openFile = () =>
         fireEvent.click(screen.getByRole('button', { name: /打开本地设置文件/ }));
       openFile();
@@ -264,6 +283,7 @@ it('navigates matches in place using the previous and next buttons and keyboard'
   const { container } = await act(async () => render(<SettingsModal />));
   fireEvent.click(screen.getByRole('button', { name: '搜索设置' }));
   const search = screen.getByRole('textbox', { name: '搜索设置' });
+  /** 查找当前由设置导航高亮的目标项。 */
   const highlight = () => container.querySelector('[data-settings-highlight]');
   fireEvent.change(search, { target: { value: '预览' } });
   const first = highlight()?.textContent;
@@ -464,6 +484,7 @@ it('uses one background source at a time and preserves the selection when hidden
   fireEvent.click(screen.getByRole('button', { name: '外观' }));
   const preset = screen.getByRole('switch', { name: '使用默认背景' });
   const master = screen.getByRole('switch', { name: '启用背景图片' });
+  /** 取得用于核对壁纸的预览图片。 */
   const image = () => screen.getByRole('img', { name: '背景预览' });
 
   fireEvent.click(preset);

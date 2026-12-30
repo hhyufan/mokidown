@@ -149,6 +149,7 @@ function FileTree({ active = true, onReady }) {
     el.addEventListener('scroll', updateBcScrollbar, { passive: true });
     // React 合成事件里的 `onWheel` 默认是被动监听，调用 `preventDefault()`
     // 会报警告；这里改挂原生非被动监听，把纵向滚轮转成面包屑横向滚动。
+    /** 处理文件树滚轮事件。 */
     const onWheel = (e) => {
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
       e.preventDefault();
@@ -244,12 +245,14 @@ function FileTree({ active = true, onReady }) {
     }
   }, [clearCreatingFile, composeFileName, createFileInCurrentDir, createNextFileInDirectory, currentDir]);
 
+  /** 显示新文件输入框。 */
   const startCreatingFile = useCallback(async (event) => {
     if (!currentDir) return;
     const lookup = ++creationLookup.current;
     setScrollTarget(null);
     const previous = creatingRequest.current || (isCreatingFile && commitCreatingFile());
     if (previous && (await previous)?.ok === false) return;
+    /** 核对当前目录与请求是否匹配。 */
     const isCurrent = () => lookup === creationLookup.current && useFileStore.getState().currentDir === currentDir;
     if (!isCurrent()) return;
     const defaults = useFileStore.getState().getFolderFileDefaults(currentDir);
@@ -334,9 +337,11 @@ function FileTree({ active = true, onReady }) {
   }, [createdFiles, directoryIndex, presentation.pending, presentation.providers, sortedFiles]);
   const baseCount = directoryIndex?.total ?? sortedFiles.length;
   const fileCount = baseCount + appended.length;
+  /** 按行号读出文件项。 */
   const fileAt = (index) => index >= baseCount ? appended[index - baseCount]
     : directoryIndex ? getIndexedFile(directoryIndex, index) : sortedFiles[index];
 
+  /** 查找文件所在行。 */
   const findFileIndex = useCallback(async (path) => {
     const key = explorerPathKey(path);
     const added = appended.findIndex((file) => explorerPathKey(file.path) === key);
@@ -362,6 +367,7 @@ function FileTree({ active = true, onReady }) {
   const [searchPath, setSearchPath] = useState('');
   const search = useExplorerSearch({ root: directoryLoading || presentation.pending ? '' : currentDir, recursive: false, version: snapshotId || files,
     providers: presentation.providers,
+    /** 将列表定位到搜索结果。 */
     onMatch: async (file, isCurrent) => {
       const index = await findFileIndex(file.path);
       if (index == null || index < 0 || !isCurrent()) return;
@@ -585,6 +591,7 @@ function FileTree({ active = true, onReady }) {
                   {(() => {
                     if (deferDetails || file.is_dir) return null;
                     const extension = (file.name.split('.').pop() || '').toLowerCase();
+                    /** 统一检索路径格式。 */
                     const normalize = (value) => String(value || '').replace(/\\/g, '/');
                     const badge = fileBadges.find((entry) => {
                       if ((entry.extensions || []).includes(extension)) return true;

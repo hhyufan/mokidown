@@ -10,6 +10,7 @@ import useExtensionStore from '@store/useExtensionStore';
 import { SettingGroup, SettingRow } from './SettingsFields';
 import './service-extensions.scss';
 
+/** 检查选项是否包含颜色。 */
 function hasOptionColor(option) {
   return typeof option?.color === 'string' && /^#[\da-f]{6}$/i.test(option.color);
 }
@@ -42,8 +43,10 @@ export default function ExtensionSettings({ entry, act }) {
   const [workspace, setWorkspace] = useState(entry.settings.workspace || '');
   const [diagnostic, setDiagnostic] = useState('');
   const [diagnosticTone, setDiagnosticTone] = useState('success');
+  /** 判断当前设置中是否存在指定键。 */
   const has = (type) => fields.some((field) => field.type === type);
 
+  /** 提交插件配置。 */
   const save = async (extra = {}) => {
     const { credential: _credential, ...publicValues } = values;
     const settings = { ...entry.settings, ...publicValues, ...extra };
@@ -51,6 +54,7 @@ export default function ExtensionSettings({ entry, act }) {
     setValues((current) => ({ ...current, credential: '' }));
   };
 
+  /** 展示保存成功反馈。 */
   const showSaved = () => {
     setDiagnosticTone('success');
     setDiagnostic(t('extensions.configurationSaved'));
@@ -143,6 +147,7 @@ export default function ExtensionSettings({ entry, act }) {
           const description = typeof field.description === 'string' ? field.description.trim() : '';
           const descriptionId = description ? `${formId}-${field.key}-description` : undefined;
           const options = Array.isArray(field.options) ? field.options : [];
+          /** 更新指定插件设置。 */
           const update = (value) => {
             if (!autoSaveSelects) {
               setValues((current) => ({ ...current, [field.key]: value }));

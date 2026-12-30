@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeLanguage, readInitialLanguage } from './language';
 
+/** 创建可控制语言偏好读取结果的本地存储。 */
 function createStorage(values = {}) {
   return {
+    /** 按存储键返回用例预设的持久化值。 */
     getItem(key) {
       return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null;
     },

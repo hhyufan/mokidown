@@ -16,11 +16,18 @@ const createFileWithDialog = vi.hoisted(() => vi.fn());
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/api/core', async (original) => ({ ...await original(), invoke }));
 vi.mock('@hooks/useFileManager', () => ({
+  /** 提供用例所需的文件操作替身，隔离真实文件管理器。 */
   useFileManager: () => ({ openFileFromPath: openFile, createNewTab, createFileWithDialog }),
 }));
-vi.mock('./explorer/FileTree', () => ({ default: () => null }));
+vi.mock('./explorer/FileTree', () => ({
+  /** 在用例中省略 FileTree 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 
-vi.mock('@components/ui/FileTypeIcon', () => ({ default: () => null }));
+vi.mock('@components/ui/FileTypeIcon', () => ({
+  /** 在用例中省略 FileTypeIcon 的渲染，隔离其加载与挂载副作用。 */
+  default: () => null,
+}));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it('keeps recent-file identity and clicks correct when the list is reordered without key warnings', () => {
@@ -44,6 +51,7 @@ it('updates the outline when an open Markdown tab receives content without chang
   const tab = { id: 'late', name: 'Title', path: '/notes/Title.MD', content: '' };
   useEditorStore.setState({ tabs: [tab], activeTabId: tab.id, sidebarView: 'outline', sidebarVisible: true });
   const { container } = render(<Sidebar />);
+  /** 获取侧边栏中需要断言的分区标题。 */
   const heading = () => container.querySelector('.outline__jump')?.textContent;
   act(() => useEditorStore.setState({ tabs: [{ ...tab, content: '# First' }] }));
   expect(heading()).toBe('First');

@@ -23,6 +23,7 @@ import { formatKeybinding } from '@utils/keybinding';
 import { relativeSearchPath, searchPathKey, textSearchRange } from '@utils/searchMatching';
 import './search-dropdown.scss';
 
+/** 标出搜索结果中的命中内容。 */
 function Highlight({ text = '', query, caseSensitive }) {
   const match = textSearchRange(text, query.trim(), caseSensitive);
   return match ? (
@@ -70,6 +71,7 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
     previousFocus.current = document.activeElement;
     inputRef.current?.focus();
     inputRef.current?.select();
+    /** 点击外部时收起搜索。 */
     const outside = (event) => {
       if (rootRef.current?.contains(event.target)) return;
       // MokiDown UI 弹层 portal 到 body：点击其中的选项属于面板内交互，不应关闭搜索。
@@ -93,11 +95,13 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
       ?.scrollIntoView?.({ block: 'nearest' });
   }, [selected]);
 
+  /** 收起列表并还原焦点。 */
   const closeWithFocus = () => {
     onClose();
     inputRef.current?.blur();
     previousFocus.current?.focus?.();
   };
+  /** 打开选中的搜索结果。 */
   const select = async (item) => {
     if (!item || opening) return;
     setOpening(true);
@@ -141,6 +145,7 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
       if (alive.current) setOpening(false);
     }
   };
+  /** 处理结果选择与确认按键。 */
   const keyDown = (event) => {
     if (isImeComposing(event)) return;
     const action = matchAction(event, 'search')?.id;

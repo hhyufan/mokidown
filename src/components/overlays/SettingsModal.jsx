@@ -160,6 +160,7 @@ const NAV_KEYS = [
 
 const SETTINGS_VIEW_STORAGE_KEY = 'mokidown-settings-view';
 
+/** 恢复上次访问的设置页面。 */
 function readSettingsView() {
   try {
     return JSON.parse(localStorage.getItem(SETTINGS_VIEW_STORAGE_KEY) || 'null');
@@ -168,6 +169,7 @@ function readSettingsView() {
   }
 }
 
+/** 保存当前设置页位置。 */
 function storeSettingsView(patch) {
   try {
     const current = readSettingsView() || {};
@@ -191,6 +193,7 @@ const SEARCH_SECTIONS = [
   ['settings.about.', 'about'],
 ];
 
+/** 由配置键找到对应设置分组。 */
 function sectionForSettingKey(key) {
   if (key.startsWith('settings.editor.markdown')) return 'renderer';
   if (key === 'settings.general.externalFileDrag') return 'general';
@@ -244,6 +247,7 @@ function SettingsPage({ side = false }) {
     return () => cancelAnimationFrame(frame);
   }, []);
   const clearSearchTimer = useRef(0);
+  /** 关闭设置检索。 */
   const closeSearch = () => {
     setSearching(false);
     setMatchIndex(0);
@@ -251,11 +255,13 @@ function SettingsPage({ side = false }) {
     window.clearTimeout(clearSearchTimer.current);
     clearSearchTimer.current = window.setTimeout(() => setQuery(''), 240);
   };
+  /** 展开检索并定位输入框。 */
   const openSearch = () => {
     window.clearTimeout(clearSearchTimer.current);
     setSearching(true);
   };
   const activeNavRef = useRef(activeNav);
+  /** 激活指定的分类导航。 */
   const activateNav = useCallback((key) => {
     if (key === activeNavRef.current) return;
     const index = NAV_KEYS.indexOf(key);
@@ -269,6 +275,7 @@ function SettingsPage({ side = false }) {
     storeSettingsView({ nav: key, scrollTop: contentRef.current?.scrollTop ?? 0 });
     setActiveNav(key);
   }, []);
+  /** 切换可见设置分组。 */
   const switchNav = (key) => {
     closeSearch();
     if (contentRef.current) contentRef.current.scrollTop = 0;
@@ -279,6 +286,7 @@ function SettingsPage({ side = false }) {
   const [appVersion, setAppVersion] = useState('');
   const [installerUrl, setInstallerUrl] = useState(INSTALLER_URL);
   const directoryRevision = useRef(0);
+  /** 选择配置文件目录。 */
   const pickSettingsDirectory = async () => {
     const revision = directoryRevision.current;
     try {
@@ -294,6 +302,7 @@ function SettingsPage({ side = false }) {
       console.warn('[settings] Failed to pick settings directory:', error);
     }
   };
+  /** 选择默认工作目录。 */
   const pickWorkspaceDirectory = async () => {
     try {
       const selected = await open({ directory: true, multiple: false });
@@ -304,6 +313,7 @@ function SettingsPage({ side = false }) {
       console.warn('[settings] Failed to pick workspace directory:', error);
     }
   };
+  /** 选择本地图片目录。 */
   const pickImageFolder = async () => {
     try {
       const selected = await open({ directory: true, multiple: false });
@@ -379,6 +389,7 @@ function SettingsPage({ side = false }) {
   async function openSettingsFile(kind) {
     const revision = directoryRevision.current;
     const directory = useConfigStore.getState().settingsDocumentDirectory;
+    /** 判断异步选择结果是否已经失效。 */
     const stale = () =>
       revision !== directoryRevision.current ||
       directory !== useConfigStore.getState().settingsDocumentDirectory;
@@ -512,9 +523,11 @@ function SettingsPage({ side = false }) {
     return () => target.removeAttribute('data-settings-highlight');
   }, [activeNav, matchKey, matchLabel, matchSection]);
 
+  /** 移动到相邻搜索结果。 */
   const moveMatch = (step) => {
     if (results.length) setMatchIndex((index) => (index + step + results.length) % results.length);
   };
+  /** 处理搜索框上下键与确认。 */
   const handleSearchKeys = (event) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229 || !results.length) return;
     if (event.key === 'Enter') {
@@ -1156,6 +1169,7 @@ const selectLabelText = (label) => {
   return '';
 };
 
+/** 采用指定正文宽度。 */
 const selectTextWidth = (text) =>
   [...String(text)].reduce(
     (sum, char) => sum + (/[\u3000-\u9fff\uff00-\uffef]/.test(char) ? 14 : 8),
@@ -1179,6 +1193,7 @@ function AutoWidthSelect({ options = [], className, ...props }) {
   );
 }
 
+/** 调整字体大小并展示当前值。 */
 function FontSizeControl({ label, value, onChange, disabled = false }) {
   const digits = String(value ?? '').length;
   return (
@@ -1196,6 +1211,7 @@ function FontSizeControl({ label, value, onChange, disabled = false }) {
   );
 }
 
+/** 管理 Markdown 符号配对偏好。 */
 function MarkdownPairSettings({ enabled, value, onToggle, onChange }) {
   const { t } = useTranslation();
   const selected = normalizeMarkdownPairs(value);

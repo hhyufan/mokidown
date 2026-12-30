@@ -14,13 +14,16 @@ export default function useExplorerDeletion(onDeleted) {
   const [loading, setLoading] = useState(false);
   const pending = useRef(false);
   return {
+    /** 请求删除资源并等待确认。 */
     request(target, event) {
       event?.stopPropagation();
       if (!pending.current) setFile(target);
     },
     dialog: {
       file, loading,
+      /** 取消待处理删除。 */
       onCancel: () => { if (!pending.current) setFile(null); },
+      /** 确认后提交删除操作。 */
       onConfirm: async () => {
         if (!file || pending.current) return;
         pending.current = true;

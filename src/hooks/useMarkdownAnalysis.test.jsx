@@ -16,6 +16,7 @@ it('长文 A → B → C 快速切换时跳过无人查看的 B，继续复用 A
     (id) => useMarkdownAnalysis(id, id + source, 'footnotes'),
     { initialProps: 'A' },
   );
+  /** 将带请求标识的分析结果送回钩子。 */
   const reply = async (id, footnotes) => {
     await act(async () => worker.onmessage({ data: { id, result: { footnotes } } }));
   };

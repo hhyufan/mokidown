@@ -13,6 +13,7 @@ export function useHorizontalDragScroll(scrollRef, updateScrollbar) {
   const startX = useRef(0);
   const startScrollLeft = useRef(0);
 
+  /** 根据水平位移滚动内容。 */
   const onMouseMove = useCallback((e) => {
     const el = scrollRef.current;
     if (!el) return;
@@ -23,6 +24,7 @@ export function useHorizontalDragScroll(scrollRef, updateScrollbar) {
     updateScrollbar?.();
   }, [scrollRef, updateScrollbar]);
 
+  /** 松开鼠标后解除拖动监听。 */
   const onMouseUp = useCallback(() => {
     document.removeEventListener('mousemove', onMouseMove);
     document.removeEventListener('mouseup', onMouseUp);
@@ -30,6 +32,7 @@ export function useHorizontalDragScroll(scrollRef, updateScrollbar) {
     document.body.style.cursor = '';
   }, [onMouseMove]);
 
+  /** 拖动滚动条前记录初始位置。 */
   const onThumbMouseDown = useCallback((e) => {
     if (e.button !== 0) return;
     e.preventDefault();

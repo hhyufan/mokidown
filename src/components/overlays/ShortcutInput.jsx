@@ -44,6 +44,7 @@ function ShortcutInput({ value, onChange, onReset, isDefault = false, notice, di
   const fieldRef = useRef(null);
   const releaseCaptureRef = useRef(null);
 
+  /** 停止快捷键录制。 */
   const stopCapture = useCallback(() => {
     setCapturing(false);
     setHint('');
@@ -52,6 +53,7 @@ function ShortcutInput({ value, onChange, onReset, isDefault = false, notice, di
   }, []);
 
   // 录入期间挂起全局快捷键（详见 configs/hotkeys 中的说明）。
+  /** 开始捕获新的组合键。 */
   const startCapture = useCallback(() => {
     releaseCaptureRef.current?.();
     releaseCaptureRef.current = beginShortcutCapture();
@@ -107,6 +109,7 @@ function ShortcutInput({ value, onChange, onReset, isDefault = false, notice, di
   // 捕获中点击别处即取消，避免控件停留在“等待按键”状态却无人察觉。
   useEffect(() => {
     if (!capturing) return undefined;
+    /** 在控件外点击时结束捕获。 */
     const onClickOutside = (event) => {
       if (!fieldRef.current?.contains(event.target)) stopCapture();
     };

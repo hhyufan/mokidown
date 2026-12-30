@@ -83,6 +83,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
   const rootTransition = useRef(false);
   const previousRows = useRef(null);
   const parentNavigation = useRef(null);
+  /** 保存当前可见文件行。 */
   const rememberRows = () => {
     // 虚拟行可能跨越数百像素，只为新展开的行播放入场动画，兄弟行始终保留最终点击位置。
     previousRows.current = new Set([...canvas.current?.querySelectorAll('[data-path]') || []]
@@ -145,6 +146,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
       root: { path: currentDir, name, is_dir: true }, items,
       source: presentedFiles ? null : projectRootSource(latestSnapshot.current), loading,
       openDirectory: projectDirectoryProvider({ sortBy, sortOrder, providers }),
+      /** 同步目录变化。 */
       onChange: () => { if (activeController.current === controller) setRevision((value) => value + 1); },
     });
     controller.presentationProviders = providers;
@@ -164,6 +166,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
         }
       } else if (sameRoot) {
         if (!previousRoot.expanded) controller.collapse(controller.root);
+        /** 恢复已展开的分支。 */
         const restoreExpanded = async (branches, ancestors = []) => {
           for (const branch of branches) {
             if (cancelled) return;
@@ -230,6 +233,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
     }
     if (!reveal && additions.size === 0) return undefined;
     let current = true;
+    /** 刷新目录树数据。 */
     const sync = async () => {
       for (const files of additions.values()) {
         const position = await model.reveal(files[0].projectParent, () => current);
@@ -264,6 +268,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
     if (!active) return undefined;
     let request = 0;
     let pending = false;
+    /** 创建工作区文件条目。 */
     const create = async (event) => {
       if (!ready || !model?.root.expanded) return;
       setScrollTarget(null);
@@ -306,15 +311,18 @@ export default function ProjectExplorer({ active = true, onReady }) {
       if (pending || state.currentDir !== model?.root.file.path || state.directoryLoading || state.explorerMode !== 'project') model?.cancelDraft();
     };
   }, [active, ready, model, creationFolder, currentDir]);
+  /** 按需取得目标区间。 */
   const ensureRange = useCallback((start, end, motion) => {
     visibleStart.current = motion.visibleStart;
     if (ready) model?.ensureRange(start, end, motion);
   }, [model, ready]);
+  /** 补齐定位所需的父目录。 */
   const withAncestors = (row) => {
     const ancestors = [];
     for (let parent = row.parent; parent && parent !== model.root; parent = parent.parent) ancestors.unshift(parent.file.path);
     return { ...row.file, ancestors };
   };
+  /** 激活选中的项目文件。 */
   const activate = (row) => {
     if (!row?.file) return;
     setSelected(withAncestors(row));
@@ -328,6 +336,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
     } else openFileFromPath(row.file.path, row.file.name);
   };
   const search = useExplorerSearch({ root: loading || presentationPending ? '' : currentDir, recursive: true, version: snapshotId || files, providers,
+    /** 定位命中的树节点。 */
     onMatch: async (file, isCurrent) => {
       if (!model || model.disposed) return;
       rememberRows();
@@ -338,6 +347,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
       setSelected(file); setScrollTarget({ index: position, path: file.path, align: 'center', revealMatch: true });
     },
   });
+  /** 展开所选条目的祖先。 */
   const expandSelected = async () => {
     if (!selected?.is_dir || !model) return;
     rememberRows();
@@ -346,6 +356,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
     catch (failure) { if (!model.disposed) setCreateError(String(failure)); }
     finally { if (activeController.current === model) setExpanding(false); }
   };
+  /** 提交新建文件名称。 */
   const commitNewFile = () => {
     if (committing.current) return committing.current;
     if (!model?.draft) return;
@@ -422,6 +433,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
         if (!row.file) return null;
         const { file, node } = row;
         if (isMovedExplorerEntry(movedPaths, file.path)) return null;
+        /** 请求删除所选条目。 */
         const requestDeletion = (event) => {
           if (!row.parent) return;
           const parent = withAncestors({ file: row.parent.file, parent: row.parent.parent });

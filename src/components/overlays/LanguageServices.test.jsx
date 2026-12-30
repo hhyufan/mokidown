@@ -11,6 +11,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => vi.fn()) }));
 vi.mock('@utils/tauriApi', () => ({ openExternal: vi.fn() }));
 vi.mock('@components/ui/JsonCodeEditor', () => ({
+  /** 以文本框模拟清单源码编辑器并转发内容变化。 */
   default: ({ value, onChange }) => (
     <textarea
       aria-label="manifest json"
@@ -97,6 +98,7 @@ it('downloads a selected service, exposes its details, disables it and uninstall
 it('shows a busy install as a warning in both views and a failed retry as an error', async () => {
   render(<LanguageServices />);
   await waitFor(() => expect(useLspStore.getState().loading).toBe(false));
+  /** 在语言服务设置中打开指定插件。 */
   const openPlugin = () => fireEvent.click(screen.getByText('Rust · rust-analyzer'));
   openPlugin();
   invoke.mockRejectedValueOnce('Plugin is busy');

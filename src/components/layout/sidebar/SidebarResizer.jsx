@@ -9,10 +9,13 @@ export default function SidebarResizer() {
   const setWidth = useEditorStore((s) => s.setSidebarWidth);
   const minimum = useEditorStore((s) => s.sidebarMinWidth);
   const drag = useRef(null);
+  /** 计算侧栏允许的最大宽度。 */
   const getLimit = () =>
     Math.max(minimum, Math.min(Math.max(640, minimum), window.innerWidth - 360));
   const limit = getLimit();
+  /** 将宽度限制在可用区间。 */
   const clampWidth = (value) => Math.max(minimum, Math.min(getLimit(), value));
+  /** 按拖动位置调整侧栏。 */
   const update = (value) => setWidth(clampWidth(value));
   useEffect(
     () => () => {
@@ -23,6 +26,7 @@ export default function SidebarResizer() {
     },
     [],
   );
+  /** 结束拖动并移除监听。 */
   const stop = (event) => {
     const gesture = drag.current;
     if (!gesture || gesture.pointerId !== event.pointerId) return;

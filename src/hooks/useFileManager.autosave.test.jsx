@@ -7,7 +7,12 @@ import { saveExistingFile } from '@/services/localFileOperations';
 
 import { useFileManager } from './useFileManager';
 
-vi.mock('@/i18n', () => ({ default: { t: (key) => key } }));
+vi.mock('@/i18n', () => ({
+  default: {
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  },
+}));
 vi.mock('@/services/localFileOperations', () => ({ saveExistingFile: vi.fn() }));
 
 beforeEach(() => {

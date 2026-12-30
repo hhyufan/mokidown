@@ -12,7 +12,11 @@ afterEach(cleanup);
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: vi.fn().mockResolvedValue('0.1.2') }));
 vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal()),
-  useTranslation: () => ({ t: (key, values) => values?.name ? `${key}：${values.name}` : key }),
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key, values) => (values?.name ? `${key}：${values.name}` : key),
+  }),
 }));
 
 beforeEach(() => {
