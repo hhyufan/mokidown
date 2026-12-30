@@ -15,6 +15,8 @@ const signatureGrammar = Prism.languages.extend('typescript', {
 const icons = {
   menu: 'M3 6h18M3 12h18M3 18h18',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
+  close: 'M6 6 18 18M18 6 6 18',
+  enter: 'M20 5v8a2 2 0 0 1-2 2H4m6-6-6 6 6 6',
   sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
   moon: 'M21 13a9 9 0 0 1-10-10A9.3 9.3 0 1 0 21 13Z',
   github:
@@ -241,7 +243,7 @@ function highlight(document) {
         'beforeend',
         '<button type="button" data-copy="' +
           url.href +
-          '" aria-label="复制接口链接" title="复制接口链接">' +
+          '" aria-label="复制接口链接" data-tooltip>' +
           icon('link') +
           icon('check') +
           '</button>',
@@ -292,7 +294,7 @@ function highlight(document) {
   for (const head of document.querySelectorAll('.code-header')) {
     head.insertAdjacentHTML(
       'beforeend',
-      '<button data-copy aria-label="复制代码" title="复制代码">' +
+      '<button data-copy aria-label="复制代码" data-tooltip>' +
         icon('copy') +
         icon('check') +
         '</button>',
@@ -427,6 +429,7 @@ export async function publishPages({ source, publish, rendered, escape }) {
       });
     }
   }
+  await publish('docs-theme.js', await file('docs-theme.js'));
   const script = await file('plugin-docs.js');
   await publish(
     'plugin-docs.js',
@@ -440,7 +443,13 @@ export async function publishPages({ source, publish, rendered, escape }) {
       ['components', '组件'],
       ['api', 'API 参考'],
     ]
-      .map(([key, label]) => htmlLink(key, label, section === key))
+      .map(([key, label]) =>
+        htmlLink(
+          key,
+          label + (section === key ? '<span class="tab-marker" aria-hidden="true"></span>' : ''),
+          section === key,
+        ),
+      )
       .join('');
     const parent =
       section === 'components'

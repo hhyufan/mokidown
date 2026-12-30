@@ -6,27 +6,50 @@
 <title>状态栏与差异操作 · MokiDown 插件开发</title>
 <meta name="description" content="将状态绑定到 doc.id，切换标签时宿主会隐藏它。下文的 sdk 指回调作用域中的 api。此例假定你已经注册了 reading.review 和 reading.apply，并持有当前快照 doc 和参考文本 referenceText。清单需要 commands、ui.statusB">
 <link rel="icon" href="./app-icon.png">
-<link rel="stylesheet" href="./plugin-docs.css">
-<script src="./plugin-docs.js" defer></script>
+<script src="./docs-theme.js?v=39f903e204d7"></script>
+<link rel="stylesheet" href="./plugin-docs.css?v=5afc1d9a42fd">
+<script src="./plugin-docs.js?v=dc8ff2f3d3dc" defer></script>
 
 </head>
 <body data-page="ui">
 <a class="skip-link" href="#content">跳到正文</a>
 <header class="docs-header">
   <div class="header-inner">
-    <button id="menu-toggle" class="icon-button mobile-menu" aria-label="展开目录" aria-expanded="false" aria-controls="sidebar"><svg aria-hidden="true" class="glyph glyph-menu" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+    <button id="menu-toggle" class="icon-button mobile-menu" data-tooltip aria-label="展开目录" aria-expanded="false" aria-controls="sidebar"><svg aria-hidden="true" class="glyph glyph-menu" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
     <a class="brand" href="./index.html"><img src="./brand.webp" alt="MokiDown" width="145" height="35"><span>插件开发</span></a>
-    <nav class="top-links" aria-label="文档分类"><a href="./index.html" aria-current="page">开发指南</a><a href="./components.html">组件</a><a href="./api.html">API 参考</a></nav>
-    <button id="search-open" aria-label="搜索文档"><svg aria-hidden="true" class="glyph glyph-search" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg><span>搜索文档</span><kbd>Ctrl K</kbd></button>
+    <nav class="top-links" aria-label="文档分类"><a href="./index.html" aria-current="page">开发指南<span class="tab-marker" aria-hidden="true"></span></a><a href="./components.html">组件</a><a href="./api.html">API 参考</a></nav>
+    <div class="doc-search" id="doc-search" role="search">
+      <button id="search-open" data-tooltip class="icon-button" type="button" aria-label="搜索文档" aria-controls="search-panel" aria-expanded="false"><svg aria-hidden="true" class="glyph glyph-search" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg></button>
+      <div class="search-input">
+        <svg aria-hidden="true" class="glyph glyph-search" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg>
+        <input type="search" id="docs-search" role="combobox" aria-label="搜索文档" aria-controls="search-results" aria-expanded="false" aria-autocomplete="list" aria-keyshortcuts="Control+k Meta+k /" placeholder="搜索文档" autocomplete="off" spellcheck="false">
+        <kbd>Ctrl K</kbd>
+        <button id="search-clear" data-tooltip type="button" aria-label="清空搜索" hidden><svg aria-hidden="true" class="glyph glyph-close" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6 18 18M18 6 6 18"/></svg></button>
+        <button id="search-close" type="button">取消</button>
+      </div>
+      <div id="search-panel" hidden>
+        <div class="search-scopes" role="group" aria-label="搜索范围">
+          <button type="button" data-scope="all" aria-pressed="true">全部</button>
+          <button type="button" data-scope="guide" aria-pressed="false">指南</button>
+          <button type="button" data-scope="component" aria-pressed="false">组件</button>
+          <button type="button" data-scope="api" aria-pressed="false">API</button>
+          <span id="search-count" role="status"></span>
+        </div>
+        <div id="search-results" role="listbox" aria-label="搜索结果"></div>
+        <div id="search-empty" hidden><svg aria-hidden="true" class="glyph glyph-search" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg><strong>没有匹配的结果</strong><span>试试更短的关键词，或切换搜索范围。</span></div>
+        <div class="search-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd>选择<kbd>↵</kbd>打开<kbd>Esc</kbd>收起</div>
+      </div>
+      <template id="search-icons"><svg aria-hidden="true" class="glyph glyph-start" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1Zm0 0v14"/></svg><svg aria-hidden="true" class="glyph glyph-package" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 20V12M3 7l9 5 9-5M7.5 4.5l9 5"/></svg><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><svg aria-hidden="true" class="glyph glyph-enter" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 5v8a2 2 0 0 1-2 2H4m6-6-6 6 6 6"/></svg></template>
+    </div>
     <div class="tools">
-      <button id="theme-toggle" class="icon-button" aria-label="切换深浅主题" title="切换深浅主题"><svg aria-hidden="true" class="glyph glyph-sun" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg aria-hidden="true" class="glyph glyph-moon" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 13a9 9 0 0 1-10-10A9.3 9.3 0 1 0 21 13Z"/></svg></button>
-      <a class="icon-button" href="https://github.com/hhyufan/mokidown-plugins" target="_blank" rel="noopener" aria-label="官方插件仓库" title="官方插件仓库"><svg aria-hidden="true" class="glyph glyph-github" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="currentColor"><path d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.1 9 7.5 10.5.55.1.75-.24.75-.53v-2.06c-3.07.67-3.72-1.3-3.72-1.3-.5-1.3-1.22-1.64-1.22-1.64-1-.68.08-.67.08-.67 1.1.08 1.69 1.14 1.69 1.14.98 1.7 2.58 1.21 3.21.92.1-.72.39-1.21.7-1.5-2.45-.28-5.02-1.24-5.02-5.5 0-1.22.43-2.22 1.14-3-.11-.28-.49-1.42.11-2.96 0 0 .93-.3 3.03 1.14a10.27 10.27 0 0 1 5.51 0c2.1-1.44 3.03-1.14 3.03-1.14.6 1.54.22 2.68.11 2.96.72.78 1.14 1.78 1.14 3 0 4.27-2.58 5.21-5.03 5.49.4.34.75 1.02.75 2.06v3.06c0 .3.2.64.76.53A11.09 11.09 0 0 0 23 12.1C23 6 18.1 1 12 1Z"/></svg></a>
+      <button id="theme-toggle" class="icon-button" aria-label="切换深浅主题" data-tooltip><svg aria-hidden="true" class="glyph glyph-sun" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg aria-hidden="true" class="glyph glyph-moon" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 13a9 9 0 0 1-10-10A9.3 9.3 0 1 0 21 13Z"/></svg></button>
+      <a class="icon-button" href="https://github.com/hhyufan/mokidown-plugins" target="_blank" rel="noopener" aria-label="官方插件仓库" data-tooltip><svg aria-hidden="true" class="glyph glyph-github" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="currentColor"><path d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.1 9 7.5 10.5.55.1.75-.24.75-.53v-2.06c-3.07.67-3.72-1.3-3.72-1.3-.5-1.3-1.22-1.64-1.22-1.64-1-.68.08-.67.08-.67 1.1.08 1.69 1.14 1.69 1.14.98 1.7 2.58 1.21 3.21.92.1-.72.39-1.21.7-1.5-2.45-.28-5.02-1.24-5.02-5.5 0-1.22.43-2.22 1.14-3-.11-.28-.49-1.42.11-2.96 0 0 .93-.3 3.03 1.14a10.27 10.27 0 0 1 5.51 0c2.1-1.44 3.03-1.14 3.03-1.14.6 1.54.22 2.68.11 2.96.72.78 1.14 1.78 1.14 3 0 4.27-2.58 5.21-5.03 5.49.4.34.75 1.02.75 2.06v3.06c0 .3.2.64.76.53A11.09 11.09 0 0 0 23 12.1C23 6 18.1 1 12 1Z"/></svg></a>
     </div>
   </div>
 </header>
 <div class="docs-layout">
   <aside class="docs-sidebar" id="sidebar" aria-label="文档导航">
-    <nav class="mobile-sections" aria-label="分类"><a href="./index.html" aria-current="page">开发指南</a><a href="./components.html">组件</a><a href="./api.html">API 参考</a></nav>
+    <nav class="mobile-sections" aria-label="分类"><a href="./index.html" aria-current="page">开发指南<span class="tab-marker" aria-hidden="true"></span></a><a href="./components.html">组件</a><a href="./api.html">API 参考</a></nav>
     <nav class="side-nav"><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-start" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1Zm0 0v14"/></svg>开始使用</div><a href="./index.html">创建第一个插件</a><a href="./scaffold.html">脚手架与模板</a><a href="./structure.html">项目结构</a><a href="./manifest.html">清单与权限</a><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>插件开发</div><a href="./commands.html">命令与事件</a><a href="./editor.html">文档与选区</a><a href="./ui.html" aria-current="page">状态栏与差异操作</a><a href="./lifecycle.html">生命周期</a><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-layout" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18v16H3zM3 9h18M10 9v11"/></svg>界面与样式</div><a href="./views.html">自定义视图</a><a href="./blocks.html">文档界面块</a><a href="./styles.html">Markdown 样式</a><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-package" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 20V12M3 7l9 5 9-5M7.5 4.5l9 5"/></svg>发布与维护</div><a href="./distribution.html">打包与分发</a><a href="./troubleshooting.html">排查问题</a></nav>
     <div class="sdk-version"><svg aria-hidden="true" class="glyph glyph-package" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 20V12M3 7l9 5 9-5M7.5 4.5l9 5"/></svg> SDK 2.0.0</div>
   </aside>
@@ -35,7 +58,7 @@
     <div class="crumbs"><a href="./index.html">开发指南</a><svg aria-hidden="true" class="glyph glyph-next" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg>插件开发</div>
     <article class="guide"><h1>状态栏与差异操作</h1><p>将状态绑定到 <code>doc.id</code>，切换标签时宿主会隐藏它。下文的 <code>sdk</code> 指回调作用域中的 <code>api</code>。此例假定你已经注册了 <code>reading.review</code> 和 <code>reading.apply</code>，并持有当前快照 <code>doc</code> 和参考文本 <code>referenceText</code>。清单需要 <code>commands</code>、<code>ui.statusBar</code> 和 <code>editor.read</code>。</p>
 <h2 id="section-1">关联文档与命令</h2>
-<div class="code-block"><div class="code-header"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"></path></svg><span>Document status &amp; diff</span><button data-copy="" aria-label="复制代码" title="复制代码"><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div><pre data-file="Document status &amp; diff"><code><span class="token keyword">await</span> sdk<span class="token punctuation">.</span>statusBar<span class="token punctuation">.</span><span class="token function">set</span><span class="token punctuation">(</span><span class="token string">'reading.state'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+<div class="code-block"><div class="code-header"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"></path></svg><span>Document status &amp; diff</span><button data-copy="" aria-label="复制代码" data-tooltip=""><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div><pre data-file="Document status &amp; diff"><code><span class="token keyword">await</span> sdk<span class="token punctuation">.</span>statusBar<span class="token punctuation">.</span><span class="token function">set</span><span class="token punctuation">(</span><span class="token string">'reading.state'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
   documentId<span class="token operator">:</span> doc<span class="token punctuation">.</span>id<span class="token punctuation">,</span> text<span class="token operator">:</span> <span class="token string">'检查完成'</span><span class="token punctuation">,</span> tone<span class="token operator">:</span> <span class="token string">'success'</span><span class="token punctuation">,</span>
   command<span class="token operator">:</span> <span class="token string">'reading.review'</span><span class="token punctuation">,</span>
 <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
@@ -57,9 +80,5 @@
     </div>
   </aside>
 </div>
-<dialog id="search-dialog" aria-label="搜索文档">
-  <div class="search-input"><svg aria-hidden="true" class="glyph glyph-search" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg><input type="search" id="docs-search" aria-label="搜索文档" placeholder="搜索指南、组件、API…" autofocus autocomplete="off"><button id="search-close" type="button">Esc</button></div>
-  <div id="search-results" aria-live="polite"></div>
-</dialog>
 </body>
 </html>

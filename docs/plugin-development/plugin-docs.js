@@ -5,7 +5,6 @@
   const page = document.body.dataset.page;
   const params = new URLSearchParams(location.search);
   const embedded = window.parent !== window;
-  if (params.get('transparent') === '1') root.dataset.embedded = 'true';
   function localUrl(href) {
     const url = new URL(href, location.href);
     for (const key of ['theme', 'transparent'])
@@ -53,34 +52,23 @@
   if (legacy()) return;
 
   const themeButton = $('theme-toggle');
-  function theme(value) {
-    const dark = value === 'dark';
-    root.dataset.theme = dark ? 'dark' : 'light';
-    themeButton.setAttribute('aria-pressed', String(dark));
-    if (embedded)
-      window.parent.postMessage(
-        { type: 'mokidown:preview-scheme', theme: root.dataset.theme, scheme: root.dataset.theme },
-        '*',
-      );
-  }
-  let initial = params.get('theme');
-  try {
-    initial ||= localStorage.getItem('mokidown-home-theme');
-  } catch {
-    /* 内嵌页可能没有本地存储权限。 */
-  }
-  theme(initial || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  themeButton.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
   themeButton.onclick = () => {
+    if (root.dataset.mokiPreviewTheme) return;
     const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
-    theme(next);
+    root.dataset.theme = next;
+    themeButton.setAttribute('aria-pressed', String(next === 'dark'));
     try {
       localStorage.setItem('mokidown-home-theme', next);
     } catch {
-      /* 内嵌页可能没有本地存储权限。 */
+      /* 浏览器可能限制本地存储。 */
     }
     if (params.has('theme')) {
       params.set('theme', next);
       preservePreferences();
+      const address = new URL(location.href);
+      address.searchParams.set('theme', next);
+      history.replaceState(history.state, '', address.href);
     }
   };
   function preservePreferences() {
@@ -123,90 +111,342 @@
   const active = $('sidebar').querySelector('.side-nav [aria-current]');
   if (active)
     $('sidebar').scrollTop = Math.max(0, active.offsetTop - $('sidebar').clientHeight + 105);
-  const dialog = $('search-dialog'),
-    search = $('docs-search'),
-    results = $('search-results');
-  let selected = 0;
-  function choose(position) {
-    const items = results.querySelectorAll('a');
-    if (!items.length) return;
-    selected = (position + items.length) % items.length;
-    items.forEach((a, i) => a.classList.toggle('chosen', i === selected));
-    items[selected].scrollIntoView?.({ block: 'nearest' });
+
+  // 同页切换只移动一根滑条，首次展开、字体加载和容器宽度变化时重新测量。
+  for (const strip of document.querySelectorAll('.command-tabs .code-header, .search-scopes')) {
+    const marker = document.createElement('span');
+    marker.className = 'tab-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    strip.append(marker);
+    function align() {
+      const button = strip.querySelector('[aria-pressed="true"]');
+      if (!button?.offsetWidth) return;
+      marker.style.transform = 'translateX(' + button.offsetLeft + 'px)';
+      marker.style.width = button.offsetWidth + 'px';
+      if (!marker.classList.contains('is-ready')) {
+        marker.getBoundingClientRect();
+        marker.classList.add('is-ready');
+      }
+    }
+    const observer = new ResizeObserver(align);
+    for (const button of strip.querySelectorAll('button[aria-pressed]')) observer.observe(button);
+    new MutationObserver(align).observe(strip, {
+      subtree: true,
+      attributeFilter: ['aria-pressed'],
+    });
+    observer.observe(strip);
+    align();
   }
-  function searchDocs() {
-    const words = search.value.toLowerCase().trim().split(/\s+/);
-    const score = ([group, label, , note]) =>
-      words.reduce((sum, q) => {
-        const value = label.toLowerCase();
-        return (
-          sum +
-          (value === q
-            ? 9
-            : value.startsWith(q)
-              ? 6
-              : value.includes(q)
-                ? 4
-                : (group + ' ' + note).toLowerCase().includes(q)
-                  ? 1
-                  : -Infinity)
+
+  // 静态章节复用宿主 Tooltip 的样式和箭头，整页只挂载一个提示节点。
+  function setupTooltips() {
+    const tip = document.createElement('div');
+    const arrow = document.createElement('div');
+    const label = document.createElement('div');
+    tip.id = 'docs-tooltip';
+    tip.setAttribute('role', 'tooltip');
+    tip.hidden = true;
+    arrow.className = 'moki-ui-tooltip-arrow';
+    label.className = 'moki-ui-tooltip-inner';
+    tip.append(arrow, label);
+    document.body.append(tip);
+    let owner, delay;
+    const observer = new MutationObserver(place);
+
+    function hide() {
+      clearTimeout(delay);
+      observer.disconnect();
+      owner?.removeAttribute('aria-describedby');
+      owner = null;
+      tip.hidden = true;
+    }
+
+    function place() {
+      if (!owner?.getClientRects().length) return hide();
+      label.textContent = owner.dataset.tooltip || owner.getAttribute('aria-label');
+      const rect = owner.getBoundingClientRect();
+      const center = rect.left + rect.width / 2;
+      tip.className = 'moki-ui-tooltip';
+      tip.hidden = false;
+      const above = rect.top >= tip.offsetHeight + 14;
+      const x = Math.max(
+        8,
+        Math.min(center - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8),
+      );
+      tip.classList.add('moki-ui-tooltip-placement-' + (above ? 'top' : 'bottom'));
+      tip.style.left = x + 'px';
+      tip.style.top = (above ? rect.top - tip.offsetHeight - 9 : rect.bottom + 9) + 'px';
+      arrow.style.left = Math.max(9, Math.min(center - x, tip.offsetWidth - 9)) + 'px';
+      owner.setAttribute('aria-describedby', tip.id);
+    }
+
+    function show(event) {
+      if (event.pointerType === 'touch') return;
+      const target = event.target.closest('[data-tooltip]');
+      if (!target || target === owner) return;
+      hide();
+      owner = target;
+      delay = setTimeout(() => {
+        observer.observe(owner, { attributeFilter: ['aria-label', 'data-tooltip'] });
+        place();
+      }, 100);
+    }
+    document.addEventListener('pointerover', show);
+    document.addEventListener('pointerout', (event) => {
+      if (owner?.contains(event.target) && !owner.contains(event.relatedTarget)) hide();
+    });
+    document.addEventListener('focusin', (event) => {
+      if (event.target.matches(':focus-visible')) show(event);
+    });
+    document.addEventListener('focusout', hide);
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') hide();
+    });
+    document.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    window.addEventListener('pagehide', hide);
+  }
+  setupTooltips();
+
+  function setupSearch() {
+    const box = $('doc-search'),
+      field = $('docs-search'),
+      panel = $('search-panel');
+    const results = $('search-results'),
+      trigger = $('search-open'),
+      clear = $('search-clear');
+    const scopes = box.querySelectorAll('[data-scope]');
+    const kinds = {
+      guide: ['指南', 'start'],
+      component: ['组件', 'package'],
+      api: ['API', 'build'],
+    };
+    const entries = index.map(([group, label, href, note]) => {
+      const kind = href.startsWith('./api.html')
+        ? 'api'
+        : href.startsWith('./component-')
+          ? 'component'
+          : 'guide';
+      const title = label.toLowerCase();
+      return {
+        group,
+        label,
+        href,
+        note,
+        kind,
+        title,
+        text: (group + ' ' + note + ' ' + kinds[kind][0]).toLowerCase(),
+      };
+    });
+    let selected = -1;
+    let scope = 'all';
+
+    function choose(position, scroll = true) {
+      const items = results.children;
+      if (!items.length) return;
+      items[selected]?.setAttribute('aria-selected', 'false');
+      selected = (position + items.length) % items.length;
+      const current = items[selected];
+      current.setAttribute('aria-selected', 'true');
+      field.setAttribute('aria-activedescendant', current.id);
+      if (scroll) current.scrollIntoView?.({ block: 'nearest' });
+    }
+
+    const glyphs = [...$('search-icons').content.children];
+    function icon(name) {
+      return glyphs.find((svg) => svg.classList.contains('glyph-' + name)).cloneNode(true);
+    }
+
+    // 用文本节点分段标记命中词，查询内容不作为 HTML 或正则表达式执行。
+    function highlight(element, text, words) {
+      const lower = text.toLowerCase();
+      let offset = 0;
+      while (offset < text.length) {
+        let position = text.length,
+          length = 0;
+        for (const word of words) {
+          const next = lower.indexOf(word, offset);
+          if (next >= 0 && (next < position || (next === position && word.length > length))) {
+            position = next;
+            length = word.length;
+          }
+        }
+        element.append(text.slice(offset, position));
+        if (!length) break;
+        const mark = document.createElement('mark');
+        mark.textContent = text.slice(position, position + length);
+        element.append(mark);
+        offset = position + length;
+      }
+    }
+
+    function render() {
+      const query = field.value.trim().toLowerCase();
+      const words = query ? query.split(/\s+/) : [];
+      const matches = [];
+      for (const entry of entries) {
+        if (scope !== 'all' && scope !== entry.kind) continue;
+        const { title, text, href } = entry;
+        if (
+          !query &&
+          scope === 'all' &&
+          ![
+            './index.html',
+            './scaffold.html',
+            './manifest.html',
+            './component-Button.html',
+            './api.html',
+          ].includes(href)
+        )
+          continue;
+        if (!query && scope !== 'all' && href.includes('#') && !href.includes('#api-')) continue;
+        let score = 0;
+        for (const word of words) {
+          if (title === word) score += 20;
+          else if (title.startsWith(word) || title.includes('.' + word)) score += 12;
+          else if (title.includes(word)) score += 8;
+          else if (text.includes(word)) score += 2;
+          else {
+            score = -1;
+            break;
+          }
+        }
+        if (score >= 0) matches.push({ entry, score });
+      }
+      matches.sort((a, b) => b.score - a.score);
+      selected = -1;
+      field.removeAttribute('aria-activedescendant');
+      results.replaceChildren();
+      results.scrollTop = 0;
+      clear.hidden = !field.value;
+      $('search-count').textContent =
+        !query && scope === 'all' ? '快速访问' : matches.length + ' 条结果';
+      $('search-empty').hidden = matches.length !== 0;
+      for (const [i, { entry }] of matches.entries()) {
+        const { label, group, href, note, kind } = entry;
+        const row = document.createElement('a');
+        row.href = localUrl(href);
+        row.id = 'search-hit-' + i;
+        row.tabIndex = -1;
+        row.setAttribute('role', 'option');
+        row.setAttribute('aria-selected', 'false');
+        row.dataset.kind = kind;
+        const body = document.createElement('span'),
+          name = document.createElement('strong');
+        const description = document.createElement('small');
+        highlight(name, label, words);
+        const context = group === 'API' ? note : [group, note].filter(Boolean).join(' · ');
+        const start = Math.max(
+          0,
+          context
+            .toLowerCase()
+            .indexOf(words.find((word) => context.toLowerCase().includes(word)) || '') - 16,
         );
-      }, 0);
-    const matches = index
-      .filter((item) => score(item) > 0)
-      .sort((a, b) => score(b) - score(a))
-      .slice(0, 12);
-    results.replaceChildren();
-    for (const [group, label, href] of matches) {
-      const a = document.createElement('a'),
-        type = document.createElement('small');
-      type.textContent = group;
-      a.append(type, document.createTextNode(label));
-      a.href = localUrl(href);
-      a.onclick = () => dialog.close();
-      results.append(a);
+        highlight(description, (start ? '…' : '') + context.slice(start, start + 110), words);
+        body.append(name, description);
+        const category = document.createElement('span');
+        category.className = 'search-kind';
+        category.textContent = kinds[kind][0];
+        row.append(icon(kinds[kind][1]), body, category, icon('enter'));
+        row.onpointermove = (event) => {
+          if (event.pointerType === 'mouse' && selected !== i) choose(i, false);
+        };
+        row.onclick = () => close();
+        results.append(row);
+      }
+      choose(0, false);
     }
-    if (!matches.length)
-      results.textContent = '没有找到结果。试试「权限」、Button 或 editor.read。';
-    choose(0);
+
+    function open() {
+      if (!panel.hidden) return;
+      menu(false);
+      box.classList.add('is-open');
+      panel.hidden = false;
+      for (const control of [field, trigger]) control.setAttribute('aria-expanded', 'true');
+      render();
+    }
+    function close(restore = false) {
+      if (panel.hidden) return;
+      panel.hidden = true;
+      box.classList.remove('is-open');
+      for (const control of [field, trigger]) control.setAttribute('aria-expanded', 'false');
+      field.removeAttribute('aria-activedescendant');
+      if (box.contains(document.activeElement)) document.activeElement.blur();
+      if (restore && trigger.getClientRects().length) trigger.focus();
+    }
+    function focus() {
+      open();
+      field.focus({ preventScroll: true });
+      field.select();
+    }
+    if (/Mac|iPhone/.test(navigator.platform)) box.querySelector('kbd').textContent = '⌘ K';
+    trigger.onclick = focus;
+    box.querySelector('.search-input').onclick = (event) => {
+      if (!event.target.closest('button')) field.focus();
+    };
+    $('search-close').onclick = () => close(true);
+    clear.onclick = () => {
+      field.value = '';
+      field.focus();
+      render();
+    };
+    field.onfocus = field.onclick = open;
+    field.oninput = () => (panel.hidden ? open() : render());
+    for (const button of scopes)
+      button.onclick = () => {
+        scope = button.dataset.scope;
+        for (const item of scopes) item.setAttribute('aria-pressed', String(button === item));
+        field.focus({ preventScroll: true });
+        render();
+      };
+    panel.onmousedown = (event) => {
+      if (!event.target.closest('button')) event.preventDefault();
+    };
+    document.addEventListener('pointerdown', (event) => {
+      if (!box.contains(event.target)) close();
+    });
+    box.addEventListener('focusout', () => {
+      requestAnimationFrame(() => {
+        if (!box.contains(document.activeElement)) close();
+      });
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.isComposing || event.defaultPrevented) return;
+      if (event.key === 'Escape') {
+        menu(false);
+        if (!panel.hidden) {
+          event.preventDefault();
+          close(true);
+        }
+        return;
+      }
+      if (event.target === field && !panel.hidden) {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          results.children[selected]?.click();
+          return;
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          choose(selected + (event.key === 'ArrowDown' ? 1 : -1));
+          return;
+        }
+      }
+      if (
+        event.target.isContentEditable ||
+        (event.target !== field && /input|textarea|select/i.test(event.target.tagName))
+      )
+        return;
+      if (
+        (event.key === '/' && event.target !== field) ||
+        ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')
+      ) {
+        event.preventDefault();
+        focus();
+      }
+    });
   }
-  function openSearch() {
-    menu(false);
-    dialog.showModal();
-    search.focus();
-    search.select();
-    searchDocs();
-  }
-  $('search-open').onclick = openSearch;
-  if (/Mac|iPhone/.test(navigator.platform))
-    $('search-open').querySelector('kbd').textContent = '⌘ K';
-  $('search-close').onclick = () => dialog.close();
-  dialog.onclick = (event) => {
-    if (event.target === dialog) dialog.close();
-  };
-  search.oninput = searchDocs;
-  search.onkeydown = (event) => {
-    if (event.key === 'Enter') {
-      results.querySelector('.chosen')?.click();
-      event.preventDefault();
-    }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      choose(selected + (event.key === 'ArrowDown' ? 1 : -1));
-      event.preventDefault();
-    }
-  };
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') menu(false);
-    if (event.target.isContentEditable || /input|textarea|select/i.test(event.target.tagName))
-      return;
-    if (
-      event.key === '/' ||
-      ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')
-    ) {
-      event.preventDefault();
-      openSearch();
-    }
-  });
+  setupSearch();
   const controlSearch = $('control-search');
   if (controlSearch)
     controlSearch.oninput = () => {
@@ -274,7 +514,7 @@
         if (row.hidden) continue;
         const link = document.createElement('a');
         link.href = '#' + row.id;
-        link.title = row.querySelector('summary code').textContent;
+        link.dataset.tooltip = row.querySelector('summary code').textContent;
         link.textContent = row.dataset.member.split('.').at(-1);
         const variants = rows.filter((other) => other.dataset.member === row.dataset.member);
         if (variants.length > 1) link.textContent += ' · ' + (variants.indexOf(row) + 1);
@@ -336,7 +576,9 @@
       apiNav.hidden = !hasResults;
       $('api-empty').hidden = $('api-nav-empty').hidden = hasResults;
       currentGroup = null;
-      schedule();
+      // 两栏同步换组，避免筛选后仍能点到上一组的方法。
+      if (pending != null) cancelAnimationFrame(pending);
+      update();
     };
   }
   function jump() {

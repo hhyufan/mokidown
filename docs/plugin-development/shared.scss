@@ -1,0 +1,32 @@
+@use '../../src/assets/styles/scrollbars';
+@use '../../src/components/ui/tooltip';
+@use '../../src/assets/styles/markdown-block-style' as markdown;
+
+// 正文和章节跳转沿用编辑器的链接。侧栏、目录保留各自的选中态和缩进。
+#content a:not(.component-row),
+.related a,
+.text-link {
+  @include markdown.link;
+}
+
+:where(.side-nav, #page-outline, .mobile-sections) a,
+.component-row {
+  @include markdown.link;
+  color: inherit;
+
+  &::before {
+    bottom: 0;
+  }
+}
+
+#content table {
+  --md-tint: color-mix(in srgb, var(--accent) 45%, #fff);
+  --md-tint-ink: var(--accent);
+  --md-radius: var(--radius-sm, 6px);
+  --md-duration: 0.2s;
+  --md-ease: cubic-bezier(0.65, 0.05, 0.36, 1);
+  @include markdown.table-colors;
+  @include markdown.table;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}

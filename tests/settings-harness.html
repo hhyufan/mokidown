@@ -12,6 +12,7 @@
       import SettingsModal from '/src/components/overlays/SettingsModal.jsx';
       import useConfigStore from '/src/store/useConfigStore.js';
       import useExtensionStore from '/src/store/useExtensionStore.js';
+      import useThemeStore from '/src/store/useThemeStore.js';
       import i18n from '/src/i18n/index.js';
       import '/src/assets/styles/index.scss';
 
@@ -35,6 +36,8 @@
             : React.createElement(SettingsModal, { open: true, onClose: () => {} }));
         },
         docsTabs: () => editorStore?.getState().tabs.filter((tab) => tab.builtin === 'pluginDocs'),
+        setTheme: (theme) => useThemeStore.getState().setTheme(theme),
+        setWallpaper: (backgroundEnabled) => useConfigStore.setState({ backgroundEnabled, defaultBackgroundEnabled: true }),
         refreshDevelopment: (id) => useExtensionStore.getState().refreshDevelopment(id),
         resetHotkeys: () => useConfigStore.getState().resetHotkeys(),
         hotkeys: () => useConfigStore.getState().hotkeys,

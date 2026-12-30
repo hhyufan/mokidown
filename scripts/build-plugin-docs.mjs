@@ -3,6 +3,7 @@ import { blockGuides } from '../docs/plugin-development/block-guides.js';
 import { publishGallery } from './plugin-docs-components.mjs';
 import { build } from 'esbuild';
 import { compile } from 'sass-embedded';
+import { createHash } from 'node:crypto';
 import { PLUGIN_API_VERSION } from '../shared/plugin-package.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -68,14 +69,17 @@ const example = await readFile(resolve(root, 'plugins/sdk/examples/summary.tsx')
 // Windows 签出时可能转换换行符，文本比较忽略 CRLF 差异。图片和字体逐字节对比。
 const check = process.argv.includes('--check');
 const stale = [];
+const versions = new Map();
+const normalized = (value) => String(value).replaceAll('\r\n', '\n');
 if (!check) await mkdir(out, { recursive: true });
 async function publish(name, content) {
+  if (/\.(js|css)$/.test(name))
+    versions.set(name, createHash('sha256').update(normalized(content)).digest('hex').slice(0, 12));
   const target = resolve(out, name);
   const current = await readFile(target).catch((error) => {
     if (error.code === 'ENOENT') return null;
     throw error;
   });
-  const normalized = (value) => String(value).replaceAll('\r\n', '\n');
   if (
     current &&
     (Buffer.isBuffer(content)
@@ -119,10 +123,12 @@ const catalog = {
   })),
 };
 await publish('sdk.json', JSON.stringify(catalog, null, 2) + '\n');
+// 索引需要先遍历全部章节。等搜索脚本、样式和组件全部生成后，再写入引用它们的页面。
+const pages = new Map();
 await publishPages({
   root,
   source,
-  publish,
+  publish: (name, data) => (name.endsWith('.html') ? pages.set(name, data) : publish(name, data)),
   escape,
   rendered: {
     API_REFERENCE: apiReference,
@@ -144,11 +150,19 @@ const runner = (
   })
 ).outputFiles[0].text;
 await publishGallery({ root, source, publish, runner });
-const scrollbars = compile(resolve(root, 'src/assets/styles/_scrollbars.scss')).css;
+const sharedStyles = compile(resolve(source, 'shared.scss')).css;
 await publish(
   'plugin-docs.css',
-  scrollbars + '\n' + (await readFile(resolve(source, 'plugin-docs.css'), 'utf8')),
+  sharedStyles + '\n' + (await readFile(resolve(source, 'plugin-docs.css'), 'utf8')),
 );
+// 桌面 WebView 和官网都会缓存静态文件，模板改版时不能复用旧的布局样式。
+for (const [name, html] of pages) {
+  const versioned = html.replace(/(?:href|src)="\.\/([\w-]+\.(?:css|js))"/g, (attr, file) => {
+    if (!versions.has(file)) throw new Error('缺少文档资源 ' + file);
+    return attr.slice(0, -1) + '?v=' + versions.get(file) + '"';
+  });
+  await publish(name, versioned);
+}
 await publish('sdk.d.ts', await readFile(resolve(root, 'plugins/sdk/index.d.ts'), 'utf8'));
 await publish(
   'jsx-runtime.d.ts',

@@ -33,7 +33,6 @@
 .component-guide th,
 .component-guide td {
   font-size: 13px;
-  padding: 12px;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -136,18 +135,26 @@
 }
 .demo-toolbar {
   border-bottom: 1px solid var(--border);
-  padding-block: 8px;
+  padding: 6px 10px 6px 18px;
+  gap: 4px;
 }
 .demo-toolbar code {
   margin-right: auto;
   font-size: 12px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.demo-toolbar button {
-  background: none;
-  border: 0;
-  font-size: 12px;
+.demo-toolbar .icon-button {
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
+  color: var(--text-sec);
+}
+.demo-toolbar .icon-button:is(:hover, :focus-visible),
+.demo-toolbar :is(.moki-ui-icon-run, .moki-ui-icon-check) {
   color: var(--accent);
-  padding: 4px;
 }
 .demo-images {
   display: flex;
@@ -210,10 +217,6 @@
   color: var(--text-sec);
 }
 
-.component-guide .demo-toolbar {
-  flex-wrap: wrap;
-  column-gap: 10px;
-}
 .tsx-sample .cm-editor {
   font: 13px/1.75 var(--mono);
   background: var(--code-bg);

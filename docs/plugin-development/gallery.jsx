@@ -7,6 +7,14 @@ import { initReactI18next } from 'react-i18next';
 import i18n from 'i18next';
 import PluginComponent from '../../src/components/ui/PluginComponent';
 import { Image } from '../../src/components/ui/Image';
+import { Tooltip } from '../../src/components/ui/Popups';
+import {
+  EditOutlined,
+  ReloadOutlined,
+  CopyOutlined,
+  CheckOutlined,
+} from '../../src/components/ui/icons';
+import { createIcon } from '../../src/components/ui/createIcon';
 import { javascript } from '@codemirror/lang-javascript';
 import { highlightTree, classHighlighter } from '@lezer/highlight';
 import { exampleCode, guides, sample, markup } from './component-guides.js';
@@ -189,6 +197,22 @@ function Code({ code }) {
   );
 }
 
+const RunIcon = createIcon(
+  'run',
+  ['M6 4a1 1 0 0 1 1.5-.86l13 8a1 1 0 0 1 0 1.72l-13 8A1 1 0 0 1 6 20Z'],
+  '0 0 24 24',
+);
+
+function ExampleAction({ label, icon: Icon, onClick }) {
+  return (
+    <Tooltip title={label} trigger={['hover', 'focus']} destroyOnHidden>
+      <button type="button" className="icon-button" aria-label={label} onClick={onClick}>
+        <Icon aria-hidden="true" />
+      </button>
+    </Tooltip>
+  );
+}
+
 function Reference({ name }) {
   const { title, description, fields, event } = guides[name];
   const [copied, setCopied] = useState(false);
@@ -239,15 +263,19 @@ function Reference({ name }) {
       <h2 id="demo">交互示例</h2>
       <div className="component-example">
         <Example name={name} live={live} key={runId} />
-        <div className="demo-toolbar">
+        <div className="demo-toolbar" role="group" aria-label="示例操作">
           <code>src/index.tsx</code>
-          {editing ? (
-            <button onClick={run}>运行</button>
-          ) : (
-            <button onClick={() => edit(true)}>编辑示例</button>
-          )}
-          <button onClick={restore}>重置</button>
-          <button onClick={copy}>{copied ? '已复制' : '复制完整示例'}</button>
+          <ExampleAction
+            label={editing ? '运行' : '编辑示例'}
+            onClick={editing ? run : () => edit(true)}
+            icon={editing ? RunIcon : EditOutlined}
+          />
+          <ExampleAction label="重置" onClick={restore} icon={ReloadOutlined} />
+          <ExampleAction
+            label={copied ? '已复制' : '复制完整示例'}
+            onClick={copy}
+            icon={copied ? CheckOutlined : CopyOutlined}
+          />
         </div>
         {editing ? (
           <CodeInput value={code} tsx onChange={(value) => (draft.current = value)} onRun={run} />
