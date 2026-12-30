@@ -1,4 +1,4 @@
-import { Tooltip } from '@components/ui';
+import { Tooltip } from '@components/ui/Popups';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { flattenTree, parseTreeText } from '@utils/mgtree';

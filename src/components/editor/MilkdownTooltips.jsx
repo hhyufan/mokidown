@@ -1,7 +1,7 @@
 import { Bounds } from '@components/ui/Primitives';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Tooltip } from '@components/ui';
+import { Tooltip } from '@components/ui/Popups';
 import { useTranslation } from 'react-i18next';
 
 const selectors =

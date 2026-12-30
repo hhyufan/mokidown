@@ -1,4 +1,5 @@
-import { Tree, Tooltip } from '@components/ui';
+import { Tree } from '@components/ui/Tree';
+import { Tooltip } from '@components/ui/Popups';
 import { CodeOutlined, EditOutlined } from '@components/ui/icons';
 import TreeExpansionIcon from '@components/ui/TreeExpansionIcon';
 import ChevronIcon from '@components/ui/ChevronIcon';
