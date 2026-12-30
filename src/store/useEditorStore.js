@@ -1,6 +1,7 @@
 /** @file 协调编辑器标签、正文快照、文件冲突、视图模式和工作区布局。 */
 
 import { create } from 'zustand';
+import { forgetImageSession, renameImageSession } from '@/services/imageTabSessions';
 import { persist } from 'zustand/middleware';
 import { createPreferenceStorage } from './preferenceStorage';
 import {
@@ -181,6 +182,7 @@ const createEditorState = (set, get) => ({
       },
       viewMode: 'edit',
       toolbarVisible: false,
+      imageToolbarVisible: true,
       splitRatio: 0.5,
       uiStateUpdatedAt: 0,
       cursorPosition: { lineNumber: 1, column: 1 },
@@ -715,6 +717,7 @@ const createEditorState = (set, get) => ({
         renameDocumentViewState(tabId, path);
         renameBuffer(tabId, path);
         renameMarkdownUndo(tabId, path);
+        if (tab.image) renameImageSession(tabId, path);
         const conflict = get().externalFileConflicts.get(tab.path);
         const conflicts = new Map(get().externalFileConflicts);
         conflicts.delete(tab.path);
@@ -757,9 +760,10 @@ const createEditorState = (set, get) => ({
         const closing = tabs.filter((tab) => requested.has(tab.id));
         if (!closing.length) return;
         const conflicts = new Map(externalFileConflicts);
-        for (const { id, path, content } of closing) {
+        for (const { id, path, content, image } of closing) {
           // 释放缓冲区前，用当前正文记录最后一份本地历史快照。
-          if (path && !/^[a-z][a-z\d+.-]*:\/\//i.test(path)) {
+          if (image) forgetImageSession(id);
+          else if (path && !/^[a-z][a-z\d+.-]*:\/\//i.test(path)) {
             historyCapture(path, getBuffer(id, content || '')).catch(() => {});
           }
           clearBuffer(id);
@@ -1034,6 +1038,12 @@ const createEditorState = (set, get) => ({
           toolbarVisible: !s.toolbarVisible,
           uiStateUpdatedAt: Date.now(),
         })),
+      // 图片默认可直接标注，切换查看模式时不影响 Markdown 的工具栏偏好。
+      toggleImageToolbar: () =>
+        set((s) => ({
+          imageToolbarVisible: s.imageToolbarVisible === false,
+          uiStateUpdatedAt: Date.now(),
+        })),
       /** 按 open 的布尔值显示或隐藏薄涂图例。 */
       setNoteLegendOpen: (open) => set({ noteLegendOpen: Boolean(open) }),
       /** 切换薄涂图例的可见状态。 */
@@ -1091,6 +1101,10 @@ const createEditorState = (set, get) => ({
               typeof uiState.toolbarVisible === 'boolean'
                 ? uiState.toolbarVisible
                 : state.toolbarVisible,
+            imageToolbarVisible:
+              typeof uiState.imageToolbarVisible === 'boolean'
+                ? uiState.imageToolbarVisible
+                : state.imageToolbarVisible,
             uiStateUpdatedAt: meta.updatedAt ?? state.uiStateUpdatedAt ?? Date.now(),
           };
         }),
@@ -1110,6 +1124,7 @@ const useEditorStore = hotData?.editorStore ?? create(
         sidebarPreferredWidth: state.sidebarPreferredWidth,
         viewMode: state.viewMode,
         toolbarVisible: state.toolbarVisible,
+        imageToolbarVisible: state.imageToolbarVisible,
         splitRatio: state.splitRatio,
         uiStateUpdatedAt: state.uiStateUpdatedAt,
       }),

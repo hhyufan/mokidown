@@ -91,8 +91,6 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
   const reorderTabs = useEditorStore((s) => s.reorderTabs);
   const viewMode = useEditorViewMode();
   const toggleSplit = useEditorStore((s) => s.toggleSplit);
-  const toolbarVisible = useEditorStore((s) => s.toolbarVisible);
-  const toggleToolbar = useEditorStore((s) => s.toggleToolbar);
   const consoleOpen = useScriptStore((s) => s.open);
   const toggleConsole = useScriptStore((s) => s.setOpen);
   const notify = useNotificationStore((s) => s.notify);
@@ -250,6 +248,9 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
     [tabs, activeTabId],
   );
   const isMarkdown = isMarkdownTab(activeTab);
+  const isImage = !!activeTab?.image;
+  const toolbarVisible = useEditorStore((s) => isImage ? s.imageToolbarVisible !== false : s.toolbarVisible);
+  const toggleToolbar = useEditorStore((s) => isImage ? s.toggleImageToolbar : s.toggleToolbar);
   const noteLegendOpen = useEditorStore((state) => state.noteLegendOpen);
   const toggleNoteLegend = useEditorStore((state) => state.toggleNoteLegend);
   const hasNoteDye = useActiveTabHasDye();
@@ -466,7 +467,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
                   )}
                 </span>
 
-                {tab.modified && !autoSave && (
+                {tab.modified && (!autoSave || tab.image) && (
                   <span
                     className="tabbar__tab-dot"
                     data-renaming={isRenaming || undefined}
@@ -529,7 +530,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
             </svg>
           </button>
         </Tooltip>
-        {isMarkdown && (
+        {(isMarkdown || isImage) && (
           <Tooltip title={t('tabbar.toggleToolbar')} placement="bottom" mouseEnterDelay={0.3}>
             <button
               className={cn('tabbar__action-btn', toolbarVisible && 'tabbar__action-btn--active')}

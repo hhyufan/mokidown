@@ -34,6 +34,9 @@ function planClose(targets, exit, decision) {
     if (decision) {
       if (selected.has(tab.id)) toSave.push(tab);
       else if (offered.has(tab.id)) skipped.set(tab.id, getBuffer(tab.id));
+    } else if (tab.image) {
+      // 位图写回会合并标注，必须由用户明确选择保存。
+      ask.push(tab);
     } else if (autoSave && tab.path) {
       toSave.push(tab);
     } else if (exit && autoSave) {

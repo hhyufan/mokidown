@@ -31,7 +31,7 @@ async function hashText(content) {
 async function buildSnapshot() {
   const state = useEditorStore.getState();
   const metaById = new Map(state.tabRenderList.map((tab) => [tab.id, tab]));
-  const dirtyTabs = state.tabs.filter((tab) => !settingsDocumentKind(tab.path) && (metaById.get(tab.id)?.modified ?? tab.modified));
+  const dirtyTabs = state.tabs.filter((tab) => !tab.image && !settingsDocumentKind(tab.path) && (metaById.get(tab.id)?.modified ?? tab.modified));
   const drafts = await Promise.all(dirtyTabs.map(async (tab) => {
     const content = getBuffer(tab.id, tab.content || '');
     const lastSavedContent = tab.content || '';

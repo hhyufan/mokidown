@@ -1,4 +1,5 @@
 import { broadcastToPlugins } from '@utils/pluginBus';
+import { saveImageSession } from '@/services/imageTabSessions';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import {
@@ -489,7 +490,8 @@ export function useFileManager() {
   const saveTabAs = useCallback(async (tabId) => {
     flushEditorBuffer(tabId);
     const tab = getLiveTabById(tabId);
-    if (!tab || tab.builtin || tab.image) return;
+    if (!tab || tab.builtin) return;
+    if (tab.image) return saveImageSession(tab.id, true);
 
     try {
       // Android 没有统一可用的原生另存为对话框，因此回退到应用私有 Documents
@@ -718,7 +720,7 @@ export function useFileManager() {
         typeof tabId === 'string'
           ? getLiveTabById(tabId)
           : useEditorStore.getState().getActiveTab();
-      if (!tab?.modified) return;
+      if (!tab?.modified || tab.image) return;
 
       if (!tab.path) {
         // 桌面端未命名草稿留在内存中，等用户主动保存或另存为。
@@ -1036,7 +1038,8 @@ export function useFileManager() {
       const activeId = useEditorStore.getState().activeTabId;
       flushEditorBuffer(tabId || activeId);
       const tab = getLiveTabById(tabId || activeId);
-      if (!tab || tab.builtin || tab.image) return { ok: false };
+      if (!tab || tab.builtin) return { ok: false };
+      if (tab.image) return automatic ? { ok: false } : saveImageSession(tab.id);
 
       if (automatic) {
         if (!tab.path || !useConfigStore.getState().autoSave) return { ok: false };

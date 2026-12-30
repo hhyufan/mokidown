@@ -57,6 +57,7 @@ export function getLocalSettingsSnapshot({ includeDeviceLocal = false } = {}) {
       viewMode: editor.viewMode,
       splitRatio: editor.splitRatio,
       toolbarVisible: editor.toolbarVisible,
+      imageToolbarVisible: editor.imageToolbarVisible,
     },
 
     updatedAt,

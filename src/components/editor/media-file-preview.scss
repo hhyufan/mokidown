@@ -1,4 +1,5 @@
 .media-file-preview {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -39,10 +40,12 @@
   &__viewport {
     flex: 1;
     overflow: auto;
-    background: repeating-conic-gradient(
-      color-mix(in srgb, var(--text) 7%, transparent) 0% 25%,
-      transparent 0% 50%
-    ) 0 0 / 20px 20px;
+    background: var(--image-canvas-grid);
+  }
+
+  &[data-view-only] &__canvas {
+    padding: 0;
+    img { width: 100%; height: 100%; object-fit: contain; }
   }
 
   &__canvas {
