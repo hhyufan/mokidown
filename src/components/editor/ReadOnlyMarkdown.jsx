@@ -19,6 +19,7 @@ import {
 } from '@utils/markdownAssets';
 import { invoke } from '@utils/tauriInvoke';
 import { waitForReaderContent } from '@/services/readerContentReady';
+import MermaidImagePreview from './MermaidImagePreview';
 import 'katex/dist/katex.min.css';
 import './markdown-preview.scss';
 
@@ -233,6 +234,7 @@ const ReadOnlyMarkdown = memo(function ReadOnlyMarkdown({
       >
         {content}
       </ReactMarkdown>
+      <MermaidImagePreview key={documentPath} rootRef={root} />
     </TextViewport>
   );
 });

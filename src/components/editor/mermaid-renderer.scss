@@ -27,6 +27,15 @@
   border-radius: var(--radius-sm);
   overflow: auto hidden;
 
+  &[role='button'] {
+    cursor: zoom-in;
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    a { cursor: pointer; }
+  }
+
   > svg {
     display: block;
     margin-inline: auto;

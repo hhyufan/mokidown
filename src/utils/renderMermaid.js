@@ -489,6 +489,7 @@ async function renderAgentic(source, id, isDark, { drawingStyle, palette }, sett
   return {
     svg: new XMLSerializer().serializeToString(root),
     engine: 'agentic',
+    paper: colors.bg,
     ink: root.style.getPropertyValue('--fg').trim(),
   };
 }
@@ -516,7 +517,7 @@ export async function mermaidDrawingInk(preferences, isDark) {
  * @param {Object} [options.preferences] 绘图风格、调色板和回退主题，缺失或无效项使用默认值。
  * @param {string} [options.engine="auto"] 传 official 时直接使用官方绘制结果，跳过应用样式改写。
  * @param {boolean} [options.settingsPreview=false] 为设置页流程图示例调整留白和布局。
- * @returns {Promise<{svg:string,engine:string,ink:string,tone?:string}>} 序列化 SVG、实际引擎与前景色，官方结果另含明暗标识。
+ * @returns {Promise<{svg:string,engine:string,ink:string,paper:string,tone?:string}>} 序列化 SVG、实际引擎、前景色与独立预览纸色，官方结果另含明暗标识。
  * @throws {Error} 最终选择的引擎无法加载、解析或绘制图表。
  */
 export async function renderMermaid(source, {
@@ -565,7 +566,7 @@ export async function renderMermaid(source, {
       else paintDiagram(root, header, colors, settings.drawingStyle, isDark);
       return {
         svg: new XMLSerializer().serializeToString(root), engine: 'official',
-        tone: isDark ? 'dark' : 'light', ink: colors.fg,
+        tone: isDark ? 'dark' : 'light', ink: colors.fg, paper: colors.bg,
       };
     }
   }
@@ -574,6 +575,7 @@ export async function renderMermaid(source, {
     svg,
     engine: 'official',
     tone: darkTheme ? 'dark' : 'light',
+    paper: config.themeVariables?.background || (darkTheme ? '#161925' : '#ffffff'),
     ink: darkTheme ? '#e8e9f7' : '#20243a',
   };
 }

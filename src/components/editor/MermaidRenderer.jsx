@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import MermaidDiagnostic from './MermaidDiagnostic';
 import { describeMermaidFailure } from '@/services/mermaidLanguage/editor';
 import useConfigStore from '@store/useConfigStore';
@@ -27,6 +28,7 @@ function getSurface(node, surfaceRef) {
  * @returns {import("react").ReactElement} 图表或诊断容器。
  */
 function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, eager = false, settingsPreview = false, surfaceRef }) {
+  const { t } = useTranslation();
   const { drawingStyle, palette, fallbackTheme, backdrop } = useConfigStore((state) => state.mermaid);
   const dark = useThemeStore((state) => isDark ?? state.theme === 'dark');
   const ref = useRef(null);
@@ -137,10 +139,15 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, 
     );
   }
 
+  const previewable = !settingsPreview && code && result?.svg;
   return (
     <div
       ref={ref}
       className="md-preview__mermaid"
+      role={previewable ? 'button' : undefined}
+      tabIndex={previewable ? 0 : undefined}
+      aria-label={previewable ? t('preview.mermaidImage') : undefined}
+      data-mermaid-paper={previewable ? result.paper : undefined}
       data-mermaid-engine={code ? result?.engine : undefined}
       data-mermaid-tone={code ? result?.tone : undefined}
       data-startup-pending={code && !result ? '' : undefined}

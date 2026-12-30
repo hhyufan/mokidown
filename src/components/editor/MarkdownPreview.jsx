@@ -72,6 +72,7 @@ import {
 } from '@utils/markdownAssets';
 import { openMarkdownLink, requestMarkdownLineJump } from '@/services/markdownNavigation';
 import MermaidRenderer from './MermaidRenderer';
+import MermaidImagePreview from './MermaidImagePreview';
 import MarkdownCodePre from './MarkdownCodePre';
 import TextPreview from './TextPreview';
 import { useParagraphWindow } from '@hooks/useParagraphWindow';
@@ -934,6 +935,14 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
     >
       <MarkdownView content={content} components={components} taskCascade={taskCascade} preview={preview} />
       <MilkdownTooltips rootRef={containerRef} readOnly />
+      {visible && (
+        <MermaidImagePreview
+          key={activeTabId}
+          rootRef={containerRef}
+          boundsRef={previewBoundsRef}
+          openImageTab={openImageTab}
+        />
+      )}
       <ImageHoverMask rootRef={containerRef} disabled={!visible || !!(imagePreview || menu)} />
       <EditorContextMenu menu={menu} onClose={closeMenu} />
       {visible && imagePreview && (

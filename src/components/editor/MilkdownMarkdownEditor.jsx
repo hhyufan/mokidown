@@ -184,6 +184,7 @@ import { openMarkdownLink } from '@/services/markdownNavigation';
 import { observeMarkdownEnhancements } from '@utils/observeMarkdownEnhancements';
 import i18n from '@/i18n';
 import MermaidRenderer from './MermaidRenderer';
+import MermaidImagePreview, { mermaidImageSelector } from './MermaidImagePreview';
 import { attachCodeBlockExecutions } from './milkdownCodeBlockRuns';
 import {
   milkdownEditingFlow,
@@ -1229,6 +1230,14 @@ function mathSourceTransaction(state, pos, node, sourceType, fromEnd, keepValue)
  */
 function createNonEditablePreviewSelectionHandler(getEditor, readOnly) {
   return function stopNonEditablePreviewSelection(event) {
+    // 图表由窗格的图片预览器接管。保留触摸滚动和点击，避免 PM 先选中整块并滚动到块首。
+    if (event.target.closest?.(mermaidImageSelector)) {
+      if (event.type !== 'click' && !event.target.closest('a')) {
+        if (event.type === 'mousedown' && event.button === 0) event.preventDefault();
+        event.stopPropagation();
+      }
+      return;
+    }
     if (event.target.closest?.('.knowledge-tree')) return;
     if (event.target.closest?.('img[src], .milkdown-media-inline')) return;
     if (event.target.closest?.('sup[data-type="footnote_reference"], .footnote-backref')) return;
@@ -1536,6 +1545,7 @@ function MilkdownInner(
   };
   const { openFileFromPath } = useFileManager();
   const markTabDirty = useEditorStore((s) => s.markTabDirty);
+  const openImageTab = useEditorStore((s) => s.openImageTab);
   const setCharacterCount = useEditorStore((s) => s.setCharacterCount);
   const documentPath = useMemo(() => {
     if (comparisonPath != null) return comparisonPath;
@@ -2369,6 +2379,7 @@ function MilkdownInner(
 
     let committedLanguage = false;
     const keydownHandler = (event) => {
+      if (event.target.closest?.(mermaidImageSelector)) return;
       if (event.key === 'Enter') {
         if (committedLanguage && event.repeat) {
           event.preventDefault();
@@ -2545,6 +2556,14 @@ function MilkdownInner(
         ),
       )}
       <MilkdownTooltips rootRef={wrapperRef} readOnly={readOnly} />
+      {active && !editorInfo.loading && (
+        <MermaidImagePreview
+          key={'mermaid-' + activeTabId}
+          rootRef={wrapperRef}
+          boundsRef={previewBoundsRef}
+          openImageTab={openImageTab}
+        />
+      )}
       <MilkdownMediaTools
         key={activeTabId}
         ref={mediaToolsRef}
