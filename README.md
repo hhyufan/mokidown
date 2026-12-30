@@ -103,6 +103,8 @@ macOS 与 Linux 使用同一套 React 安装界面。Android 使用 APK，文件
 
 ## 文档与贡献
 
+* [代码与提交规范](CONTRIBUTING.md) · 每个自定义方法都要有中文文档注释。提交前执行 `npm run check:standards`。
+
 * [功能文档](docs/Function/README.md) · [语言服务](docs/语言服务.md) · [本地脚本运行](docs/本地脚本运行.md)
 
 * [插件 SDK](plugins/SDK.md) · [质量与性能验证](docs/质量与性能验证.md)

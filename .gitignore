@@ -54,6 +54,7 @@ desktop.ini
 # capture-moki.mjs 每次运行都会重写，属于本地产物，不入库
 # ===========================
 screenshots/capture-debug.png
+/.dsh-tmp/
 
 # ===========================
 # Misc

@@ -43,6 +43,7 @@ jobs:
             src-tauri
             installer/src-tauri -> ../../src-tauri/target/react-installer
       - run: npm ci --legacy-peer-deps
+      - run: npm run check:methods
       - if: runner.os == 'Linux'
         run: npm run platform:setup
       - if: runner.os == 'macOS'
@@ -81,6 +82,7 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci --legacy-peer-deps
+      - run: npm run check:methods
       - run: npm run platform:doctor -- android
       - run: npm run tauri:android:build:debug
       - uses: actions/upload-artifact@v4

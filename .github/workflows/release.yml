@@ -33,6 +33,7 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci --legacy-peer-deps
+      - run: npm run check:standards
       - run: npm run version:sync
       - run: npm test
       - run: npm run build
