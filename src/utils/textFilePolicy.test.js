@@ -17,6 +17,18 @@ it('a BOM never exempts the body from binary/encoding checks', () => {
   expect(() => decodeTextBytes([1, 2, 3, 4])).toThrow();
 });
 
+it.each(['UTF-8', 'UTF-8-BOM', 'UTF-16LE', 'UTF-16BE'])(
+  '%s 在 30%% 的二进制阈值上按码点计数，保留普通空白字符',
+  (encoding) => {
+    const decode = (text) => decodeTextBytes(encodeTextBytes(text, encoding)).content;
+    const boundary = '😀😀😀😀😀😀😀\x01\x0e\x7f';
+    expect(decode(boundary)).toBe(boundary);
+    expect(() => decode(boundary + '\x1f')).toThrow('binary');
+    expect(decode('a\t\n\v\f\r')).toBe('a\t\n\v\f\r');
+    expect(() => decode('😀'.repeat(32) + '\x00')).toThrow('binary');
+  },
+);
+
 it('permits split characters only at a sampled head boundary', () => {
   const bytes = new TextEncoder().encode('text 😀');
   expect(decodeTextBytes(bytes.slice(0, -1), { partial: true }).content).toBe('text ');
