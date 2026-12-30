@@ -20,7 +20,7 @@ describe('editorBuffer', () => {
     setBuffer('a', 'one');
     setBuffer('a', 'two');
     setBuffer('b', 'three');
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener.mock.calls[0][0]).toEqual(new Set(['a', 'b']));
     unsubscribe();

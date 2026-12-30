@@ -96,9 +96,9 @@ const handleToolbarInsert = useCallback((action) => {
 
 程序名称：`editorBuffer`、`useEditorBufferContent`、`useEditorStore`
 
-程序说明：该组程序分别位于 [editorBuffer.js](../src/utils/editorBuffer.js#L1-L99)、[useEditorBufferContent.js](../src/hooks/useEditorBufferContent.js#L1-L59) 与 [useEditorStore.js](../src/store/useEditorStore.js#L41-L260)。其中，`editorBuffer` 负责保存高频正文输入，`useEditorBufferContent` 负责以节流方式把正文暴露给预览、大纲等消费者，`useEditorStore` 则负责标签列表、活动标签、视图模式、字符统计等全局 UI 状态。三者共同构成“正文总线 + 状态容器”。
+程序说明：该组程序分别位于 [editorBufferCore.js](../src/utils/editorBufferCore.js)、[useEditorBufferContent.js](../src/hooks/useEditorBufferContent.js#L1-L59) 与 [useEditorStore.js](../src/store/useEditorStore.js#L41-L260)。其中，`setBuffer`、`getBuffer` 和 `subscribe` 负责保存高频正文输入，`useEditorBufferContent` 负责以节流方式把正文暴露给预览、大纲等消费者，`useEditorStore` 则负责标签列表、活动标签、视图模式、字符统计等全局 UI 状态。三者共同构成“正文总线 + 状态容器”。
 
-源代码位置可见 [editorBuffer.js:L13-L56](../src/utils/editorBuffer.js#L13-L56)、[useEditorBufferContent.js:L18-L57](../src/hooks/useEditorBufferContent.js#L18-L57) 与 [useEditorStore.js:L65-L118](../src/store/useEditorStore.js#L65-L118)。
+源代码位置可见 [editorBufferCore.js:L13-L56](../src/utils/editorBufferCore.js#L13-L56)、[useEditorBufferContent.js:L18-L57](../src/hooks/useEditorBufferContent.js#L18-L57) 与 [useEditorStore.js:L65-L118](../src/store/useEditorStore.js#L65-L118)。
 
 源代码摘录 1：
 

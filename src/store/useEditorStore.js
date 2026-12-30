@@ -22,8 +22,10 @@ import useHistoryStore, { comparisonForTab, isMarkdownComparison } from './useHi
 import usePluginContributions, { findCustomEditorForTab } from './usePluginContributions';
 import { isMarkdownTab, loadMilkdownEditor } from '@utils/editorRendererBoot';
 
-let untitledCounter = 1;
-let imageTabCounter = 1;
+// 热更新会替换操作函数。标签和分配给它们的序号必须一起保留，否则新图会与旧图共用标识。
+const hotData = import.meta.hot?.data;
+const tabCounters = hotData?.tabCounters ?? { untitled: 1, image: 1 };
+if (hotData) hotData.tabCounters = tabCounters;
 const pluginDocsTabId = 'mokidown:plugin-docs';
 /** 设置页使用的固定标签标识，用于复用标签并维护分屏返回位置。 */
 export const SETTINGS_TAB_ID = 'mokidown:settings';
@@ -291,7 +293,7 @@ const createEditorState = (set, get) => ({
         }
         flushEditorBuffer(activeTabId);
         const tab = {
-          id: `mokidown:image:${imageTabCounter++}`,
+          id: `mokidown:image:${tabCounters.image++}`,
           name,
           path: null,
           ext: name.split('.').pop() || '',
@@ -527,7 +529,7 @@ const createEditorState = (set, get) => ({
       createUntitledTab: (file = null, { activate = true } = {}) => {
         if (activate) flushEditorBuffer(get().activeTabId);
         const { tabs } = get();
-        const sequence = untitledCounter++;
+        const sequence = tabCounters.untitled++;
         const id = `untitled-${Date.now()}-${sequence}`;
         let index = 1;
         let name = untitledFileName();
@@ -614,7 +616,7 @@ const createEditorState = (set, get) => ({
         });
         for (const tab of tabs) {
           const number = /^Untitled-(\d+)(?:\.md)?$/.exec(tab.name)?.[1];
-          if (number) untitledCounter = Math.max(untitledCounter, Number(number) + 1);
+          if (number) tabCounters.untitled = Math.max(tabCounters.untitled, Number(number) + 1);
         }
       },
 
@@ -1094,9 +1096,7 @@ const createEditorState = (set, get) => ({
         }),
     });
 
-// A lazy editor can import a timestamped Vite URL while the tab bar is still
-// subscribed to the earlier module. Keep one live store across both imports.
-const hotData = import.meta.hot?.data;
+/** 编辑器共享状态。仅持久化界面布局，标签和正文由会话与恢复服务分别管理。 */
 const useEditorStore = hotData?.editorStore ?? create(
   persist(
     createEditorState,
@@ -1124,6 +1124,11 @@ if (hotData?.editorStore) {
     Object.entries(fresh).filter(([, value]) => typeof value === 'function'),
   ));
 }
-if (hotData) hotData.editorStore = useEditorStore;
+if (hotData) {
+  // 这里已经原位更新操作方法。若继续向入口传播，Vite 会重载整个窗口，
+  // 清空只保存在内存里的编辑缓冲，未命名标签也会因此丢失正文。
+  hotData.editorStore = useEditorStore;
+  import.meta.hot.accept();
+}
 
 export default useEditorStore;
