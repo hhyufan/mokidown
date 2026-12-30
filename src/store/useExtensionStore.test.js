@@ -36,6 +36,37 @@ it('rejects invalid configuration before stopping a running plugin', async () =>
   await expect(useExtensionStore.getState().configure('test.config',{endpoint:'javascript:alert(1)'},'')).rejects.toThrow();
   expect(useExtensionStore.getState().installed[0].enabled).toBe(true);
 });
+
+it('旧包的连接字段即使声明成文本也只能由宿主管理，正常业务字段仍可读写', () => {
+  const id = 'test.legacy-settings';
+  const fields = ['endpoint', 'workspace', 'credential', 'workspaceLabel', 'endpointColor'].map(
+    (key) => ({ key, type: 'text', label: key }),
+  );
+  const settings = {
+    endpoint: 'https://service.example',
+    workspace: '/notes',
+    credential: 'private',
+    workspaceLabel: 'Old',
+    endpointColor: 'blue',
+  };
+  const entry = { package: { id, configuration: { fields } }, settings, enabled: true };
+  useExtensionStore.setState({ installed: [entry] });
+  const result = useExtensionStore.getState().updatePublicSettings(id, {
+    endpoint: 'https://other.example',
+    workspace: '/other',
+    credential: 'modified',
+    workspaceLabel: 'Inbox',
+  });
+  expect(result).toEqual({
+    endpoint: settings.endpoint,
+    workspaceLabel: 'Inbox',
+    endpointColor: 'blue',
+  });
+  expect(useExtensionStore.getState().installed[0].settings).toEqual({
+    ...settings,
+    workspaceLabel: 'Inbox',
+  });
+});
 it('offers a newer GitHub release without requiring the bundled URL', async () => {
   const descriptor = OFFICIAL_EXTENSIONS[0];
   useExtensionStore.getState().install({format:'mokidown-extension-v1',id:descriptor.id,name:'Existing',version:descriptor.version,permissions:[],fileExtensions:[],script:''});
