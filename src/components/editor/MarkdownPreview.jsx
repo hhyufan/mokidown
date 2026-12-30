@@ -26,7 +26,8 @@ import { ExportOutlined } from '@components/ui/icons';
 import { rehypeMarkdownSections } from './markdownSections';
 import { clearFoldAnimations, updateFoldControl } from './markdownFoldControl';
 import { observeFoldDrawers } from './markdownFoldDrawer';
-import { useEditorBufferContent } from '@hooks/useEditorBufferContent';
+import { useEditorBufferSnapshot } from '@hooks/useEditorBufferContent';
+import { useOutlineJumpWhenReady } from '@hooks/useOutlineJumpWhenReady';
 import { useDocumentScrollState } from '@hooks/useDocumentScrollState';
 import { useMarkdownAnalysis } from '@hooks/useMarkdownAnalysis';
 import ReactMarkdown from 'react-markdown';
@@ -41,39 +42,9 @@ import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
 import rehypeRaw from 'rehype-raw';
 import rehypeKatex from 'rehype-katex';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
-import Prism from '@utils/prismGlobal';
+import Prism from '@utils/prismLanguages';
+import { getLangDisplay } from '@utils/codeLanguageLabel';
 import 'katex/dist/katex.min.css';
-import 'prismjs/components/prism-markup';
-import 'prismjs/components/prism-markup-templating';
-import 'prismjs/components/prism-css';
-import 'prismjs/components/prism-clike';
-import 'prismjs/components/prism-javascript';
-import 'prismjs/components/prism-jsx';
-import 'prismjs/components/prism-typescript';
-import 'prismjs/components/prism-tsx';
-import 'prismjs/components/prism-json';
-import 'prismjs/components/prism-bash';
-import 'prismjs/components/prism-markdown';
-import 'prismjs/components/prism-yaml';
-import 'prismjs/components/prism-python';
-import 'prismjs/components/prism-sql';
-import 'prismjs/components/prism-java';
-import 'prismjs/components/prism-c';
-import 'prismjs/components/prism-cpp';
-import 'prismjs/components/prism-csharp';
-import 'prismjs/components/prism-go';
-import 'prismjs/components/prism-rust';
-import 'prismjs/components/prism-kotlin';
-import 'prismjs/components/prism-swift';
-import 'prismjs/components/prism-scss';
-import 'prismjs/components/prism-sass';
-import 'prismjs/components/prism-php';
-import 'prismjs/components/prism-ruby';
-import 'prismjs/components/prism-toml';
-import 'prismjs/components/prism-ini';
-import 'prismjs/components/prism-lua';
-import 'prismjs/components/prism-r';
-import 'prismjs/components/prism-dart';
 import i18n from '@/i18n';
 import { useFileManager } from '@hooks/useFileManager';
 import { useOpenImageTab } from '@hooks/useOpenImageTab';
@@ -96,12 +67,13 @@ import {
   ALLOWED_IMAGE_PROTOCOLS,
   loadMarkdownImageSrc,
   markdownUrlTransform,
-  parseMarkdownLineHint,
   rehypeNormalizeImageSrc,
   resolveMarkdownLinkPath,
 } from '@utils/markdownAssets';
+import { openMarkdownLink, requestMarkdownLineJump } from '@/services/markdownNavigation';
 import MermaidRenderer from './MermaidRenderer';
 import MarkdownCodePre from './MarkdownCodePre';
+import TextPreview from './TextPreview';
 import { rehypeCodeBlockIndexes } from '@utils/markdownCodeBlocks';
 import { findCodeBlock } from '@utils/knowledgeTree';
 import { useCodeBlockNavigation } from '@hooks/useCodeBlockNavigation';
@@ -125,60 +97,6 @@ function slugify(text) {
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
     .trim();
-}
-
-const LANG_DISPLAY = {
-  html: 'HTML',
-  xml: 'XML',
-  sql: 'SQL',
-  css: 'CSS',
-  cpp: 'C++',
-  js: 'JavaScript',
-  javascript: 'JavaScript',
-  ts: 'TypeScript',
-  typescript: 'TypeScript',
-  py: 'Python',
-  python: 'Python',
-  php: 'PHP',
-  md: 'Markdown',
-  yml: 'YAML',
-  yaml: 'YAML',
-  json: 'JSON',
-  rb: 'Ruby',
-  java: 'Java',
-  c: 'C',
-  go: 'Go',
-  rust: 'Rust',
-  kotlin: 'Kotlin',
-  swift: 'Swift',
-  scss: 'SCSS',
-  sass: 'Sass',
-  bash: 'Bash',
-  shell: 'Shell',
-  sh: 'Shell',
-  mermaid: 'Mermaid',
-  jsx: 'JSX',
-  tsx: 'TSX',
-  vue: 'Vue',
-  toml: 'TOML',
-  ini: 'INI',
-  lua: 'Lua',
-  r: 'R',
-  dart: 'Dart',
-  cs: 'C#',
-  csharp: 'C#',
-  'c#': 'C#',
-};
-
-/**
- * 将代码块语言标识转换为用户可读的展示名称。
- *
- * @param {string} raw Markdown 代码块声明中的原始语言名。
- * @returns {string} 用于语言标签展示的名称。
- */
-function getLangDisplay(raw) {
-  const key = (raw || '').toLowerCase();
-  return LANG_DISPLAY[key] || key.charAt(0).toUpperCase() + key.slice(1);
 }
 
 const sanitizeSchema = {
@@ -304,7 +222,7 @@ const independentTaskPlugins = [
  * @param {object} props React Markdown 注入的代码节点属性。
  * @returns {JSX.Element} 代码节点对应的渲染结果。
  */
-const CodeBlock = memo(function CodeBlock({ children, className, ...props }) {
+const CodeBlock = memo(function CodeBlock({ node: _node, children, className, ...props }) {
   const match = /language-([^\s]+)/.exec(className || '');
   const lang = (match ? match[1] : '').toLowerCase().replace(/^c#$/, 'csharp');
   const code = String(children).replace(/\n$/, '');
@@ -328,6 +246,13 @@ const CodeBlock = memo(function CodeBlock({ children, className, ...props }) {
   );
 });
 
+/** 只读取标题中实际的文字，避免嵌套强调生成空锚点或把 React 元素转成对象描述。 */
+function headingText(children) {
+  if (typeof children === 'string') return children;
+  if (Array.isArray(children)) return children.map(headingText).join('');
+  return children?.props?.children == null ? '' : headingText(children.props.children);
+}
+
 /**
  * 为指定标题标签生成自动附带锚点 `id` 的渲染器。
  *
@@ -337,13 +262,7 @@ const CodeBlock = memo(function CodeBlock({ children, className, ...props }) {
 function makeHeading(tag, foldControl) {
   return function Heading({ children, node, ...props }) {
     const labelId = useId();
-    const text =
-      typeof children === 'string'
-        ? children
-        : Array.isArray(children)
-          ? children.map((c) => (typeof c === 'string' ? c : (c?.props?.children ?? ''))).join('')
-          : '';
-    const id = slugify(text);
+    const id = slugify(headingText(children));
     const control = foldControl(props['data-md-heading']);
     const attributes = { id, ...props, 'data-outline-line': node?.position?.start?.line };
     if (!control) return createElement(tag, attributes, children);
@@ -404,15 +323,14 @@ function MarkdownImage({ src, alt, documentPath, onPreviewImage, ...props }) {
   );
 }
 
-// 较重的 Markdown 解析与 VDOM 构建被隔离到独立的 `memo` 组件中，避免主题
-// 切换、滚动、焦点变化等无关父级更新反复重跑整棵长文档渲染树。
 /**
- * 负责实际提交 React Markdown 树的记忆化视图层。
+ * 用 memo 复用 Markdown 预览树，避免滚动或焦点变化触发长文档重新解析和 VDOM 重建。
  *
  * @param {object} props 预处理后的 Markdown 内容与节点渲染配置。
  * @returns {JSX.Element} 预览树根节点。
  */
-const MarkdownView = memo(function MarkdownView({ content, components, taskCascade }) {
+const MarkdownView = memo(function MarkdownView({ content, components, taskCascade, preview }) {
+  if (preview) return <TextPreview content={content} components={components} plan={preview} />;
   return (
     <ReactMarkdown
       remarkPlugins={remarkPlugins}
@@ -466,7 +384,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   const documentPath = activeTab?.path || '';
   const taskCascade = useConfigStore((state) => state.markdownTaskCascade !== false);
   const foldingEnabled = useConfigStore((state) => state.markdownFolding !== false);
-  const rawContent = useEditorBufferContent(activeTabId, fallback, 240);
+  const { content: rawContent, refresh: refreshPreview } = useEditorBufferSnapshot(activeTabId, fallback, 240);
   const containerRef = useRef(null);
   const { menu, openMenu, closeMenu } = useEditorContextMenu(activeTabId);
   useEffect(closeMenu, [closeMenu, rawContent]);
@@ -537,7 +455,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
     );
   };
 
-  const { value: processedContent, pending: isAnalyzing } = useMarkdownAnalysis(
+  const { value: processedContent, pending: isAnalyzing, preview: textPlan } = useMarkdownAnalysis(
     activeTabId,
     rawContent,
     'footnotes',
@@ -546,7 +464,14 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   // `useDeferredValue` 会把较重的 Markdown 树渲染降到较低优先级处理。新的
   // 预览树尚在构建时，旧树仍然保持可交互，从而降低长文档下编辑器、滚动条
   // 与侧边栏一起卡顿的概率。
-  const content = useDeferredValue(processedContent);
+  // 偏移表和正文必须一起延迟，防止把新版本的行号用于旧版本。
+  const snapshot = useMemo(
+    () => ({ tabId: activeTabId, content: processedContent, preview: textPlan }),
+    [activeTabId, processedContent, textPlan],
+  );
+  const deferred = useDeferredValue(snapshot);
+  // 同一篇文章允许暂时保留上一帧。切换标签时不能把旧文档的链接和图片交给新路径处理。
+  const { content, preview } = deferred.tabId === activeTabId ? deferred : snapshot;
   const [localFolds, setLocalFolds] = useState({ tabId: null, lines: new Set() });
   const localLines = localFolds.tabId === activeTabId ? localFolds.lines : null;
   const foldAnimations = useRef(new Map());
@@ -599,13 +524,8 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
     [],
   );
   const beforeCodeJump = useCallback((target) => {
-    if (target.dataset.sourceLine)
-      window.dispatchEvent(
-        new CustomEvent('editor:jump-to-line', {
-          detail: { line: Number(target.dataset.sourceLine) },
-        }),
-      );
-  }, []);
+    requestMarkdownLineJump(activeTabId, Number(target.dataset.sourceLine));
+  }, [activeTabId]);
   const jumpToCode = useCodeBlockNavigation(
     activeTabId,
     resolveCodeTarget,
@@ -624,10 +544,8 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   // 这里不再在运行时插入/移除 `<link id="prism-theme">`：那个元素此前由本组件和
   // Milkdown 编辑器共抢，任何一方卸载都会摘掉另一方正在使用的样式表。
 
-  // 代码块语言标签以幂等方式补入：只给尚未添加标签的 `<pre>` 追加按钮，
-  // 避免每次渲染都先删后建，造成长文档下不必要的 DOM 抖动和重排。
   /**
-   * 为已识别语言的代码块补充复制入口与语言标签。
+   * 为已识别语言的代码块补充可点击复制的语言标签。跳过已有标签的 `<pre>`，避免重复创建按钮。
    *
    * @param {HTMLElement|null} container 当前预览容器。
    */
@@ -694,7 +612,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
       try {
         Prism.highlightElement(element);
       } catch (_) {
-        // Leave the original text visible when a grammar rejects this block.
+        // Prism 无法解析此代码块时保留原文。
       }
     };
     container.querySelectorAll('pre > code[class*="language-"]').forEach((codeEl) => {
@@ -736,24 +654,32 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
     idleJobRef.current = requestIdle(work, { timeout: 500 });
   }, [addLangTags, cancelHighlightJob]);
 
+  const navigateToOutline = useCallback((detail) => {
+    let target;
+    const resolveTarget = () => {
+      if (!target?.isConnected) {
+        target = outlineHighlightTarget(findOutlineDomTarget(containerRef.current, detail));
+      }
+      return target;
+    };
+    showOutlineJump(resolveTarget, { waitForLayout: true });
+  }, [showOutlineJump]);
+  const requestOutlineJump = useOutlineJumpWhenReady({
+    tabId: visible ? activeTabId : null,
+    content: rawContent,
+    pending: isAnalyzing || content !== processedContent,
+    refresh: refreshPreview,
+  }, navigateToOutline);
   useEffect(() => {
     if (!visible) return undefined;
     const handler = (event) => {
       const detail = event.detail ?? {};
       if (detail.tabId && detail.tabId !== activeTabId) return;
-      let target;
-      const resolveTarget = () => {
-        if (!target?.isConnected) {
-          target = outlineHighlightTarget(findOutlineDomTarget(containerRef.current, detail));
-        }
-        return target;
-      };
-      showOutlineJump(resolveTarget, { waitForLayout: true });
+      requestOutlineJump(detail);
     };
-
     window.addEventListener('outline:jump', handler);
     return () => window.removeEventListener('outline:jump', handler);
-  }, [activeTabId, showOutlineJump, visible]);
+  }, [activeTabId, requestOutlineJump, visible]);
 
   /**
    * 处理 Markdown 普通链接点击。
@@ -762,38 +688,19 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
    * 其他外链仍保留浏览器默认新窗口行为。
    */
   const handleLinkClick = useCallback(
-    async (e, href) => {
-      const anchor = e.currentTarget;
-      const target = resolveMarkdownLinkPath(href, documentPath);
-      if (!target.internal || !target.path) return;
+    (e, target) => {
       e.preventDefault();
-      const fileName = target.path.split(/[\\/]/).pop() || target.path;
-      await openFileFromPath(target.path, fileName);
-      const lineHint =
-        parseMarkdownLineHint(target.hash) ||
-        parseMarkdownLineHint(
-          [
-            anchor?.textContent || '',
-            anchor?.getAttribute?.('aria-label') || '',
-            anchor?.querySelector?.('img')?.getAttribute?.('alt') || '',
-            anchor?.querySelector?.('img')?.dataset?.mokiTooltip || '',
-          ]
-            .filter(Boolean)
-            .join(' '),
-        );
-      if (lineHint?.line) {
-        window.setTimeout(() => {
-          window.dispatchEvent(
-            new CustomEvent('editor:jump-to-line', {
-              detail: { line: lineHint.line },
-            }),
-          );
-        }, 150);
-      }
+      void openMarkdownLink(target, e.currentTarget, openFileFromPath);
     },
-    [documentPath, openFileFromPath],
+    [openFileFromPath],
   );
 
+  // 分栏中 Monaco 常晚于预览就绪。只交换按钮调用的处理器，避免重建所有 Markdown
+  // 渲染组件，丢失已挂载的任务、图片、选区和正在渲染的图表。
+  const toggleFoldRef = useRef(onToggleFold);
+  useLayoutEffect(() => {
+    toggleFoldRef.current = onToggleFold;
+  }, [onToggleFold]);
   const foldControl = useCallback(
     (sourceLine) => {
       const line = Number(sourceLine);
@@ -811,7 +718,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
               event.currentTarget.getAttribute('aria-expanded') !== 'false'
             )
               return;
-            if (onToggleFold?.(line)) return;
+            if (toggleFoldRef.current?.(line)) return;
             setLocalFolds(({ tabId, lines }) => {
               const next = new Set(tabId === activeTabId ? lines : []);
               if (next.has(line)) next.delete(line);
@@ -822,7 +729,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
         />
       );
     },
-    [activeTabId, onToggleFold, t],
+    [activeTabId, t],
   );
 
   const components = useMemo(
@@ -905,7 +812,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
               id={id}
               className={className}
               onClick={(e) => {
-                handleLinkClick(e, href);
+                handleLinkClick(e, target);
               }}
               {...props}
             >
@@ -971,8 +878,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
     if (isStale) return;
     if (visible) scheduleHighlight(true);
     onReady?.();
-    // Component changes can replace the React Markdown tree even when its
-    // source is identical (for example, when the split pane is resized).
+    // 调整分栏宽度等操作可能在源码不变时重建 React Markdown 树，需取消旧节点的高亮任务。
     return cancelHighlightJob;
   }, [cancelHighlightJob, components, content, foldedRanges, isStale, onReady, scheduleHighlight, visible]);
   const fontSize = previewZoomSync ? editorFontSize : previewFontSize || editorFontSize;
@@ -1020,7 +926,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
       className={`md-preview ${isStale ? 'md-preview--stale' : ''} ${className || ''}`}
       fontSize={fontSize} lineHeight={lineHeight}
     >
-      <MarkdownView content={content} components={components} taskCascade={taskCascade} />
+      <MarkdownView content={content} components={components} taskCascade={taskCascade} preview={preview} />
       <MilkdownTooltips rootRef={containerRef} readOnly />
       <ImageHoverMask rootRef={containerRef} disabled={!visible || !!(imagePreview || menu)} />
       <EditorContextMenu menu={menu} onClose={closeMenu} />

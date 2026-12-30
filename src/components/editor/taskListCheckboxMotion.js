@@ -1,5 +1,6 @@
 const selector = '.md-preview__task-checkbox';
 
+/** 跟踪复选框的 aria-checked。旧符号收回后再读取最新状态，避免快速切换时勾号与横线重叠。 */
 export function observeTaskListCheckboxes(root) {
   const retracting = new WeakSet();
   let active = true;
@@ -16,8 +17,8 @@ export function observeTaskListCheckboxes(root) {
     if (current && current !== 'false') {
       const pseudo = current === 'true' ? '::before' : '::after';
       const win = button.ownerDocument.defaultView;
-      // Resolve the current glyph before asking its transition to run backwards.
-      win.getComputedStyle(button, pseudo).clipPath;
+      // 先读取当前符号的裁剪样式，让浏览器能从当前位置反向播放过渡。
+      void win.getComputedStyle(button, pseudo).clipPath;
       button.dataset.taskSymbol = 'false';
       const motion = button.getAnimations({ subtree: true }).find((animation) =>
         animation.transitionProperty === 'clip-path' && animation.effect?.pseudoElement === pseudo);

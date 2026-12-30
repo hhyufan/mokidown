@@ -10,7 +10,9 @@ import MarkdownPreview from './MarkdownPreview';
 const actions = vi.hoisted(() => ({ openFileFromPath: vi.fn() }));
 vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => actions }));
 vi.mock('@/services/markdownAnalysis', () => ({ markdownAnalysis: { analyze: vi.fn() } }));
-vi.mock('react-markdown', () => ({ default: vi.fn(({ children }) => React.createElement('article', null, children)) }));
+vi.mock('react-markdown', () => ({
+  default: vi.fn(({ children }) => React.createElement('article', null, children)),
+}));
 vi.mock('./MarkdownCodePre', () => ({ default: () => null }));
 vi.mock('./MermaidRenderer', () => ({ default: () => null }));
 
@@ -21,12 +23,21 @@ beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('cancelAnimationFrame', () => {});
-  markdownAnalysis.analyze.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  markdownAnalysis.analyze.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
   setBuffer('large', source);
   const tab = { id: 'large', path: '/large.md', name: 'large.md', content: source };
   useEditorStore.setState({ tabs: [tab], tabRenderList: [tab], activeTabId: 'large' });
 });
-afterEach(() => { cleanup(); clearBuffer('large'); vi.unstubAllGlobals(); });
+afterEach(() => {
+  cleanup();
+  clearBuffer('large');
+  vi.unstubAllGlobals();
+});
 
 it('parses a large preview once after analysis, and does not parse again when its menu opens', async () => {
   const { container } = render(React.createElement(MarkdownPreview));

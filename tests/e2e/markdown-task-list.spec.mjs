@@ -81,6 +81,7 @@ test('WYSIWYG task states cascade through three levels and the setting takes eff
   await expect(boxes.first()).toHaveAttribute('aria-checked', 'false');
   await fold.click();
   await expect.poll(states).toEqual(['false', 'false', 'false', 'false', 'false']);
+  await expect(editor).toBeFocused();
   await page.keyboard.press('Control+z');
   await expect.poll(states).toEqual(['mixed', 'mixed', 'true', 'false', 'true']);
 
@@ -93,6 +94,7 @@ test('WYSIWYG task states cascade through three levels and the setting takes eff
   await expect.poll(states).toEqual(['false', 'false', 'false', 'false', 'false']);
   await boxes.first().focus();
   await page.keyboard.press('Space');
+  await expect(boxes.first()).toBeFocused();
   await expect.poll(states).toEqual(['true', 'true', 'true', 'true', 'true']);
   await boxes.first().click();
   await expect.poll(states).toEqual(['false', 'false', 'false', 'false', 'false']);
@@ -148,7 +150,7 @@ test('WYSIWYG draws only changed task states and preserves the task rows', async
 });
 
 test('checkbox retracts the current mark before drawing the next one on the same translucent fill', async ({ page }) => {
-  const tasks = '- [x] Parent\n  - [x] Child one\n  - [x] Child two';
+  const tasks = '- [x] Parent\n  - [x] Child one\n  - [x] Child two\n- [ ] Empty';
   await page.goto(`/tests/milkdown-flow-harness.html?content=${encodeURIComponent(tasks)}`);
   const boxes = page.locator('.milkdown-editor').getByRole('checkbox');
   const parent = boxes.first();
@@ -182,13 +184,20 @@ test('checkbox retracts the current mark before drawing the next one on the same
     duringRetraction: colors.initial, after: colors.initial });
   expect(colors.clear).toMatchObject({ outgoingPseudo: '::before', incomingPseudo: undefined, duringRetraction: colors.initial });
   expect(colors.initial).toContain('/ 0.56)');
-  expect(colors.clear.after).toContain('/ 0.58)');
+  // 未选中态沿用主题按钮底色，亮色下透明底色与 58% 混合后 alpha 仍是 0。
+  const empty = await boxes.last().evaluate((box) => {
+    const css = getComputedStyle(box);
+    return { mix: css.getPropertyValue('--task-checkbox-fill'), shadow: css.boxShadow };
+  });
+  expect(empty.mix).toContain('58%');
+  expect(empty.shadow).toContain('/ 0)');
+  expect(colors.clear.after).toBe(empty.shadow);
 });
 
 test('checkboxes and fold tooltip redraw the wallpaper above an opaque base', async ({ page }) => {
   await page.goto(`/tests/milkdown-flow-harness.html?wallpaper&content=${encodeURIComponent('- [ ] Parent\n  - [x] Child\n  - [ ] Child two')}`);
   const fold = page.locator('.milkdown-editor .md-preview__fold').first();
-  const surfaces = () => page.locator('.md-preview__task-checkbox, .ant-tooltip-inner').evaluateAll((elements) =>
+  const surfaces = () => page.locator('.md-preview__task-checkbox, .moki-ui-tooltip-inner').evaluateAll((elements) =>
     elements.map((element) => {
       const css = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
@@ -198,9 +207,9 @@ test('checkboxes and fold tooltip redraw the wallpaper above an opaque base', as
   for (const [theme, color] of [['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(24, 24, 24)']]) {
     await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, theme);
     await fold.hover();
-    await expect(page.locator('.ant-tooltip-inner')).toHaveCSS('background-color', color);
+    await expect(page.locator('.moki-ui-tooltip-inner')).toHaveCSS('background-color', color);
     await expect.poll(surfaces).toEqual(Array(4).fill({ base: color, wallpaper: true, aligned: true }));
-    await expect.poll(() => page.locator('.ant-tooltip-arrow').evaluate((arrow) =>
+    await expect.poll(() => page.locator('.moki-ui-tooltip-arrow').evaluate((arrow) =>
       getComputedStyle(arrow, '::before').backgroundColor)).toBe(color);
   }
 });
@@ -263,6 +272,39 @@ test('WYSIWYG draws and retracts the task strike through the same path', async (
   expect(result.forward.after).not.toBe(result.normal);
   expect(result.reverse.during).toBe(result.forward.after);
   expect(result.reverse.after).toBe(result.normal);
+});
+
+test('源码编辑器迟到时保留已挂载的分栏任务树，并接管折叠按钮', async ({ page }) => {
+  let finish;
+  const pending = new Promise((resolve) => { finish = resolve; });
+  let started = false;
+  await page.route('**/src/components/editor/MonacoEditor.jsx*', async (route) => {
+    started = true;
+    await pending;
+    await route.continue();
+  });
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  const preview = page.locator('.md-preview');
+  const boxes = preview.getByRole('checkbox');
+  try {
+    await page.evaluate(async (content) => {
+      const { default: store } = await import('/src/store/useEditorStore.js');
+      store.getState().openFile({ path: '/delay.md', name: 'delay.md', content });
+      store.getState().setViewMode('split');
+    }, markdown);
+    await expect(boxes).toHaveCount(5, { timeout: 15000 });
+    await expect.poll(() => started).toBe(true);
+    await boxes.first().evaluate((box) => { window.firstTask = box; });
+  } finally {
+    finish();
+  }
+  await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('Parent', { timeout: 15000 });
+  await expectAlignedTaskTree(preview);
+  expect(await boxes.first().evaluate((box) => box === window.firstTask)).toBe(true);
+  await preview.locator('li[data-task-state] > .md-preview__fold').first().click();
+  await expect(boxes).toHaveCount(1);
+  await expect(page.locator('.monaco-editor .view-lines').first()).not.toContainText('Middle');
 });
 
 test('split preview recognizes no-break task markers and reflects the cascade setting', async ({ page }) => {

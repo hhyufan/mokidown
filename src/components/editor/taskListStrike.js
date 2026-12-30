@@ -11,7 +11,7 @@ function linesForLabel(label, lineHeight) {
       rects = range.getClientRects();
     } else if (node.nodeType === 1) {
       if (node.matches('button, .ProseMirror-widget')) return;
-      // Take the full code chip, including its padding, instead of its glyphs.
+      // 测量整个行内代码框，包含文字两侧的内边距。
       if (node.matches('code, img, [contenteditable="false"]')) rects = node.getClientRects();
       else for (const child of node.childNodes) collect(child);
     }
@@ -29,8 +29,10 @@ function linesForLabel(label, lineHeight) {
   return lines;
 }
 
-// Draw above inline backgrounds, across each visual line. Keep the same paths
-// on check/uncheck so the transition can run in either direction or reverse mid-flight.
+/**
+ * 按任务文字的视觉行绘制删除线，使其覆盖行内背景。勾选和取消时复用路径，以便动画中途反向。
+ * 返回函数可停止观察内容和布局变化。
+ */
 export function observeTaskListStrikes(root) {
   const { defaultView: win } = root.ownerDocument;
   let frame = 0;
@@ -68,8 +70,8 @@ export function observeTaskListStrikes(root) {
       const drawn = String(checked);
       if (svg.dataset.drawn !== drawn) {
         if (svg.hasAttribute('data-drawn')) {
-          // Resolve the starting dash offset when the first path was just created.
-          win.getComputedStyle(svg).strokeDashoffset;
+          // 新建路径后先让浏览器确定虚线偏移的起始值。
+          void win.getComputedStyle(svg).strokeDashoffset;
           svg.dataset.animate = '';
         }
         svg.dataset.drawn = drawn;

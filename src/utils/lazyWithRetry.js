@@ -35,7 +35,7 @@ export async function importWithRetry(importer, { retries = 2, delayMs = 180 } =
     } catch (error) {
       if (!isRecoverableImportError(error) || attempt >= retries) throw error;
       attempt += 1;
-      await new Promise((resolve) => window.setTimeout(resolve, delayMs * attempt));
+      await new Promise((resolve) => { window.setTimeout(resolve, delayMs * attempt); });
     }
   }
 }
