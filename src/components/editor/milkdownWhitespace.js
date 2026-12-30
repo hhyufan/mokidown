@@ -3,6 +3,7 @@ import { paragraphSchema, headingSchema, hardbreakSchema } from '@milkdown/kit/p
 import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import { GapCursor } from '@milkdown/kit/prose/gapcursor';
 
+/** 打开文件时若默认选中了 HTML 块，优先把光标放入后续正文，否则尝试停在块后的间隙。 */
 export function initialEditingSelection(state) {
   if (
     !(state.selection instanceof NodeSelection) ||
@@ -29,13 +30,15 @@ function separatesLists(node, parent, state) {
   return after?.type === 'list' && before.ordered === after.ordered;
 }
 
+/** 为 Markdown 序列化计算空段落之间的分隔行数。常规段落返回 undefined，沿用默认规则。 */
 export function joinEditingParagraphs(left, right, parent, state) {
-  // Keep one required separator; each authored empty paragraph adds one line.
+  // 保留必要的分隔行，每个用户输入的空段落额外占一行。
   if (isEditingParagraph(left)) return separatesLists(left, parent, state) ? 1 : 0;
   if (isEditingParagraph(right)) return 1;
   return undefined;
 }
 
+/** 配置空段落、行内换行和块间光标，让编辑器中的空行在 Markdown 往返转换后仍可编辑。 */
 export function configureEditingWhitespace(ctx, { readOnly = false } = {}) {
   ctx.update(paragraphSchema.key, (getSchema) => (editorCtx) => {
     const schema = getSchema(editorCtx);
@@ -52,14 +55,13 @@ export function configureEditingWhitespace(ctx, { readOnly = false } = {}) {
               typeof parent.props.checked === 'boolean' &&
               !parent.children?.length
             ) {
-              // GFM only emits a checkbox when its first paragraph is present.
+              // GFM 只有在任务项存在首段时才会输出复选框。
               state.openNode('paragraph').addNode('text', undefined, ' ').closeNode();
             } else {
               state.addNode('html', undefined, '', { data: { mokiEmptyParagraph: true } });
             }
           } else {
-            // Paragraph serialization must also work after the view is torn down:
-            // Milkdown's debounced listener may still serialize its last transaction.
+            // Milkdown 的防抖监听器可能在视图销毁后才序列化最后一次事务，这里只能依赖文档节点。
             const content =
               node.lastChild?.type.name === 'hardbreak'
                 ? node.content.cut(0, node.content.size - node.lastChild.nodeSize)
@@ -94,8 +96,7 @@ export function configureEditingWhitespace(ctx, { readOnly = false } = {}) {
     handlers: {
       ...options.handlers,
       text: (node) => node.value,
-      // CommonMark joins matching lists across blank lines. A standalone break
-      // round-trips as an editable paragraph and keeps both lists separate.
+      // CommonMark 会跨空行合并同类列表。单独的换行标签再次解析后可作为空段落分隔列表。
       html: Object.assign(
         (node, parent, state, info) => {
           if (separatesLists(node, parent, state)) return '<br>';

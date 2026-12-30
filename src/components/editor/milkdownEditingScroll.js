@@ -43,7 +43,7 @@ export const milkdownCodeEditingScroll = [
     if (!view.state.field(codeEdit) || !pane) return false;
     if (wheelScrolledPanes.has(pane)) return true;
 
-    // CodeMirror calls this handler during its update. Read layout after that update.
+    // CodeMirror 在更新过程中调用此处理器，等本轮更新结束再读取布局。
     const win = pane.ownerDocument.defaultView;
     const previous = codeScrollFrames.get(view);
     if (previous !== undefined) win.cancelAnimationFrame(previous);
@@ -90,8 +90,7 @@ export const milkdownEditingScroll = $prose(
         apply(tr, previous) {
           const appendedTo = tr.getMeta('appendedTransaction');
           const root = appendedTo ?? tr;
-          // ProseMirror may try to reveal a restored selection on first focus.
-          // A session can intentionally have the selection outside its viewport.
+          // 恢复会话时，选区可能有意停在视口外。阻止首次聚焦时 ProseMirror 自动滚回选区。
           if (!tr.docChanged && tr.selectionSet && tr.getMeta(milkdownPreserveScroll)) return true;
           return Boolean(
             (tr.docChanged || (appendedTo && previous)) &&
@@ -130,8 +129,7 @@ export const milkdownEditingScroll = $prose(
             const active = pane.ownerDocument.activeElement;
             if (followCaret && active && view.dom.contains(active)) {
               revealCaret(pane, caretRect(view, active));
-              // Images, code previews and font loading above a plain paragraph
-              // can still move its caret after the input frame has painted.
+              // 输入帧绘制后，上方图片、代码预览或字体加载仍可能让光标移出视口。
               pending = { selection: view.state.selection, top: pane.scrollTop };
             }
             followCaret = false;

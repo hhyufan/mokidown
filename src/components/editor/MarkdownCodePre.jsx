@@ -6,6 +6,7 @@ import { normalizeCodeLanguage } from '@utils/knowledgeTree';
 import MarkdownTreeBlock from './MarkdownTreeBlock';
 import HtmlCodePreview from './HtmlCodePreview';
 
+/** 按围栏语言选择知识树、HTML 预览或代码执行控件。Mermaid 交由专用渲染器，其余保留代码排版。 */
 export default function MarkdownCodePre({ children, node, documentId, filePath, fileName, onTreeJump, ...props }) {
   const code = node?.children?.find((child) => child.tagName === 'code');
   const info = code?.properties?.className?.find((name) => name.startsWith('language-'))?.slice(9) || '';

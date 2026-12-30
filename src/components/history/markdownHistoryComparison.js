@@ -24,7 +24,7 @@ function markLines(range, innerChanges, side, lines) {
 }
 
 function describeHunk({ original, modified, innerChanges }, left, right) {
-  // Match Monaco's getLineChanges convention for insertions and deletions.
+  // 沿用 Monaco 的 getLineChanges 行号约定，插入或删除时空侧的结束行记为 0。
   const change = {
     originalStartLineNumber: original.startLineNumber - Number(original.isEmpty),
     originalEndLineNumber: original.isEmpty ? 0 : original.endLineNumberExclusive - 1,
@@ -43,6 +43,7 @@ function describeHunk({ original, modified, innerChanges }, left, right) {
   };
 }
 
+/** 解析并缓存原文档，返回可重复接收修改稿的比较函数。按源码差异计算行内标记，再按 Markdown 块对齐两侧。 */
 export function createMarkdownHistoryComparison(originalSource) {
   const original = parseDocument(originalSource);
   const diffComputer = new DefaultLinesDiffComputer();

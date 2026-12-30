@@ -1,6 +1,10 @@
-// A trailing blank at EOF can be consumed as a class statement separator. An
-// unfinished composite state or requirement can put the probe back at top level.
-// Complete the input for the parser only, preserving every authored offset.
+/**
+ * 仅给补全解析器追加必要的换行或右花括号，保留所有已输入字符的原始偏移。
+ * 类图末尾的空白可能被当成语句分隔符，未闭合的复合状态或需求块会让解析器误判光标回到顶层。
+ * @param {string} source 原始正文。
+ * @param {string} header 图表声明。
+ * @returns {string} 用于查询补全的临时文本，不可写回编辑器。
+ */
 export function graphCompletionSource(source, header) {
   if (/^classDiagram$/i.test(header)) return /[ \t]$/.test(source) ? source + '\n' : source;
   if (!/^(?:stateDiagram(?:-v2)?|requirementDiagram)$/i.test(header)) return source;
@@ -25,7 +29,7 @@ const styleValues = {
   opacity: ['0', '0.5', '1'],
 };
 
-// In ER diagrams the "{" of a crow's foot (||--o{) never opens a member list.
+// ER 图中表示多重性的鱼尾符号（如 ||--o{）也以左花括号结尾，不能把它当成属性块。
 function inMembers(source, lineStart, isClass) {
   const lines = source.slice(0, lineStart).split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -41,6 +45,13 @@ const styled = /^(?:graph|flowchart(?:-elk)?|swimlane|agentflow|classDiagram|sta
 const classTypes = ['String', 'int', 'boolean', 'float', 'double', 'Date', 'List', 'void'];
 const attributeTypes = ['int', 'string', 'boolean', 'float', 'decimal', 'date', 'datetime', 'uuid', 'varchar'];
 
+/**
+ * 结合当前行和外层声明补充样式值、块列数、类成员与实体属性类型。
+ * @param {string} source 原文，不能传入为解析临时补齐的文本。
+ * @param {number} offset 光标的 UTF-16 偏移。
+ * @param {string} header 图表声明。
+ * @returns {Array} 候选范围覆盖光标两侧的当前单词，已有冒号和结束符不会重复插入。
+ */
 export function completeGraphs(source, offset, header) {
   if (!styled.test(header)) return [];
   const lineStart = source.lastIndexOf('\n', offset - 1) + 1;
@@ -90,7 +101,7 @@ export function completeGraphs(source, offset, header) {
   return items;
 }
 
-// The service returns members as one token, even for "name(type arg) ReturnType".
+// 语言服务把 name(type arg) ReturnType 也视为一个成员标记，需结合相邻符号区分方法、参数与返回类型。
 function highlightMember(text, start, out) {
   const parts = [...text.matchAll(/<<[^<>]+>>|[\p{L}\p{N}_]+(?:~[^~\n]+~)?(?:\[\])?|[+#~$*():,-]/gu)];
   for (const [i, part] of parts.entries()) {
@@ -108,8 +119,7 @@ function highlightMember(text, start, out) {
   }
 }
 
-// Mermaid splits @{} metadata at double quotes, but not at keys or commas.
-// Walk the whole field list so punctuation inside a label stays literal.
+// Mermaid 只在双引号处拆分 @{} 元数据。重新扫描完整字段列表，避免把标签中的逗号和冒号当成分隔符。
 function highlightMetadata(text, start, out) {
   const fields = /"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|[,:{}]|[^\s,:"'{}]+/g;
   for (const part of text.matchAll(fields)) {
@@ -124,6 +134,13 @@ function highlightMetadata(text, start, out) {
   }
 }
 
+/**
+ * 在已有标记之上细分类成员、实体属性和节点元数据。
+ * @param {string} source 原始图表正文。
+ * @param {string} header 图表声明。
+ * @param {Array} spans 原生语义区间，须按原文顺序排列。
+ * @returns {Array} 只包含新增或覆盖的区间，不改变输入标记。
+ */
 export function highlightGraphs(source, header, spans) {
   const isClass = /^classDiagram$/i.test(header);
   const isEr = /^erDiagram$/i.test(header);
@@ -152,7 +169,7 @@ export function highlightGraphs(source, header, spans) {
           attributeType = !attributeType;
         }
       } else if (isClass && kind === 'string' && text.startsWith(':') && spans[i - 1]?.kind === 'class') {
-        // A standalone "Class : member" is distinct from "A --> Class : label".
+        // 仅行首的 Class : member 表示成员。关系式 A --> Class : label 末尾是连线文字。
         const line = source.lastIndexOf('\n', from - 1) + 1;
         if (!source.slice(line, spans[i - 1].from).trim()) highlightMember(text, from, out);
       }

@@ -1,19 +1,33 @@
-// Observe the persistent Milkdown node, not its disposable CodeMirror/SVG children.
-// Split preview has no node view, so its diagram container is the stable element.
+// Milkdown 观察持续存在的代码块，避免重复测量会被替换的 CodeMirror 或 SVG。分栏预览直接观察图表容器。
 const blockSelector = '.milkdown-code-block[data-fold-language="mermaid" i]';
 const selector = `${blockSelector}, .md-preview__mermaid`;
 const panes = new WeakMap();
 
+/**
+ * 记录大纲跳转目标，等待上方图表异步改变高度时仍能将目标居中。
+ * @param {Element} target 当前预览窗格中的目标元素。
+ * @returns {Function|undefined} 释放本次定位的函数。窗格未注册或没有图表时无需释放。
+ */
 export function anchorMarkdownJump(target) {
   return panes.get(target?.closest('.md-preview'))?.jump(target);
 }
 
+/**
+ * 在应用缩放前记录指针在 SVG 中的相对位置。下一次尺寸改变时分别校正窗格纵向与图表横向滚动。
+ * @param {MouseEvent} event 由目标图表触发，携带视口坐标的指针或滚轮事件。
+ */
 export function anchorMermaidZoom(event) {
   const diagram = event.target.closest?.('.md-preview__mermaid');
   const svg = diagram?.querySelector(':scope > svg');
   if (svg) panes.get(diagram.closest('.md-preview'))?.zoom(diagram, svg, event);
 }
 
+/**
+ * 跟踪一个 Markdown 预览窗格内图表的增删与高度变化。缩放定位优先于跳转定位，普通滚动只补偿原先在视口上方的高度差。
+ * @param {HTMLElement} pane 可滚动的预览容器，同一容器只应注册一次。
+ * @param {Function} cancelRestore 手动跳转或缩放时停止旧的滚动位置恢复。
+ * @returns {Function|undefined} 卸载时断开尺寸与 DOM 观察并移除输入监听。环境缺少 ResizeObserver 时不注册。
+ */
 export function observeMermaidLayout(pane, cancelRestore) {
   if (typeof ResizeObserver === 'undefined') return;
   const heights = new WeakMap();
@@ -46,8 +60,7 @@ export function observeMermaidLayout(pane, cancelRestore) {
       destination.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
       return;
     }
-    // Work in the previous layout's coordinates, applying a single relative
-    // correction to the latest scroll position, including any wheel movement.
+    // 按从上到下的次序还原变化前的边界，最后只在最新滚动位置上补偿一次，保留这期间用户滚轮产生的位移。
     const edge = pane.getBoundingClientRect().top + pane.clientTop;
     let shift = 0;
     for (const { bottom, delta } of changes.sort((a, b) => a.top - b.top)) {
@@ -92,7 +105,7 @@ export function observeMermaidLayout(pane, cancelRestore) {
       if (!box.width || !box.height) return;
       zoom = { diagram, svg, clientX, clientY,
         x: (clientX - box.left) / box.width, y: (clientY - box.top) / box.height };
-      // At the zoom limits there may be no resize notification.
+      // 达到缩放上下限后可能没有尺寸通知，跨两帧仍未消费的定位请求应失效。
       const request = zoom;
       requestAnimationFrame(() => requestAnimationFrame(() => {
         if (zoom === request) zoom = null;

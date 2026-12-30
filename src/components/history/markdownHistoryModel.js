@@ -65,8 +65,9 @@ function taskMarkers(block, lines) {
     : nested;
 }
 
+/** 提取对比用的源码行和可渲染块锚点。锚点记录从 1 开始的起止行、行内片段和任务标记。 */
 export function parseDocument(source) {
-  // Monaco's text model keeps the BOM outside the first line.
+  // Monaco 将字节顺序标记单独保存，首行差异计算也应排除它。
   source = source.replace(/^\uFEFF/, '');
   const lines = source.split(/\r\n|\r|\n/);
   const blocks = parseMarkdownBlocks(source);
@@ -83,6 +84,10 @@ export function parseDocument(source) {
   return { lines, anchors };
 }
 
+/**
+ * 先按源码差异对齐行，再合并被任一侧 Markdown 块或同一差异片段跨越的行。
+ * 结果保留各段独立操作，并标出两侧都可插入对齐间距的同步位置。
+ */
 export function alignBlocks(left, right, hunks) {
   const slots = [];
   const originalSlots = [];
@@ -108,8 +113,7 @@ export function alignBlocks(left, right, hunks) {
   }
   append(left.lines.length + 1 - originalLine, right.lines.length + 1 - modifiedLine);
 
-  // Keep each rendered node intact for editing. Several source hunks can
-  // share this layout row, with their own positions, colors and actions.
+  // 同一布局行内可容纳多段差异，各自保留位置、颜色和操作，避免拆分正在编辑的节点。
   const [leftStarts, rightStarts] = [[left, originalSlots], [right, modifiedSlots]].map(([document, indexes]) => {
     const starts = new Set();
     for (const { start, end, lineSpans } of document.anchors) {
@@ -117,7 +121,7 @@ export function alignBlocks(left, right, hunks) {
       ends[slot] = Math.max(ends[slot] ?? slot, indexes[end]);
       starts.add(start);
       for (const span of lineSpans) {
-        // Table cells and lines within one rendered paragraph cannot host a block spacer.
+        // 表格单元格和同一段落内的源码行不能插入块级占位元素。
         if (span.kind !== 'table_cell') starts.add(span.start);
       }
     }

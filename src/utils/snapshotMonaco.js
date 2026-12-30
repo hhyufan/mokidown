@@ -9,8 +9,10 @@ const indentColors = [
 ];
 let nextScope = 0;
 
+/** 复用主编辑器的 Shiki 初始化任务，在创建只读代码卡片前等待分词器就绪。 */
 export const snapshotMonacoReady = () => initMonacoShiki();
 
+/** 为截图建立独立的只读编辑器和模型。使用完毕调用返回对象的 dispose，释放组件、模型及局部样式。 */
 export function createSnapshotMonaco(
   host,
   {
@@ -33,7 +35,7 @@ export function createSnapshotMonaco(
   const model = monaco.editor.createModel(lines.join('\n'), 'plaintext');
   model.updateOptions({ tabSize });
 
-  // Monaco's theme applies to every editor. Scope these token colors to this card.
+  // Monaco 主题全局生效，因此卡片的分词颜色必须限制在独立作用域中。
   const scope = `snapshot-monaco-${++nextScope}`;
   const style = document.createElement('style');
   const prefix = `.${scope} .monaco-editor`;
@@ -169,8 +171,7 @@ export function createSnapshotMonaco(
   }
 }
 
-// Paint Monaco's visible rows in batches. Each token starts at its DOM position,
-// including tab stops, wrapped-line indentation, and whitespace marker widths.
+// 分批绘制 Monaco 的可见行。按真实 DOM 位置定位每个词元，保留制表符、换行缩进与空白标记的宽度。
 export function paintSnapshotMonaco(
   ctx,
   host,
@@ -193,7 +194,7 @@ export function paintSnapshotMonaco(
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
 
-  // Whole-line decorations extend over the wrapped rows of their model line.
+  // 整行修饰应覆盖模型行折行后的全部视觉行。
   indentWidths.forEach((columns, index) => {
     if (!columns) return;
     const top = editor.getTopForLineNumber(index + 1);

@@ -2,8 +2,7 @@ import { tint } from './mermaidColors';
 import { ganttPrefixes } from './mermaidGantt';
 import { attrs, paint, rectBounds, svgMark } from './mermaidSvgTheme';
 
-// Seven by nine grid. Keep the glyphs inside the SVG so the version looks
-// the same in the editor and exported diagrams without a system pixel font.
+// 字形按 7 × 9 网格绘制并嵌入 SVG，让预览与导出都能呈现像素字，无需安装字体。
 const versionGlyphs = {
   v: 'M0 3H2V6H3V7H4V6H5V3H7V7H6V8H5V9H2V8H1V7H0Z',
   '.': 'M0 7H2V9H0Z',
@@ -19,11 +18,15 @@ const versionGlyphs = {
   9: 'M1 0H6V1H7V8H6V9H1V7H5V6H1V5H0V1H1ZM2 2V4H5V2Z',
 };
 
+/**
+ * 将 info 图中的数字版本号替换为像素字，按字宽调整视口。
+ * 路径不参与文本朗读，原版本号保留在 title 和根元素的无障碍标签中。
+ */
 export function versionInfo(root, t) {
   const label = root.querySelector('text.version');
   if (!label) return;
   const version = label.textContent.trim();
-  // Preserve unfamiliar version formats (e.g. prerelease suffixes) in full.
+  // 带预发布后缀等无法用字形表完整表示的版本，保留原文。
   if (!/^v?\d+(?:\.\d+)*$/i.test(version)) {
     attrs(label, { x: '50%', y: '50%', 'dominant-baseline': 'central', fill: t.key });
     return;
@@ -53,6 +56,7 @@ const laneIcons = {
   event: 'M12 1L4 12H10L9 20L18 8H12Z',
 };
 
+/** 让扇区文字按实际字宽居中，去掉渲染器为适配预估宽度设置的拉伸。 */
 export function pie(root, t) {
   paint(root, 'path.pie-slice', { stroke: t.bg, 'stroke-width': 2.5, 'stroke-linejoin': 'round' });
   paint(root, '.pie-legend-swatch', { rx: 3, ry: 3, stroke: 'none' });
@@ -63,8 +67,10 @@ export function pie(root, t) {
   }
 }
 
-// Preserve the value axis and the zero baseline. Only the free end of a bar
-// is rounded, including negative values and horizontal layouts.
+/**
+ * 把矩形柱替换为仅末端带圆角的路径。按坐标轴方向和 data-value 正负确定零点端，
+ * 只沿分类轴收窄，避免短柱或负值在数值轴上的长度发生变化。
+ */
 export function xyBar(root, mark, color, t, horizontal) {
   const { x, y, width, height } = rectBounds(mark);
   const length = horizontal ? width : height;
@@ -87,6 +93,7 @@ export function xyBar(root, mark, color, t, horizontal) {
   mark.replaceWith(bar);
 }
 
+/** 按事件建模图的泳道角色添加图标与背景色，沿 data-parent 匹配卡片归属。 */
 export function eventModel(root, t) {
   const lanes = new Map();
   for (const lane of root.querySelectorAll('g[data-id^="lane:"]')) {
@@ -128,6 +135,7 @@ export function eventModel(root, t) {
   }
 }
 
+/** 为甘特图的任务条和标签着色。已识别的提交前缀优先于任务状态。 */
 export function gantt(root, t) {
   paint(root, '.gantt-grid-line', { stroke: t.border, 'stroke-dasharray': '2 5' });
   paint(root, '.gantt-axis-label', { fill: t.secondary });

@@ -1,6 +1,9 @@
 import useProblemsStore, { problemDocumentKey } from '@store/useProblemsStore';
 
-/** Retain detected problems when a tab/model is disposed, until the next validation replaces them. */
+/**
+ * 将 Monaco 的非 LSP 标记同步到问题列表，按模型版本记录并在正文变化时清除过期诊断。
+ * @returns {{dispose: Function}} 解除标记和文本监听。仅卸载编辑器时保留已有诊断，等待下次校验替换。
+ */
 export function watchMonacoProblems(monaco, editor) {
   const publish = (resource) => {
     const model = monaco.editor.getModel(resource);

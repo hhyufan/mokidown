@@ -4,6 +4,7 @@ import { treemap } from './mermaidTreemap';
 import { eventModel, gantt, pie, versionInfo, xyBar } from './mermaidChartDetails';
 import { paintPresetDetails } from './mermaidPresetDetails';
 
+/** 支持 SVG 二次着色的图表声明。首个捕获组用于选择绘制函数，兼容带 -beta 后缀的名称。 */
 export const CUSTOM_DIAGRAM = /^(railroad(?:-ebnf|-abnf|-peg)?|swimlane|treeView|usecase|wardley|treemap|xychart|block|architecture|erDiagram|flowchart-elk|venn|info|classDiagram|stateDiagram|sequenceDiagram|zenuml|journey|gantt|timeline|packet|kanban|quadrantChart|requirementDiagram|eventmodeling|ishikawa|sankey|pie|radar|mindmap|cynefin)(?:-beta)?\b/i;
 
 function railroad(root, t) {
@@ -95,7 +96,7 @@ function wardley(root, t) {
     if (bands.length) {
       axis.before(...bands);
       sharedFrame(root, bands, bands.map(rectBounds), t);
-      // The outer stroke also serves as the two axes.
+      // 外边框同时充当横纵坐标轴。
       axis.remove();
       vertical.remove();
     }
@@ -175,8 +176,7 @@ function xyChart(root, t) {
   }
   const axis = root.querySelector('.xychart-x-axis-line');
   const horizontal = axis && axis.getAttribute('x1') === axis.getAttribute('x2');
-  // Map by the original series paint so legend swatches always follow the
-  // corresponding bar or line, including charts with multiple series.
+  // 以渲染器原有的填色或描边色标识系列，确保多系列图中的图例和柱、线同步换色。
   const palette = new Map();
   for (const mark of root.querySelectorAll('.xychart-bar, .xychart-line, .xychart-legend-swatch, .xychart-legend-dot')) {
     const attribute = mark.localName === 'line' || mark.classList.contains('xychart-line') ? 'stroke' : 'fill';
@@ -191,7 +191,7 @@ function xyChart(root, t) {
       attrs(mark, { fill: tint(t.bg, color, .58) });
     }
     if (!mark.classList.contains('xychart-line')) continue;
-    // Only mark real data vertices. Curved lines may contain control points.
+    // 只标真实数据顶点。曲线还包含用于控制弧度的坐标。
     const path = mark.getAttribute('d') || '';
     if (!/^[ML\s\d.,-]+$/.test(path)) continue;
     const points = [...path.matchAll(/[ML]([\d.-]+),([\d.-]+)/g)];
@@ -224,7 +224,7 @@ function seriesColors(root, t, kind) {
     if (!old?.startsWith('#')) continue;
     if (!palette.has(old)) palette.set(old, t.color(palette.size));
   }
-  // Keep the engine's extended palette and matching legends intact.
+  // 保留渲染器扩展的配色及对应图例。
   if (palette.size > 5) return;
   for (const mark of marks) {
     const color = palette.get(mark.getAttribute('fill'));
@@ -318,6 +318,15 @@ const painters = {
   architecture: cards, block: cards, erdiagram: cards, treemap, xychart: xyChart,
 };
 
+/**
+ * 根据声明选择图表专用的 SVG 修饰逻辑，原地调整配色与细节。检测到作者的样式指令时跳过。
+ * @param {SVGSVGElement} root 当前图表。
+ * @param {string} header 从图表声明开始的源码，需包含后续可能出现的样式指令。
+ * @param {object} colors 编辑器主题色。
+ * @param {string} style 图表风格标识。
+ * @param {boolean} dark 是否使用深色主题。
+ * @param {string} id 当前图表的标识，供裁切路径等引用使用。
+ */
 export function paintDiagram(root, header, colors, style, dark, id) {
   const kind = header.match(CUSTOM_DIAGRAM)?.[1]?.toLowerCase().split('-')[0];
   if (!kind || /^\s*(?:style|classDef|linkStyle)\s/im.test(header)) return;

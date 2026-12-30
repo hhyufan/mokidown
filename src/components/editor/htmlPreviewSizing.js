@@ -1,4 +1,4 @@
-// Runs inside the preview document, including cross-origin loopback frames.
+// 在预览文档内测量宽度，使用本地回环地址的跨源 iframe 也能向父窗口报告尺寸。
 export const htmlPreviewSizingScript = `(() => {
   let frame = 0;
   let previous = 0;

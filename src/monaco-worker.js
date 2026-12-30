@@ -1,8 +1,5 @@
-/**
- * Monaco Worker ???????
- *
- * ?????????? Worker ????????????????????????????
- */
+/** @file 注册 Monaco 的 Worker 工厂，按语言标签选择对应的后台服务。 */
+
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
 import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker';
 import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker';
@@ -13,7 +10,10 @@ import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
 
 self.MonacoEnvironment = {
   /**
-   * ?????????? Worker ???
+   * 按标签创建独立 Worker。CSS、HTML 和 TypeScript 各自的相关语言共用对应实现。
+   * @param {string} _ Monaco 传入的 Worker 标识，此处仅使用标签分派。
+   * @param {string} label 请求服务的语言或功能标签。
+   * @returns {Worker} 对应的语言服务实例，未匹配的标签使用通用编辑器 Worker。
    */
   getWorker(_, label) {
     if (label === 'json') {

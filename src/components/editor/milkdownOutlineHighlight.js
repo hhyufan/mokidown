@@ -23,6 +23,7 @@ export const milkdownOutlineHighlight = $prose(() => new Plugin({
   props: { decorations: (state) => key.getState(state) },
 }));
 
+/** 用不计入撤销历史的装饰突出大纲跳转目标，返回清除高亮的函数。 */
 export function highlightOutlinePosition(view, position) {
   const set = (target) => {
     if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(key, target).setMeta('addToHistory', false));

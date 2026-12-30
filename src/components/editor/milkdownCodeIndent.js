@@ -37,8 +37,7 @@ function indentedLines(view) {
         attributes: { style: `--moki-code-indent: ${columns}ch; --moki-indent-width: ${tabSize}ch` },
       }).range(line.from));
       if (!prefix?.includes('\t')) continue;
-      // Padding shifts native tab stops. Give leading tabs their original
-      // widths so the first line and its continuations use the same columns.
+      // 内边距会改变制表位。固定行首制表符的原始宽度，让折行后的文字与首行对齐。
       let column = 0;
       for (let index = 0; index < prefix.length; index++) {
         if (prefix[index] === '\t') {
@@ -68,7 +67,7 @@ export const milkdownCodeIndent = [
         if (view.state.tabSize !== size)
           view.dispatch({ effects: tabSize.reconfigure(EditorState.tabSize.of(size)) });
       };
-      // The extension is shared by code blocks opened before and after a setting change.
+      // 设置变更前后打开的代码块共用同一个扩展。
       queueMicrotask(() => { if (this.unsubscribe) syncTabSize(); });
       this.unsubscribe = useConfigStore.subscribe((state, previous) => {
         if (state.tabSize !== previous.tabSize) syncTabSize();

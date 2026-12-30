@@ -5,8 +5,10 @@ import { getCodeBlockLanguage } from '@/services/scriptRunner';
 import { codeBlockKey } from '@utils/markdownCodeBlocks';
 import HtmlCodePreview from './HtmlCodePreview';
 
-// Attach controls to opaque code-block node views. Source always comes from the
-// ProseMirror document, never highlighted DOM or previously rendered output.
+/**
+ * 为代码块节点挂载执行控件或 HTML 预览，源码始终取自 ProseMirror 文档，避免混入高亮或输出文本。
+ * 返回函数会停止观察并卸载各代码块的 React 根节点。
+ */
 export function attachCodeBlockExecutions({ root, getView, documentId, filePath, fileName }) {
   const mounts = new Map();
   let frame = 0;
@@ -35,7 +37,7 @@ export function attachCodeBlockExecutions({ root, getView, documentId, filePath,
         mount = { element, react: createRoot(element), source: null };
         mounts.set(host, mount);
       }
-      // Milkdown virtualizes off-screen CodeMirror views and replaces children.
+      // Milkdown 虚拟化屏幕外的代码编辑器时会替换子节点，需重新附上控件。
       if (!host.contains(mount.element)) host.appendChild(mount.element);
       const source = node.textContent;
       const blockKey = codeBlockKey(documentId, blockIndex);
@@ -61,7 +63,7 @@ export function attachCodeBlockExecutions({ root, getView, documentId, filePath,
   return () => {
     disposed = true; observer.disconnect(); cancelAnimationFrame(frame);
     for (const mount of mounts.values()) {
-      // Cleanup can be called during a React parent commit.
+      // 父组件可能正在提交更新，等本轮提交结束再卸载嵌套的 React 根节点。
       queueMicrotask(() => { mount.react.unmount(); mount.element.remove(); });
     }
     mounts.clear();

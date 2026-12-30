@@ -1,6 +1,11 @@
 import { getPluginLanguageFeatures } from '@store/usePluginContributions';
 import { clipboardImageSources } from '@utils/clipboardImages';
 
+/**
+ * 按下标配对剪贴板的图片文件和来源，必要时向原生端补取路径。
+ * Markdown 和声明支持图片语法的插件语言插入图片标记，其他语言直接插入地址。
+ * 异步解析期间若模型、版本或选区发生变化则放弃写入，多张图片可一次撤销。
+ */
 export async function pasteMonacoImages(editor, files, sources = [], nativePaths = false) {
   const model = editor.getModel();
   const selection = editor.getSelection();
@@ -31,6 +36,7 @@ export async function pasteMonacoImages(editor, files, sources = [], nativePaths
 }
 import { hasNativeMenuClipboard, readMenuClipboard, readNativeClipboardPaths } from '@utils/menuClipboard';
 
+/** 可直接交给 Monaco 执行的菜单命令。粘贴需先区分图片和文字，单独处理。 */
 export const monacoEditingCommands = {
   cut: 'editor.action.clipboardCutAction',
   copy: 'editor.action.clipboardCopyAction',
@@ -39,6 +45,10 @@ export const monacoEditingCommands = {
   redo: 'redo',
 };
 
+/**
+ * 从菜单发起粘贴，优先处理图片，只有原选区仍有效时才写入。
+ * 缺少原生和浏览器剪贴板读取接口时，交回 Monaco 内置粘贴命令。
+ */
 export async function pasteMonacoClipboard(editor) {
   if (!hasNativeMenuClipboard() && !navigator.clipboard?.read) {
     editor.trigger('clipboard', 'editor.action.clipboardPasteAction', null);

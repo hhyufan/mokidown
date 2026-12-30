@@ -3,6 +3,7 @@ import { NodeSelection } from '@milkdown/kit/prose/state';
 import i18n from '@/i18n';
 import { matchesHotkey } from '@hooks/useHotkeys';
 
+/** 为 HTML 块预览移除脚本、嵌入元素、内联事件和 javascript: 属性值，保留文档中的原始源码。 */
 export function sanitizeMilkdownHtml(value) {
   const template = document.createElement('template');
   template.innerHTML = value;

@@ -61,6 +61,7 @@ async function mathStyles() {
   );
 }
 
+/** 按实际内容生成独立导出样式。只为代码或公式引入相应字体，并将可读取的字体资源内嵌到样式中。 */
 export async function snapshotMarkdownStyles(content) {
   const fonts = content.querySelector('code, pre, kbd')
     ? [...proseFonts, ...codeFonts]

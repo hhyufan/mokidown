@@ -1,8 +1,10 @@
+/** 取消尚未结束的折叠按钮动画计时，释放对旧按钮的引用。 */
 export function clearFoldAnimations(pending) {
   for (const timer of pending.values()) clearTimeout(timer);
   pending.clear();
 }
 
+/** 同步按钮的展开状态和无障碍标签。仅状态切换时旋转，关闭折叠功能后仍保留已折叠块的展开入口。 */
 export function updateFoldControl(button, collapsed, enabled, label, pending) {
   const before = button.getAttribute('aria-expanded');
   const changed = before != null && before !== String(!collapsed);

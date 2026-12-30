@@ -41,7 +41,7 @@ function codeBlockLanguageForCm(view, cmElement) {
       if (label) return label;
     }
   } catch {
-    /* Fall back to plaintext when CodeMirror is detached. */
+    // CodeMirror 已卸载时按纯文本处理。
   }
   return 'plaintext';
 }
@@ -126,6 +126,7 @@ function snapshotFromEditorState({ state, codeState, language, serialize, tab, r
   };
 }
 
+/** 为截图提取代码块、已渲染 HTML 或正文的内容快照。优先读取显式指定或当前聚焦的代码编辑器。 */
 export function extractMilkdownSnapshot(editor, cmElement, fileName, documentPath) {
   const { view, serialize } = editor.action((ctx) => ({
     view: ctx.get(editorViewCtx),
@@ -151,6 +152,7 @@ export function extractMilkdownSnapshot(editor, cmElement, fileName, documentPat
   });
 }
 
+/** 异步读取剪贴板后先恢复原选区。若选区仍有效，向对应的代码或富文本编辑器派发粘贴事件。 */
 export async function pasteMilkdownClipboard(view, cm, restore) {
   const clipboard = await readMenuClipboard();
   const { text, files, html } = clipboard;
@@ -169,6 +171,7 @@ export async function pasteMilkdownClipboard(view, cm, restore) {
   else view.pasteText(text, event);
 }
 
+/** 根据右键落点和选区生成菜单项，保留打开菜单时的内容与位置，避免异步命令误改后续文档。 */
 export function milkdownContextItems({
   editor, target, selectionRoot, domRange, x, y, t, canReplayHistory, replayHistory, documentPath,
 }) {
@@ -198,7 +201,7 @@ export function milkdownContextItems({
     if (position) view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(position.pos))));
   }
   const selection = cm ? cm.state.selection : view.state.selection;
-  // Screenshot commands can run from these snapshots without refocusing a live view.
+  // 截图命令直接读取打开菜单时的快照，无须重新聚焦编辑器。
   const renderedPayload = rangePayload || htmlPayload || (!cm && captureRenderedSelection(view.dom, tab));
   const snapshotState = {
     state: view.state,
@@ -219,7 +222,7 @@ export function milkdownContextItems({
     if (!current()) return false;
     if (cm) { cm.dispatch({ selection }); cm.focus(); }
     else {
-      // Re-selecting the same formula would open its source and add an undo step.
+      // 重复选择同一公式会展开源码并额外产生一步撤销记录。
       if (!view.state.selection.eq(selection)) view.dispatch(view.state.tr.setSelection(selection));
       view.focus();
     }

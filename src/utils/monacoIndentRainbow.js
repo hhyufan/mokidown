@@ -1,16 +1,9 @@
 /**
- * Monaco 彩虹缩进（indent-rainbow）。
- *
- * 缩进参考线只是竖线；这里要的是「每一层缩进占用的空白，按层级涂不同颜色的背景」。
- * Monaco 没有内置缩进背景，所以用 inline decoration 给每行前导空白按层分段着色。
- *
- * - 只处理可见范围，滚动/内容/主题变化时重绘（rAF 节流）；
- * - 颜色带透明度，深浅主题各一套；
- * - 编辑器没有 decorations API（测试环境）时返回空清理函数。
+ * 用整行装饰给可见行的前导空白分层着色。制表符按 tabSize 补至下一制表位，
+ * 行类名记录实际占用的列数，CSS 渐变按 indentSize 重复，两种宽度可以不同。
+ * 每个可见区多看一行，为末尾空行补齐缩进。滚动、编辑和主题变化按帧合并重绘。
+ * 返回清理函数，卸载时取消待绘任务、移除监听和已有装饰。
  */
-
-/* 行装饰类按缩进层数取背景渐变；--moki-indent-width 由 JS 按 tabSize 写入。 */
-
 export function installIndentRainbow(editor, monaco) {
   if (!editor?.onDidChangeModelContent || !editor?.getModel || !monaco?.Range) {
     return () => {};

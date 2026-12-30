@@ -20,9 +20,14 @@ const commitTypes = {
   wip: ['M4 2.5v7M8 2.5v7', '#766219', '#e1ca70'],
 };
 const aliases = { bugfix: 'fix', hotfix: 'fix', doc: 'docs', tests: 'test', deps: 'build' };
+/** 补全与渲染共同识别的提交类型，包含可直接输入的别名。 */
 export const commitPrefixes = [...Object.keys(commitTypes), ...Object.keys(aliases)];
 const conventionalCommit = /^([a-z][a-z0-9-]*)(?:(\()([^()\r\n]+)(\)))?(!)?(:)([ \t]*)(\S[\s\S]*)$/i;
 
+/**
+ * 忽略大小写并展开别名，按明暗主题选择图标描边色。
+ * @returns {{alias: string, path: string, viewSize: number, ink: string}|null} 未识别的类型返回 null。
+ */
 export function commitDecoration(type, dark) {
   if (!type) return null;
   const name = type.toLowerCase();
@@ -32,6 +37,14 @@ export function commitDecoration(type, dark) {
   return { alias, path, viewSize, ink: dark ? darkInk : lightInk };
 }
 
+/**
+ * 在目标 SVG 所属的文档中创建装饰图标，调用方负责插入。
+ * @param {Document} doc 目标文档。
+ * @param {object} decoration 由 commitDecoration 解析出的图标描述。
+ * @param {number} x 左上角横坐标。
+ * @param {number} y 左上角纵坐标。
+ * @param {number} size 边长，坐标和边长均使用 SVG 用户单位。
+ */
 export function commitIcon(doc, decoration, x, y, size) {
   const { alias, path, viewSize, ink } = decoration;
   const group = doc.createElementNS(SVG_NS, 'g');
@@ -49,6 +62,7 @@ export function commitIcon(doc, decoration, x, y, size) {
   return group;
 }
 
+/** 按整个标签中的字符区间拆分各文本节点，保留渲染器预先设置的换行和基线。 */
 function colorText(label, runs) {
   const doc = label.ownerDocument;
   const walker = doc.createTreeWalker(label, 4); // NodeFilter.SHOW_TEXT
@@ -79,6 +93,7 @@ const labelPadX = 7;
 const labelPadY = 4;
 const iconSize = 12;
 
+/** 优先用画布按图表字体测宽。没有画布时按码点估算，避免将代理对计算两次。 */
 function textMeasurement(root) {
   const context = globalThis.document?.createElement('canvas').getContext('2d');
   const font = root.style.getPropertyValue('--font').trim() || 'sans-serif';
@@ -91,6 +106,7 @@ function textMeasurement(root) {
   ) * labelFontSize, 0);
 }
 
+/** 把徽标四角分别绕 SVG 指定的旋转中心变换后，再扩展全图边界。 */
 function includeBadge(bounds, x, y, w, h, transform) {
   const rotation = transform?.match(/^rotate\((-?[\d.]+)[ ,]+(-?[\d.]+)[ ,]+(-?[\d.]+)\)$/);
   const [, degrees = 0, pivotX = 0, pivotY = 0] = rotation?.map(Number) ?? [];
@@ -107,6 +123,12 @@ function includeBadge(bounds, x, y, w, h, transform) {
   }
 }
 
+/**
+ * 重新测量 Git 图提交标签和背景框，已知类型另加图标并分段着色。
+ * 按原有分行和旋转方式扩展 viewBox，避免较长的提交说明在导出时被裁切。
+ * @param {SVGSVGElement} root 渲染器生成的 Git 图，原地修改。
+ * @param {boolean} dark 是否使用深色背景上的配色。
+ */
 export function decorateGitCommitLabels(root, dark) {
   const doc = root.ownerDocument;
   const scopeColor = dark ? '#c3aff9' : '#6544a1';
@@ -140,8 +162,7 @@ export function decorateGitCommitLabels(root, dark) {
     let transform = label.getAttribute('transform');
     let x = transform || label.getAttribute('text-anchor') === 'middle'
       ? oldX + (oldWidth - width) / 2 : oldX;
-    // Keep short IDs level. For long messages pivot below the commit, not
-    // around the label center (which would swing its left end over the lane).
+    // 短编号保持水平。长标签绕提交点下方旋转，绕标签中心旋转会使左端侵入分支线。
     const rotation = transform?.match(/^rotate\(45[ ,]+([\d.]+)[ ,]+([\d.]+)\)$/);
     if (rotation) {
       const cx = Number(rotation[1]);

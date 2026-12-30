@@ -4,6 +4,10 @@ import { historySourceDiffOptions } from '../../utils/historyChanges';
 const MAX_CACHED_COMPARISONS = 2;
 const MAX_CACHED_SOURCE_LENGTH = 500_000;
 
+/**
+ * 为同一原稿串行比较修改稿。计算期间只保留最新请求，结果返回前可继续显示上次布局。
+ * 生产环境优先使用 Worker，初始化失败、运行出错或超时时回退到主线程。
+ */
 export function useMarkdownHistoryComparison(
   original,
   modified,
@@ -147,7 +151,7 @@ export function useMarkdownHistoryComparison(
       }
       try {
         active = requested;
-        // Allow the shared Monaco diff budget plus time for worker startup and parsing.
+        // 在源码对比共用的计算时限之外，给 Worker 启动和 Markdown 解析预留时间。
         watchdog = setTimeout(fallback, historySourceDiffOptions.maxComputationTime + 2500);
         worker.postMessage(active);
       } catch (error) {

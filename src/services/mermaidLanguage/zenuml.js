@@ -3,7 +3,7 @@ import {
   parseZenuml, ZenumlTokenKind as T, zenumlTokens, ZENUML_PARTICIPANT_KINDS,
 } from '@mermaid-js/diagram-zenuml';
 
-// ZenUML has a parser in Mermaid 13 but no language service facet.
+// Mermaid 13 提供 ZenUML 解析器，但没有对应的语言服务适配器，需在此映射词法类别。
 const categories = new Map();
 for (const [category, kinds] of Object.entries({
   comment: [Kind.Comment, Kind.Directive, T.ZenComment, T.Wrapper],
@@ -18,6 +18,11 @@ for (const [category, kinds] of Object.entries({
   for (const kind of kinds) categories.set(kind, category);
 }
 
+/**
+ * 把 ZenUML 词法标记转换为编辑器区间。跳过换行和错误标记，并按上下文区分方法调用与构造表达式。
+ * @param {string} source ZenUML 原文。
+ * @returns {Array<{from:number,to:number,kind:string}>} 以原始 UTF-16 偏移表示的高亮区间。
+ */
 export function highlightZenUml(source) {
   const tokens = zenumlTokens(source);
   const result = [];
@@ -48,6 +53,12 @@ const templates = {
   ref: 'ref("${1:Title}", ${2:Service})',
 };
 
+/**
+ * 在解析器报告的当前位置生成语句、参与者、方法和表达式候选。
+ * @param {string} source 包含图表声明的 ZenUML 原文。
+ * @param {number} [offset=source.length] 光标在源码中的 UTF-16 偏移。
+ * @returns {Array} 可直接插入或替换当前词的建议，字符串和注释中返回空数组。
+ */
 export function completeZenUml(source, offset = source.length) {
   const { probe, symbols, tokens, statements: spans } = parseZenuml(source, { keepTokens: true, probe: offset });
   if (probe.mode !== 'INITIAL' && probe.mode !== 'paren') return [];
@@ -81,7 +92,7 @@ export function completeZenUml(source, offset = source.length) {
     add('->', 'operator');
     add('-->', 'operator');
   } else if (kind[previous] === T.Dot && previous > 0) {
-    // Restrict member suggestions to calls on the same receiver.
+    // 只列出同一接收者已经调用过的方法，光标后已有参数列表时不再插入括号。
     const receiver = raw(previous - 1);
     const hasArgs = /^\s*\(/.test(source.slice(to));
     for (let i = 2; i < length; i++) {

@@ -12,6 +12,7 @@ function listLabel(element) {
   return element.querySelector(':scope > p:first-of-type, :scope > .md-preview__task-label');
 }
 
+/** 定位大纲跳转后要高亮的元素。列表项优先突出自身标签，避免连同子列表一起高亮。 */
 export function outlineHighlightTarget(element) {
   return element?.matches('li') ? listLabel(element) ?? element : element;
 }
@@ -19,6 +20,7 @@ export function outlineHighlightTarget(element) {
 const normalize = (value) => (value || '').replace(/\s+/g, ' ').trim();
 const omittedContainers = '.milkdown-code-block, .knowledge-tree, pre';
 
+/** 按源码行定位标题或列表项，缺少行号映射时再匹配文字。忽略代码块和知识树内部的同名内容。 */
 export function findOutlineDomTarget(root, { line, level, text, type }) {
   if (!root) return null;
   const selector = type === 'heading'

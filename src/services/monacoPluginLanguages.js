@@ -16,12 +16,14 @@ function deserializeRegexValue(value) {
   return value;
 }
 
+/** 去掉首尾空白和前导井号，返回 3 至 8 位的十六进制色值。格式不符时返回 undefined。 */
 export function normalizeHexColor(value) {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim().replace(/^#/, '');
   return /^[0-9a-fA-F]{3,8}$/.test(trimmed) ? trimmed : undefined;
 }
 
+/** 读取当前插件贡献的词法主题规则，优先采用对应明暗模式的前景色。没有有效颜色或字形的规则会被跳过。 */
 export function pluginTokenRules(dark) {
   const languages = usePluginContributions.getState().languages || [];
   const rules = [];
@@ -56,6 +58,11 @@ function compileLanguageConfiguration(config) {
   return deserializeRegexValue(config);
 }
 
+/**
+ * 把已启用插件的语言贡献同步到 Monaco。签名变化或插件卸载时释放分词器和语言配置，保留已注册的语言标识。
+ * @param {object} monaco 目标编辑器命名空间。
+ * @param {Function} [refreshThemes] 同步结束后重新应用插件的词法主题规则。
+ */
 export function syncPluginLanguagesToMonaco(monaco, refreshThemes) {
   if (!monaco?.languages) return;
   const languages = usePluginContributions.getState().languages || [];

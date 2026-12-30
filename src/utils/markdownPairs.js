@@ -12,11 +12,13 @@ export const markdownPairOptions = [
 ].map(([open, close, name]) => ({ value: open, label: `${open} ${close}`, name }));
 const defaultPairs = markdownPairOptions.map(({ value }) => value);
 
+/** 按默认顺序保留受支持的配对符号并去重。false 表示关闭全部配对。 */
 export function normalizeMarkdownPairs(value) {
   if (value === false) return [];
   return defaultPairs.filter((symbol) => !Array.isArray(value) || value.includes(symbol));
 }
 
+/** 兼容旧版布尔开关和新版符号列表，分开返回总开关与用户勾选项，关闭时保留原选择。 */
 export function normalizeMarkdownPairSettings(config = {}, defaults = {}) {
   const { markdownSmartPairs: pairs, markdownSmartPairsEnabled: enabled } = config;
   return {
@@ -26,10 +28,12 @@ export function normalizeMarkdownPairSettings(config = {}, defaults = {}) {
   };
 }
 
+/** 返回应传给配对处理器的当前设置。总开关关闭时直接返回 false。 */
 export function activeMarkdownPairs(config) {
   return config.markdownSmartPairsEnabled === false ? false : config.markdownSmartPairs;
 }
 
+/** 按左侧符号查找开关，输入闭合符时沿用对应开符号的设置。 */
 export function markdownPairEnabled(value, symbol) {
   return value !== false && (!Array.isArray(value) || value.includes(openByClose.get(symbol) || symbol));
 }
@@ -40,11 +44,13 @@ function isEscaped(text, offset) {
   return (offset - previous) % 2 === 1;
 }
 
+/** 判断光标是否位于两个独立、未转义的反引号之间，排除连续多反引号。 */
 export function isEmptyBacktickPair(text, offset) {
   return text[offset - 1] === '`' && text[offset] === '`' && text[offset - 2] !== '`'
     && text[offset + 1] !== '`' && !isEscaped(text, offset - 1);
 }
 
+/** 区分反引号自动成对、越过闭合符和行首围栏。返回 null 时交给编辑器默认输入。 */
 export function markdownBacktickEdit(text, offset) {
   if (isEmptyBacktickPair(text, offset)) {
     return /^( {0,3})``$/.test(text) ? { kind: 'fence' } : { kind: 'skip' };
@@ -54,6 +60,7 @@ export function markdownBacktickEdit(text, offset) {
   return null;
 }
 
+/** 返回光标两侧空星号对单侧的宽度，斜体为 1、粗体为 2，其余返回 0。 */
 export function emptyAsteriskPair(text, offset) {
   const width = text[offset - 2] === '*' ? 2 : 1;
   const start = offset - width, end = offset + width;
@@ -61,6 +68,7 @@ export function emptyAsteriskPair(text, offset) {
     && text.slice(start, end) === '*'.repeat(width * 2) && !isEscaped(text, start) ? width : 0;
 }
 
+/** 识别星号、反引号、下划线和双波浪线空对。返回单侧宽度，不支持的组合返回 0。 */
 export function emptyMarkdownMarkPair(text, offset) {
   const symbol = text[offset];
   if (symbol === '*') return emptyAsteriskPair(text, offset);
@@ -71,11 +79,12 @@ export function emptyMarkdownMarkPair(text, offset) {
   if (start < 0 || (symbol === '~' && width !== 2) || isEscaped(text, start)
     || text[start - 1] === symbol || text[end] === symbol
     || text.slice(start, end) !== symbol.repeat(width * 2)) return 0;
-  // Underscores inside identifiers are literal in Markdown.
+  // 标识符内的下划线按普通字符处理。
   if (symbol === '_' && /[\p{L}\p{N}]/u.test((text[start - 1] || '') + (text[end] || ''))) return 0;
   return width;
 }
 
+/** 计算星号补齐或跳过操作。text 是待插入文本，advance 是从原光标起算的移动量。 */
 export function markdownAsteriskEdit(text, offset) {
   // 空对优先：*|* 再输入 * 扩成 **|**（粗体空对），**|** 再输入 * 保持空对。
   const pairWidth = emptyAsteriskPair(text, offset);
@@ -92,6 +101,7 @@ export function markdownAsteriskEdit(text, offset) {
   return null;
 }
 
+/** 在当前行内寻找宽度相同的成对反引号，判断光标是否位于行内代码中。 */
 export function inMarkdownCodeSpan(text, offset) {
   const runs = [...text.matchAll(/`+/g)];
   for (let index = 0; index < runs.length; index++) {
@@ -106,6 +116,7 @@ export function inMarkdownCodeSpan(text, offset) {
   return false;
 }
 
+/** 越过已有右括号，或在空白、行末与合法闭合符前补齐一对括号。转义后的开括号不配对。 */
 export function matchingMarkdownBracket(text, offset, input) {
   if (closers.has(input) && text[offset] === input) return { text: '', advance: 1 };
   const close = markdownBrackets.get(input);
@@ -139,8 +150,8 @@ function mathPairClosing(text, start, width) {
   return -1;
 }
 
-// Return the two ranges to delete, using offsets in a single Markdown line.
-// Code spans are consumed as units so punctuation inside them stays literal.
+// 在单行源码中返回需要同时删除的两个区间，偏移从零开始。
+// 行内代码按整体跳过，避免误删其中的标点。
 export function markdownPairDeletion(text, offset, key, includeMarkup = true) {
   const target = key === 'Backspace' ? offset - 1 : offset;
   const character = text[target];

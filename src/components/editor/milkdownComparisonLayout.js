@@ -152,6 +152,10 @@ function syncCodeChanges(cm, span, layout) {
   cm.dispatch({ effects });
 }
 
+/**
+ * 注册按源码行测量富文本位置的回调，并返回注销函数。
+ * 缓存行到文档节点的映射，实际坐标按需读取，以便跟随换行和代码块加载。
+ */
 export function bindComparisonLineReader(view, getLayout) {
   let lastLayout;
   let lastDoc;
@@ -195,7 +199,7 @@ export function bindComparisonLineReader(view, getLayout) {
               const dom = view.nodeDOM(entry.pos);
               if (span.kind === 'code_block') {
                 const cm = readCodeEditor(view, entry.pos);
-                // The fence shares the first rendered code line.
+                // 起始围栏与第一行可见代码共用位置。
                 if (cm && cm.state.doc.lines) {
                   const { from } = cm.state.doc.line(
                     Math.min(cm.state.doc.lines, Math.max(1, line - span.codeStart + 1)),
@@ -232,6 +236,7 @@ export function bindComparisonLineReader(view, getLayout) {
   return () => comparisonLineReaders.delete(view.dom);
 }
 
+/** 将对比装饰映射到编辑后的文档，移除已更换节点的折叠装饰，避免隐藏新内容。 */
 export function mapComparisonDecorations(decorations, tr) {
   const mapped = decorations.map(tr.mapping, tr.doc);
   const changedFolds = mapped
@@ -240,6 +245,7 @@ export function mapComparisonDecorations(decorations, tr) {
   return changedFolds.length ? mapped.remove(changedFolds) : mapped;
 }
 
+/** 按对比布局建立行锚点、对齐占位和差异标记。只有文档块与布局匹配时才折叠或着色。 */
 export function comparisonDecorations(doc, layout) {
   if (!layout) return DecorationSet.empty;
   const decorations = [];
@@ -276,8 +282,7 @@ export function comparisonDecorations(doc, layout) {
   });
   const keys = [...layout.keys, 'end'];
   let position = doc.content.size;
-  // Empty cells and folds share the next document boundary. Widget order keeps
-  // them in comparison order without wrapping or repositioning editable nodes.
+  // 缺失行与折叠行共用下一个文档边界。按对比顺序排列装饰，无须包裹或移动可编辑节点。
   for (let index = keys.length - 1; index >= 0; index--) {
     const key = keys[index];
     position = Math.min(position, positions.get(key) ?? position);
@@ -310,7 +315,6 @@ export function comparisonDecorations(doc, layout) {
       ignoreSelection: true,
     }));
   }
-  // Positional matches alone can hide following blocks when the parser and the
-  // live editor disagree about a list boundary.
+  // 解析结果与编辑器认定的列表边界可能不同，单凭位置匹配会误隐藏后面的块。
   return DecorationSet.create(doc, matches ? decorations.concat(folds, changes) : decorations);
 }

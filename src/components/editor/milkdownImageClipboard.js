@@ -3,6 +3,7 @@ import useNotificationStore from '@store/useNotificationStore';
 import { loadMarkdownImageSrc } from '@utils/markdownAssets';
 import { invoke } from '@tauri-apps/api/core';
 
+/** 仅当选区恰好覆盖单张图片时返回其地址，其他选区返回空字符串。 */
 export function selectedImageSource({ doc, selection }) {
   if (selection.empty) return '';
   const node = selection.node ?? doc.nodeAt(selection.from);
@@ -15,8 +16,7 @@ async function imageUrl(src, documentPath) {
   const remote = /^(?:https?:\/\/|\/\/)/i.test(src);
   if (remote) src = new URL(src, window.location.href).href;
   const { src: url, objectUrl } = await loadMarkdownImageSrc(src, documentPath);
-  // Local files and embedded images are already displayable URLs. Fetching
-  // them again requires connect-src permission even when img-src allows them.
+  // 本地和内嵌图片已有可显示的地址。再次请求会额外要求 connect-src 权限，img-src 许可并不足够。
   if (!remote) return { url, objectUrl };
   try {
     const response = await fetch(url);
@@ -25,7 +25,7 @@ async function imageUrl(src, documentPath) {
     return { url: image, objectUrl: image };
   } catch (error) {
     if (!remote || !window.__TAURI_INTERNALS__) throw error;
-    // Image hosts can permit display in <img> while denying WebView fetches.
+    // 部分图床允许用 <img> 展示，但拒绝 WebView 直接请求。
     const result = await invoke('download_clipboard_image', { url: src });
     const bytes = Uint8Array.from(atob(result.content_base64), (char) => char.charCodeAt(0));
     const image = URL.createObjectURL(new Blob([bytes], { type: result.mime_type }));
@@ -34,8 +34,7 @@ async function imageUrl(src, documentPath) {
 }
 
 async function pngBlob(src, documentPath) {
-  // Decode before writing so the clipboard receives an actual raster image
-  // even when a host omits the MIME type or serves JPEG, WebP, or SVG.
+  // 统一解码为位图再编码 PNG，兼容缺少 MIME 类型的响应和 JPEG、WebP、SVG 等格式。
   const { url, objectUrl } = await imageUrl(src, documentPath);
   try {
     const image = new Image();
@@ -92,6 +91,7 @@ function clipboardBitmap(canvas) {
   return new Blob([header.buffer, data]);
 }
 
+/** 以 PNG 写入系统剪贴板。Windows 桌面端可回退到原生命令，并通过通知报告复制结果。 */
 export async function copyMarkdownImage(src, documentPath) {
   const { notify } = useNotificationStore.getState();
   const image = pngBlob(src, documentPath);
@@ -100,7 +100,7 @@ export async function copyMarkdownImage(src, documentPath) {
     try {
       if (!navigator.clipboard?.write || !window.ClipboardItem)
         throw new Error('Clipboard unavailable');
-      // Initiate the write before the decode completes to preserve activation.
+      // 先提交写入请求，再等待解码完成，避免用户激活状态过期。
       const png = image.then((result) => result.png);
       void png.catch(() => {});
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);

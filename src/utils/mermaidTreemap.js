@@ -2,7 +2,7 @@ import { tint } from './mermaidColors';
 import { attrs, markBounds, sharedFrame, svgMark } from './mermaidSvgTheme';
 
 function place(text, x, y, size, color, anchor, weight, moki) {
-  // Prepared fragments carry absolute baselines, even when the parent moves.
+  // 预排版的文字片段使用绝对基线，移动父元素时也要同步更新。
   text.replaceChildren(text.textContent);
   for (const attr of ['dy', 'textLength', 'lengthAdjust', 'data-font-metrics', 'stroke']) text.removeAttribute(attr);
   attrs(text, { x, y, 'dominant-baseline': 'central', 'text-anchor': anchor, fill: color,
@@ -15,7 +15,7 @@ function layoutLabels(group, box, leaf, color, t, official) {
   const [name, value] = group.querySelectorAll(':scope > text');
   if (!name || !value || group.querySelector('text a, text br')) return;
   const { x, y, width, height } = box;
-  // Preserve the renderer's fitted/wrapped text in small and crowded cells.
+  // 狭小或拥挤的单元格沿用渲染器已测量和换行的文本。
   if (name.querySelectorAll('tspan').length > 1 || height < 52) return;
   const titleChars = [...name.textContent].length, digits = [...value.textContent].length;
   if (leaf) {
@@ -37,6 +37,13 @@ function layoutLabels(group, box, leaf, color, t, official) {
   }
 }
 
+/**
+ * 兼容两种渲染器的矩形树图结构，按分组继承色相、按叶节点顺序区分色调。
+ * 从 SVG 属性读取布局，离屏导出也能计算整图裁切边界。
+ * @param {SVGSVGElement} root 待修饰的图表。
+ * @param {object} t 当前图表主题。
+ * @param {string} id 当前图表的标识，用于隔离裁切路径。
+ */
 export function treemap(root, t, id) {
   const official = root.classList.contains('mermaid-treemap');
   const marks = root.querySelectorAll(official ? 'rect.treemapSection, rect.treemapLeaf' : '[data-id^="cell:"]');
@@ -55,7 +62,7 @@ export function treemap(root, t, id) {
     const outer = !parent;
     const singleRoot = outer && roots.length === 1;
     const family = families.get(parent) ?? { color: singleRoot ? t.key : t.color(next++), count: 0 };
-    // A single root names the whole chart. Give its sections independent hues.
+    // 唯一的根节点表示整图，下一层的每个分区应有独立色相。
     if (!leaf && !singleRoot) families.set(path, family);
     const shade = leaf ? family.count++ % 3 : 0;
     const color = t.moki && shade ? tint(family.color, t.color(3 + shade - 1), .34) : family.color;
@@ -66,25 +73,23 @@ export function treemap(root, t, id) {
     const amount = leaf ? .13 + shade * .065 : .055;
     const fill = t.contrast ? t.bg : tint(t.bg, color, amount);
     if (mark.localName === 'rect') {
-      // Freehand adds an independent filled outline with the old rounded
-      // corners. Use a single straight separator for touching cells.
+      // 手绘风格附带保留旧圆角的填充轮廓。移除它，让相邻单元格只留一条直线。
       const outline = mark.nextElementSibling;
       if (t.style === 'freehand' && outline?.localName === 'path' && outline.getAttribute('stroke') === 'none') {
         outline.remove();
         mark.style.removeProperty('stroke');
       }
-      // Keep the editor's backdrop visible through the hierarchy. Do not
-      // composite a gray paper color at each level of a nested treemap.
+      // 让编辑器底色透过各层，避免嵌套时反复叠加灰色纸张背景。
       const wash = t.moki && t.dark ? tint(color, family.color === t.key ? '#527bfa' : '#109f9b', .55) : color;
       attrs(mark, { rx: 0, ry: 0, stroke: t.contrast ? t.ink : leaf ? t.bg : t.border,
         'stroke-opacity': t.contrast ? 1 : leaf ? .62 : .46, 'stroke-width': leaf ? 1.5 : 1,
         fill: t.contrast ? fill : outer && !leaf ? 'none' : wash,
         'fill-opacity': t.contrast ? 1 : leaf ? (t.dark ? .35 : .15) + shade * .065 : .045 });
     } else if (mark.getAttribute('fill') === 'none') {
-      // Nested hatch layers otherwise stack to almost solid ink.
+      // 嵌套排线反复叠加后接近实色，需降低不透明度。
       attrs(mark, { stroke: color, 'stroke-opacity': leaf ? .32 : .08 });
     } else if (mark.getAttribute('fill')?.startsWith('#')) {
-      // Watercolor uses an opaque, irregular polygon for the wash.
+      // 水彩风格用不透明的不规则多边形模拟晕染。
       attrs(mark, { fill });
     }
     layoutLabels(group, box, leaf, color, t, official);

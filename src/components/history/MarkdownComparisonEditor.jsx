@@ -3,6 +3,7 @@ import FloatingToolbar from '@components/editor/FloatingToolbar';
 import { applyMarkdownToolbarAction } from '@components/editor/applyMarkdownToolbarAction';
 import { MilkdownEditor } from '@utils/editorRendererBoot';
 
+/** 在对比的一侧挂载富文本编辑器，区分初始快照与最新内容。仅可编辑侧显示浮动工具栏并回传草稿改动。 */
 export default function MarkdownComparisonEditor({
   tabId,
   content,

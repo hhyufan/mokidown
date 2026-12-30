@@ -10,8 +10,7 @@ function range(model, start, end) {
   };
 }
 
-// Ignore the opener and closer, but keep the final editable column (even
-// when it's the only column of an empty line) and all authored line endings.
+// 排除首尾围栏及闭合围栏前的换行。保留正文的原始行尾格式和最后一个可编辑列，包括空行的唯一一列。
 function blocksOf(model, language) {
   const text = model.getValue();
   if (model.getLanguageId() === 'mermaid') return [{ text, start: 0 }];
@@ -21,6 +20,11 @@ function blocksOf(model, language) {
       : { start: block.start, text: block.text.replace(/\r?\n$/, '') });
 }
 
+/**
+ * 为独立 Mermaid 模型或 Markdown 围栏绑定分词着色与上下文补全。
+ * 异步结果按模型版本复用，区块内偏移换算成整篇源码位置。只读编辑器不注册补全。
+ * @returns {() => void} 清除装饰、定时器及该编辑器持有的语言服务监听。
+ */
 export function bindMermaidMonaco(monaco, editor, readOnly = false) {
   const marks = editor.createDecorationsCollection();
   let disposed = false;

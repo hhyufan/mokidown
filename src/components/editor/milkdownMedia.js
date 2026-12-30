@@ -4,8 +4,7 @@ import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import i18n from '@/i18n';
 
-// Keep media edits in ProseMirror transactions: serialization, undo and autosave
-// must see the same document as the rendered editor.
+/** 从文档位置查找图片或链接。连续文本即使样式不同，只要链接标记相同就合并为一个编辑范围。 */
 export function mediaAt(view, position, kind) {
   const { doc } = view.state;
   const pos = Math.max(0, Math.min(position, doc.content.size));
@@ -52,13 +51,14 @@ export function mediaAt(view, position, kind) {
   };
 }
 
+/** 从图片地址解码文件名并去掉扩展名。内嵌图片或没有可用名称时使用备用描述。 */
 export function imageDescription(address, fallback) {
   if (/^(data|blob|content):/i.test(address)) return fallback;
   let name = address.split(/[?#]/)[0].split(/[\\/]/).pop() || '';
   try {
     name = decodeURIComponent(name);
   } catch {
-    /* Keep malformed filenames readable. */
+    // 文件名含无效转义时保留原始文字。
   }
   return (
     name
@@ -68,18 +68,20 @@ export function imageDescription(address, fallback) {
   );
 }
 
+/** 按图片和链接各自允许的协议检查地址，兼容 Windows 盘符、相对路径和文档锚点。 */
 export function validMediaAddress(address, kind) {
   const value = address.trim();
   if (!value || [...value].some((character) => character.charCodeAt(0) < 32)) return false;
   if (/^[a-z]:[\\/]/i.test(value)) return true;
   const scheme = /^([a-z][a-z\d+.-]*):/i.exec(value)?.[1]?.toLowerCase();
-  if (!scheme) return true; // Relative files and document anchors.
+  if (!scheme) return true; // 相对路径或文档锚点。
   return kind === 'image'
     ? ['http', 'https', 'file', 'blob', 'asset', 'tauri', 'content'].includes(scheme) ||
         /^data:image\//i.test(value)
     : ['http', 'https', 'file', 'mailto', 'tel', 'sms'].includes(scheme);
 }
 
+/** 通过一次 ProseMirror 事务插入或更新媒体并恢复焦点，让序列化、撤销和自动保存读取同一份文档。 */
 export function applyMediaEdit(view, target, { address, text }, fallback) {
   const { schema } = view.state;
   const tr = view.state.tr;
@@ -95,7 +97,7 @@ export function applyMediaEdit(view, target, { address, text }, fallback) {
     const href = address.trim();
     const label = text.trim() || href;
     const mark = schema.marks.link.create({ ...target.mark?.attrs, href });
-    // Editing only the destination must preserve bold/emphasis within the label.
+    // 仅修改链接地址时保留标签内的粗体、斜体等样式。
     if (target.mark && label === view.state.doc.textBetween(target.from, target.to))
       tr.removeMark(target.from, target.to, schema.marks.link).addMark(
         target.from,
@@ -153,7 +155,7 @@ export const milkdownMediaImageView = $view(imageSchema.node, () => (initialNode
       }
       const sourceChanged = next.attrs.src !== node.attrs.src;
       node = next;
-      // Do not replace a resolved local object URL when only alt changes.
+      // 只修改替代文本时保留已解析的本地对象 URL。
       if (sourceChanged) updateAttrs();
       else if (!empty) {
         dom.setAttribute('alt', node.attrs.alt || '');

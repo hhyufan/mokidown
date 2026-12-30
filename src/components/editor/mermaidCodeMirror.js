@@ -7,8 +7,7 @@ import { Decoration, EditorView, keymap, tooltips, ViewPlugin } from '@codemirro
 import useLspStore from '@store/useLspStore';
 import { completionTypes, loadMermaidLanguage, tokenClass } from '@/services/mermaidLanguage/editor';
 
-// Render only the language service's inline types. Diagram text and symbol
-// names may come from an untrusted file and must stay text, including HTML.
+// 仅渲染语言服务支持的行内格式。图表文字和符号名来自外部文件，即使含 HTML 也按纯文本插入。
 function documentation(parts) {
   const content = document.createElement('div');
   for (const { kind, text } of parts) {
@@ -85,8 +84,7 @@ async function completions(context) {
   if (!items.length) return null;
   return {
     from: pos,
-    // The parser already filtered by prefix and context. Ranges may differ
-    // between options, e.g. an arrow and a node at the end of a statement.
+    // 解析器已按前缀和上下文筛选候选项。语句末尾的箭头和节点等候选项可能有不同的替换范围。
     filter: false,
     options: items.map(item => ({
       label: item.label,
@@ -108,8 +106,8 @@ async function completions(context) {
   };
 }
 
-// Milkdown loads the support extension into a language-specific compartment.
-// Let the list consume arrows before the code block's "move out" bindings.
+// Milkdown 将扩展加载到对应语言的 CodeMirror Compartment 中。
+// 方向键优先操作补全列表，再处理移出代码块的快捷键。
 export const mermaidCodeLanguage = {
   name: 'Mermaid',
   alias: ['mermaid'],
@@ -120,7 +118,7 @@ export const mermaidCodeLanguage = {
       icons: false,
       addToOptions: [{ render: completionIcon, position: 20 }],
       tooltipClass: () => 'moki-mermaid-completions',
-      // Keep contextual help in the same panel even at the window edge.
+      // 即使靠近窗口边缘，也让上下文帮助留在补全面板内。
       positionInfo: () => ({ class: 'mermaid-completion-help' }),
     }),
     Prec.highest(keymap.of([...completionKeymap, { key: 'Tab', run: acceptCompletion }])),

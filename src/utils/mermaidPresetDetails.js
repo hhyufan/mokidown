@@ -2,8 +2,7 @@ import { tint } from './mermaidColors';
 import { ganttPrefixes } from './mermaidGantt';
 import { attrs, paint, rectBounds, svgMark } from './mermaidSvgTheme';
 
-// Some styles paint a hatch instead of a closed fill. Do not fill those
-// paths: their subpaths would turn into solid triangles.
+// 部分风格用开放的排线路径模拟填充，直接填色会将子路径闭合为实心三角形。
 function pigment(mark, color, opacity = .78) {
   const hatch = mark.getAttribute('fill') === 'none';
   if (hatch) attrs(mark, { stroke: color, 'stroke-opacity': opacity });
@@ -112,6 +111,12 @@ function lanes(root, t) {
   }
 }
 
+/**
+ * 在图表通用处理之后应用预设专属的字重、字体、网格和笔触。无预设时保持原样。
+ * @param {SVGSVGElement} root 已绘制的图表。
+ * @param {object} t 含当前预设的图表主题。
+ * @param {string} kind 归一化后的图表名，用于区分统计图、泳道等局部样式。
+ */
 export function paintPresetDetails(root, t, kind) {
   const { preset } = t;
   if (!preset) return;
@@ -127,7 +132,7 @@ export function paintPresetDetails(root, t, kind) {
     paint(root, '.json-row-separator', { stroke: 'none' });
   }
   if (preset.sketch) {
-    // Keep a narrow knockout over hatching, without the thick default halo.
+    // 排线上方的文字只留一圈窄描边，避免默认的粗光晕遮住图形。
     paint(root, 'text[paint-order="stroke"]', { 'stroke-width': 1.8 });
   }
   if (t.style === 'architectural-plan' || t.style === 'patent-drawing') {

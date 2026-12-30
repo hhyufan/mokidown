@@ -1,13 +1,11 @@
-/** Monaco's startup preload and on-demand fallback share one loading task. */
 import { lazy, Suspense, forwardRef, useRef } from 'react';
 import { getLoadedMonacoEditor, preloadMonacoEditor } from '@utils/monacoRuntimeBoot';
 
 const PendingMonacoEditor = lazy(preloadMonacoEditor);
 
+/** 复用启动时的 Monaco 预载请求，加载期间为编辑器保留占位并传递忙碌状态。 */
 const LazyMonacoEditor = forwardRef(function LazyMonacoEditor(props, ref) {
-  // Keep the chosen type stable for this mount. Switching from React.lazy to
-  // its resolved component on a later parent render would recreate Monaco and
-  // drop keyboard focus, even though the document itself did not change.
+  // 挂载后保持首次选定的组件类型，避免预载完成后重建编辑器导致焦点丢失。
   const editorType = useRef(getLoadedMonacoEditor() || PendingMonacoEditor);
   const Editor = editorType.current;
   return (

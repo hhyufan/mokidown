@@ -7,6 +7,10 @@ import { getBuffer } from '@utils/editorBuffer';
 import { markdownUndoStep, noteNativeMarkdownUndo, recordMarkdownEdit } from '@utils/markdownUndo';
 import { persistentMilkdownDocument } from './milkdownEditingFlow';
 
+/**
+ * 按 ProseMirror 的撤销分组记录当前标签页的 Markdown 变更，供其他编辑模式接续撤销。
+ * 首次编辑从标签页缓冲区读取原文，后续按需序列化文档。原生撤销与重做只同步历史游标。
+ */
 export function milkdownSharedHistory(tabId, isCurrent) {
   return $prose((ctx) => {
     let group;
@@ -36,6 +40,10 @@ export function milkdownSharedHistory(tabId, isCurrent) {
   });
 }
 
+/**
+ * 本地历史耗尽时，从共享历史回放一步。direction 为负表示撤销，否则重做。
+ * 组词中或无法回放时返回 null。成功后同时返回原始文本和编辑器序列化结果，供调用方区分格式差异。
+ */
 export function replayMilkdownHistory(ctx, view, tabId, direction) {
   if (view.isDestroyed || !view.editable || view.composing) return null;
   if (direction < 0 ? undoDepth(view.state) : redoDepth(view.state)) return null;
@@ -49,7 +57,7 @@ export function replayMilkdownHistory(ctx, view, tabId, direction) {
   const position = Math.min(state.selection.head, tr.doc.content.size);
   view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(position))).scrollIntoView());
 
-  // Crossing a mode boundary invalidates the opposite native stack too.
+  // 跨模式替换整篇文档后，反方向的本地历史也已失效。重新挂载历史插件以清空两个栈。
   const { plugins } = view.state;
   const historyKey = historyProviderPlugin.key();
   view.updateState(view.state.reconfigure({

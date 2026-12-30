@@ -10,6 +10,7 @@ function labelBounds(label) {
   return { x: x + width / 2, y: y + height / 2, width, height };
 }
 
+/** 直接从 SVG 属性获取节点边界，兼容尚未挂载的预览。非矩形节点用文字锚点与路径坐标估算。 */
 function getNodeBox(node) {
   const rect = node.querySelector(':scope > rect');
   if (rect) {
@@ -59,7 +60,7 @@ function getNodeBox(node) {
 
 function setEdgePath(edge, d) {
   edge.setAttribute('d', d);
-  // Sketch styles draw their visible pen strokes next to the semantic edge.
+  // 手绘效果的可见笔画紧跟在标记拓扑关系的边之后，改道时同步更新。
   for (let stroke = edge.nextElementSibling;
     stroke?.localName === 'path' && !stroke.classList.contains('edge');
     stroke = stroke.nextElementSibling) {
@@ -67,6 +68,7 @@ function setEdgePath(edge, d) {
   }
 }
 
+/** 读取渲染器写入的起止节点和路径端点，缺少连接信息的路径不参与改道。 */
 function parseEdge(edge) {
   const from = edge.getAttribute('data-from');
   const to = edge.getAttribute('data-to');
@@ -207,8 +209,11 @@ function expandSvgBounds(root, minY, maxY) {
   }
 }
 
-// Align single-branch bypass triangles, center off-center straight flowchart
-// ports, and snap rounded-corner endpoints onto the node outline across all styles.
+/**
+ * 按节点和连线的语义属性校正流程图预览，原地更新路径、相关标签和超出的纵向边界。
+ * 只处理可识别的支路、水平连线与圆角矩形端点，调用方需传入渲染器生成的 SVG。
+ * @param {SVGSVGElement} root 单张图的根元素，坐标均在当前 viewBox 内计算。
+ */
 export function routeMermaidPreview(root) {
   const nodes = new Map();
   for (const nodeEl of root.querySelectorAll('.node[data-id]')) {
@@ -223,7 +228,7 @@ export function routeMermaidPreview(root) {
   let extraMinY = Infinity;
   let extraMaxY = -Infinity;
 
-  // 1. Structural branch + bypass pattern (e.g. B -> C -> D alongside B -> D).
+  // 1. 识别单节点支路及其旁路，例如 B → C → D 与 B → D 并存。
   for (const [branchId, branch] of nodes) {
     const incoming = edges.filter((e) => e.to === branchId);
     const outgoing = edges.filter((e) => e.from === branchId);
@@ -317,8 +322,7 @@ export function routeMermaidPreview(root) {
     routedIds.add(bypass.el);
   }
 
-  // 2. Center straight horizontal edges that agentic layout slammed onto a rounded
-  // corner when adjacent layers barely overlapped vertically (e.g. diamond branches).
+  // 2. 相邻层的垂直重叠范围过小时，水平连线可能落在圆角处。将独占该侧的端点移向中线。
   const horizPortCount = (nodeId, side) => edges.filter((e) => {
     if (e.from === nodeId) return (e.endX >= e.startX ? 'right' : 'left') === side;
     if (e.to === nodeId) return (e.endX >= e.startX ? 'left' : 'right') === side;
@@ -365,7 +369,7 @@ export function routeMermaidPreview(root) {
     edge.endY = nextEndY;
   }
 
-  // 3. Snap endpoints on rounded-rectangle corners onto the exact border arc.
+  // 3. 将靠近矩形圆角的端点吸附到实际边框弧线上。
   for (const edge of edges) {
     const fromBox = nodes.get(edge.from)?.box;
     const toBox = nodes.get(edge.to)?.box;

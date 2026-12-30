@@ -1,5 +1,4 @@
-// Shape, stroke and color decisions shared by the native and fallback SVG
-// renderers. Keep the engine's own pen, hatch and lettering implementations.
+// 两种 SVG 渲染路径共享形状、线宽和颜色预设，笔触、排线与字形由各引擎绘制。
 const profiles = {
   crisp: {
     radius: 6, stroke: 1.25, weight: 600, grid: '3 4', fill: .1,
@@ -78,6 +77,12 @@ const profiles = {
   },
 };
 
+/**
+ * 读取当前明暗模式的绘图参数。色表前两项固定为纸色和文字色，其余依次作为系列色。
+ * @param {string} style 绘图风格标识。
+ * @param {boolean} dark 是否使用深色方案。
+ * @returns {Object|null} 展开颜色的预设副本。MokiDown 自有配色或未登记的风格返回 null。
+ */
 export function drawingPreset(style, dark) {
   const profile = profiles[style];
   if (!profile) return null;

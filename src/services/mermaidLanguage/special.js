@@ -1,5 +1,4 @@
-// Fill the free-form slots for which Mermaid's language service offers no syntax.
-// Keep references and keyword choices with the parser, including inside incomplete calls.
+// 补充语言服务未覆盖的自由输入位置。即使调用尚未闭合，也优先让解析器处理关键字和符号引用。
 const snippet = (label, insertText) => ({ label, insertText, kind: 'snippet' });
 const quoted = (name, end = '') => snippet(name, '"${1:' + name + '}"' + end);
 
@@ -8,8 +7,7 @@ function c4(before, closing, doc, from) {
   if (/^direction\s+$/.test(before)) {
     return ['TB', 'BT', 'LR', 'RL'].map((label) => ({ label, kind: 'value' }));
   }
-  // Count only separators the parser recognized as operators. Labels can
-  // contain commas and parentheses, even while the call is still incomplete.
+  // 只统计解析器认定的运算符。未闭合的调用中，标签也可能包含逗号或括号。
   const tokens = doc.semanticTokens();
   const start = from - before.length;
   const i = tokens.findLastIndex((token) => token.range.start <= start);
@@ -74,7 +72,7 @@ function c4Beta(before) {
 
 function eventModel(before, doc, indent) {
   if (/^(?:tf|rf|timeframe|resetframe)\s+$/.test(before)) {
-    // Frame IDs are unique across both kinds of frame, with at most three digits.
+    // 时间帧与重置帧共用编号，最多三位。沿用最近一次编号的前导零宽度。
     const frames = doc.symbols().filter((s) => s.kind === 'frame');
     const next = frames.reduce((max, s) => Math.max(max, Number(s.name)), 0) + 1;
     if (next > 999) return [];
@@ -88,7 +86,7 @@ function eventModel(before, doc, indent) {
   ) {
     return [snippet('name', '${1:Name}')];
   }
-  // A block's closing brace must start at column one.
+  // 块末尾的右花括号必须顶格，缩进位置不插入整块模板。
   if (!indent && /^data\s+$/.test(before)) {
     return [snippet('payload', '${1:Payload} {\n  ${2:Text}\n}')];
   }
@@ -99,7 +97,7 @@ function eventModel(before, doc, indent) {
 }
 
 function wardley(before, closing, doc, offset) {
-  // The parser omits the folding range until a pipeline has its first child.
+  // 管线出现首个子项前，解析器尚无折叠区间，需从最近的花括号判断坐标维度。
   const brace = doc
     .semanticTokens()
     .findLast(
@@ -154,6 +152,7 @@ const ruleBodies = {
   'railroad-peg': '<- "${2:a}" / "${3:b}"',
 };
 
+/** 按铁路图所选语法生成字面量、重复或分支模板，换行续写已有表达式时不另起规则。 */
 function railroad(type, before, closing, doc, from) {
   if (!before) {
     const last = doc.text.slice(0, from).trimEnd();
@@ -221,12 +220,19 @@ const facets = new Set([
   'treeView',
 ]);
 
+/**
+ * 根据实际语法和光标上下文补充 C4、事件模型、沃德利地图、铁路图及缩进层级图的代码片段。
+ * @param {string} source 完整图表源码。
+ * @param {number} offset 原文中的 UTF-16 光标偏移。
+ * @param {string} header 图表声明，用于区分共用解析器的语法变体。
+ * @param {Object} doc 语言服务快照，提供词法标记、符号及未闭合结构的诊断。
+ * @returns {Array} 匹配当前前缀且不覆盖后续分隔符的补充项。
+ */
 export function completeSpecial(source, offset, header, doc) {
   const type = doc.facet?.id;
   if (!facets.has(type)) return [];
   const lineStart = source.lastIndexOf('\n', offset - 1) + 1;
-  // While typing, an unfinished string can be split into several ordinary
-  // tokens. Its punctuation must not start a new argument or alternative.
+  // 未闭合的字符串可能被拆成多个普通标记。它内部的标点不能作为新参数或候选分支的起点。
   if (
     doc
       .diagnostics()

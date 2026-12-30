@@ -44,6 +44,7 @@ const commands = {
   ])),
 };
 
+/** 移除与可配置快捷键重叠的 Milkdown 预设绑定，保留其他列表、换行和表格按键。 */
 export function disablePresetMarkdownShortcuts(ctx) {
   for (const keymap of [
     blockquoteKeymap, bulletListKeymap, codeBlockKeymap, emphasisKeymap, headingKeymap,

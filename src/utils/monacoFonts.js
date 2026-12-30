@@ -1,7 +1,12 @@
+/** 优先使用配置的编辑字体，缺失的中文字形和等宽字符依次交给后续字体。 */
 export function buildMonacoFontFamily(fontFamily = 'JetBrains Mono') {
   return `'${fontFamily}', 'Source-HanSan', 'Fira Code', Consolas, monospace`;
 }
 
+/**
+ * 字体就绪后让 Monaco 重新测量字宽，再通知调用方更新换行等依赖字宽的布局。
+ * 首次加载和后续字体加载的通知按帧合并。返回的清理函数也会忽略迟到的 ready 回调。
+ */
 export function watchMonacoFonts(monaco, onRemeasure) {
   if (typeof document === 'undefined' || !document.fonts || !monaco?.editor?.remeasureFonts) {
     return () => {};

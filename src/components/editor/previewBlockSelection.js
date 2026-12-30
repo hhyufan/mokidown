@@ -292,6 +292,10 @@ function appendSyntaxMarkerSelection(range, marker, viewport, markers, coveredMa
   }
 }
 
+/**
+ * 跟随浏览器选区绘制块、表格单元格和行内标记的补充高亮，滚动或重排后重算位置。
+ * 返回函数会移除高亮层与监听，并恢复选中文本时的链接点击行为。
+ */
 export function observePreviewBlockSelection(root, { highlightBlocks = true } = {}) {
   const document = root.ownerDocument,
     window = document.defaultView;

@@ -2,10 +2,12 @@ const EDGE = 8;
 const GAP = 6;
 const SCROLL_SPACE = '--editor-popup-space';
 
+/** 查找承载编辑器弹层的滚动区。历史对比中优先使用草稿栏，避免滚动外层预览。 */
 export function markdownPopupScroller(element) {
   return element.closest('.history-markdown-draft') ?? element.closest('.md-preview');
 }
 
+/** 求浏览器可视视口与可选编辑区域的交集，返回用于定位浮层的四条边界。 */
 export function editorPopupBounds(window, area) {
   const viewport = window.visualViewport;
   const left = viewport?.offsetLeft ?? 0;
@@ -20,10 +22,12 @@ export function editorPopupBounds(window, area) {
   };
 }
 
+/** 计算锚点下方扣除间距和边距后的可用高度，负值表示空间不足。 */
 export function editorPopupRoomBelow(bounds, anchor) {
   return bounds.bottom - anchor.bottom - GAP - EDGE;
 }
 
+/** 优先在指定方向放置浮层，放不下时选空间较大的一侧，返回坐标与宽高上限。 */
 export function placeEditorPopup(bounds, anchor, width, height, preferred = 'below') {
   const below = Math.max(0, editorPopupRoomBelow(bounds, anchor));
   const above = Math.max(0, anchor.top - bounds.top - GAP - EDGE);
@@ -43,6 +47,7 @@ export function placeEditorPopup(bounds, anchor, width, height, preferred = 'bel
   };
 }
 
+/** 向下滚动指定的像素距离以露出浮层，仅在剩余滚动距离不足时临时增加底部留白。 */
 export function makeEditorPopupRoom(scroller, distance) {
   if (distance <= 1) return;
   const available = Math.max(0, scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop);
@@ -53,6 +58,7 @@ export function makeEditorPopupRoom(scroller, distance) {
   scroller.scrollTop += distance;
 }
 
+/** 撤销为浮层预留的底部空间，保留容器原有的样式规则。 */
 export function clearEditorPopupRoom(scroller) {
   scroller.style.removeProperty(SCROLL_SPACE);
 }

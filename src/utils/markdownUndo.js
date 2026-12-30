@@ -1,12 +1,15 @@
 import { matchesHotkey } from '@hooks/useHotkeys';
 
-// Native stacks keep their selections and edit groups while an editor is
-// mounted. This journal supplies the groups left behind when modes change.
+// 编辑器挂载期间由原生历史保留分组和选区。切换模式后使用这里的共享记录衔接原先的编辑组。
 const histories = new Map();
 const maxGroups = 100;
 const maxSourceCharacters = 4 * 1024 * 1024;
 const sourceLength = (value) => typeof value === 'string' ? value.length : 0;
 
+/**
+ * 记录跨编辑器的撤销组，连续同组编辑只更新末态。新编辑丢弃重做分支，按组数和正文总量淘汰旧记录。
+ * 可延迟提供正文，持久化操作另记原文件是否存在，供撤销新建和重做恢复时核对。
+ */
 export function recordMarkdownEdit(tabId, group, before, after, { persisted = false, beforeMissing = false } = {}) {
   let history = histories.get(tabId);
   if (!history) {
@@ -29,6 +32,7 @@ export function recordMarkdownEdit(tabId, group, before, after, { persisted = fa
   history.index = entries.length;
 }
 
+/** 原生编辑器已完成撤销或重做，移动共享历史游标。游标越界说明两端失配，清除失效记录。 */
 export function noteNativeMarkdownUndo(tabId, direction) {
   const history = histories.get(tabId);
   if (!history) return;
@@ -37,6 +41,12 @@ export function noteNativeMarkdownUndo(tabId, direction) {
   else history.index = index;
 }
 
+/**
+ * 查询上一组或下一组可应用的变化。只在写盘或替换正文成功后调用返回值的 commit 推进游标。
+ * @param {string} tabId 文档标识。
+ * @param {-1|1} direction 撤销为 -1，重做为 1。
+ * @param {string} current 当前完整源码，用来跳过重复的内存版本。
+ */
 export function markdownUndoStep(tabId, direction, current) {
   const history = histories.get(tabId);
   if (!history) return null;
@@ -58,15 +68,18 @@ export function markdownUndoStep(tabId, direction, current) {
   return null;
 }
 
+/** 按游标判断指定方向是否还有历史组，不读取惰性正文。 */
 export function hasMarkdownUndoStep(tabId, direction) {
   const history = histories.get(tabId);
   return Boolean(history && (direction < 0 ? history.index > 0 : history.index < history.entries.length));
 }
 
+/** 关闭文档或用外部版本覆盖正文后释放对应历史，防止重开后回到无关内容。 */
 export function clearMarkdownUndo(tabId) {
   histories.delete(tabId);
 }
 
+/** 改名时把原文档历史和当前位置一并迁移到新标识。 */
 export function renameMarkdownUndo(from, to) {
   if (from === to) return;
   const history = histories.get(from);
@@ -74,6 +87,7 @@ export function renameMarkdownUndo(from, to) {
   if (history) histories.set(to, history);
 }
 
+/** 匹配用户配置的快捷键，返回撤销 -1、重做 1 或无操作 0。跳过已处理的事件和输入法组词。 */
 export function markdownUndoDirection(event) {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return 0;
   const action = matchesHotkey(event, 'editUndo', 'editRedo');

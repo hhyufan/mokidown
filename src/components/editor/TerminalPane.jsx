@@ -57,7 +57,7 @@ function terminalTheme(element) {
   const mode = element.ownerDocument.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   return {
     ...ansi[mode],
-    // xterm uses the RGB channels for contrast correction even at zero alpha.
+    // 即使背景完全透明，xterm 仍会用 RGB 通道校正文字对比度。
     background: mode === 'dark' ? '#18181800' : '#ffffff00',
     foreground: style.color,
     cursor: style.getPropertyValue('--code-caret').trim() || style.color,
@@ -67,6 +67,7 @@ function terminalTheme(element) {
   };
 }
 
+/** 为指定工作目录连接 xterm 与原生终端进程。切换面板时保留会话，卸载时停止进程并释放监听。 */
 export default function TerminalPane({ active, directory }) {
   const { t } = useTranslation();
   const theme = useThemeStore((state) => state.theme);
@@ -85,7 +86,7 @@ export default function TerminalPane({ active, directory }) {
       cursorWidth: 2,
       disableStdin: true,
       scrollback: 4000,
-      // xterm 6 and FitAddon both reserve the overview ruler's width for the scrollbar.
+      // xterm 6 和 FitAddon 都按概览标尺的宽度为滚动条预留空间。
       overviewRuler: { width: parseFloat(style.getPropertyValue('--moki-scrollbar-size')) || 6 },
       minimumContrastRatio: 4.5,
       fontSize: 13,
@@ -258,7 +259,7 @@ export default function TerminalPane({ active, directory }) {
       try {
         await invoke('terminal_resize', { id: session.id, cols, rows });
       } catch {
-        /* The shell may exit while the window is resizing. */
+        /* 调整窗口尺寸时，终端进程可能已经退出。 */
       } finally {
         session.resizing = false;
         void sendSize(session);
@@ -280,8 +281,8 @@ export default function TerminalPane({ active, directory }) {
       const { cols, rows } = dimensions();
       const session = { id: crypto.randomUUID(), size: `${cols}:${rows}`, input: '' };
       current = session;
-      // ConPTY may query the cursor before the start request returns. Let xterm
-      // answer and hold that data until the native input pipe is ready.
+      // ConPTY 可能在启动请求返回前查询光标位置。允许 xterm 先响应，
+      // 暂存输入，等原生管道就绪后再写入。
       term.options.disableStdin = false;
       setStatus({ state: 'starting' });
       const events = new Channel();

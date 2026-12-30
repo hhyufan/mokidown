@@ -15,8 +15,10 @@ const enclosedBlocks = new Set(['code_block', 'table', 'math_block', 'table_sour
 const listTypes = new Set(['bullet_list', 'ordered_list']);
 const temporaryParagraphsKey = new PluginKey('moki-temporary-paragraphs');
 
-// Empty caret landing places are view state, not document content. Keep them
-// out of Markdown, autosave, and clipboard/file consumers until real input.
+/**
+ * 为保存、复制和跨模式撤销生成文档快照，过滤仅用于安放光标的临时空段落。
+ * 不派发事务，不影响当前选区，也保留用户主动输入的空行。
+ */
 export function persistentMilkdownDocument(state) {
   const positions = temporaryParagraphsKey.getState(state) || [];
   if (!positions.length) return state.doc;
@@ -42,8 +44,10 @@ function enclosingBlock($pos) {
   return node && enclosedBlocks.has(node.type.name) ? { node, pos: $pos.pos } : null;
 }
 
-// Reuse adjacent prose, or insert a paragraph on demand. Opening a document
-// never adds trailing nodes or modifies its Markdown just to make it editable.
+/**
+ * 把光标移到块前（direction < 0）或块后（direction > 0）。优先复用相邻文本块，
+ * 无可用段落时按需插入临时空段落。若当前位置不允许插入则返回 false。
+ */
 export function moveOutsideBlock(view, block, direction) {
   if (!view.editable || !block) return false;
   const { state } = view;
@@ -113,22 +117,18 @@ function blankCaretAtPoint(view, target, clientX, clientY) {
     if (!block) return null;
     const { node, surface, pos, rect, index } = block;
     const indent = inlineStart(rect);
-    // Allow a small margin at the text edge. In tight indents, use at most
-    // half of the distance to the next shallower legal caret position.
+    // 文字边缘留少量点击余量，最多占到上一级可落点缩进距离的一半。
     if (indent > outerIndent && x < indent - Math.min(8, (indent - outerIndent) / 2)) return null;
 
     const direction = hit ? (clientY < (rect.top + rect.bottom) / 2 ? -1 : 1) : nearerBefore ? 1 : -1;
     const boundaryIndex = index + (direction > 0 ? 1 : 0);
     const canInsert = parent.canReplaceWith(boundaryIndex, boundaryIndex, schema.nodes.paragraph);
     if (hasEditableChildren(block)) {
-      // Follow the nearest child even beyond its bottom edge: a list item or
-      // quote can accept a continuation below its last visible block.
+      // 即使点击落在末块下方，也尝试在最近的列表项或引用内续写。
       const inner = seek(node, pos + 1, canInsert ? indent : outerIndent);
       if (inner) return inner;
     } else if (isBlankParagraph(node)) {
-      // An outdented caret line covers the full editor width. Its left edge
-      // belongs to this paragraph, and its indented area can lead back into
-      // an adjacent container.
+      // 减少缩进后的空行占满整行。点击行首落在本段，点击缩进区域可回到相邻容器内。
       const neighbors = [block === before ? preceding : before, block === after ? null : after];
       for (const neighbor of neighbors) {
         if (!neighbor || !hasEditableChildren(neighbor)) continue;
@@ -151,8 +151,10 @@ function blankCaretAtPoint(view, target, clientX, clientY) {
   return caret === nativePointer ? null : caret;
 }
 
-// The viewport can be much taller than the contenteditable DOM. Capture clicks
-// on that surrounding whitespace too, so an empty file is ready for typing.
+/**
+ * 将编辑区留白处的主键点击映射为可输入的位置，覆盖空文档和正文下方的可视区域。
+ * 命中交互控件、滚动条或已有文本时保留原生行为。仅在已安放光标时拦截事件。
+ */
 export function handleMilkdownBlankPointerDown(view, event) {
   if (!view.editable || view.composing || event.button !== 0 || event.isPrimary === false
     || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false;
@@ -160,7 +162,7 @@ export function handleMilkdownBlankPointerDown(view, event) {
   const wrapper = view.dom.closest('.md-preview--milkdown');
   if (!target || !wrapper?.contains(target)
     || target.closest('input, textarea, button, select, a, [contenteditable="false"], .milkdown-code-block, .md-code-execution-mount, .editor-context-menu')) return false;
-  // Native scrollbar events can target the scroll container itself.
+  // 原生滚动条上的事件也可能以滚动容器为目标。
   if (target === wrapper || target.matches('.tableWrapper')) {
     const { left, top } = target.getBoundingClientRect();
     const x = event.clientX - left - target.clientLeft;
@@ -206,8 +208,7 @@ function outdentListLine(view) {
     return liftListItem(item.type)(state, (tr) => view.dispatch(closeHistory(tr)));
   }
 
-  // Split the list at the current item, leaving the preceding blocks in it.
-  // The continuation and any following blocks of that item keep their order.
+  // 从当前列表项的续行处分开，前面的块仍留在列表内，续行和后续块按原顺序移出。
   const itemIndex = $from.index(-2), listPos = $from.before($from.depth - 2);
   const precedingItem = item.copy(item.content.cutByIndex(0, paragraphIndex));
   const preceding = list.copy(list.content.cutByIndex(0, itemIndex).append(Fragment.from(precedingItem)));
@@ -263,8 +264,10 @@ function movePastList(view, key) {
   return atEnd ? moveOutsideBlock(view, { node: list, pos: $from.before(1) }, 1) : false;
 }
 
-// Capture at the wrapper because CodeMirror owns its keyboard events and the
-// normal ProseMirror keymap does not see them.
+/**
+ * 在外层捕获代码块与正文的撤销、重做和跨块导航，覆盖 ProseMirror 收不到的 CodeMirror 按键。
+ * 输入法组词期间放行按键。只有命令执行成功或需要保护块边界时才拦截事件。
+ */
 export function handleMilkdownBlockKeyDown(view, event) {
   if (!view.editable || view.composing || isImeComposing(event)) return false;
   const target = event.target instanceof Element ? event.target : null;
@@ -283,7 +286,7 @@ export function handleMilkdownBlockKeyDown(view, event) {
   if (!exitBlock && (event.altKey ||
     !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Home', 'End', 'Backspace', 'Delete'].includes(event.key))) return false;
   
-  // Check if cursor is inside a formula - if so, handle it with the math plugin
+  // 公式内的 Enter 优先交给公式插件，避免先拆开列表项。
   if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.shiftKey && !target.closest('.cm-editor')) {
     const { state } = view;
     const { selection } = state;
@@ -312,13 +315,11 @@ export function handleMilkdownBlockKeyDown(view, event) {
     }
     if (!selection.empty) return false;
     const { $from } = selection;
-    // A gap caret is a block boundary, not an empty paragraph. Backspace here
-    // must not delete the preceding HTML/code/table as if it were whitespace.
+    // 块间光标代表两个块的边界。退格时保护相邻的 HTML、代码块和表格。
     if (selection instanceof GapCursor) {
       event.preventDefault(); event.stopPropagation(); return true;
     }
-    // Deleting an authored empty line must not select/delete the block before
-    // it. At a heading boundary, remove the empty paragraph before downgrading.
+    // 删除用户输入的空行时保留相邻块；在标题开头退格时优先删掉前一空段落。
     if ($from.depth > 0) {
       const pos = $from.before();
       const paragraph = $from.parent;
@@ -362,8 +363,7 @@ export function handleMilkdownBlockKeyDown(view, event) {
   }
   if (['Home', 'End'].includes(event.key) && selection.empty && selection.$from.parent.type.name === 'heading'
     && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-    // Chromium's native Home/End can land on a centered heading's decorative
-    // pseudo-element. Keep the document selection in sync at its outer lines.
+    // Chromium 的 Home/End 可能落在居中标题的装饰伪元素上。首尾行需显式同步文档选区。
     const start = selection.$from.start();
     const end = selection.$from.end();
     const caret = view.coordsAtPos(selection.from);
@@ -393,8 +393,7 @@ export function handleMilkdownBlockKeyDown(view, event) {
       const caret = cm.coordsAtPos(head);
       const first = cm.coordsAtPos(0);
       const last = cm.coordsAtPos(cm.state.doc.length);
-      // A single long code line can wrap over several screen lines. Let the
-      // editor traverse those lines before leaving the block.
+      // 长代码行可能折成多个视觉行。上下键到达首尾视觉行后才允许离开代码块。
       if (event.key === 'ArrowDown' && line.to === cm.state.doc.length && caret && last && caret.bottom > last.top) direction = 1;
       if (event.key === 'ArrowUp' && line.from === 0 && caret && first && caret.top < first.bottom) direction = -1;
       if (event.key === 'ArrowRight' && head === cm.state.doc.length) direction = 1;
@@ -412,8 +411,7 @@ export function handleMilkdownBlockKeyDown(view, event) {
         if (['Enter', 'ArrowDown', 'ArrowRight'].includes(event.key)) direction = 1;
         if (['ArrowUp', 'ArrowLeft'].includes(event.key)) direction = -1;
       } else if (block.node.type.name === 'table') {
-        // Only escape at the outermost cell, with the caret at its boundary.
-        // Enter/Tab and arrows inside other cells keep their native behavior.
+        // 首尾单元格的边界才允许方向键离开表格，其余单元格保留原生导航。
         const { $from } = selection;
         if ($from.pos === block.pos + block.node.nodeSize - 4 && event.key === 'ArrowDown' && view.endOfTextblock('down')) direction = 1;
         if ($from.pos === block.pos + 4 && event.key === 'ArrowUp' && view.endOfTextblock('up')) direction = -1;
@@ -426,6 +424,7 @@ export function handleMilkdownBlockKeyDown(view, event) {
   return true;
 }
 
+/** 跟踪为跨块导航创建的临时段落。选区移出或编辑器失焦后清理未使用的段落，清理不计入撤销历史。 */
 export const createMilkdownEditingFlowPlugin = () => new Plugin({
   key: temporaryParagraphsKey,
   state: {
@@ -435,8 +434,7 @@ export const createMilkdownEditingFlowPlugin = () => new Plugin({
       for (const pos of positions) {
         const mapped = tr.mapping.mapResult(pos, 1);
         const node = tr.doc.nodeAt(mapped.pos);
-        // Typing, pasting an image, or converting the paragraph to a heading
-        // commits it. Never remove an existing or user-authored empty line.
+        // 输入文字、粘贴图片或改成标题后即停止跟踪，日后再次清空也保留该段。
         if (!mapped.deleted && node?.type.name === 'paragraph' && !node.content.size) next.push(mapped.pos);
       }
       const added = tr.getMeta(temporaryParagraphsKey)?.add;

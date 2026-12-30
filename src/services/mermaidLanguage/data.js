@@ -1,8 +1,7 @@
 import { commitPrefixes } from '../../utils/mermaidCommitLabels';
 import { prepareGantt } from '../../utils/mermaidGantt';
 
-// The renderer uses #58; to keep the colon inside a task name. The parser needs
-// a one-code-unit substitute so every completion and token still fits the source.
+// 给甘特图解析器传入任务名前缀的等长副本。渲染时可用 #58; 转义冒号，编辑时改用单个全角冒号，避免后续标记和补全偏移错位。
 export const maskGanttPrefixes = source => prepareGantt(source, '：');
 
 const formats = {
@@ -25,7 +24,7 @@ function prefixes(word, offset, rest, bracket, quote) {
   const separator = /^(?:[:：(!\]]|#58;)/.test(next) ? '' : bracket ? '] ' : ': ';
   return choices(commitPrefixes, word, offset, suffix, 'type').map(item => {
     const text = item.label + separator;
-    // Git ids must be quoted. Keep an existing closing quote from the editor.
+    // Git 提交 ID 必须带引号，保留编辑器已经补齐的结束引号。
     if (quote !== undefined && (!quote || !next)) {
       const end = quote || '"';
       return { ...item, kind: 'snippet', insertText: (quote ? '' : end) + text + '${1:message}' + end };
@@ -60,6 +59,7 @@ function kanbanRow(doc, offset, indent) {
   return items;
 }
 
+/** 按光标之前已声明的轴或分类数生成逐项可编辑的数值，沿用已有的右括号。 */
 function seriesValues(doc, offset, type, rest) {
   const [kind, close] = type === 'radar' ? ['axis', '}'] : ['category', ']'];
   if (rest && rest !== close) return [];
@@ -69,8 +69,7 @@ function seriesValues(doc, offset, type, rest) {
   return [snippet('values', values + (rest ? '' : close), offset)];
 }
 
-// Mermaid's Sankey lexer only recognizes ASCII fields. Keep the names in
-// localized rows available to the editor, including CSV labels with commas.
+// Mermaid 的桑基图词法器只识别 ASCII 字段。单独收集非英文名称，保留带引号字段中的逗号和双引号转义。
 const sankeyRow = /^(?![ \t]*%%)("(?:[^"\r\n]|"")*"|[^",\r\n]+),("(?:[^"\r\n]|"")*"|[^",\r\n]+),[ \t]*(\d+(?:\.\d+)?)[ \t]*$/dgm;
 
 function sankeyItems(source, offset, line, rest) {
@@ -88,8 +87,14 @@ function sankeyItems(source, offset, line, rest) {
   return [...out, ...choices([...names], field[2], offset, /^[^,"]*/.exec(rest)[0].trimEnd(), 'variable')];
 }
 
-// Supplement the native language service only where it has no syntax for a
-// MokiDown feature, a free-form value, or the first row of an empty chart.
+/**
+ * 为原生语法未覆盖的自由输入值、空行模板及 MokiDown 提交前缀生成候选。
+ * @param {string} source 未替换甘特前缀的图表正文。
+ * @param {number} offset 原文中的 UTF-16 光标偏移。
+ * @param {string} diagram 原始图表声明，允许带 -beta 后缀。
+ * @param {Object} doc 与源码等长的解析快照，提供折叠区、符号和行列信息。
+ * @returns {Array} 包含替换范围的补充项。注释行与已识别的多行无障碍描述内不补全。
+ */
 export function completeData(source, offset, diagram, doc) {
   const type = diagram.replace(/-beta$/, '');
   if (!Object.hasOwn(rows, type) && !['gitGraph', 'kanban', 'sankey', 'xychart', 'radar'].includes(type)) return [];
@@ -155,6 +160,13 @@ function highlightPrefix(text, from, out) {
 
 const taskFields = /[:,]|\b(?:done|active|crit|milestone|vert|after|until|\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|\d+(?:\.\d+)?(?:ms|[dwymMhs])?)\b/g;
 
+/**
+ * 按图表语义细分提交前缀、任务字段和桑基图数据，不改变原生标记。
+ * @param {string} source 原始图表正文。
+ * @param {string} diagram 原始图表声明。
+ * @param {Array} spans 按源码顺序排列的语义标记，用于区分提交 ID 和普通字符串。
+ * @returns {Array} 仅返回需要覆盖原生着色的区间，交由上层合并。
+ */
 export function highlightData(source, diagram, spans) {
   const out = [];
   if (diagram === 'sankey' || diagram === 'sankey-beta') {
@@ -176,7 +188,7 @@ export function highlightData(source, diagram, spans) {
     } else if (diagram === 'gantt' && kind === 'variable') {
       highlightPrefix(text, from, out);
     } else if (kind === 'string' && /^[:,]/.test(text)) {
-      // Task data is a single string token, split at the task and actor names.
+      // 任务数据整体被识别为字符串，只细分状态、时间和分隔符，任务名与参与者仍沿用原色。
       for (const match of text.matchAll(taskFields)) {
         const start = from + match.index;
         const field = match[0];

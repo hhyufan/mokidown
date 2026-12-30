@@ -9,10 +9,8 @@ export const textColorMarkName = 'text_color';
 const inlineCodeDyeBridgeKey = new PluginKey('moki-inline-code-dye-bridge');
 
 /**
- * Inline brush-dyed text mark for Milkdown.
- *
- * Uses priority 40 (outer to emphasis/strong/strikethrough/link at 50) so a
- * coloured run containing nested bold/italic serializes as a single clean span.
+ * 将笔刷颜色和笔记标记级别附在文字上。优先级 40 让颜色包裹粗体、斜体等标记，
+ * 同一颜色的文字即使含多种样式，也能序列化为一个 span。
  */
 export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
   inclusive: false,
@@ -100,10 +98,7 @@ export const milkdownTextColorMark = $markSchema(textColorMarkName, () => ({
   },
 }));
 
-/**
- * Finds the contiguous document range of a `text_color` mark at `$pos`
- * (preferring the mark on the text node under or immediately adjacent to the caret).
- */
+/** 从光标所在或紧邻的文本节点向两侧查找连续的同色标记范围。 */
 function findColorMarkRange(state, markType, $pos) {
   const { parent } = $pos;
   if (!parent.isTextblock) return null;
@@ -141,6 +136,7 @@ function findColorMarkRange(state, markType, $pos) {
   return checkIndex(currentIndex) || checkIndex(currentIndex - 1);
 }
 
+/** 优先读取待输入的颜色，否则取选区内首个颜色或光标旁的颜色。找不到时返回 null。 */
 export function getActiveMilkdownTextColor(state, markType) {
   if (!state || !markType) return null;
   const { selection, storedMarks } = state;
@@ -164,6 +160,7 @@ export function getActiveMilkdownTextColor(state, markType) {
   return findColorMarkRange(state, markType, selection.$from)?.mark?.attrs?.color ?? null;
 }
 
+/** 为选区或光标处的连续色段设置颜色和可选的标记级别。未命中色段时设置下一次输入的颜色。 */
 export function applyMilkdownTextColor(view, markType, rawColor, noteMarkIndex = null) {
   const color = normalizeTextColor(rawColor, true);
   if (!view || !markType || !color) return false;
@@ -196,10 +193,7 @@ export function applyMilkdownTextColor(view, markType, rawColor, noteMarkIndex =
   return true;
 }
 
-/**
- * Recolour every text run carrying one note-mark index. Used while dragging in
- * a legend colour picker, so the document updates before the picker commits.
- */
+/** 在图例调色时实时更新文档中同级别的标记。只有实际修改了文字标记才返回 true。 */
 export function updateMilkdownNoteMarkColor(
   view,
   markType,
@@ -222,8 +216,7 @@ export function updateMilkdownNoteMarkColor(
     const sameLevel =
       mark.attrs.noteMarkIndex != null &&
       String(mark.attrs.noteMarkIndex) === index;
-    // Spans created before note marks stored their level only carry a colour.
-    // Match the old level colour once, then tag them with the level below.
+    // 旧文档只记录颜色。首次按该级别的旧颜色匹配，更新时补记级别。
     const legacyLevel =
       mark.attrs.noteMarkIndex == null &&
       fromColor &&
@@ -243,6 +236,7 @@ export function updateMilkdownNoteMarkColor(
   return changed;
 }
 
+/** 移除选区或光标处连续色段的颜色，并清除待输入的颜色。 */
 export function clearMilkdownTextColor(view, markType) {
   if (!view || !markType) return false;
   const { state } = view;
@@ -265,10 +259,7 @@ export function clearMilkdownTextColor(view, markType) {
   return true;
 }
 
-/**
- * Ensures inlineCode ranks outer to text_color in ProseMirror's DOM while
- * keeping text_color outer to emphasis/strong/link/strikethrough.
- */
+/** 调整标记的 DOM 嵌套顺序，让行内代码包裹颜色，颜色再包裹粗体、斜体、链接和删除线。 */
 export const orderInlineCodeBeforeTextColor = (ctx) => async () => {
   ctx.update(marksCtx, (marks) => {
     const codeEntry = marks.find(([key]) => key === 'inlineCode');
@@ -392,10 +383,7 @@ function buildInlineCodeDyeBridges(state, inlineCodeType, colorType) {
   return decorations.length ? DecorationSet.create(doc, decorations) : DecorationSet.empty;
 }
 
-/**
- * Bridges a continuous brush wash across inline code's horizontal margin and
- * padding when both sides of the code boundary share the same text_color.
- */
+/** 行内代码边界两侧的颜色相同时，用装饰填补水平内外边距，让笔刷背景连续。 */
 export const milkdownInlineCodeTextColorBridge = $prose((ctx) => {
   const build = (state) =>
     buildInlineCodeDyeBridges(

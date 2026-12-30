@@ -2,6 +2,7 @@ import useEditorStore from '@store/useEditorStore';
 import { useEditorBufferContent } from '@hooks/useEditorBufferContent';
 import HtmlPreview from './HtmlPreview';
 
+/** 订阅活动文件的编辑缓冲区，让 HTML 预览能反映尚未保存的更改。 */
 export default function HtmlFilePreview({ className, onReady }) {
   const activeId = useEditorStore((state) => state.activeTabId);
   const tab = useEditorStore((state) => state.tabRenderList.find((tab) => tab.id === activeId));

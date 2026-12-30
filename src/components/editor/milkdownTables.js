@@ -17,6 +17,7 @@ import { markdownPopupScroller } from './editorPopupPlacement';
  */
 const TOOL_HIDE_DELAY = 180;
 
+/** 创建首行为表头的空表格，rows 包含表头。尺寸超限时返回 null。 */
 export function createEditingTable(schema, rows, columns) {
   if (!tableDimensions(rows, columns)) return null;
   return schema.nodes.table.create(null, Array.from({ length: rows }, (_, row) => (
@@ -25,6 +26,7 @@ export function createEditingTable(schema, rows, columns) {
   )));
 }
 
+/** 将整表、单元格或文本选区换算为表格位置和行列范围。下边界和右边界不包含在内。 */
 export function editingTableContext(state) {
   const { selection } = state;
   let table, pos;
@@ -60,6 +62,10 @@ function cellPosition(table, pos, row, col) {
   return pos + 1 + map.map[row * map.width + col];
 }
 
+/**
+ * 按当前选区选择、增删行列或调整整表尺寸。省略 dispatch 可检查命令是否适用。
+ * 删除全部行或列时以空段落替换表格，为光标保留落点。
+ */
 export function editTable(state, dispatch, action, dimensions) {
   const context = editingTableContext(state);
   if (!context) return false;
@@ -109,6 +115,7 @@ export function editTable(state, dispatch, action, dimensions) {
   return true;
 }
 
+/** 处理建表简写、末格续行和整行整列删除。输入法确认候选或操作工具栏时放行按键。 */
 export function handleTableKeyDown(view, event) {
   if (!view.editable || view.composing || event.isComposing || event.keyCode === 229) return false;
   if (event.target instanceof Element && event.target.closest('.moki-table__tools')) return false;
@@ -161,8 +168,8 @@ export const milkdownTableKeys = $prose(() => new Plugin({
   props: { handleKeyDown: handleTableKeyDown },
 }));
 
+/** 允许 GFM 表格只保留表头，确保最后一行数据也能删除。 */
 export function configureEditingTables(ctx) {
-  // GFM permits a header-only table. Keeping one mandatory body row prevented deleting the last row.
   ctx.update(tableSchema.key, (getSchema) => (editorCtx) => ({ ...getSchema(editorCtx), content: 'table_header_row table_row*' }));
 }
 
@@ -237,7 +244,7 @@ export const milkdownTableView = $view(tableSchema.node, () => (initialNode, vie
     addRow.style.top = `${rect.bottom - box.top}px`;
     addCol.style.left = `${Math.min(rect.right, scroll.getBoundingClientRect().right) - box.left}px`;
   });
-  // Keep controls usable while the resize picker is open or receiving keyboard input.
+  // 调整尺寸的面板打开或接收键盘输入时，保持工具栏可用。
   let hideTimer = null;
   const showTools = () => {
     if (!view.editable) return;

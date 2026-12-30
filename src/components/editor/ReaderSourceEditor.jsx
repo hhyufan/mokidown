@@ -7,7 +7,7 @@ import { installIndentRainbow } from '@utils/monacoIndentRainbow';
 import { bindMermaidMonaco } from './mermaidMonaco';
 import './monaco-editor.scss';
 
-/** One read-only model per reader, independent of tabs, plugins and editor buffers. */
+/** 为每个阅读器实例创建独立的只读源码模型，不共享主编辑器的标签页、插件或缓冲区。 */
 export default function ReaderSourceEditor({
   document: info,
   content,

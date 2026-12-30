@@ -3,6 +3,7 @@ import { isImeComposing } from '@utils/keyboard';
 import { activeMarkdownPairs, inMarkdownCodeSpan, markdownAsteriskEdit, markdownBacktickEdit, markdownPairDeletion, markdownPairEnabled, matchingMarkdownBracket } from '@utils/markdownPairs';
 import { completedFenceLanguage, readMarkdownFence } from '@utils/markdownCodeFence';
 
+/** 只检查目标行之前的围栏，闭合标记须与开始标记同类且长度足够。 */
 function insideFence(model, lineNumber) {
   let open = '';
   for (let line = 1; line < lineNumber; line++) {
@@ -15,6 +16,10 @@ function insideFence(model, lineNumber) {
   return Boolean(open);
 }
 
+/**
+ * 按模型语言配置自动配对，为可写 Markdown 的单光标输入处理配对、删除和围栏补全。
+ * 输入法组字时暂停补全，提交后再刷新语言菜单。解绑时一并还原为菜单预留的底部空间。
+ */
 export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
   const isMarkdown = () => editor.getModel()?.getLanguageId() === 'markdown';
   let composing = false, disposed = false, popupQueued = false;
@@ -40,7 +45,7 @@ export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
     popupKey = '';
     fenceContext = null;
     showCodeLanguageMenu(null);
-    // SVG markup can replace a selection in one input; only quotes should surround it.
+    // 整段 SVG 可能一次替换选区，仅允许引号包裹选区。
     const svg = /\.svg$/i.test(editor.getModel()?.uri?.path || '');
     editor.updateOptions({
       autoClosingBrackets: isMarkdown() || svg ? 'never' : 'languageDefined',
@@ -50,6 +55,7 @@ export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
   };
   updateOptions();
 
+  // 同一行内连续输入复用围栏状态。切换模型、整篇重置或修改更早的行时重新计算。
   const inCode = (model, lineNumber) => {
     if (fenceContext?.model !== model || fenceContext.lineNumber !== lineNumber) {
       fenceContext = { model, lineNumber, inside: insideFence(model, lineNumber) };

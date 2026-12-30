@@ -46,9 +46,8 @@ function extractColorFromStyle(styleText = '') {
 }
 
 /**
- * Recognises our brush-dyed `<span class="moki-text-color" ...>` tag as well as
- * simple colour-only `<span style="color: ...">` tags, returning a canonical hex
- * colour or `null`.
+ * 识别应用的染色起始标签和仅声明颜色的普通 span，返回规范化颜色及可选的笔记标记序号。
+ * 颜色无效或普通标签还包含其他样式、属性时返回 null，保留原始 HTML。
  */
 export function parseTextColorMark(html) {
   if (typeof html !== 'string') return null;
@@ -66,8 +65,7 @@ export function parseTextColorMark(html) {
     return color ? { color, noteMarkIndex } : null;
   }
 
-  // Allow simple colour-only spans (`<span style="color: red">`) to upgrade
-  // cleanly into editable colour marks, without swallowing complex custom HTML.
+  // 只转换单纯指定文字颜色的 span，避免丢失自定义 HTML 的其他属性和样式。
   const allowedAttrs = [...attrs.keys()].every((key) => key === 'style');
   if (allowedAttrs && styleInfo.colorOnly && styleInfo.color) {
     return { color: styleInfo.color, noteMarkIndex: null };
@@ -75,21 +73,24 @@ export function parseTextColorMark(html) {
   return null;
 }
 
+/** 从支持的 span 起始标签中提取文字颜色，未识别时返回 null。 */
 export function parseTextColorOpenTag(html) {
   return parseTextColorMark(html)?.color ?? null;
 }
 
+/** 判断输入是否是单个 span 起始标签，不要求包含染色属性。 */
 export function isSpanOpenTag(html) {
   return typeof html === 'string' && OPEN_SPAN_RE.test(html.trim());
 }
 
+/** 判断去掉首尾空白后是否为 span 闭合标签。 */
 export function isSpanCloseTag(html) {
   return typeof html === 'string' && CLOSE_SPAN_RE.test(html.trim());
 }
 
 /**
- * Finds the innermost colour span enclosing `[startOffset, endOffset]` within a
- * single Markdown source line, so Monaco can update or clear it without double-wrapping.
+ * 在单行 Markdown 中查找包住光标或选区的染色标签，返回颜色和两端标签的行内偏移。
+ * 嵌套时保留最后闭合的匹配项，供源码编辑器直接更新或清除已有标记。
  */
 export function findEnclosingColorSpan(lineText, startOffset, endOffset = startOffset) {
   if (typeof lineText !== 'string') return null;
@@ -168,6 +169,10 @@ function transformChildren(children) {
   return result;
 }
 
+/**
+ * 把成对的染色标签转为可编辑的 mokiTextColor 节点，并注册反向序列化规则，
+ * 保留标记内的行内格式和笔记标记序号。
+ */
 export default function remarkMarkdownTextColor() {
   const data = this.data();
   const toMarkdownExtensions = data.toMarkdownExtensions || (data.toMarkdownExtensions = []);

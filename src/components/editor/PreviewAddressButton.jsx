@@ -8,6 +8,7 @@ const drawings = {
   external: 'M13 5h6v6m0-6-8 8 M10 6H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-3',
 };
 
+/** 渲染预览地址栏的图标按钮。label 提供无障碍名称，图标本身不参与朗读。 */
 export default function PreviewAddressButton({ icon, label, onClick }) {
   return (
     <button type="button" className={`preview-address__button preview-address__button--${icon}`}

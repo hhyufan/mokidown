@@ -10,8 +10,7 @@ export { parseMermaidDiagnostic } from './diagnostic';
 
 const service = createLanguageService();
 
-// The upstream list only contains the grammars already loaded. Keep the initial
-// picker independent of which documents have been visited in this window.
+// 上游只枚举已加载的语法。首行候选固定列出支持的图类型，避免打开过的文档影响列表。
 const headers = [
   'flowchart', 'graph', 'flowchart-elk', 'sequenceDiagram', 'classDiagram',
   'stateDiagram-v2', 'stateDiagram', 'erDiagram', 'requirementDiagram',
@@ -31,8 +30,11 @@ function describe(source) {
   return { start, header, pre };
 }
 
-// Imports parser facets only, never the renderer. Each load is memoized by
-// Mermaid, including concurrent requests from the split and WYSIWYG editors.
+/**
+ * 按图表类型预加载解析模块，不加载渲染器。分栏与所见即所得编辑器并发请求时复用 Mermaid 的加载缓存。
+ * @param {Iterable<string>} [sources] 每项为一段独立源码，有前置配置时一并加载 YAML。省略时预加载全部语法。
+ * @returns {Promise<unknown>} 加载完成后即可同步查询这些图表的补全和高亮。
+ */
 export function prepareMermaid(sources) {
   if (!sources) return service.preload();
   const types = new Set();
@@ -47,8 +49,7 @@ export function prepareMermaid(sources) {
 }
 
 function snapshot(text, header) {
-  // The service retains the latest snapshot per URI. Don't keep closed notes
-  // or their ASTs alive, and don't share symbols between adjacent fences.
+  // 服务会按 URI 缓存最近一次快照。取得独立快照后立即关闭，避免保留旧语法树或让相邻代码块共享符号。
   const doc = service.update('mermaid', header === 'gantt' ? maskGanttPrefixes(text) : text);
   service.close('mermaid');
   return doc;
@@ -60,8 +61,10 @@ function tokens(doc) {
   }));
 }
 
-// More specific spans (e.g. a status inside a Gantt task) take precedence.
-// Both inputs are ordered, non-overlapping UTF-16 ranges.
+/**
+ * 按原文偏移合并两组有序区间，每组内部不得重叠。补充区间优先，例如甘特任务文本内的状态词。
+ * 被覆盖的基础区间只保留两侧剩余部分，所有区间均为左闭右开的 UTF-16 偏移。
+ */
 function overlay(base, extra) {
   if (!extra.length) return base;
   const result = [];
@@ -78,12 +81,16 @@ function overlay(base, extra) {
   return result.concat(extra).sort((a, b) => a.from - b.from);
 }
 
+/**
+ * 根据语法快照生成高亮区间，再细分数据字段、图形元信息和前置配置。
+ * @param {string} source 单个 Mermaid 代码块的完整正文，不含 Markdown 围栏。
+ * @returns {Array<{from:number,to:number,kind:string}>} 按原文顺序排列的左闭右开区间，可直接用于编辑器装饰。
+ */
 export function highlightMermaid(source) {
   const { start, header, pre } = describe(source);
   const doc = snapshot(source, header);
   let spans = doc.type === 'zenuml' ? highlightZenUml(source) : tokens(doc);
-  // Invalid headers can leave the entire diagram without semantic tokens.
-  // Preserve the recognized keyword and color an accidental number separately.
+  // 错误的图表声明可能让整图失去语义标记。保留能识别的声明关键字，单独标记误输入的数字后缀。
   if (header && !spans.some(token => token.from <= start && token.to > start)) {
     const stem = header.replace(/\d+$/, '');
     if (headers.includes(stem)) {
@@ -102,7 +109,7 @@ export function highlightMermaid(source) {
   }
   spans = overlay(spans, highlightData(source, header, spans));
   spans = overlay(spans, highlightGraphs(source, header, spans));
-  // The official service completes configuration keys but omits their tokens.
+  // 官方服务能补全前置配置但不标记其字段。临时添加 YAML 图头解析，再扣除图头长度并换算回原文偏移。
   if (pre.frontMatter) {
     const { start, end } = pre.frontMatter.yamlRange;
     const yaml = tokens(snapshot('yaml\n' + source.slice(start, end), 'yaml'));
@@ -134,6 +141,7 @@ function structureItems(source, offset, header) {
   return values.filter(item => item.label.startsWith(prefix)).map(item => ({ ...item, from, to }));
 }
 
+/** 图表声明、前置配置和正文分别处理。注释内禁用补全，字符串内部只保留能识别其具体语法的数据项。 */
 function suggestions(source, offset) {
   const { start, header, pre } = describe(source);
   const prefix = source.slice(start, offset);
@@ -160,6 +168,12 @@ function suggestions(source, offset) {
   return extra.some(item => item.exclusive) ? extra : [...native, ...extra];
 }
 
+/**
+ * 合并官方语法建议与编辑器补充项。同名候选保留第一项，丢弃超出源码或未覆盖光标的替换范围。
+ * @param {string} source 单个图表的原始源码，应先用 prepareMermaid 加载对应语法。
+ * @param {number} [offset=source.length] 从源码起点计算的 UTF-16 光标偏移。
+ * @returns {{from:number,to:number,items:Array}} 顶层范围取首项，空列表时收拢到光标。各候选也携带自己的替换范围。
+ */
 export function completeMermaid(source, offset = source.length) {
   const unique = new Map();
   for (const item of suggestions(source, offset)) {

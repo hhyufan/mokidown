@@ -1,6 +1,7 @@
 export const renderedMarkdownHtml =
   '.md-preview__html-block-preview, span[data-type="html"].md-preview__html';
 
+/** 取得两端都在指定容器内的首个非折叠选区，无选区或跨出容器时返回 null。 */
 export function selectedRange(root) {
   const selection = root?.ownerDocument.getSelection();
   if (
@@ -13,10 +14,12 @@ export function selectedRange(root) {
   return selection.getRangeAt(0);
 }
 
+/** 将文本节点等选区端点转为所属元素，元素节点本身直接返回。 */
 export function selectionElement(node) {
   return node?.nodeType === 1 ? node : node?.parentElement;
 }
 
+/** 选区完全位于渲染后的 HTML 内时返回对应预览元素，跨越 HTML 时返回外层容器，未涉及 HTML 则返回 null。 */
 export function selectedMarkdownHtml(root, range = selectedRange(root)) {
   if (!range) return null;
   const scope = selectionElement(range.commonAncestorContainer);
@@ -29,7 +32,10 @@ export function selectedMarkdownHtml(root, range = selectedRange(root)) {
     : null;
 }
 
-/** Keep the browser selection independent of ProseMirror's atomic HTML node. */
+/**
+ * 接管涉及渲染 HTML 的非触摸拖选，保留浏览器选区在 HTML 内的精确端点，
+ * 避免 ProseMirror 按整个原子节点调整选区。返回清理函数，用于解绑事件并取消延迟恢复。
+ */
 export function enableRenderedHtmlDragSelection(root) {
   const document = root.ownerDocument;
   const window = document.defaultView;
@@ -76,8 +82,7 @@ export function enableRenderedHtmlDragSelection(root) {
           ));
       if (!preview || !root.contains(preview)) return;
       if (range) gesture.start = { node: selection.anchorNode, offset: selection.anchorOffset };
-      // The drag may enter an HTML atom from regular Markdown in either direction.
-      // Move focus off the editing host before it normalizes the HTML endpoint.
+      // 从正文正向或反向拖入 HTML 时，先转移焦点，避免外层编辑器重写选区端点。
       gesture.preview = preview;
       preview.focus({ preventScroll: true });
     }
@@ -116,8 +121,7 @@ export function enableRenderedHtmlDragSelection(root) {
     };
     if (!preview) return;
     preview.focus({ preventScroll: true });
-    // Cancel the compatibility mouse events that would let the outer editor
-    // replace the HTML range on release.
+    // 取消后续兼容鼠标事件，防止外层编辑器在松开时替换 HTML 选区。
     event.preventDefault();
     if (event.shiftKey) {
       gesture.dragging = true;
@@ -182,6 +186,7 @@ export function enableRenderedHtmlDragSelection(root) {
   };
 }
 
+/** 阻止点击选区内的链接时误跳转。记住按下时的命中结果，兼容点击前选区被折叠的情况，返回解绑函数。 */
 export function guardSelectedMarkdownLinks(root) {
   let selectedAtPointerDown;
   const findLink = (event) => selectionElement(event.target)?.closest('a[href]');

@@ -2,8 +2,10 @@ import { tint } from './mermaidColors';
 import { attrs, diagramTheme, paint, rectBounds, roundBand } from './mermaidSvgTheme';
 import { paintPresetDetails } from './mermaidPresetDetails';
 
-// A field with several siblings needs its own port. A single outgoing field
-// can instead use the midpoint of the card, including a list of children.
+/**
+ * 多个字段分别连向子节点时保留各自的端口。只有一个出边字段时可将端口移至卡片中线。
+ * 先确认所有折线都能匹配起止卡片，再调整位置，避免只移动部分节点导致断线。
+ */
 function alignStructure(root) {
   const cards = [];
   for (const box of root.querySelectorAll('.json-box')) {
@@ -48,6 +50,10 @@ function alignStructure(root) {
   }
 }
 
+/**
+ * 对齐结构图卡片与端口，再按主题统一分隔线、标题栏和不同值类型的颜色。
+ * 卡片形成单链时还会压缩纵向视口。无法识别的连线保留原布局，着色照常进行。
+ */
 export function paintStructure(root, colors, style, dark) {
   alignStructure(root);
   const theme = diagramTheme(colors, style, dark);
@@ -61,8 +67,7 @@ export function paintStructure(root, colors, style, dark) {
     const r = Math.min(radius, width / 2, Number(outline.getAttribute('height')) / 2);
     outline.removeAttribute('filter');
     attrs(outline, { fill, stroke: border, 'stroke-width': stroke, rx: r, ry: r });
-    // The header background is a separate path with the fallback theme's
-    // corners baked in. Reuse its measured baseline, matching the new frame.
+    // 标题背景是带原主题圆角的独立路径。沿用测得的基线，按新边框重画上角。
     const band = box.querySelector('.json-header-bkg');
     const height = Number(band?.getAttribute('d')?.match(/^M[\d.]+,([\d.]+)/)?.[1]);
     if (height) {
@@ -89,8 +94,7 @@ function alignRelations(root) {
     const points = [...route.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map(([, x, y]) => [+x, +y]);
     return { edge, points, label: labels.get(edge.getAttribute('data-id')) };
   });
-  // C4 lays out a row by its top edge. Align the centers for unequal card
-  // heights only when every endpoint belongs to that same unobstructed row.
+  // C4 默认按顶部对齐每行卡片。只有端点全部位于同一行且路径无遮挡时才对齐高度不同的卡片中心。
   const centers = new Map();
   let row = !root.querySelector('.c4-boundary');
   for (const { edge, points } of links) {
@@ -160,8 +164,7 @@ function cylinder(root, node, theme, surface, outline, color) {
   const cx = Number(rim.getAttribute('cx')), rx = Number(rim.getAttribute('rx'));
   const oldDepth = Number(rim.getAttribute('ry'));
   const top = Number(rim.getAttribute('cy')) - oldDepth, base = Number(bottom[1]) + oldDepth;
-  // Keep the original bounds and attachment points. A wider cylinder needs a
-  // deeper ellipse, but the front face must still fit a multiline description.
+  // 保留原边界与连线端点。圆柱越宽，顶面椭圆越深，同时要为正面的多行说明留足空间。
   const depth = Math.min(12, rx * .12, (base - top) * .125);
   const left = cx - rx, right = cx + rx, y = top + depth, end = base - depth;
   const arc = `A${rx},${depth} 0 0 1`;
@@ -178,11 +181,18 @@ function cylinder(root, node, theme, surface, outline, color) {
   }
 }
 
+/**
+ * 为 C4 图的内部、外部节点和关系应用主题，读取源码以识别用户显式设置的样式。
+ * @param {SVGSVGElement} root 渲染完成的 C4 图。
+ * @param {string} source 包含 C4 样式宏的完整图表源码。
+ * @param {object} colors 编辑器主题色。
+ * @param {string} style 当前图表风格。
+ * @param {boolean} dark 是否使用深色主题。
+ */
 export function paintC4(root, source, colors, style, dark) {
   const theme = diagramTheme(colors, style, dark);
   const { bg, ink, key, border, paper, radius, stroke, contrast } = theme;
-  // Keep author-defined node and relation styles. Hand-drawn paths, hatch
-  // patterns and trace geometry belong to the drawing engine.
+  // 尊重作者为节点和关系指定的样式。手绘轮廓、排线和描摹路径的几何形状由绘图引擎控制。
   const custom = new Set(Array.from(source.matchAll(/\bUpdateElementStyle\(\s*["']?([^"',\s)]+)/gi), (m) => m[1]));
   const tagged = /\bAddElementTag\s*\(/i.test(source);
   for (const node of root.querySelectorAll('.node[data-c4-kind], .c4-shape')) {

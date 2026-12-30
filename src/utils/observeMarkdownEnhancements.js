@@ -1,5 +1,7 @@
-// Plain paragraph edits do not require rescanning images, HTML or math. Batch
-// relevant DOM changes before paint, including changes caused by node views.
+/**
+ * 首次挂载及相关节点、指定属性发生变化时，按帧合并执行增强逻辑。
+ * 普通段落编辑无需全量重扫图片、HTML 或公式。返回清理函数以停止观察并取消待执行的帧。
+ */
 export function observeMarkdownEnhancements(root, selector, enhance, attributes = []) {
   let frame = null;
   const schedule = () => {

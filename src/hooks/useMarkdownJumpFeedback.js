@@ -4,6 +4,7 @@ import '@styles/markdown-jump.scss';
 
 export const markdownJumpDuration = 4000;
 
+/** 为大纲和代码块跳转提供临时高亮与滚动锚定。再次跳转、换文档或卸载时取消上一轮定位。 */
 export function useMarkdownJumpFeedback(documentId) {
   const pending = useRef(null);
   const clear = useCallback(() => {
@@ -31,7 +32,7 @@ export function useMarkdownJumpFeedback(documentId) {
         return;
       }
       if (waitForLayout && !element.getClientRects().length) {
-        // In split mode the source editor can expand a folded block after the event.
+        // 分栏模式下源码编辑器可能在事件发出之后才展开目标折叠块。
         if (performance.now() < deadline) job.frame = requestAnimationFrame(show);
         else clear();
         return;
@@ -54,7 +55,7 @@ export function useMarkdownJumpFeedback(documentId) {
       }
       job.timer = setTimeout(clear, markdownJumpDuration);
     };
-    // Wait for pane layout and restored view state before scrolling.
+    // 等分栏完成布局并恢复视图状态后再定位。
     job.frame = requestAnimationFrame(() => {
       job.frame = requestAnimationFrame(show);
     });

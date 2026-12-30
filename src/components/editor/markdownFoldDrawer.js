@@ -6,8 +6,10 @@ const hiddenSelector = [
 
 const taskItem = 'li.task-list-item, li[data-item-type="task"]';
 
-// Keep the real editor nodes mounted throughout a fold so selections, code
-// editors and nested fold states survive the drawer motion.
+/**
+ * 监听块的折叠变化并播放展开或收起动画。保留原节点，让选区、嵌套折叠和代码编辑器状态延续。
+ * 返回的清理函数会断开监听并停止动画。
+ */
 export function observeFoldDrawers(root) {
   const snapshots = new Map();
   const running = new Map();
@@ -58,20 +60,18 @@ export function observeFoldDrawers(root) {
         || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) continue;
       const { display: _display, ...expanded } = size;
       const closed = { height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px',
-        // The task connector belongs to the list and should remain solid.
+        // 任务连接线属于列表，动画期间也应保持实线。
         opacity: hasTaskBranch ? size.opacity : '0' };
       const { display: _currentDisplay, ...interrupted } = current || {};
       const from = current ? interrupted : hidden ? expanded : closed;
-      // Animation-only styles do not produce DOM mutations. Inline style changes
-      // make ProseMirror reparse and replace the list, cancelling its animation.
+      // 通过动画设置样式，避免内联样式变更触发 ProseMirror 重建列表并中断动画。
       const frame = (geometry, atClosed, clipPath) => ({
         ...geometry,
         display: size.display,
         minHeight: '0px',
         boxSizing: 'border-box',
         ...(hasTaskBranch ? {
-          // The branch rises above the list to reach the parent's checkbox.
-          // Include that space in the clip and close it from the bottom.
+          // 连接线向上延伸至父任务的复选框，裁剪范围需包含这部分，并从底部收起。
           overflow: 'visible',
           clipPath: clipPath || `inset(calc(-.5lh - ${geometry.marginTop}) -4em ${atClosed ? '.5lh' : '0px'} -4em)`,
         } : { overflow: 'clip' }),

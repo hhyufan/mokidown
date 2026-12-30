@@ -3,6 +3,7 @@ import './scroll-edge-shadows.scss';
 
 const TOLERANCE = 1;
 
+/** 根据上下方是否仍有可滚动内容显示边缘阴影。优先使用编辑器滚动接口，普通预览则观察指定容器。 */
 export default function ScrollEdgeShadows({ editor, selector }) {
   const ref = useRef(null);
 

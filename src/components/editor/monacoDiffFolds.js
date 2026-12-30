@@ -1,5 +1,7 @@
-// The summary and margin glyph are different nodes. Match the replacement
-// by row in both panes after Monaco has applied the change to its view zones.
+/**
+ * 为差异视图两侧同步播放折叠动画。摘要和边栏图标会互换节点，需在重绘后
+ * 按原点击行的纵向范围定位新图标。返回的清理函数解绑容器并取消待执行的动画。
+ */
 export function bindMonacoDiffFolds(container) {
   let frame;
   const onMouseUp = event => {
@@ -17,7 +19,7 @@ export function bindMonacoDiffFolds(container) {
         glyph.addEventListener('animationend', () => glyph.classList.remove('moki-diff-rotating'), { once: true });
       }
     };
-    // Monaco schedules its own render from the subsequent click handler.
+    // 后续的点击事件才会安排 Monaco 自身的绘制，下一次绘制后再定位新节点。
     frame = requestAnimationFrame(() => { frame = requestAnimationFrame(animate); });
   };
   container.addEventListener('mouseup', onMouseUp, true);

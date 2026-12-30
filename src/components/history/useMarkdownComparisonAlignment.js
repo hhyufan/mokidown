@@ -15,7 +15,7 @@ function setPixels(element, property, value) {
 function alignNestedBlocks(rows, anchors, syncPoints) {
   if (!syncPoints.some((pane) => pane.size)) return;
   const rowIndices = new Map(rows.map((row, i) => [row.dataset.historyRow, i]));
-  // Strip existing padding from the measurements before calculating the next layout.
+  // 先扣除上次布局添加的间距，避免重复对齐时累积偏移。
   const naturalTops = syncPoints.map((pane, side) => {
     const tops = new Map();
     let row;
@@ -57,6 +57,7 @@ function alignNestedBlocks(rows, anchors, syncPoints) {
   }
 }
 
+/** 按两侧编辑器的实际高度对齐差异行和嵌套块。仅当两侧锚点与当前可见行一致时提交布局并通知调用方。 */
 export function useMarkdownComparisonAlignment(ref, visibleRows, onAligned, enabled) {
   const alignRows = useRef(null);
   const onAlignedRef = useRef(onAligned);
@@ -105,7 +106,7 @@ export function useMarkdownComparisonAlignment(ref, visibleRows, onAligned, enab
             rows.some((row, i) => row.dataset.historyRow !== pane[i].dataset.historyAnchor),
         )
       ) {
-        // The editor can briefly be ahead of the worker. Retain the last measured rows.
+        // 编辑器可能先于后台比较结果更新，此时继续使用上一轮测得的行位置。
         return;
       }
 
@@ -159,7 +160,7 @@ export function useMarkdownComparisonAlignment(ref, visibleRows, onAligned, enab
           const read = comparisonLineReaders.get(editors[side]);
           const first = read?.(Number(element.dataset.firstLine));
           const last = read?.(Number(element.dataset.lastLine));
-          // A source-only delimiter may have no visible Markdown line.
+          // 仅存在于源码中的定界符可能没有对应的可见行。
           const start = element.dataset.rowStart ? 0
             : Math.max(0, (first?.top ?? last?.top ?? anchor) - anchor);
           const end = element.dataset.rowEnd ? heights[side]

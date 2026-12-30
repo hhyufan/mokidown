@@ -164,6 +164,7 @@ function SnapshotMarkdownImage({ src, alt, documentPath, ...props }) {
   return <img src={resolved} alt={alt || ''} {...props} />;
 }
 
+/** 渲染用于截图的 Markdown 正文。截取选区时沿用选区中的任务状态，并按源文档解析图片。 */
 const SnapshotMarkdownBody = memo(function SnapshotMarkdownBody({
   content,
   selectionHtml,
@@ -207,7 +208,7 @@ const SnapshotMarkdownBody = memo(function SnapshotMarkdownBody({
       try {
         Prism.highlightElement(codeEl);
       } catch {
-        /* Fallback to plain code when a Prism grammar is unavailable. */
+        /* 缺少对应的 Prism 语法时，保留纯文本代码。 */
       }
     });
   }, [content, selectionHtml, contentRef]);

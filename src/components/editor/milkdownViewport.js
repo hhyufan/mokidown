@@ -1,5 +1,4 @@
-// Milkdown creates CodeMirror only near the viewport. Wait for visible code
-// blocks to replace their plain-text placeholders before revealing the editor.
+/** 检查当前可视区域内是否仍有等待 CodeMirror 替换的代码占位。屏幕外延迟加载的代码块不阻塞显示。 */
 export function hasPendingMilkdownCodeBlocks(viewport) {
   const placeholders = viewport.querySelectorAll(
     '.milkdown-editor .milkdown-code-block > .milkdown-code-block-placeholder',

@@ -1,3 +1,4 @@
+/** 按设置页分组列出绘图风格。每项依次为持久化标识与显示名称。 */
 export const MERMAID_DRAWING_STYLES = {
   professional: [
     ['moki', 'MokiDown'], ['crisp', 'Crisp'], ['look:tufte', 'Tufte'],
@@ -14,6 +15,7 @@ export const MERMAID_DRAWING_STYLES = {
   operations: [['status-dashboard', 'Dark Ops Dashboard']],
 };
 
+/** 按原始明暗属性分组的调色板。特殊值 style 表示沿用绘图风格自带的颜色。 */
 export const MERMAID_PALETTES = {
   light: [
     ['paper', 'Paper'], ['zinc-light', 'Zinc Light'], ['tokyo-night-light', 'Tokyo Night Light'],
@@ -29,6 +31,7 @@ export const MERMAID_PALETTES = {
   ],
 };
 
+/** 官方引擎可选主题。深色分组也用于判断官方 SVG 的实际明暗模式。 */
 export const MERMAID_FALLBACK_THEMES = {
   light: [
     ['default', 'Default · Indigo'], ['neo', 'Neo · Flat'], ['redux-color', 'Redux Color'],
@@ -41,6 +44,7 @@ export const MERMAID_FALLBACK_THEMES = {
   ],
 };
 
+/** 无有效用户设置时跟随应用配色和明暗模式，代码块默认不绘制底纹。 */
 export const DEFAULT_MERMAID_PREFERENCES = Object.freeze({
   drawingStyle: 'moki',
   palette: 'style',
@@ -48,6 +52,7 @@ export const DEFAULT_MERMAID_PREFERENCES = Object.freeze({
   backdrop: 'none',
 });
 
+/** 代码块底纹独立于图表引擎，因此源码、诊断和预览可以共用同一背景。 */
 export const MERMAID_BACKDROPS = ['none', 'dots', 'blueprint'];
 
 const settingsOptions = {
@@ -57,6 +62,11 @@ const settingsOptions = {
   backdrop: new Set(MERMAID_BACKDROPS),
 };
 
+/**
+ * 只保留支持的绘图选项，逐项恢复缺失值。旧版 blueprint 风格拆为 crisp 与蓝图底纹，尊重已保存的有效底纹。
+ * @param {unknown} value 持久化配置或部分预览设置。
+ * @returns {{drawingStyle:string,palette:string,fallbackTheme:string,backdrop:string}} 不修改输入的新配置。
+ */
 export function normalizeMermaidPreferences(value) {
   const preferences = Object.fromEntries(Object.entries(settingsOptions).map(([key, options]) => [
     key,

@@ -88,19 +88,13 @@ export function mathDraftAt($caret) {
  */
 export const previewKey = new PluginKey('moki-math-preview');
 
-// 展开源码的条件是光标整个落在公式里。按「与选区相交就展开」写的话，Ctrl+A 会把
-// 全文公式一起掀开，整篇重排。空光标还要更严一档，必须严格在内：贴在公式左右边界打字
-// 落在正文外面，那时候掀开源码反而对不上手。
-// 非空选区允许正好框住整段——双击选词拿到的就是这个形状。
+/** 仅当选区完全落在公式内时展开源码。空光标须严格在内，避免路过边界或全选文档时引发重排。 */
 export function isRevealed({ from, to }, range) {
   if (from === to) return from > range.from && to < range.to;
   return from >= range.from && to <= range.to;
 }
 
-// 点在公式正文上（含首尾那个字的两半边）时，浏览器给的光标正好压在边界上，
-// 上面那条严格在内的判定不放行，看起来就是「单击没反应」；正文只有一个字符时
-// 根本没有向内的光标位，永远掀不开。鼠标这一下点的是这段正文，所以额外记住
-// 「刚被点开的公式」，让源码翻出来。光标挪走或文档一改就忘。
+/** 按两端文档位置匹配已点开的公式。单字符公式没有内部光标位置，需靠点击记录维持展开。 */
 export function isClicked(clicked, range) {
   return !!clicked && clicked.from === range.from && clicked.to === range.to;
 }

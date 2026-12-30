@@ -6,8 +6,7 @@ import useThemeStore from '@store/useThemeStore';
 import { mermaidDrawingInk, renderMermaid } from '@utils/renderMermaid';
 import './mermaid-renderer.scss';
 
-// Milkdown replaces the inline preview portal on every edit. Keep only the
-// surface color on the surviving block, never the source or the previous SVG.
+// Milkdown 每次编辑都会替换行内预览挂载点。以持续存在的代码块为键，只缓存主题与前景色，不保留源码和旧 SVG。
 const surfaceInks = new WeakMap();
 
 function getSurface(node, surfaceRef) {
@@ -15,9 +14,17 @@ function getSurface(node, surfaceRef) {
 }
 
 /**
- * Mermaid 图表渲染组件。
- * 负责接收 Markdown 中提取出的 Mermaid 源码，并根据当前明暗主题异步生成 SVG 预览；
- * 当渲染失败时，改为展示本地化错误提示，避免预览区域直接空白。
+ * 按需异步渲染 Mermaid。首次接近视口时开始绘制，失败后在同一容器内显示可定位的诊断。
+ * @param {Object} props 当前代码块及预览选项。
+ * @param {string} props.code 不含围栏的图表源码，空串时清空预览。
+ * @param {boolean} [props.isDark] 显式指定明暗模式，省略时跟随应用主题。
+ * @param {string} [props.engine="auto"] 传 official 时强制使用 Mermaid 官方引擎。
+ * @param {Function} [props.onRendered] 有渲染结果、错误或空源码时通知外层更新就绪状态，可能多次触发。
+ * @param {Function} [props.onLocate] 用户点击错误位置时接收完整诊断，由外层定位原文。
+ * @param {boolean} [props.eager=false] 立即开始渲染，适用于截图或需要等待内容就绪的阅读器。
+ * @param {boolean} [props.settingsPreview=false] 使用设置页示例图布局。
+ * @param {import("react").RefObject<HTMLElement>} [props.surfaceRef] 承载底纹与前景色的外层节点，默认寻找最近的 Milkdown 代码块。
+ * @returns {import("react").ReactElement} 图表或诊断容器。
  */
 function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, eager = false, settingsPreview = false, surfaceRef }) {
   const { drawingStyle, palette, fallbackTheme, backdrop } = useConfigStore((state) => state.mermaid);
@@ -28,8 +35,7 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, 
   const [visible, setVisible] = useState(eager);
   const theme = [dark, drawingStyle, palette, fallbackTheme, engine].join('|');
 
-  // Both engines emit SVGs with their own pixel or percentage widths. Use a
-  // shared intrinsic size so a typography change can scale them without a redraw.
+  // 两种引擎导出的宽度可能是数值或百分比。无单位数值按固有宽度处理，其余取 viewBox 宽度，让 CSS 缩放不触发重绘。
   useLayoutEffect(() => {
     const svg = ref.current?.querySelector(':scope > svg');
     if (!svg || !svg.closest('.md-preview')) return;
@@ -42,8 +48,7 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, 
     }
   }, [result]);
 
-  // Milkdown replaces offscreen code editors with a short <pre> after five
-  // seconds. Keep the last measured height on the surviving node view.
+  // Milkdown 会在离屏约五秒后用较矮的 pre 替换代码编辑器。只在可见且动画结束时记录外框高度，供占位时复用。
   useLayoutEffect(() => {
     const block = ref.current?.closest('.milkdown-code-block');
     if ((!result && !error) || !block || typeof ResizeObserver === 'undefined') return undefined;
@@ -57,8 +62,7 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, 
     return () => observer.disconnect();
   }, [result, error]);
 
-  // The surface belongs to the block, including its source and diagnostics.
-  // Do not tear it down on every keystroke or when the SVG disappears.
+  // 底纹覆盖源码、图表和诊断。它随外层代码块生效，输入期间可复用同一主题的前景色。
   const ink = result?.ink || error?.ink;
   useLayoutEffect(() => {
     const surface = getSurface(ref.current, surfaceRef);
@@ -89,8 +93,7 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, 
         observer.disconnect();
       }
     }, { rootMargin: '300px' });
-    // A pending preview can be clipped entirely by the block's saved height
-    // after the user expands the source. The block itself is still visible.
+    // 展开源码后，待绘制区域可能被已保存的块高完全裁掉。观察仍可见的外框，避免内部预览一直无法启动。
     observer.observe(node.closest('.milkdown-code-block') ?? node);
     return () => observer.disconnect();
   }, [code, eager]);
@@ -122,7 +125,7 @@ function MermaidRenderer({ code, isDark, engine = 'auto', onRendered, onLocate, 
       }
     })();
 
-    // 异步渲染未完成时组件可能已卸载，用标记避免后续状态回写。
+    // 源码、主题变化或卸载只使本轮结果失效。渲染和诊断均可能晚到，写入状态或缓存前要再次检查。
     return () => { cancelled = true; };
   }, [code, dark, drawingStyle, engine, fallbackTheme, palette, settingsPreview, visible, theme, surfaceRef]);
 

@@ -2,8 +2,7 @@ import { LineIndex } from '@mermaid-js/core/parser-kit';
 import { diagramStart, preprocess } from '@mermaid-js/core/preprocess';
 
 function suggestHeader(source, start, message) {
-  // Only correct a numeric suffix on the diagram's actual opening token.
-  // The info parser reports "Unexpected text" instead of expected keywords.
+  // 仅修正图表首词多出的数字后缀。info 解析器只报 Unexpected text，不会列出预期关键字。
   const word = /^[\w-]+/.exec(source.slice(start))?.[0];
   if (!word || !message.includes('`' + word + '`')) return '';
   if (start !== diagramStart(source, preprocess(source))) return '';
@@ -23,8 +22,7 @@ function legacyDiagnostic(source, lines, rows, match) {
     .join('\n')
     .trim();
   const message = match[3] || reason || match[1] + ' error';
-  // Jison often joins several lines and truncates the excerpt. Its caret then
-  // has no direct relation to the column in the original document.
+  // Jison 可能拼接多行并截断错误摘录，插入符位置只有在摘录与原行完全一致时才可用作列号。
   const text = source.slice(lines.offset(line - 1, 0), lines.offset(line - 1, Infinity));
   if (!marker || text !== rows[1]) return { line, message };
   return { line, message, column: marker[0].indexOf('^') + 1, length: marker[1].length };
@@ -42,8 +40,7 @@ function readDiagnostic(source, lines, error) {
   const legacy = /^(Parse|Lexical|Syntax) error on line (\d+)[.:]?\s*(.*)/i.exec(rows[0]);
   if (legacy) return legacyDiagnostic(source, lines, rows, legacy);
 
-  // Agentic strips front matter before parsing gitGraph. ER line numbers
-  // also omit comments and can include a generated direction statement.
+  // Agentic 解析 gitGraph 前会移除前置配置。ER 行号还会跳过注释或计入生成的方向声明，需按唯一原句反查。
   const git = /^(Unsupported gitGraph statement) on line (\d+): .*/.exec(raw);
   if (error?.name === 'GitGraphParseError' || git) {
     const line =
@@ -64,12 +61,11 @@ function readDiagnostic(source, lines, error) {
     return { message, line: matches.length === 1 ? matches[0] : null };
   }
 
-  // MermaidError provides a primary diagnostic, with 1-based positions.
-  // Recover the same fields from its first code frame for plain Error objects.
+  // MermaidError 的首条诊断使用从 1 开始的行列。普通异常则从第一处代码摘录还原相同信息。
   const primary = error?.diagnostics?.[0];
   const prefix = /^Error at line (\d+), column (\d+):\s*(.*)/i.exec(rows[0]);
   const message = primary?.message || error?.shortMessage || prefix?.[3] || raw;
-  // Non-parser MermaidErrors carry a default line 1 / column 1.
+  // 非语法错误也可能携带默认的第 1 行第 1 列，缺少实际诊断时不据此跳转。
   if (error?.diagnostics?.length === 0 && !prefix) return { message };
   const range = primary?.range ?? error?.range;
   const marker = /^ +\| +(\^+)$/.exec(rows[2] ?? '');
@@ -88,6 +84,12 @@ function readDiagnostic(source, lines, error) {
   };
 }
 
+/**
+ * 将不同解析器的错误统一映射到原始代码块。只返回可验证的位置，避免把用户带到无关字符。
+ * @param {string} source 渲染前的完整原文，包含注释、前置配置与原始换行。
+ * @param {unknown} error 渲染器异常或错误文本。
+ * @returns {{line:?number,column:?number,length:?number,message:string,suggestion:string}} 行列从 1 开始，长度按 UTF-16 计算并截在行尾。未知位置为 null，无修正建议时返回空串。
+ */
 export function parseMermaidDiagnostic(source, error) {
   const lines = new LineIndex(source);
   const failure = typeof error === 'string' ? { message: error } : error;

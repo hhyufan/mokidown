@@ -20,6 +20,7 @@ const officialThemePairs = [
   ['redux', 'redux-dark'], ['classic', 'classic-dark'],
 ];
 
+/** 优先切换到配对的官方浅色或深色主题。没有深色版本时保留主题名，并为深色界面补充背景、文字和连线颜色。 */
 function officialThemeSettings(preference, isDark) {
   const selected = preference === 'auto' ? 'default' : preference;
   const pair = officialThemePairs.find((themes) => themes.includes(selected));
@@ -47,7 +48,7 @@ function officialThemeSettings(preference, isDark) {
   };
 }
 
-// Keep authored configuration ahead of the first Mermaid statement.
+// 跳过已闭合的前置配置、指令和注释，返回第一条图表语句的偏移，转换语法时原样保留前导内容。
 function diagramHeader(source) {
   const preamble = source.match(/^\s*---[ \t]*\r?\n(?:[^\n]*\n)*?---[ \t]*(?:\r?\n|$)/)?.[0] ?? '';
   const comments = source.slice(preamble.length).match(/^(?:\s+|%%\{[\s\S]*?\}%%|%%[^\r\n]*)*/)[0];
@@ -59,8 +60,15 @@ const workflowShapes = {
   refdoc: 'lin-doc', tool: 'fr-rect', connector: 'fr-rect',
 };
 
+/**
+ * 将 Agentflow 的分组和节点按语法树转换为流程图。按偏移从后向前替换，避免前面的改写破坏后续区间。
+ * @param {string} source 包含前置配置的图表源码。
+ * @param {number} start 图表声明的起始位置，解析器返回的区间相对于该位置。
+ * @returns {Promise<Object>} 转换后的源码及未显式指定样式的节点角色，供渲染后着色。
+ * @throws {Error} 语法错误保留诊断信息，并将有效区间换算回完整原文。
+ */
 async function prepareAgentflow(source, start) {
-  // Mermaid supplies the syntax tree. Agentic still lays out and paints every mark.
+  // 由 Mermaid 生成语法树，布局及每个图元的绘制仍交给 Agentic。
   const { parseAgentflow } = await importWithRetry(() => import('@mermaid-js/diagram-agentflow/language'));
   const body = source.slice(start);
   const { ast, model, diagnostics } = parseAgentflow(body);
@@ -110,6 +118,7 @@ async function prepareAgentflow(source, start) {
   };
 }
 
+/** 为单次分叉再合并的四点连线生成圆角路径。圆角不超过相邻跨度的一半，同列端点交回通用折线处理。 */
 function roundedCommitPath(points) {
   const direction = Math.sign(points.at(-1)[0] - points[0][0]);
   if (!direction) return null;
@@ -128,6 +137,7 @@ function roundedCommitPath(points) {
     : 'M' + first.join(',') + ' H' + (x - direction * bend) + ' ' + curve + x + ',' + (y + down * bend) + ' V' + last[1];
 }
 
+/** 用分支引导线对齐名称与底框。水平分支移动文字基线，垂直分支只调整水平中心。 */
 function alignGitLabels(root) {
   for (const branch of root.querySelectorAll('.git-branch')) {
     const guide = branch.querySelector('.git-branch-line');
@@ -168,6 +178,7 @@ function roundGitPoints(points) {
   return path + ' L' + points.at(-1).join(',');
 }
 
+/** 按分支统一标签、提交点及连线颜色。合并线取起点分支的颜色，分出线取终点分支的颜色。 */
 function paintGitGraph(root, t) {
   const branches = new Map();
   const { bg: paper, preset } = t;
@@ -212,8 +223,7 @@ function paintGitGraph(root, t) {
     const tag = commit.querySelector('.git-commit-label-background');
     attrs(commit.querySelector('.git-tag-background'), { fill: tint(paper, color, .16), stroke: color, rx: radius, ry: radius });
     attrs(commit.querySelector('.git-tag'), { fill: t.ink, stroke: 'none' });
-    // The merge symbol and cherry-pick tag already carry these generated
-    // descriptions. Preserve explicit commit IDs and the accessible description.
+    // 合并符号与拣选标签已经表达了自动生成的说明。删除重复文字时保留无障碍描述，显式提交 ID 不受影响。
     if (label && label.textContent !== commit.getAttribute('data-id')
         && ((commit.classList.contains('type-merge') && /^merged branch .+ into .+$/i.test(label.textContent))
         || (commit.classList.contains('type-cherry_pick') && /^cherry-picked .+ into .+$/i.test(label.textContent)))) {
@@ -241,7 +251,7 @@ function paintGitGraph(root, t) {
     const color = branches.get(track) || edge.getAttribute('stroke');
     attrs(edge, { stroke: color });
     if (edge.getAttribute('stroke-opacity') === '0') {
-      // Sketch styles keep the logical edge hidden and paint adjacent strokes.
+      // 手绘风格隐藏逻辑连线，在其后另画笔触。沿相邻路径更新颜色，保留原有手绘轮廓。
       let stroke = edge.nextElementSibling;
       while (stroke?.localName === 'path' && !stroke.hasAttribute('data-id')) {
         attrs(stroke, { stroke: color });
@@ -266,9 +276,13 @@ function paintGitGraph(root, t) {
   }
 }
 
+/**
+ * 判断流程图能否安全改写，只替换未显式设定样式的菱形判断节点。
+ * @param {string} source 原始流程图源码。
+ * @returns {Promise<Object|null|undefined>} 对象包含改写源码和节点集合。null 表示交给官方引擎，undefined 表示未识别为流程图，不做专项改写。
+ */
 async function prepareFlowchart(source) {
-  // Use the flowchart syntax parser for source ranges. The Agentic engine still
-  // lays out and paints the chart, including the changed decision geometry.
+  // 用流程图解析器确定可改写的源码区间。判断节点调整形状后，再由 Agentic 重新布局并绘制。
   const { detectFlowchart, parseFlowchart } = await importWithRetry(
     () => import('@mermaid-js/diagram-flowchart/language'),
   );
@@ -276,10 +290,9 @@ async function prepareFlowchart(source) {
   if (!type) return undefined;
   if (type !== 'flowchart-v2') return null;
   const { ast, model, diagnostics } = parseFlowchart(source);
-  // A recovered AST can merge two consecutive nodes into one multiline label.
-  // Give the original text to Mermaid before applying any drawing edits.
+  // 错误恢复得到的语法树可能把相邻节点合并成多行标签。存在解析错误时保留原文，交由官方引擎处理。
   if (diagnostics.some(({ severity }) => severity === 'error')) return null;
-  // Agentic applies assigned classes but ignores Mermaid's implicit default class.
+  // Agentic 能应用显式分配的类，但会忽略 Mermaid 隐式应用于所有节点的 default 类。
   if (model.classes.some(({ id }) => id === 'default')) return null;
   const styled = new Set();
   const authoredShapes = [];
@@ -306,6 +319,7 @@ async function prepareFlowchart(source) {
   return { source, styled, decisions, authoredShapes };
 }
 
+/** 在已布局的 SVG 上区分判断节点与普通步骤，保留显式样式和语义形状，按标签原中心调整连线文字底框。 */
 function styleFlowchart(root, id, { styled, decisions }, mokiStyle) {
   for (const node of root.querySelectorAll('.node[data-id]')) {
     const nodeId = node.getAttribute('data-id');
@@ -362,6 +376,11 @@ function styleFlowchart(root, id, { styled, decisions }, mokiStyle) {
   }
 }
 
+/**
+ * 为 Agentic 选择图表布局并加工返回的独立 SVG。校验能力声明和实际输出，防止静默丢失配置或形状。
+ * @returns {Promise<Object|null>} 成功时返回 SVG 和前景色。允许回退的图表不受支持时返回 null。
+ * @throws {Error} 专用绘图路径不支持所给配置，或解析、加载和绘制失败。
+ */
 async function renderAgentic(source, id, isDark, { drawingStyle, palette }, settingsPreview) {
   const mokiStyle = drawingStyle === 'moki';
   const start = diagramHeader(source);
@@ -428,13 +447,12 @@ async function renderAgentic(source, id, isDark, { drawingStyle, palette }, sett
 
   const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
   if (root.namespaceURI !== SVG_NS) return null;
-  // The surrounding code block paints the backdrop. Blueprint emits its grid
-  // even with transparent SVG output, so remove the built-in decoration as well.
+  // 底纹由外层代码块统一绘制。蓝图风格在透明模式下也会生成网格，需移除内置装饰以免重叠。
   root.querySelectorAll(':scope > [data-backdrop]').forEach((layer) => layer.remove());
   if (flowchart) {
     const renderedShapes = new Set(Array.from(root.querySelectorAll('.node[data-semantic-shape]'),
       (node) => node.getAttribute('data-id')));
-    // Some unsupported shapes render as plain boxes without an engine warning.
+    // 部分不支持的形状会静默退化为矩形，因此需逐个核对作者指定的语义形状。
     if (flowchart.authoredShapes.some((nodeId) => !renderedShapes.has(nodeId))) return null;
     styleFlowchart(root, id, flowchart, mokiStyle);
     routeMermaidPreview(root);
@@ -462,7 +480,7 @@ async function renderAgentic(source, id, isDark, { drawingStyle, palette }, sett
       if (!kind) authored.add(id);
       if (kind === 'decision') decisions.add(id);
       if (kind) node.setAttribute('data-agentflow-kind', kind);
-      // Default workflow steps take the same surface and outline as flowchart steps.
+      // 未指定样式的工作流步骤沿用流程图的填充和轮廓。
       if (kind && node.getAttribute('data-shape') === 'rounded') node.removeAttribute('data-semantic-shape');
     }
     styleFlowchart(root, id, { styled: authored, decisions }, mokiStyle);
@@ -475,7 +493,12 @@ async function renderAgentic(source, id, isDark, { drawingStyle, palette }, sett
   };
 }
 
-// A document can open with invalid source, before any renderer supplies ink.
+/**
+ * 单独解析前景色，供初次打开即有语法错误、尚无渲染结果的代码块使用。
+ * @param {Object} preferences 当前绘图风格和调色板。
+ * @param {boolean} isDark 是否使用深色界面。
+ * @returns {Promise<string>} 诊断区可用的 CSS 颜色，样式模块不可用时回退到正文色。
+ */
 export async function mermaidDrawingInk(preferences, isDark) {
   try {
     const { getStyle } = await importWithRetry(() => import('agentic-mermaid/svg/styles'));
@@ -485,6 +508,17 @@ export async function mermaidDrawingInk(preferences, isDark) {
   }
 }
 
+/**
+ * 渲染一个独立图表并为 SVG 标记分配唯一前缀。自动模式下 JSON 和 YAML 直接走官方引擎，状态图、ER 图、Git 图和 Agentflow 使用专用绘图路径，其他图表可在绘制失败时回退。
+ * @param {string} source 不含 Markdown 围栏的完整源码，保留前置配置和指令。
+ * @param {Object} [options] 本次渲染选项。
+ * @param {boolean} [options.isDark=false] 当前界面明暗模式。
+ * @param {Object} [options.preferences] 绘图风格、调色板和回退主题，缺失或无效项使用默认值。
+ * @param {string} [options.engine="auto"] 传 official 时直接使用官方绘制结果，跳过应用样式改写。
+ * @param {boolean} [options.settingsPreview=false] 为设置页流程图示例调整留白和布局。
+ * @returns {Promise<{svg:string,engine:string,ink:string,tone?:string}>} 序列化 SVG、实际引擎与前景色，官方结果另含明暗标识。
+ * @throws {Error} 最终选择的引擎无法加载、解析或绘制图表。
+ */
 export async function renderMermaid(source, {
   isDark = false, preferences, engine = 'auto', settingsPreview = false,
 } = {}) {
@@ -505,7 +539,7 @@ export async function renderMermaid(source, {
       const result = await renderAgentic(source, id, isDark, settings, settingsPreview);
       if (result) return result;
     } catch {
-      // The official parser gets the original source after an Agentic render failure.
+      // Agentic 失败时交给官方解析器，避免把流程图专用的临时改写带入回退路径。
     }
   }
 
@@ -519,8 +553,7 @@ export async function renderMermaid(source, {
   });
   const { config } = await mermaid.prepare(source);
   const { svg } = mermaid.renderSync(source, { id });
-  // Mermaid 13 shares one renderer and SVG vocabulary for JSON and YAML.
-  // Keep the explicit official preview and authored theme overrides intact.
+  // Mermaid 13 的 JSON 和 YAML 共用渲染器及 SVG 结构。显式选择官方引擎或源码已指定主题时保留原有样式。
   if (engine !== 'official' && (structure || C4_HEADER.test(header) || CUSTOM_DIAGRAM.test(header))
     && !/\b(?:theme|themeVariables)\s*["']?\s*:/i.test(source.slice(0, start))) {
     const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
