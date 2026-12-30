@@ -31,6 +31,7 @@ import { useOpenImageTab } from '@hooks/useOpenImageTab';
 import { useEditorContextMenu } from '@hooks/useEditorContextMenu';
 import EditorContextMenu from './EditorContextMenu';
 import { copyMarkdownImage } from './milkdownImageClipboard';
+import MarkdownImageActions from './MarkdownImageActions';
 import {
   mediaAt,
   imageDescription,
@@ -57,22 +58,6 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
   const previewSource = preview?.source;
   const previewSrc =
     resolvedPreview?.source === previewSource ? resolvedPreview?.src : previewSource?.rendered;
-  useEffect(() => {
-    if (!previewSource) return;
-    const copy = (event) => {
-      if (
-        isImeComposing(event) ||
-        !matchesHotkey(event, 'editCopy') ||
-        event.target.closest?.('input, textarea, [contenteditable="true"]')
-      )
-        return;
-      event.preventDefault();
-      event.stopPropagation();
-      void copyMarkdownImage(previewSource.address, documentPath);
-    };
-    document.addEventListener('keydown', copy, true);
-    return () => document.removeEventListener('keydown', copy, true);
-  }, [previewSource, documentPath]);
   const current = useRef(null);
   const inputRef = useRef(null);
   const pickerOpen = useRef(false);
@@ -622,26 +607,16 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
             },
             toolbarExtra: (
                 <>
-                  <Tooltip title={t('media.openImageTab')}>
-                    <button type="button" aria-label={t('media.openImageTab')}
-                      onClick={async () => {
-                        if (await openImageTab(preview.source.address, preview.alt, documentPath)) {
-                          setPreview(null);
-                          setPreviewEdit(null);
-                        }
-                      }}>
-                      <ExportOutlined />
-                    </button>
-                  </Tooltip>
-                  <Tooltip title={t('media.copyImage')}>
-                    <button
-                      type="button"
-                      aria-label={t('media.copyImage')}
-                      onClick={() => copyMarkdownImage(preview.source.address, documentPath)}
-                    >
-                      <ImageCopyIcon />
-                    </button>
-                  </Tooltip>
+                  <MarkdownImageActions
+                    address={preview.source.address}
+                    documentPath={documentPath}
+                    onOpenTab={async () => {
+                      if (await openImageTab(preview.source.address, preview.alt, documentPath)) {
+                        setPreview(null);
+                        setPreviewEdit(null);
+                      }
+                    }}
+                  />
                   {!readOnly && preview.target && (
                     <>
                       <Tooltip title={t('media.editDescription')}>

@@ -39,7 +39,7 @@ const operations = [
  * @param {string} props.label 按钮描述。
  * @param {import('react').ReactNode} props.children 按钮图标。
  */
-function ViewerButton({ label, children, ...props }) {
+export function ImagePreviewButton({ label, children, ...props }) {
   return (
     <Tooltip title={label} mouseEnterDelay={0.35}>
       <button type="button" aria-label={label} {...props}>
@@ -143,7 +143,7 @@ function ViewerCanvas({ item, options, current, count, onChange, onClose, groupe
           (name === 'zoomIn' && transform.scale >= maxScale);
         const base = prefix + '-operations-operation';
         const control = (
-          <ViewerButton
+          <ImagePreviewButton
             key={name}
             className={cn(base, base + '-' + name, disabled && base + '-disabled')}
             disabled={disabled}
@@ -151,7 +151,7 @@ function ViewerCanvas({ item, options, current, count, onChange, onClose, groupe
             onClick={actions[action]}
           >
             <Icon />
-          </ViewerButton>
+          </ImagePreviewButton>
         );
         buttons[name + 'Icon'] = control;
         return control;
@@ -181,28 +181,28 @@ function ViewerCanvas({ item, options, current, count, onChange, onClose, groupe
       </div>
       <div className={prefix + '-operations-wrapper'}>
         {options.closeIcon !== null && (
-          <ViewerButton className={prefix + '-close'} label={t('topbar.close')} onClick={onClose}>
+          <ImagePreviewButton className={prefix + '-close'} label={t('topbar.close')} onClick={onClose}>
             {options.closeIcon || <CloseOutlined />}
-          </ViewerButton>
+          </ImagePreviewButton>
         )}
         {count > 1 && (
           <>
-            <ViewerButton
+            <ImagePreviewButton
               label={t('media.previousImage')}
               disabled={!current}
               className={prefix + '-switch-left'}
               onClick={() => navigate(current - 1)}
             >
               <LeftOutlined />
-            </ViewerButton>
-            <ViewerButton
+            </ImagePreviewButton>
+            <ImagePreviewButton
               label={t('media.nextImage')}
               disabled={current === count - 1}
               className={prefix + '-switch-right'}
               onClick={() => navigate(current + 1)}
             >
               <RightOutlined />
-            </ViewerButton>
+            </ImagePreviewButton>
           </>
         )}
         <div className={prefix + '-footer'}>

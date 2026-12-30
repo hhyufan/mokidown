@@ -1,4 +1,5 @@
 import { invoke } from '@utils/tauriInvoke';
+import { blobToBase64, canvasToPngBlob, saveImageBlob } from './imageExport';
 import { DARK_THEME_NAME, LIGHT_THEME_NAME, prepareMonacoHighlighting } from './monacoShikiAssets';
 import { hsvToRgb, parseColor } from './color';
 
@@ -949,24 +950,6 @@ export async function renderMarkdownSnapshotCanvas(contentElement, options) {
   return canvas;
 }
 
-function canvasToPngBlob(canvas) {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error('Failed to encode PNG'));
-    }, 'image/png');
-  });
-}
-
-function blobToBase64(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(',', 2)[1]);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-}
-
 function canvasToWindowsDib(canvas) {
   const { width, height } = canvas;
   if (!width || !height || width * height * 4 > 32 * 1024 * 1024) return null;
@@ -1019,26 +1002,5 @@ export async function copySnapshotCanvas(canvas) {
  * 将截图 Canvas 保存为本地 PNG 文件（桌面端弹出原生保存对话框，浏览器端触发下载）。
  */
 export async function saveSnapshotCanvas(canvas, suggestedName) {
-  const png = await canvasToPngBlob(canvas);
-  if (window.__TAURI_INTERNALS__) {
-    const { save } = await import('@tauri-apps/plugin-dialog');
-    const path = await save({
-      defaultPath: suggestedName,
-      filters: [{ name: 'PNG Image', extensions: ['png'] }],
-    });
-    if (!path) return { saved: false, path: null };
-    const contentBase64 = await blobToBase64(png);
-    await invoke('write_binary_file', { path, contentBase64 });
-    return { saved: true, path };
-  }
-
-  const url = URL.createObjectURL(png);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = suggestedName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return { saved: true, path: suggestedName };
+  return saveImageBlob(await canvasToPngBlob(canvas), suggestedName);
 }
