@@ -11,6 +11,7 @@
       import { createRoot } from 'react-dom/client';
       import SettingsModal from '/src/components/overlays/SettingsModal.jsx';
       import useConfigStore from '/src/store/useConfigStore.js';
+      import useExtensionStore from '/src/store/useExtensionStore.js';
       import i18n from '/src/i18n/index.js';
       import '/src/assets/styles/index.scss';
 
@@ -34,6 +35,7 @@
             : React.createElement(SettingsModal, { open: true, onClose: () => {} }));
         },
         docsTabs: () => editorStore?.getState().tabs.filter((tab) => tab.builtin === 'pluginDocs'),
+        refreshDevelopment: (id) => useExtensionStore.getState().refreshDevelopment(id),
         resetHotkeys: () => useConfigStore.getState().resetHotkeys(),
         hotkeys: () => useConfigStore.getState().hotkeys,
       };

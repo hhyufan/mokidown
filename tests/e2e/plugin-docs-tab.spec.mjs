@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { canonicalPackage } from '../../shared/plugin-package.mjs';
 import { expect, test } from '@playwright/test';
 
 test('plugin development docs open as an interactive HTML editor tab', async ({ page }) => {
@@ -192,4 +194,67 @@ test('组件目录的示例可操作、改写和运行，重置后移除隔离�
   await page.locator('#component-nav a[href="./component-Slider.html"]').click();
   await expect(preview).toHaveAttribute('data-name', 'Slider');
   await expect(page.locator('.component-guide table')).toContainText('step');
+});
+
+test('插件开发抽屉支持回车连接、重载失败反馈和断开，窄窗不溢出', async ({ page }) => {
+  const pkg = {
+    format: 'mokidown-extension-v2',
+    apiVersion: 1,
+    id: 'example.development',
+    name: 'Development',
+    version: '1.0.0',
+    permissions: [],
+    fileExtensions: [],
+    assets: { script: 'export default {}', styles: [] },
+  };
+  pkg.integrity = {
+    mode: 'canonical-json-v1',
+    sha256: createHash('sha256').update(canonicalPackage(pkg)).digest('hex'),
+  };
+  await page.goto('/tests/settings-harness.html?plugin-docs');
+  const nav = page.getByRole('navigation').getByRole('button', { name: '插件', exact: true });
+  await nav.waitFor();
+  await page.evaluate((body) => {
+    window.__TAURI_INTERNALS__ = {
+      transformCallback: () => 1,
+      invoke: async (command, args) => {
+        if (command !== 'extension_http_request') return [];
+        if (args.url !== 'http://localhost:3141/package') throw new Error(args.url);
+        return { status: 200, body };
+      },
+    };
+  }, JSON.stringify(pkg));
+  await nav.click();
+  const panel = page.locator('.service-extensions__developer');
+  const toggle = panel.getByRole('button', { name: '插件开发', exact: true });
+  const field = panel.getByRole('textbox');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(field).toHaveCount(0);
+  await toggle.click();
+  await field.fill('https://example.com/package');
+  await field.press('Enter');
+  await expect(panel.getByRole('alert')).toContainText('本机 HTTP 地址');
+  await field.fill('http://localhost:3141/package');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  await field.press('Enter');
+  await expect(panel.getByRole('status')).toContainText('已连接 1 个服务');
+  await expect(panel.getByText(pkg.id)).toBeVisible();
+  await toggle.click();
+  await expect(field).toHaveCount(0);
+  await page.evaluate(async () => {
+    window.__TAURI_INTERNALS__.invoke = async () => ({ status: 503, body: 'Build failed' });
+    await window.trial.refreshDevelopment('example.development');
+  });
+  await expect(panel.getByRole('status')).toHaveText('连接异常');
+  await toggle.click();
+  await expect(panel.getByRole('alert')).toContainText('Build failed');
+  await panel.evaluate((el) => {
+    el.style.width = '338px';
+  });
+  await expect.poll(() => panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const submit = panel.getByRole('button', { name: '连接开发服务' });
+  expect((await submit.boundingBox()).y).toBeGreaterThan((await field.boundingBox()).y);
+  await panel.getByRole('button', { name: '断开', exact: true }).click();
+  await expect(panel.getByRole('status')).toHaveText('未连接');
+  await expect(panel.getByRole('alert')).toHaveCount(0);
 });
