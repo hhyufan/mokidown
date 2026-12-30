@@ -9,13 +9,14 @@ test('a refreshed editor module shares the mounted tab bar, live drafts and outl
     store.getState().openFile({ path: '/draft.md', name: 'draft.md', content: '# Disk' });
     store.getState().setSidebarView('outline');
   });
-  await expect(page.locator('.view-lines')).toContainText('Disk');
+  // 开发模式下 Monaco 首次加载要转换源码，首次挂载和后续热更新分开计时。
+  await expect(page.locator('.view-lines')).toContainText('Disk', { timeout: 15000 });
   await page.locator('.monaco-editor textarea').first().focus();
   await page.keyboard.press('Control+End');
   await page.keyboard.type(' unsaved');
   await expect(page.locator('.outline__jump')).toHaveText('Disk unsaved');
   const snapshot = await page.evaluate(async () => {
-    // Vite reloads invalidated modules with a timestamped URL.
+    // Vite 通过带时间戳的 URL 重新加载失效模块。
     const stamp = Date.now();
     const { default: fresh } = await import(/* @vite-ignore */ `/src/store/useEditorStore.js?t=${stamp}`);
     const { getBuffer } = await import(/* @vite-ignore */ `/src/utils/editorBuffer.js?t=${stamp}`);

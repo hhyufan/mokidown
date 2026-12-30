@@ -53,8 +53,14 @@ test('Monaco folds an embedded image on a single line and selects the real closi
   const line = editor.locator('.view-line').first();
   const delimiter = line.locator('span').filter({ hasText: /^\)$/ }).last();
   await expect(delimiter).toHaveText(')');
-  const opening = line.locator('span').filter({ hasText: /\($/ }).last();
-  await expect(delimiter).toHaveCSS('color', await opening.evaluate((node) => getComputedStyle(node).color));
+  // Monaco 完成分词时会替换整行节点。在同一次页面读取中比较两端，避免拿到已脱离 DOM 的空颜色。
+  await expect.poll(() => line.evaluate((element) => {
+    const spans = [...element.querySelectorAll('span')];
+    const opening = spans.findLast(node => node.textContent.endsWith('('));
+    const closing = spans.findLast(node => node.textContent === ')');
+    const color = opening && getComputedStyle(opening).color;
+    return Boolean(color && closing && getComputedStyle(closing).color === color);
+  })).toBe(true);
   await expect(editor.locator('.view-line')).toHaveCount(1);
   await editor.locator('textarea').focus();
   await page.keyboard.press('Control+End');
@@ -68,12 +74,23 @@ test('Monaco folds an embedded image on a single line and selects the real closi
   await page.keyboard.press('Control+End');
   await editor.locator('.moki-base64-end-toggle').click();
   await expect(editor.locator('.view-line')).toHaveCount(1);
-  const toggleBounds = await toggle.boundingBox();
-  const lineBounds = await line.boundingBox();
-  const closingBounds = await delimiter.boundingBox();
-  await page.mouse.move(toggleBounds.x - 3, lineBounds.y + lineBounds.height / 2);
+  // 折叠后可能还有一帧在重新分词。必须在同一行、同一帧取到两个可见边界，
+  // 否则三个独立的 boundingBox 可能读到不同版本的节点，甚至已经卸载的右括号。
+  let drag;
+  await expect.poll(async () => {
+    drag = await line.evaluate((element) => {
+      const button = element.querySelector('.moki-base64-collapsed')?.getBoundingClientRect();
+      const closing = [...element.querySelectorAll('span')]
+        .findLast((node) => node.textContent === ')')?.getBoundingClientRect();
+      const row = element.getBoundingClientRect();
+      if (!row.height || !button?.width || !closing?.width || closing.right <= button.left) return null;
+      return { start: button.left - 3, end: closing.right + 4, y: row.top + row.height / 2 };
+    });
+    return drag;
+  }).not.toBeNull();
+  await page.mouse.move(drag.start, drag.y);
   await page.mouse.down();
-  await page.mouse.move(closingBounds.x + closingBounds.width + 4, lineBounds.y + lineBounds.height / 2, { steps: 8 });
+  await page.mouse.move(drag.end, drag.y, { steps: 8 });
   await page.mouse.up();
   await expect(toggle).toHaveClass(/moki-base64-collapsed/);
   await page.keyboard.press('Control+c');
@@ -96,13 +113,16 @@ test('copying a selected Milkdown image writes a PNG and Monaco pastes image Mar
   }, pixel);
   const image = page.locator('.milkdown-editor').getByRole('img', { name: 'pixel' });
   await image.click();
-  await expect(page.locator('.milkdown-media-preview-host .ant-image-preview-img')).toBeVisible();
+  const preview = page.locator('.editor-image-preview-host .moki-ui-image-preview-img');
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute('alt', 'pixel');
   await page.keyboard.press('Control+c');
   await expect.poll(() => page.evaluate(async () => {
     const items = await navigator.clipboard.read();
     return items.flatMap((item) => item.types);
   })).toEqual(['image/png']);
   await page.keyboard.press('Escape');
+  await expect(preview).toBeHidden();
   await page.evaluate(async () => {
     const { default: store } = await import('/src/store/useEditorStore.js');
     store.getState().openFile({ path: '/pasted-image.md', name: 'pasted-image.md', content: '' });

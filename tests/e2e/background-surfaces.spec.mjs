@@ -39,6 +39,9 @@ test('turning off the bundled wallpaper keeps the editor canvas and dividers in 
     notifications.getState().notify('info', 'Surface test', '', 0);
   });
   const split = page.locator('.editor-content__workspace--split');
+  // 首次进入分栏时并行加载两个编辑器。以文档实际可见作为截图前提，避免采到占位页。
+  await expect(split.locator('.monaco-editor .view-lines')).toContainText('Wallpaper', { timeout: 30000 });
+  await expect(split.locator('.md-preview h1')).toHaveText(/Wallpaper/, { timeout: 30000 });
   await expect(split.locator('.monaco-editor')).toBeVisible();
   await expect(split.locator('.md-preview')).toBeVisible();
   const canvasColors = async () => {
@@ -126,7 +129,7 @@ test('minimap pixels and the actual breadcrumb popup follow background and theme
   await page.locator('.footer__breadcrumb-segment').filter({ hasText: /^tmp$/ }).click();
   const popup = page.locator('.footer__dropdown');
   await expect(popup).toBeVisible();
-  // Ant Design portals this custom popup to body, outside the application.
+  // This popup is portalled to body, outside the application.
   expect(await popup.evaluate((el) => el.closest('.app') === null)).toBe(true);
 
   for (const options of [

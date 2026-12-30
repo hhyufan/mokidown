@@ -18,20 +18,27 @@ test('runtime errors use the notification and task list, with filtered JSON expo
   const dialog = page.getByRole('dialog', { name: 'Error log' });
   await expect(dialog.locator('summary').filter({ hasText: 'runtime log fixture error' })).toContainText('×2');
   await expect(dialog.locator('summary')).toContainText(['runtime log fixture error', 'runtime log fixture warning']);
-  await dialog.locator('.ant-select').click();
+  // 先验证关闭和从任务列表重开。导出成功后，弹窗会自动关闭并清除日志。
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.locator('.footer__right .task-status-indicator').click();
+  await page.locator('.task-panel').getByRole('button', { name: /^Error log/ }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('combobox', { name: 'Log level' }).click();
   await page.getByRole('option', { name: 'Warning', exact: true }).click();
   await expect(dialog.locator('summary')).toHaveCount(1);
   const file = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: 'Export shown entries' }).click();
+  await dialog.getByRole('button', { name: 'Export and clear' }).click();
   const exported = JSON.parse(await readFile(await (await file).path(), 'utf8'));
   expect(exported.entries).toEqual([expect.objectContaining({
     level: 'warning', source: 'React', message: 'Warning: runtime log fixture warning',
   })]);
-  await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await page.locator('.footer__right .task-status-indicator').click();
-  await page.locator('.task-panel').getByRole('button', { name: /Error log/ }).click();
-  await expect(dialog).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => {
+    const { useRuntimeLogStore } = await import('/src/services/runtimeLogs.js');
+    return useRuntimeLogStore.getState().entries.length;
+  })).toBe(0);
 });
 
 test('a failed startup script leaves an exportable recovery card', async ({ page }) => {
