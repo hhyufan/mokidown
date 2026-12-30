@@ -6,8 +6,10 @@
 <title>排查问题 · MokiDown 插件开发</title>
 <meta name="description" content="文件读写仅在授权目录内进行，不能逃逸路径或覆盖未保存的编辑器内容。网络 API 仅访问配置的服务地址，RPC 默认超时 35 秒。通知每插件每 10 秒最多 8 条，展示 1.5–10 秒。版本源上限 100 项。文件列表 SVG 由宿主清理。">
 <link rel="icon" href="./app-icon.png">
+<!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
+<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 <script src="./docs-theme.js?v=39f903e204d7"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=5afc1d9a42fd">
+<link rel="stylesheet" href="./plugin-docs.css?v=84efcb7d7abb">
 <script src="./plugin-docs.js?v=dc8ff2f3d3dc" defer></script>
 
 </head>

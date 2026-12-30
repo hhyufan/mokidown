@@ -125,12 +125,14 @@
   color: var(--text-sec);
   padding: 12px 18px;
 }
-.component-log span {
+.component-log > span {
+  flex: none;
   color: var(--accent);
   font: 12px var(--mono);
 }
 .component-log code {
-  font-size: 12px;
+  min-width: 0;
+  font: 12px/1.75 var(--mono);
   overflow-wrap: anywhere;
 }
 .demo-toolbar {
@@ -153,8 +155,15 @@
   color: var(--text-sec);
 }
 .demo-toolbar .icon-button:is(:hover, :focus-visible),
-.demo-toolbar :is(.moki-ui-icon-run, .moki-ui-icon-check) {
+.demo-toolbar .moki-ui-icon-run {
   color: var(--accent);
+}
+.demo-toolbar .glyph {
+  width: 16px;
+  height: 16px;
+}
+.demo-toolbar .glyph-check {
+  color: var(--syntax-string);
 }
 .demo-images {
   display: flex;
@@ -197,23 +206,23 @@
   }
 }
 
-#sample-code .tok-keyword {
+.example-syntax .tok-keyword,
+.example-syntax .tok-bool {
   color: var(--syntax-keyword);
 }
-#sample-code .tok-string,
-#sample-code .tok-string2 {
+.example-syntax .tok-string,
+.example-syntax .tok-string2 {
   color: var(--syntax-string);
 }
-#sample-code .tok-number,
-#sample-code .tok-bool {
+.example-syntax .tok-number {
   color: var(--syntax-number);
 }
-#sample-code .tok-typeName,
-#sample-code .tok-propertyName,
-#sample-code .tok-tagName {
+.example-syntax .tok-typeName,
+.example-syntax .tok-propertyName,
+.example-syntax .tok-tagName {
   color: var(--accent);
 }
-#sample-code .tok-comment {
+.example-syntax .tok-comment {
   color: var(--text-sec);
 }
 

@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { JSDOM } from 'jsdom';
 import Prism from 'prismjs';
 import loadLanguages from 'prismjs/components/index.js';
+import { codeIcons } from '../docs/plugin-development/code-icons.js';
 import { categories, guides } from '../docs/plugin-development/component-guides.js';
 import { SDK_VERSION } from '../shared/plugin-api.mjs';
 import { SITE_URL } from '../src/configs/repository.js';
@@ -32,8 +33,7 @@ const icons = {
   build: 'm7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
   layout: 'M3 4h18v16H3zM3 9h18M10 9v11',
   folder: 'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',
-  copy: 'M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2',
-  check: 'm4 12 5 5L20 6',
+  ...codeIcons,
 };
 function icon(name) {
   return (

@@ -22,9 +22,6 @@
 }
 
 /* 章节仍是独立 HTML。浏览器在同源导航时交叉淡化新旧快照，锚点跳转不触发。 */
-@view-transition {
-  navigation: auto;
-}
 ::view-transition-group(root),
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -32,9 +29,6 @@
   animation-timing-function: ease-in-out;
 }
 @media (prefers-reduced-motion: reduce) {
-  @view-transition {
-    navigation: none;
-  }
   ::view-transition-group(root),
   ::view-transition-old(root),
   ::view-transition-new(root) {

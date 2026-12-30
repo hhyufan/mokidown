@@ -6,8 +6,10 @@
 <title>生命周期 · MokiDown 插件开发</title>
 <meta name="description" content="SDK 2 使用默认导出，由打包器自动握手。旧版 definePlugin 入口和三参数命令仍可使用，同一入口只选一种写法。模块可返回清理函数，也可用 onDispose 注册多个清理回调，按注册逆序执行。关闭或更新插件后，宿主移除命令、状态、图标、版本源、样式、事件订阅和运行环境，取消宿">
 <link rel="icon" href="./app-icon.png">
+<!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
+<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 <script src="./docs-theme.js?v=39f903e204d7"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=5afc1d9a42fd">
+<link rel="stylesheet" href="./plugin-docs.css?v=84efcb7d7abb">
 <script src="./plugin-docs.js?v=dc8ff2f3d3dc" defer></script>
 
 </head>

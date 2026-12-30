@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { EditorView, lineNumbers } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { keymap } from '@codemirror/view';
+import { jsonLanguage } from '@codemirror/lang-json';
 import { javascript } from '@codemirror/lang-javascript';
 import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
 import { Modal } from '../../src/components/ui/Popups';
@@ -18,7 +19,7 @@ export function CodeInput({ value, onChange, tsx = false, onRun }) {
       doc: value,
       extensions: [
         lineNumbers(),
-        javascript({ jsx: tsx, typescript: tsx }),
+        tsx ? javascript({ jsx: true, typescript: true }) : jsonLanguage,
         syntaxHighlighting(defaultHighlightStyle),
         history(),
         EditorView.lineWrapping,

@@ -6,8 +6,10 @@
 <title>状态栏与差异操作 · MokiDown 插件开发</title>
 <meta name="description" content="将状态绑定到 doc.id，切换标签时宿主会隐藏它。下文的 sdk 指回调作用域中的 api。此例假定你已经注册了 reading.review 和 reading.apply，并持有当前快照 doc 和参考文本 referenceText。清单需要 commands、ui.statusB">
 <link rel="icon" href="./app-icon.png">
+<!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
+<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 <script src="./docs-theme.js?v=39f903e204d7"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=5afc1d9a42fd">
+<link rel="stylesheet" href="./plugin-docs.css?v=84efcb7d7abb">
 <script src="./plugin-docs.js?v=dc8ff2f3d3dc" defer></script>
 
 </head>

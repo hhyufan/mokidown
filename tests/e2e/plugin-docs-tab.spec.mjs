@@ -258,6 +258,18 @@ test('组件目录的示例可操作、改写和运行，重置后移除隔离�
   await expect(page.locator('#component-nav a')).toHaveCount(38);
   await preview.getByRole('button').click();
   await expect(logs).toContainText('"value":"draft"');
+  await expect(logs.locator('.tok-propertyName')).toHaveText(['"type"', '"actionId"', '"value"']);
+  await expect(logs.locator('.tok-string')).toHaveText(['"uiAction"', '"demo"', '"draft"']);
+  expect(await logs.locator('code').evaluate((el) => JSON.parse(el.textContent))).toEqual({
+    type: 'uiAction',
+    actionId: 'demo',
+    value: 'draft',
+  });
+  const keyColor = await logs
+    .locator('.tok-propertyName')
+    .first()
+    .evaluate((el) => getComputedStyle(el).color);
+  await expect(logs.locator('.tok-string').first()).not.toHaveCSS('color', keyColor);
   const source = await page.locator('#sample-code').textContent();
   const toolbar = page.getByRole('group', { name: '示例操作' });
   await expect(toolbar.locator('button svg')).toHaveCount(3);
@@ -282,6 +294,28 @@ test('组件目录的示例可操作、改写和运行，重置后移除隔离�
   await page.locator('#component-nav a[href="./component-Slider.html"]').click();
   await expect(preview).toHaveAttribute('data-name', 'Slider');
   await expect(page.locator('.component-guide table')).toContainText('step');
+});
+
+test('组件复制图标复用指南路径，交互日志保留类型和密码遮挡', async ({ page }) => {
+  await page.goto('/docs/plugins/index.html');
+  const path = await page.locator('.code-header .glyph-copy path').first().getAttribute('d');
+  await page.goto('/docs/plugins/component-Checkbox.html?theme=dark');
+  const copy = page.getByRole('button', { name: '复制完整示例' });
+  await expect(copy.locator('path')).toHaveAttribute('d', path);
+  await expect(copy.locator('svg')).toHaveCSS('width', '16px');
+  await page.locator('.component-canvas').getByText('包含子目录').click();
+  const log = page.locator('.component-log code');
+  await expect(log.locator('.tok-bool')).toHaveText('true');
+  await page.goto('/docs/plugins/component-Slider.html');
+  await page
+    .locator('.component-canvas [role="slider"], .component-canvas input[type=range]')
+    .first()
+    .press('ArrowRight');
+  await expect(log.locator('.tok-number')).toHaveText('70');
+  await page.goto('/docs/plugins/component-Password.html');
+  await page.locator('.component-canvas input').fill('test-123');
+  await expect(log.locator('.tok-string').last()).toHaveText('"••••"');
+  await expect(log).not.toContainText('test-123');
 });
 
 test('插件开发抽屉支持回车连接、重载失败反馈和断开，窄窗不溢出', async ({ page }) => {

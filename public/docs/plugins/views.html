@@ -6,8 +6,10 @@
 <title>自定义视图 · MokiDown 插件开发</title>
 <meta name="description" content="用 view 将一种文件扩展名关联到预览。渲染函数返回界面描述，宿主负责实际控件、主题和交互。">
 <link rel="icon" href="./app-icon.png">
+<!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
+<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 <script src="./docs-theme.js?v=39f903e204d7"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=5afc1d9a42fd">
+<link rel="stylesheet" href="./plugin-docs.css?v=84efcb7d7abb">
 <script src="./plugin-docs.js?v=dc8ff2f3d3dc" defer></script>
 
 </head>

@@ -8,13 +8,10 @@ import i18n from 'i18next';
 import PluginComponent from '../../src/components/ui/PluginComponent';
 import { Image } from '../../src/components/ui/Image';
 import { Tooltip } from '../../src/components/ui/Popups';
-import {
-  EditOutlined,
-  ReloadOutlined,
-  CopyOutlined,
-  CheckOutlined,
-} from '../../src/components/ui/icons';
+import { EditOutlined, ReloadOutlined } from '../../src/components/ui/icons';
 import { createIcon } from '../../src/components/ui/createIcon';
+import { codeIcons } from './code-icons.js';
+import { jsonLanguage } from '@codemirror/lang-json';
 import { javascript } from '@codemirror/lang-javascript';
 import { highlightTree, classHighlighter } from '@lezer/highlight';
 import { exampleCode, guides, sample, markup } from './component-guides.js';
@@ -169,7 +166,11 @@ function Example({ name, live }) {
       {(live || guides[name].event || guides[name].children?.some((child) => child.id)) && (
         <div className="component-log" role="status">
           <span>{live ? '输出' : 'uiAction'}</span>
-          <code>{last || (live ? '正在运行…' : '操作上方组件，查看回传数据')}</code>
+          {last && (!live || last.startsWith('{') || last.startsWith('[')) ? (
+            <Code code={last} json />
+          ) : (
+            <code>{last || (live ? '正在运行…' : '操作上方组件，查看回传数据')}</code>
+          )}
         </div>
       )}
     </>
@@ -177,20 +178,24 @@ function Example({ name, live }) {
 }
 
 const parser = javascript({ typescript: true, jsx: true }).language.parser;
-function Code({ code }) {
+function Code({ code, json = false }) {
   const result = [];
   let last = 0;
-  highlightTree(parser.parse(code), classHighlighter, (from, to, className) => {
-    result.push(
-      code.slice(last, from),
-      <span key={from} className={className}>
-        {code.slice(from, to)}
-      </span>,
-    );
-    last = to;
-  });
+  highlightTree(
+    (json ? jsonLanguage.parser : parser).parse(code),
+    classHighlighter,
+    (from, to, className) => {
+      result.push(
+        code.slice(last, from),
+        <span key={from} className={className}>
+          {code.slice(from, to)}
+        </span>,
+      );
+      last = to;
+    },
+  );
   return (
-    <code id="sample-code">
+    <code className="example-syntax" id={json ? undefined : 'sample-code'}>
       {result}
       {code.slice(last)}
     </code>
@@ -203,11 +208,28 @@ const RunIcon = createIcon(
   '0 0 24 24',
 );
 
+function CodeIcon({ name }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={'glyph glyph-' + name}
+      viewBox="0 0 24 24"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+    >
+      <path d={codeIcons[name]} />
+    </svg>
+  );
+}
+
 function ExampleAction({ label, icon: Icon, onClick }) {
   return (
     <Tooltip title={label} trigger={['hover', 'focus']} destroyOnHidden>
       <button type="button" className="icon-button" aria-label={label} onClick={onClick}>
-        <Icon aria-hidden="true" />
+        {typeof Icon === 'string' ? <CodeIcon name={Icon} /> : <Icon aria-hidden="true" />}
       </button>
     </Tooltip>
   );
@@ -274,7 +296,7 @@ function Reference({ name }) {
           <ExampleAction
             label={copied ? '已复制' : '复制完整示例'}
             onClick={copy}
-            icon={copied ? CheckOutlined : CopyOutlined}
+            icon={copied ? 'check' : 'copy'}
           />
         </div>
         {editing ? (

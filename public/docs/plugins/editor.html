@@ -6,8 +6,10 @@
 <title>文档与选区 · MokiDown 插件开发</title>
 <meta name="description" content="此例需要 commands、editor.read 和 editor.write。文档快照包含未保存正文和校验和。编辑及设置选区都要求 expectedChecksum，避免异步返回覆盖用户后续输入。偏移使用 UTF-16，与 JavaScript 字符串一致。多个编辑范围不得重叠。">
 <link rel="icon" href="./app-icon.png">
+<!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
+<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 <script src="./docs-theme.js?v=39f903e204d7"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=5afc1d9a42fd">
+<link rel="stylesheet" href="./plugin-docs.css?v=84efcb7d7abb">
 <script src="./plugin-docs.js?v=dc8ff2f3d3dc" defer></script>
 
 </head>

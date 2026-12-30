@@ -6,10 +6,12 @@
 <title>分档滑块 StepSlider · MokiDown 插件开发</title>
 <meta name="description" content="只允许在给定档位间切换。沿用分段切换控件，间隔由 options 决定，无需填写 step。">
 <link rel="icon" href="./app-icon.png">
+<!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
+<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 <script src="./docs-theme.js?v=39f903e204d7"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=5afc1d9a42fd">
+<link rel="stylesheet" href="./plugin-docs.css?v=84efcb7d7abb">
 <script src="./plugin-docs.js?v=dc8ff2f3d3dc" defer></script>
-<link rel="stylesheet" href="./components.css?v=043bf33cfbb5"><script defer src="./components.js?v=1bb2d4d0312e"></script>
+<link rel="stylesheet" href="./components.css?v=c1bdd0edc663"><script defer src="./components.js?v=8488f8648336"></script>
 </head>
 <body data-page="component-StepSlider">
 <a class="skip-link" href="#content">跳到正文</a>

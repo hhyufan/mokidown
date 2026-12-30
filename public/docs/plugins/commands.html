@@ -6,8 +6,10 @@
 <title>命令与事件 · MokiDown 插件开发</title>
 <meta name="description" content="把需要用户主动触发的行为写成命令，把保存、切换标签等宿主变化交给事件订阅。下面两个例子都可以作为独立的 src/index.ts 入口。">
 <link rel="icon" href="./app-icon.png">
+<!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
+<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 <script src="./docs-theme.js?v=39f903e204d7"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=5afc1d9a42fd">
+<link rel="stylesheet" href="./plugin-docs.css?v=84efcb7d7abb">
 <script src="./plugin-docs.js?v=dc8ff2f3d3dc" defer></script>
 
 </head>

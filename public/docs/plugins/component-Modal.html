@@ -6,10 +6,12 @@
 <title>对话框 Modal · MokiDown 插件开发</title>
 <meta name="description" content="点击按钮打开对话框。标题和按钮文字分别由 title 和 label 指定。按 Esc 或点关闭按钮退出。">
 <link rel="icon" href="./app-icon.png">
+<!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
+<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 <script src="./docs-theme.js?v=39f903e204d7"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=5afc1d9a42fd">
+<link rel="stylesheet" href="./plugin-docs.css?v=84efcb7d7abb">
 <script src="./plugin-docs.js?v=dc8ff2f3d3dc" defer></script>
-<link rel="stylesheet" href="./components.css?v=043bf33cfbb5"><script defer src="./components.js?v=1bb2d4d0312e"></script>
+<link rel="stylesheet" href="./components.css?v=c1bdd0edc663"><script defer src="./components.js?v=8488f8648336"></script>
 </head>
 <body data-page="component-Modal">
 <a class="skip-link" href="#content">跳到正文</a>

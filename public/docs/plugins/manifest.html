@@ -6,8 +6,10 @@
 <title>清单与权限 · MokiDown 插件开发</title>
 <meta name="description" content="manifest.json 告诉宿主从哪里加载插件、允许它做什么。先对照文档摘要插件的清单，再决定自己的项目要保留哪些权限。">
 <link rel="icon" href="./app-icon.png">
+<!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
+<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 <script src="./docs-theme.js?v=39f903e204d7"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=5afc1d9a42fd">
+<link rel="stylesheet" href="./plugin-docs.css?v=84efcb7d7abb">
 <script src="./plugin-docs.js?v=dc8ff2f3d3dc" defer></script>
 
 </head>
