@@ -1,0 +1,12 @@
+<p>SDK __SDK_VERSION__ 使用 <code>apiVersion: 1</code>。<code>sdk.sdkVersion</code> 是构建插件时的 SDK 版本。宿主支持的版本与能力由 <code>sdk.context()</code> 提供。每组接口右侧列出清单需要的权限。示例中的 <code>sdk</code> 来自回调作用域，可以写成 <code>async ({ api: sdk }) =&gt; { … }</code>。</p>
+<pre data-file="Capability discovery">const context = await sdk.context();
+if (context.capabilities?.includes('editor.selection')) {
+  const selection = await sdk.editor.getSelection();
+  // 有选区时，可使用 selection.text 和 selection.checksum。
+}</pre>
+<label class="api-search">
+<input id="api-filter" type="search" aria-label="筛选 API" placeholder="搜索方法、参数、权限或说明">
+</label>
+<div id="api-list">__API_REFERENCE__</div>
+<p id="api-empty" hidden="">没有匹配的接口，试试 editor、storage 或 theme。</p>
+<a class="text-link" href="./sdk.d.ts" download="">下载完整 TypeScript 类型 ↗</a> · <a class="text-link" href="./sdk.mjs" download="">下载 SDK 模块 ↗</a> · <a class="text-link" href="./sdk.json" download="">下载接口清单 ↗</a>

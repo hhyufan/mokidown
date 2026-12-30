@@ -1,0 +1,18 @@
+<p>从脚手架生成的 <code>studio</code> 打开 <code>src/index.ts</code>。这里按顺序装配统计服务、状态栏命令和文档视图。</p>
+<h2 id="entry">入口文件</h2>
+<pre data-file="src/index.ts">__ENTRY__</pre>
+<p><code>plugin(...)</code> 返回插件定义。用户启用插件时，宿主按参数顺序初始化模块。组件和命令都依赖 <code>stats</code>，所以它要排在最前面。依赖尚未创建时调用 <code>get(stats)</code> 会抛出 <code>Service not ready</code>。</p>
+<h2 id="files">修改什么文件</h2>
+<div class="table-wrap"><table><thead><tr><th>文件</th><th>职责</th></tr></thead><tbody>
+<tr><td><code>manifest.json</code></td><td>声明入口、权限与支持的文件类型</td></tr>
+<tr><td><code>src/stats.ts</code></td><td>共享统计规则和复制逻辑</td></tr>
+<tr><td><code>src/status.ts</code></td><td>注册命令，监听文档变化，更新状态栏</td></tr>
+<tr><td><code>src/summary.tsx</code></td><td>渲染摘要，将按钮 ID 绑定到回调</td></tr>
+<tr><td><code>example.mnote</code></td><td>用来验证预览和命令的输入文件</td></tr>
+</tbody></table></div>
+<h2 id="service">共享一个服务</h2>
+<pre data-file="src/stats.ts">__STATS__</pre>
+<p><code>service</code> 在每次启用插件时创建一个实例。其他模块导入的是同一个服务定义，用 <code>get(stats)</code> 访问实例。服务中保存的内存状态会随停用而丢失，需要跨会话保留的数据可以用<a href="./api.html#cap-storage.manage">插件存储</a>。</p>
+<h2 id="scope">使用作用域</h2>
+<p>模块可以是数组或异步函数。回调接收 <code>api</code> 调用宿主、<code>get</code> 取得依赖、<code>signal</code> 检查是否停止、<code>onDispose</code> 注册资源清理。只从 <code>@mokidown/sdk</code> 和自己的模块导入功能。</p>
+<p>想看完整的项目，可以阅读官方仓库中的<a href="https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/incremental-sync/src">增量同步</a>和<a href="https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/novelaiv5-prompt/src">自定义文件预览</a>。</p>

@@ -1,0 +1,9 @@
+<p>用 <code>view</code> 将一种文件扩展名关联到预览。渲染函数返回界面描述，宿主负责实际控件、主题和交互。</p>
+<h2 id="render">显示文档摘要</h2>
+<p>把下方文件作为清单的 <code>entry</code>，声明 <code>fileExtensions: ["mnote"]</code>，申请 <code>editor.read</code>、<code>ui.customEditors</code> 和 <code>clipboard.write</code>。打开 <code>.mnote</code> 文档便可看到预览。</p>
+<pre data-file="src/summary.tsx">__SUMMARY_EXAMPLE__</pre>
+<h2 id="actions">把控件接到回调</h2>
+<p>TSX 使用 <code>jsxImportSource: "@mokidown/sdk"</code>。控件名称首字母小写。按钮的 <code>id</code> 匹配 <code>actions</code> 中的处理函数，传入的值由 <code>uiAction.value</code> 返回。也可以用 <code>ui.component(name, props, children)</code> 直接构造节点。</p>
+<p>先试试<a href="./component-Button.html">按钮</a>的运行示例。再用<a href="./component-Space.html">间距布局</a>并排放置一段文字和一个按钮。<a href="./components.html">查看全部组件 →</a></p>
+<h2 id="refresh">何时重新渲染</h2>
+<p>视图初始化和内容变化时，宿主发出 <code>viewReady</code>。SDK 会丢弃过期的渲染结果。配置更改后可以调用 <code>refreshView</code>，此时回调可能只有文档标识，请通过 <code>api.editor.getDocument(documentId)</code> 重新读取正文。</p>

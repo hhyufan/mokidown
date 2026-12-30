@@ -1,0 +1,3 @@
+<p>当插件已经有一份结构化数据，可以让 <code>view</code> 的 <code>render</code> 返回 <code>{ blocks: [...] }</code>。每次刷新都会替换整个模型。把下面的对象放入数组，按展示顺序排列。常用的布局和表单也可以混入 <a class="text-link" href="./components.html">TSX 组件</a>。</p>
+<p>操作标识对应 <code>actions</code> 的键。例如下面的 <code>archive</code> 按钮会调用 <code>actions.archive(scope, event)</code>，可从 <code>event.payload</code> 读取记录编号。输入、选择回传 <code>event.value</code>。处理完操作后调用 <code>scope.api.customEditors.refreshView</code>，让 <code>render</code> 用新状态生成下一帧。</p>
+__BLOCK_GUIDES__

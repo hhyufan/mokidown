@@ -15,6 +15,7 @@ const groups = {
   'editor.getSelection': 'editor.selection',
   'editor.focusDocument': 'editor.edit',
   'editor.setSelection': 'editor.edit',
+  'editor.editDocument': 'editor.edit',
   'editor.applyEdits': 'editor.edit',
   'editor.pickImages': 'editor.edit',
   'editor.reloadDocument': 'editor.edit',

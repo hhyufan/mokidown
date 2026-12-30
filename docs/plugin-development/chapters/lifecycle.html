@@ -1,0 +1,35 @@
+<div class="lifecycle">
+<span>启用</span>
+<i>→</i>
+<span>独立环境</span>
+<i>→</i>
+<span>激活 SDK</span>
+<i>→</i>
+<span>注入能力</span>
+<i>→</i>
+<span>卸载清理</span>
+</div>
+<h2>模块按什么顺序启动</h2>
+<p>SDK 2 使用默认导出，由打包器自动握手。旧版 <code>definePlugin</code> 入口和三参数命令仍可使用，同一入口只选一种写法。模块可返回清理函数，也可用 <code>onDispose</code> 注册多个清理回调，按注册逆序执行。关闭或更新插件后，宿主移除命令、状态、图标、版本源、样式、事件订阅和运行环境，取消宿主网络请求。</p>
+<p>注册命令、语言、文件展示提供者或自定义编辑器时，等待 <code>register</code> 返回注销函数。同类型同 ID 会依次提交，旧注销函数不会删除后续注册。事件订阅立即返回取消订阅函数。</p>
+<h2>处理超时和停止</h2>
+<p>停止时 <code>sdk.signal</code> 先中止，未完成与后续请求以 <code>PLUGIN_STOPPED</code> 拒绝。清理函数应当同步释放资源，页面关闭时无法保证异步清理完成。单次请求默认等待 35 秒，收到 <code>RPC_TIMEOUT</code> 后重试写入前应先重读状态。</p>
+<p>同一类型、相同 ID 的注册与注销依次执行。首次注册超时会请求撤销。替换或注销超时会重发最后一次成功注册的定义。SDK 只尝试恢复一次，若恢复也失败，可以重新注册该项。</p>
+<h2>释放计时器</h2>
+<pre data-file="Dispose resources">import { plugin, on, service } from '@mokidown/sdk';
+
+const log = service('recent', ({ onDispose }) =&gt; {
+  let timer;
+  onDispose(() =&gt; clearTimeout(timer));
+  return name =&gt; {
+    clearTimeout(timer);
+    timer = setTimeout(() =&gt; console.log('最近保存的文档', name), 500);
+  };
+});
+
+export default plugin(
+  log,
+  on('didSave', ({ get }, { name }) =&gt; get(log)(name)),
+);</pre>
+<h2>激活失败后如何恢复</h2>
+<p>激活失败或未捕获异常会显示运行错误并停用插件。启动未完成会报超时。开发会话在错误运行环境卸载后继续等待构建，修复源码会自动恢复。命令的业务异常仅返回给调用方，不自动停用。不要吞掉业务失败后返回成功。</p>

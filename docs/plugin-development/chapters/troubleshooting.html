@@ -1,0 +1,39 @@
+<h2>对照错误码</h2>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>错误</th>
+<th>处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PERMISSION_DENIED</td>
+<td>将所需权限加入清单，重新打包。开发会话增加权限后需重新连接。</td>
+</tr>
+<tr>
+<td>DOCUMENT_CHANGED</td>
+<td>重新读取快照或选区，基于最新 checksum 计算修改。</td>
+</tr>
+<tr>
+<td>SOURCE_EDITOR_REQUIRED</td>
+<td>切换源码模式后执行选区或文本编辑。样式可继续在富文本中使用。</td>
+</tr>
+<tr>
+<td>PLUGIN_START_TIMEOUT</td>
+<td>检查入口是否默认导出 plugin(...)，使用 SDK 2 的打包器生成完整 IIFE。旧入口可用 definePlugin。</td>
+</tr>
+<tr>
+<td>PLUGIN_CHECKSUM_MISMATCH</td>
+<td>对齐清单和包版本，使用 canonical-json-v1 摘要，不使用文件原始字节摘要。</td>
+</tr>
+<tr>
+<td>开发服务 503</td>
+<td>查看终端构建错误，修复后保存。运行中的旧包不会因此被替换。</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2>运行限制</h2>
+<p>文件读写仅在授权目录内进行，不能逃逸路径或覆盖未保存的编辑器内容。网络 API 仅访问配置的服务地址，RPC 默认超时 35 秒。通知每插件每 10 秒最多 8 条，展示 1.5–10 秒。版本源上限 100 项。文件列表 SVG 由宿主清理。</p>

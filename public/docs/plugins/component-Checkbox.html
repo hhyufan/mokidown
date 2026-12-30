@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>复选框 Checkbox · MokiDown 插件开发</title>
+<meta name="description" content="表示一项独立选择，文字与方框均可点击。多个选择分别提供 id。">
+<link rel="icon" href="./app-icon.png">
+<link rel="stylesheet" href="./plugin-docs.css">
+<script src="./plugin-docs.js" defer></script>
+<link rel="stylesheet" href="./components.css"><script defer src="./components.js"></script>
+</head>
+<body data-page="component-Checkbox">
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="docs-header">
+  <div class="header-inner">
+    <button id="menu-toggle" class="icon-button mobile-menu" aria-label="展开目录" aria-expanded="false" aria-controls="sidebar"><svg aria-hidden="true" class="glyph glyph-menu" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+    <a class="brand" href="./index.html"><img src="./brand.webp" alt="MokiDown" width="145" height="35"><span>插件开发</span></a>
+    <nav class="top-links" aria-label="文档分类"><a href="./index.html">开发指南</a><a href="./components.html" aria-current="page">组件</a><a href="./api.html">API 参考</a></nav>
+    <button id="search-open" aria-label="搜索文档"><svg aria-hidden="true" class="glyph glyph-search" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg><span>搜索文档</span><kbd>Ctrl K</kbd></button>
+    <div class="tools">
+      <button id="theme-toggle" class="icon-button" aria-label="切换深浅主题" title="切换深浅主题"><svg aria-hidden="true" class="glyph glyph-sun" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg aria-hidden="true" class="glyph glyph-moon" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 13a9 9 0 0 1-10-10A9.3 9.3 0 1 0 21 13Z"/></svg></button>
+      <a class="icon-button" href="https://github.com/hhyufan/mokidown-plugins" target="_blank" rel="noopener" aria-label="官方插件仓库" title="官方插件仓库"><svg aria-hidden="true" class="glyph glyph-github" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="currentColor"><path d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.1 9 7.5 10.5.55.1.75-.24.75-.53v-2.06c-3.07.67-3.72-1.3-3.72-1.3-.5-1.3-1.22-1.64-1.22-1.64-1-.68.08-.67.08-.67 1.1.08 1.69 1.14 1.69 1.14.98 1.7 2.58 1.21 3.21.92.1-.72.39-1.21.7-1.5-2.45-.28-5.02-1.24-5.02-5.5 0-1.22.43-2.22 1.14-3-.11-.28-.49-1.42.11-2.96 0 0 .93-.3 3.03 1.14a10.27 10.27 0 0 1 5.51 0c2.1-1.44 3.03-1.14 3.03-1.14.6 1.54.22 2.68.11 2.96.72.78 1.14 1.78 1.14 3 0 4.27-2.58 5.21-5.03 5.49.4.34.75 1.02.75 2.06v3.06c0 .3.2.64.76.53A11.09 11.09 0 0 0 23 12.1C23 6 18.1 1 12 1Z"/></svg></a>
+    </div>
+  </div>
+</header>
+<div class="docs-layout">
+  <aside class="docs-sidebar" id="sidebar" aria-label="文档导航">
+    <nav class="mobile-sections" aria-label="分类"><a href="./index.html">开发指南</a><a href="./components.html" aria-current="page">组件</a><a href="./api.html">API 参考</a></nav>
+    <label class="search-box"><svg aria-hidden="true" class="glyph glyph-search" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg><input id="control-search" type="search" aria-label="搜索组件" placeholder="搜索组件"></label><nav class="side-nav" id="component-nav"><div class="nav-group">基础与布局</div><a href="./component-Button.html">按钮 <span>Button</span></a><a href="./component-Text.html">行内文本 <span>Text</span></a><a href="./component-Paragraph.html">段落 <span>Paragraph</span></a><a href="./component-Tag.html">标签 <span>Tag</span></a><a href="./component-Space.html">间距布局 <span>Space</span></a><a href="./component-Compact.html">紧凑组合 <span>Compact</span></a><a href="./component-FloatingSurface.html">浮层表面 <span>FloatingSurface</span></a><a href="./component-AppMark.html">应用标识 <span>AppMark</span></a><div class="nav-group">输入与选择</div><a href="./component-Input.html">单行输入 <span>Input</span></a><a href="./component-Password.html">密码输入 <span>Password</span></a><a href="./component-TextArea.html">多行输入 <span>TextArea</span></a><a href="./component-InputNumber.html">数字输入 <span>InputNumber</span></a><a href="./component-AutoComplete.html">自动补全 <span>AutoComplete</span></a><a href="./component-Select.html">下拉选择 <span>Select</span></a><a href="./component-Switch.html">开关 <span>Switch</span></a><a href="./component-Checkbox.html" aria-current="page">复选框 <span>Checkbox</span></a><a href="./component-Slider.html">数值滑块 <span>Slider</span></a><a href="./component-Segmented.html">分段选择 <span>Segmented</span></a><a href="./component-SegmentedSwitch.html">分段切换 <span>SegmentedSwitch</span></a><a href="./component-StepSlider.html">分档滑块 <span>StepSlider</span></a><a href="./component-ColoredOptionDropdown.html">色点下拉框 <span>ColoredOptionDropdown</span></a><a href="./component-Tree.html">树形列表 <span>Tree</span></a><a href="./component-JsonCodeEditor.html">JSON 编辑器 <span>JsonCodeEditor</span></a><div class="nav-group">颜色与标记</div><a href="./component-ColorPicker.html">颜色选择器 <span>ColorPicker</span></a><a href="./component-ColorPickerPanel.html">内嵌调色面板 <span>ColorPickerPanel</span></a><a href="./component-NoteMarkColor.html">标记颜色 <span>NoteMarkColor</span></a><a href="./component-PluginBadge.html">徽标 <span>PluginBadge</span></a><a href="./component-SearchHighlight.html">关键词高亮 <span>SearchHighlight</span></a><div class="nav-group">弹层与反馈</div><a href="./component-Alert.html">行内提示 <span>Alert</span></a><a href="./component-Empty.html">空状态 <span>Empty</span></a><a href="./component-Tooltip.html">悬停提示 <span>Tooltip</span></a><a href="./component-Popover.html">点击气泡 <span>Popover</span></a><a href="./component-Modal.html">对话框 <span>Modal</span></a><a href="./component-Dropdown.html">操作菜单 <span>Dropdown</span></a><a href="./component-TaskRing.html">进度环 <span>TaskRing</span></a><a href="./component-TaskStatusIndicator.html">任务入口 <span>TaskStatusIndicator</span></a><div class="nav-group">图片</div><a href="./component-Image.html">图片 <span>Image</span></a><a href="./component-PreviewGroup.html">图片预览组 <span>PreviewGroup</span></a></nav><p id="no-controls" hidden>没有匹配的组件</p>
+    <div class="sdk-version"><svg aria-hidden="true" class="glyph glyph-package" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 20V12M3 7l9 5 9-5M7.5 4.5l9 5"/></svg> SDK 2.0.0</div>
+  </aside>
+  <button id="scrim" aria-label="关闭目录" hidden></button>
+  <main id="content" tabindex="-1">
+    <div class="crumbs"><a href="./components.html">组件参考</a><svg aria-hidden="true" class="glyph glyph-next" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg>输入与选择</div>
+    <div id="catalog-entry" data-name="Checkbox"></div>
+
+  </main>
+  <aside class="page-contents" aria-label="章节提纲">
+    <div class="outline-title"><svg aria-hidden="true" class="glyph glyph-toc" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></svg>本页目录</div>
+    <nav id="page-outline"><a href="#demo">交互示例</a><a href="#props">属性</a><a href="#events">操作回调</a></nav>
+    <div class="related">
+      <a href="https://github.com/hhyufan/create-mokidown-plugin" target="_blank" rel="noopener"><svg aria-hidden="true" class="glyph glyph-terminal" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 5 7 7-7 7m9 0h7"/></svg>官方脚手架 <svg aria-hidden="true" class="glyph glyph-external" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      <a href="https://github.com/hhyufan/mokidown-plugins" target="_blank" rel="noopener"><svg aria-hidden="true" class="glyph glyph-github" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="currentColor"><path d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.1 9 7.5 10.5.55.1.75-.24.75-.53v-2.06c-3.07.67-3.72-1.3-3.72-1.3-.5-1.3-1.22-1.64-1.22-1.64-1-.68.08-.67.08-.67 1.1.08 1.69 1.14 1.69 1.14.98 1.7 2.58 1.21 3.21.92.1-.72.39-1.21.7-1.5-2.45-.28-5.02-1.24-5.02-5.5 0-1.22.43-2.22 1.14-3-.11-.28-.49-1.42.11-2.96 0 0 .93-.3 3.03 1.14a10.27 10.27 0 0 1 5.51 0c2.1-1.44 3.03-1.14 3.03-1.14.6 1.54.22 2.68.11 2.96.72.78 1.14 1.78 1.14 3 0 4.27-2.58 5.21-5.03 5.49.4.34.75 1.02.75 2.06v3.06c0 .3.2.64.76.53A11.09 11.09 0 0 0 23 12.1C23 6 18.1 1 12 1Z"/></svg>插件源码 <svg aria-hidden="true" class="glyph glyph-external" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </div>
+  </aside>
+</div>
+<dialog id="search-dialog" aria-label="搜索文档">
+  <div class="search-input"><svg aria-hidden="true" class="glyph glyph-search" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg><input type="search" id="docs-search" aria-label="搜索文档" placeholder="搜索指南、组件、API…" autofocus autocomplete="off"><button id="search-close" type="button">Esc</button></div>
+  <div id="search-results" aria-live="polite"></div>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,94 @@
+import { blockGuides } from '../docs/plugin-development/block-guides.js';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { resolve } from 'node:path';
+import ts from 'typescript';
+import { readFileSync } from 'node:fs';
+import { JSDOM } from 'jsdom';
+import { guides, exampleCode } from '../docs/plugin-development/component-guides.js';
+import { ui } from '../plugins/sdk/index.mjs';
+
+test('SDK 组件与命令章节示例都可以独立作为 TSX 插件入口', () => {
+  assert.deepEqual(Object.keys(guides).sort(), [...ui.components].sort());
+  const root = resolve(import.meta.dirname, '..');
+  const sources = new Map();
+  function entry(name, code) {
+    sources.set(
+      resolve(root, 'docs/plugin-development', name + '.tsx').replaceAll(
+        String.fromCharCode(92),
+        '/',
+      ),
+      code,
+    );
+  }
+  entry(
+    'block-guides',
+    [
+      "import type {PluginUiBlock} from '@mokidown/sdk';",
+      'const blocks = ' +
+        JSON.stringify(blockGuides.map(([, , block]) => block)) +
+        ' as const satisfies PluginUiBlock[];',
+      "type Missing=Exclude<PluginUiBlock['type'], (typeof blocks)[number]['type']|'component'>;",
+      'const complete: Missing extends never ? true : false = true;',
+    ].join('\n'),
+  );
+  for (const name of ui.components) entry(name, exampleCode(name));
+  const dom = new JSDOM(readFileSync(resolve(root, 'public/docs/plugins/commands.html'), 'utf8'));
+  const examples = dom.window.document.querySelectorAll('pre[data-file="src/index.ts"]');
+  assert.equal(examples.length, 2);
+  examples.forEach((pre, i) => entry('command-' + i, pre.textContent));
+  dom.window.close();
+  const options = {
+    noEmit: true,
+    strict: true,
+    types: [],
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    jsx: ts.JsxEmit.ReactJSX,
+    jsxImportSource: '@mokidown/sdk',
+    paths: {
+      '@mokidown/sdk': [resolve(root, 'plugins/sdk/index.d.ts')],
+      '@mokidown/sdk/jsx-runtime': [resolve(root, 'plugins/sdk/jsx-runtime.d.ts')],
+    },
+  };
+  const host = ts.createCompilerHost(options);
+  const original = host.getSourceFile;
+  host.getSourceFile = (path, ...args) =>
+    sources.has(path)
+      ? ts.createSourceFile(path, sources.get(path), options.target)
+      : original(path, ...args);
+  const program = ts.createProgram([...sources.keys()], options, host);
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  assert.equal(diagnostics.length, 0, ts.formatDiagnostics(diagnostics, host));
+});
+
+test('文档的站内链接、组件预览入口和章节锚点指向实际生成的页面', () => {
+  const base = new URL('https://example.org/docs/plugins/');
+  const root = resolve(import.meta.dirname, '../public/docs/plugins');
+  const todo = new Set(['index.html']);
+  const fragments = [];
+  const targets = new Map();
+  for (const page of todo) {
+    const url = new URL(page, base);
+    const dom = new JSDOM(readFileSync(resolve(root, page), 'utf8'), { url });
+    const { document } = dom.window;
+    assert.equal(document.querySelectorAll('#playground,script[src$="practice.js"]').length, 0);
+    assert.ok(document.querySelector('main h1,main #catalog-entry'), page);
+    targets.set(page, new Set(Array.from(document.querySelectorAll('[id]'), (node) => node.id)));
+    for (const link of document.querySelectorAll('a[href]')) {
+      const to = new URL(link.href);
+      if (to.origin !== base.origin) continue;
+      const dest = to.pathname.slice(base.pathname.length);
+      if (!dest.endsWith('.html')) continue;
+      todo.add(dest);
+      if (to.hash) fragments.push([page, dest, to.hash.slice(1)]);
+    }
+    dom.window.close();
+  }
+  for (const [from, dest, id] of fragments) {
+    if (dest.startsWith('component-') && ['demo', 'props', 'events'].includes(id)) continue;
+    assert.ok(targets.get(dest).has(id), from + ' -> ' + dest + '#' + id);
+  }
+  for (const name of ui.components) assert.ok(todo.has('component-' + name + '.html'), name);
+});

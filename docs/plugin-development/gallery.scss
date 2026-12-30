@@ -1,0 +1,236 @@
+:root {
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow: 0 4px 16px #12254d18;
+  --border-light: var(--border);
+  --accent-light: var(--accent-bg);
+  --moki-control-border: color-mix(in srgb, var(--moki-blue) 28%, transparent);
+  --moki-control-primary: #397bea;
+  --moki-control-hover: var(--hover);
+  --active: var(--accent-bg);
+  --font-editor: var(--mono);
+  --success: #2da26d;
+  --warning: #db8b2d;
+  --info: var(--moki-blue);
+  --moki-surface-background: var(--surface);
+}
+#catalog-entry {
+  min-width: 0;
+}
+.component-guide h1 code {
+  color: var(--text-sec);
+  font-weight: 400;
+}
+.component-guide h2 {
+  font-size: 20px;
+  margin: 32px 0 14px;
+  scroll-margin-top: 24px;
+}
+.component-guide p {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.component-guide th,
+.component-guide td {
+  font-size: 13px;
+  padding: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.component-guide table {
+  table-layout: fixed;
+  width: 100%;
+}
+.component-guide td:first-child {
+  color: var(--accent);
+}
+.component-guide th:first-child {
+  width: 20%;
+}
+.component-guide th:nth-child(2) {
+  width: 29%;
+}
+.component-example {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.component-example pre {
+  border-radius: 0 0 9px 9px;
+  padding: 18px 24px;
+  overflow: auto;
+  max-height: 350px;
+  margin: 0;
+  background: var(--code-bg);
+}
+.component-example pre code {
+  font: 13px/1.8 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.component-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 156px;
+  gap: 18px;
+  padding: 32px;
+  flex-wrap: wrap;
+}
+.component-canvas > * {
+  max-width: 100%;
+}
+.component-canvas
+  > :is(
+    .moki-ui-select,
+    .moki-ui-input,
+    .moki-ui-slider,
+    .moki-ui-input-affix-wrapper,
+    .moki-ui-tree,
+    .json-sample
+  ) {
+  width: min(310px, 100%);
+}
+.component-canvas > [data-moki-surface] {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 14px 22px;
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.component-canvas .json-sample {
+  border: 1px solid var(--border);
+  font-size: 14px;
+}
+.component-canvas .cm-gutters {
+  background: var(--panel);
+  border-color: var(--border);
+}
+.component-canvas .cm-content {
+  caret-color: var(--accent);
+}
+.component-canvas .search-highlight {
+  background: #ffcb595c;
+  color: inherit;
+}
+.component-canvas [class^='moki-ui-image'] img {
+  max-width: 100%;
+}
+.component-log,
+.demo-toolbar {
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--text-sec);
+  padding: 12px 18px;
+}
+.component-log span {
+  color: var(--accent);
+  font: 12px var(--mono);
+}
+.component-log code {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.demo-toolbar {
+  border-bottom: 1px solid var(--border);
+  padding-block: 8px;
+}
+.demo-toolbar code {
+  margin-right: auto;
+  font-size: 12px;
+}
+.demo-toolbar button {
+  background: none;
+  border: 0;
+  font-size: 12px;
+  color: var(--accent);
+  padding: 4px;
+}
+.demo-images {
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+  gap: 12px;
+}
+.demo-images img {
+  max-width: 50%;
+  max-height: 40vh;
+}
+.component-pager {
+  display: flex;
+  justify-content: space-between;
+  color: var(--accent);
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+  margin-top: 34px;
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .component-guide h1 {
+    font-size: 24px;
+  }
+  .component-guide th,
+  .component-guide td {
+    font-size: 12px;
+    padding: 7px;
+  }
+  .component-canvas {
+    padding: 20px 10px;
+  }
+  .component-canvas .moki-ui-space-compact {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .component-guide .demo-toolbar {
+    gap: 6px;
+    padding: 6px 10px;
+  }
+}
+
+#sample-code .tok-keyword {
+  color: var(--syntax-keyword);
+}
+#sample-code .tok-string,
+#sample-code .tok-string2 {
+  color: var(--syntax-string);
+}
+#sample-code .tok-number,
+#sample-code .tok-bool {
+  color: var(--syntax-number);
+}
+#sample-code .tok-typeName,
+#sample-code .tok-propertyName,
+#sample-code .tok-tagName {
+  color: var(--accent);
+}
+#sample-code .tok-comment {
+  color: var(--text-sec);
+}
+
+.component-guide .demo-toolbar {
+  flex-wrap: wrap;
+  column-gap: 10px;
+}
+.tsx-sample .cm-editor {
+  font: 13px/1.75 var(--mono);
+  background: var(--code-bg);
+  color: var(--text);
+  max-height: 360px;
+}
+.tsx-sample .cm-editor.cm-focused {
+  outline: 1px solid var(--accent);
+}
+.tsx-sample .cm-gutters {
+  border: 0;
+  color: var(--text-sec);
+  background: var(--panel);
+}
+.tsx-sample .cm-content {
+  caret-color: var(--accent);
+}
+.tsx-sample .cm-scroller {
+  overflow: auto;
+}

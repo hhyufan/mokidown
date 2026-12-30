@@ -1,3 +1,9 @@
+import { publishPages } from './plugin-docs-pages.mjs';
+import { blockGuides } from '../docs/plugin-development/block-guides.js';
+import { publishGallery } from './plugin-docs-components.mjs';
+import { build } from 'esbuild';
+import { compile } from 'sass-embedded';
+import { PLUGIN_API_VERSION } from '../shared/plugin-package.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { collectApiReference } from './plugin-api-reference.mjs';
@@ -18,10 +24,14 @@ const escape = (text) =>
 const reference = collectApiReference(
   await readFile(resolve(root, 'plugins/sdk/index.d.ts'), 'utf8'),
 );
+const overloads = new Map();
 function renderMember({ path, label, signature, doc }) {
-  return `<details class="api-member" data-member="${escape(path)}">
+  const count = (overloads.get(path) ?? 0) + 1;
+  overloads.set(path, count);
+  const anchor = 'api-' + escape(path) + (count === 1 ? '' : '-' + count);
+  return `<details class="api-member" data-member="${escape(path)}" id="${anchor}">
 <summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>${escape(label)}</code></summary>
-<div class="api-description"><code>${escape(signature)}</code><p>${escape(doc)}</p></div>
+<div class="api-description"><div class="api-signature"><code>${escape(signature)}</code></div><p>${escape(doc)}</p></div>
 </details>`;
 }
 // 每张卡片内的同一命名空间共用一段说明。sdk 直属成员没有父级说明。
@@ -34,64 +44,26 @@ function renderMethods(members) {
     return `<div class="api-methods">${note}${rows.map(renderMember).join('')}</div>`;
   }).join('');
 }
-let html = await readFile(resolve(source, 'index.template.html'), 'utf8');
-const navigation = [
-  [
-    '开始构建',
-    [
-      ['overview', '概览'],
-      ['quickstart', '快速开始'],
-      ['structure', '项目结构'],
-      ['manifest', '清单与配置'],
-    ],
-  ],
-  [
-    '开发参考',
-    [
-      ['api', 'API 能力'],
-      ['editor', '文档与选区'],
-      ['ui', '编辑器注入'],
-      ['components', '自定义视图'],
-      ['styles', 'Markdown 样式'],
-    ],
-  ],
-  [
-    '交付与维护',
-    [
-      ['lifecycle', '生命周期'],
-      ['distribution', '打包与分发'],
-      ['troubleshooting', '排查问题'],
-    ],
-  ],
-];
-html = html.replace(
-  '__NAVIGATION__',
-  navigation
-    .map(
-      ([label, links]) =>
-        `<div class="nav-group">${escape(label)}</div>${links.map(([id, title]) => `<a href="#${id}">${escape(title)}</a>`).join('')}`,
-    )
-    .join(''),
-);
-html = html.replace('__API_REFERENCE__', () =>
-  Object.entries(PLUGIN_CAPABILITIES)
-    .map(
-      ([id, entry]) => `<article class="api-card" data-capability="${escape(id)}">
+const apiReference = Object.entries(PLUGIN_CAPABILITIES)
+  .map(
+    ([
+      id,
+      entry,
+    ]) => `<article class="api-card" data-capability="${escape(id)}" id="cap-${escape(id)}">
 <div class="api-card-header"><h3>${escape(entry.title)}</h3><span class="permission">${escape(entry.permission || '无需额外权限')}</span></div>
 <p>${escape(entry.description)}</p>
 ${renderMethods(reference.get(id))}</article>`,
-    )
-    .join(''),
-);
+  )
+  .join('');
 // 文档直接复用 SDK 目录和经 TypeScript 校验的示例，避免手写副本过期。
-const example = await readFile(resolve(root, 'plugins/sdk/examples/summary.ts'), 'utf8');
-html = html.replace(
-  '__UI_COMPONENTS__',
-  ui.components.map((name) => `<code>${escape(name)}</code>`).join(''),
-);
-html = html.replace('__SUMMARY_EXAMPLE__', () => escape(example.trim()));
-html = html.replaceAll('__SDK_VERSION__', SDK_VERSION);
-
+const blocks = blockGuides
+  .map(
+    ([title, description, block]) =>
+      `<h3 id="block-${block.type}">${escape(title)} · ${block.type}</h3><p>${escape(description)}</p>
+    <pre data-file="PluginUiBlock" data-lang="json">${escape(JSON.stringify(block, null, 2))}</pre>`,
+  )
+  .join('');
+const example = await readFile(resolve(root, 'plugins/sdk/examples/summary.tsx'), 'utf8');
 // 开发模式直接读取 public。CI 在构建之前核对仓库里的成品，防止构建时自动生成掩盖遗漏。
 // Windows 签出时可能转换换行符，文本比较忽略 CRLF 差异。图片和字体逐字节对比。
 const check = process.argv.includes('--check');
@@ -115,11 +87,76 @@ async function publish(name, content) {
   else await writeFile(target, content);
 }
 
-await publish('index.html', html);
-for (const file of ['plugin-docs.css', 'plugin-docs.js']) {
-  await publish(file, await readFile(resolve(source, file), 'utf8'));
-}
+const pkg = JSON.parse(await readFile(resolve(root, 'plugins/sdk/package.json'), 'utf8'));
+if (pkg.version !== SDK_VERSION) throw new Error('SDK 包版本与客户端不一致');
+const bundle = await build({
+  stdin: {
+    contents: "export * from './index.mjs'; export * from './jsx-runtime.mjs';",
+    resolveDir: resolve(root, 'plugins/sdk'),
+  },
+  absWorkingDir: root,
+  platform: 'browser',
+  format: 'esm',
+  target: 'es2022',
+  bundle: true,
+  metafile: true,
+  write: false,
+});
+await publish('sdk.mjs', bundle.outputFiles[0].text);
+const catalog = {
+  name: pkg.name,
+  version: SDK_VERSION,
+  apiVersion: PLUGIN_API_VERSION,
+  module: './sdk.mjs',
+  types: './sdk.d.ts',
+  jsxTypes: './jsx-runtime.d.ts',
+  exports: Object.values(bundle.metafile.outputs)[0].exports,
+  components: ui.components,
+  capabilities: Object.entries(PLUGIN_CAPABILITIES).map(([id, details]) => ({
+    id,
+    ...details,
+    methods: reference.get(id).map(({ path, signature, doc }) => ({ path, signature, doc })),
+  })),
+};
+await publish('sdk.json', JSON.stringify(catalog, null, 2) + '\n');
+await publishPages({
+  root,
+  source,
+  publish,
+  escape,
+  rendered: {
+    API_REFERENCE: apiReference,
+    BLOCK_GUIDES: blocks,
+    SUMMARY_EXAMPLE: escape(example.trim()),
+  },
+});
+
+// 将编译器和真实 SDK 打入隔离 Worker，站点和编辑器无需远程脚本。
+const runner = (
+  await build({
+    entryPoints: [resolve(source, 'example-worker.js')],
+    platform: 'browser',
+    target: 'es2022',
+    format: 'iife',
+    bundle: true,
+    minify: true,
+    write: false,
+  })
+).outputFiles[0].text;
+await publishGallery({ root, source, publish, runner });
+const scrollbars = compile(resolve(root, 'src/assets/styles/_scrollbars.scss')).css;
+await publish(
+  'plugin-docs.css',
+  scrollbars + '\n' + (await readFile(resolve(source, 'plugin-docs.css'), 'utf8')),
+);
 await publish('sdk.d.ts', await readFile(resolve(root, 'plugins/sdk/index.d.ts'), 'utf8'));
+await publish(
+  'jsx-runtime.d.ts',
+  (await readFile(resolve(root, 'plugins/sdk/jsx-runtime.d.ts'), 'utf8')).replace(
+    "from '@mokidown/sdk'",
+    "from './sdk.js'",
+  ),
+);
 await publish('brand.webp', await readFile(resolve(source, 'brand.webp')));
 for (const font of [
   'Poppins-Regular.woff2',

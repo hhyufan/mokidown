@@ -1,0 +1,21 @@
+<p>此例需要 <code>commands</code>、<code>editor.read</code> 和 <code>editor.write</code>。文档快照包含未保存正文和校验和。编辑及设置选区都要求 <code>expectedChecksum</code>，避免异步返回覆盖用户后续输入。偏移使用 UTF-16，与 JavaScript 字符串一致。多个编辑范围不得重叠。</p>
+<h2>把选中的文字改为引用</h2>
+<pre data-file="src/index.mjs">import { command, plugin } from '@mokidown/sdk';
+
+export default plugin(
+  command('reading.quote', '添加引用', async ({ api }) =&gt; {
+    const selected = await api.editor.getSelection();
+    if (!selected?.text) return;
+    await api.editor.applyEdits(selected.documentId, selected.checksum, [{
+      from: selected.from, to: selected.to,
+      text: '&gt; ' + selected.text,
+    }]);
+  }),
+);</pre>
+<div class="note">
+<strong>为什么选区为空</strong>
+<p>读取文档和样式注入支持两种模式。选区读取和定位需要源码编辑器。<code>applyEdits</code> 可以修改源码编辑器或已注册的自定义文档缓冲区，普通富文本视图不支持此操作。修改后仍需保存到磁盘。</p>
+</div>
+<h2>文档变化后怎样重新读取</h2>
+<p>
+<code>on('documentContentChanged', handler)</code> 在输入暂停约 120ms 后发送 <code>{documentIds}</code>，不携带整篇正文。按需调用 <code>getDocument(id)</code> 读取。<code>on('documentsChanged', handler)</code> 负责标签打开、切换与关闭，<code>on('didSave', handler)</code> 负责保存事件。</p>

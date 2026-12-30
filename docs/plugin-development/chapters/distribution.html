@@ -1,0 +1,19 @@
+<h2>构建安装包</h2>
+<pre data-file="Terminal">npm run check
+npm run build</pre>
+<p>在插件项目根目录运行命令。打开 <code>releases/plugins/</code>，在 MokiDown 的插件设置中导入生成的 <code>.mokiplugin.json</code> 文件。确认权限后启用插件，再用示例文档验证一次。</p>
+<p>打包器将 JavaScript 依赖合并为单文件 IIFE，并收集清单中声明的 CSS。不要从 JavaScript import CSS。生成的文件名含版本和摘要前缀。每次发布新版本都要更新清单，保留已有版本的资产。</p>
+<h2>准备更新目录</h2>
+<p>从终端复制打包器打印的完整 SHA-256。把包上传到能公开下载的 HTTPS 地址，再将下列条目放入 JSON 数组，保存为 <code>catalog.json</code>。可对照<a class="text-link" href="https://raw.githubusercontent.com/hhyufan/mokidown-plugins/main/catalog.json">官方目录</a>。</p>
+<pre data-file="Catalog entry">{
+  "id": "example.reading",
+  "name": "阅读助手",
+  "version": "1.0.0",
+  "url": "https://github.com/you/reading/releases/download/v1.0.0/example.reading-1.0.0-DIGEST.mokiplugin.json",
+  "sha256": "使用打包器输出的完整摘要",
+  "checksumMode": "canonical-json-v1"
+}</pre>
+<p>清单摘要使用规范化 JSON。移除顶层 <code>integrity</code> 后，递归排序对象键，保留数组顺序与字符串内容，再计算 SHA-256。原始文件字节的摘要另行计算。包、清单、版本和内置资源必须对应。更新会逐项校验，不通过则保留当前版本。</p>
+<h2>管理后续更新</h2>
+<p>
+<a class="text-link" href="https://github.com/hhyufan/mokidown-plugins">官方插件仓库</a>中的 <code>scripts/build.mjs</code> 演示了怎样核对包 ID 和版本并生成 <code>catalog.json</code>。SDK 采用语义版本号，新能力通过 capability 查询。API 1 的既有方法保持兼容。旧宿主缺少 capabilities 时 SDK 返回空列表，插件可降级到已存在的功能。</p>

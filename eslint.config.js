@@ -9,6 +9,9 @@ export default [
     ignores: [
       'dist/**',
       'dist-app/**',
+      // 文档示例与 SDK 的打包产物由 check:plugin-docs 核对，源文件继续参与检查。
+      'public/docs/plugins/components.js',
+      'public/docs/plugins/sdk.mjs',
       'archive/**',
       'node_modules/**',
       'src-tauri/target/**',

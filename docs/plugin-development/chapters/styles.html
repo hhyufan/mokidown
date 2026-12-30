@@ -1,0 +1,16 @@
+<p>静态样式在清单声明，动态样式通过 SDK 注入。两者都限定在 Markdown 内容内，不影响设置和工具栏。后启用的插件遵循 CSS 层叠，禁用后全部撤销。</p>
+<h2>注入一条样式</h2>
+<p>在模块回调中用 <code>const sdk = scope.api</code> 取得 SDK。下面的代码读取字号设置，给当前 Markdown 容器添加引用边线，并在插件停用时取消主题订阅。</p>
+<pre data-file="Runtime styles">const { fontSize = 16 } = await sdk.configuration.get();
+await sdk.styles.setMarkdown('reading', `
+  :scope { font-size: ${fontSize}px; }
+  h1, h2 { color: var(--accent); }
+  blockquote { border-left: 3px solid var(--accent); }
+`);
+const stopTheme = sdk.theme.onDidChange(async (theme) =&gt; {
+  // 可以按深浅主题计算需要的样式变量。
+});
+sdk.onDispose(stopTheme);</pre>
+<h2>哪些样式可以生效</h2>
+<p>
+<code>:scope</code> / <code>:root</code> 代表 Markdown 容器。支持普通规则、<code>@media</code> 和 <code>@supports</code>。嵌套语法需预先展开。不支持外部 URL、@import、@font-face、fixed / sticky。单张样式上限 128 KiB。样式 ID 相同会替换。</p>

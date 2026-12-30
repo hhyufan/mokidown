@@ -5,6 +5,7 @@ import { MessageChannel } from 'node:worker_threads';
 import { JSDOM } from 'jsdom';
 import { createPluginClient } from '../plugins/sdk/index.mjs';
 import { collectApiReference } from './plugin-api-reference.mjs';
+import { SITE_URL } from '../src/configs/repository.js';
 
 const declarations = await readFile(new URL('../plugins/sdk/index.d.ts', import.meta.url), 'utf8');
 
@@ -56,9 +57,39 @@ test('命名空间说明来自类型声明，跨能力的工作区读写都保�
   assert.throws(() => collectApiReference(missing), /缺少中文说明：storage/);
 });
 
+test('API 侧栏完整覆盖 SDK，签名高亮保留原文且每个重载可单独分享', async (t) => {
+  const page = new URL('../public/docs/plugins/api.html', import.meta.url);
+  const dom = new JSDOM(await readFile(page, 'utf8'));
+  t.after(() => dom.window.close());
+  const { document } = dom.window;
+  const groups = collectApiReference(declarations);
+  const links = [...document.querySelectorAll('#api-nav a')];
+  assert.deepEqual(
+    new Set(links.map((link) => link.hash)),
+    new Set([...groups.keys()].map((id) => '#cap-' + id)),
+  );
+  for (const [id, members] of groups) {
+    const card = document.getElementById('cap-' + id);
+    const rows = card.querySelectorAll('.api-member');
+    assert.equal(rows.length, members.length);
+    for (const { label, signature } of members) {
+      const row = [...rows].find(
+        (item) => item.querySelector('summary code').textContent === label,
+      );
+      assert.ok(row?.querySelector('summary code .token'), label);
+      assert.ok(row.querySelector('.api-signature code .token'), signature);
+      assert.equal(row.querySelector('.api-signature code').textContent, signature);
+      assert.equal(
+        row.querySelector('button[data-copy]').dataset.copy,
+        SITE_URL + '/docs/plugins/api.html#' + row.id,
+      );
+    }
+  }
+});
+
 test('生成页每组只显示一次命名空间约束，筛选方法时隐藏无关说明', async (t) => {
   const docs = new URL('../public/docs/plugins/', import.meta.url);
-  const dom = new JSDOM(await readFile(new URL('index.html', docs), 'utf8'), {
+  const dom = new JSDOM(await readFile(new URL('api.html', docs), 'utf8'), {
     url: 'https://example.org/?theme=dark',
     runScripts: 'outside-only',
     pretendToBeVisual: true,
@@ -108,8 +139,13 @@ test('生成页每组只显示一次命名空间约束，筛选方法时隐藏�
   assert.equal(document.getElementById('api-empty').hidden, false);
   assert.equal(search('').length, document.querySelectorAll('.api-member').length);
   assert.equal(document.getElementById('api-empty').hidden, true);
+  const ids = [...document.querySelectorAll('[id]')].map((el) => el.id);
+  assert.equal(ids.length, new Set(ids).size);
   const globalSearch = document.getElementById('docs-search');
+  globalSearch.value = '按钮';
+  globalSearch.dispatchEvent(new window.Event('input'));
+  assert.ok(document.querySelector('#search-results a[href*="component-Button.html"]'));
   globalSearch.value = '键长';
   globalSearch.dispatchEvent(new window.Event('input'));
-  assert.ok(document.querySelector('#search-results a[href="#api"]'));
+  assert.ok(document.querySelector('#search-results a[href*="#api-storage.get"]'));
 });

@@ -1,0 +1,42 @@
+<header class="intro">
+  <div>
+    <h1>创建第一个插件</h1>
+    <p>用官方脚手架创建一个文档摘要插件。每次输入，预览区和状态栏都会更新字符数。点击按钮，就能把结果复制到剪贴板。</p>
+  </div>
+  __ILLUSTRATION__
+</header>
+<div class="requirements"><span>准备工作</span><a href="https://nodejs.org/zh-cn/download">Node.js 22.13+</a><i></i>npm<i></i>Git<i></i>MokiDown 桌面端</div>
+<h2 id="create">创建项目</h2>
+<p>在准备存放项目的目录里打开终端。推荐使用 <a href="https://github.com/hhyufan/create-mokidown-plugin">MokiDown 插件工坊</a>，它会生成 TypeScript 项目，并配置好 SDK、类型检查和打包命令。</p>
+<div class="command-tabs">
+<pre data-file="npx" data-lang="bash">npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -t starter</pre>
+<pre data-file="npm create" data-lang="bash">npm create --yes github:hhyufan/mokidown-plugin -- studio local.studio -t starter</pre>
+<pre data-file="本地源码" data-lang="bash"># 在 MokiDown 源码根目录中运行
+npm ci
+npm run plugin:create -- studio local.studio -t starter</pre>
+</div>
+<p>这里的 <code>studio</code> 是新建的目录，<code>local.studio</code> 是插件 ID。<code>starter</code> 模板包含一个可以直接打开的 <code>example.mnote</code> 文件。</p>
+<details class="tip"><summary>想自己选择模板？</summary>
+<p>运行下面的命令，用方向键选择模板，按回车确认。跟随本页操作时选择 TypeScript + TSX，项目目录填 <code>studio</code>。</p>
+<pre data-file="Terminal">npx --yes github:hhyufan/create-mokidown-plugin</pre>
+<p>只需要一条命令可以用 <code>command</code>，需要编辑选区可以用 <code>reading</code>，给 Markdown 换排版可选 <code>style</code>。详见<a href="./scaffold.html">脚手架与模板</a>。</p></details>
+<h2 id="start">启动开发服务</h2>
+<p>进入刚生成的项目，安装依赖并检查类型。最后一条命令会启动本地服务，开发期间请保持终端打开。</p>
+<pre data-file="Terminal">cd studio
+npm install
+npm run check
+npm run dev</pre>
+<p>终端会打印一个本机地址，例如 <code>http://127.0.0.1:3141/package</code>。复制你终端里的完整地址，保留末尾的 <code>/package</code>。</p>
+<h2 id="connect">在编辑器里连接</h2>
+<ol class="instructions"><li>打开 MokiDown，进入 <strong>设置 → 插件 → 插件开发</strong>。</li>
+<li>粘贴开发服务地址，连接并确认模板申请的权限。</li>
+<li>打开 <code>studio/example.mnote</code>。左边是正文，右边是插件生成的摘要。</li></ol>
+<div class="note"><strong>验证插件是否生效</strong><p>将示例正文替换为 <code>Moki 📝</code>。预览区应显示「正文共 5 个字符」，因为模板会忽略空白。点击「复制字符数」，粘贴到空白行应该得到 <code>5</code>。</p></div>
+<h2 id="change">修改第一行代码</h2>
+<p>打开 <code>src/stats.ts</code>，找到 <code>count</code> 这一行，改成下面的写法。保留结尾的逗号。</p>
+<pre data-file="src/stats.ts">count: (source: string) =&gt; Array.from(source.trim()).length,</pre>
+<p>保存后等开发服务重载。再把示例正文改成 <code>Moki 📝</code>，这次应该得到 <code>6</code>。<code>trim()</code> 只移除两端的空白，中间的空格现在也算一个字符。预览和状态栏同时变化，因为它们共享一个统计服务。</p>
+<h2 id="build">生成安装包</h2>
+<p>用 <kbd>Ctrl</kbd> + <kbd>C</kbd> 停止开发服务，运行构建命令。</p>
+<pre data-file="Terminal">npm run build</pre>
+<p>在 <code>releases/plugins/</code> 找到生成的 <code>.mokiplugin.json</code> 文件。断开开发连接后可以直接导入这个文件。接下来可以了解<a href="./structure.html">入口怎样组合模块</a>，或挑一个<a href="./components.html">界面组件</a>改造摘要视图。</p>

@@ -1,0 +1,21 @@
+<p>插件工坊处理项目目录、SDK 依赖和构建配置。选模板时，先想清楚用户会从哪里触发你的功能。</p>
+<h2 id="templates">选择起点</h2>
+<div class="table-wrap"><table><thead><tr><th>模板</th><th>从哪里开始</th><th>适合做什么</th></tr></thead><tbody>
+<tr><td><code>starter</code></td><td>TypeScript + TSX</td><td>组合预览、命令、状态栏和共享服务</td></tr>
+<tr><td><code>command</code></td><td>一条命令</td><td>按需处理当前文档</td></tr>
+<tr><td><code>reading</code></td><td>选区和配置</td><td>为阅读或摘录工具添加选项</td></tr>
+<tr><td><code>style</code></td><td>Markdown 样式</td><td>调整正文、引用或标题的排版</td></tr>
+</tbody></table></div>
+<h2 id="arguments">跳过交互向导</h2>
+<pre data-file="Terminal">npx --yes github:hhyufan/create-mokidown-plugin notes local.notes -t starter -n "笔记助手"</pre>
+<p>第一个参数决定输出目录，第二个参数指定稳定的插件 ID。<code>-t</code> 选择模板，<code>-n</code> 设置用户可见的名称。要改显示名称只改 <code>name</code>，安装和升级依赖 <code>id</code>。</p>
+<h2 id="source">使用本地 SDK</h2>
+<p>需要同步修改 SDK 或调试打包工具时，在已安装依赖的 MokiDown 源码根目录执行以下命令。</p>
+<pre data-file="Terminal">npm run plugin:create -- my-plugins/studio local.studio -t starter
+cd my-plugins/studio
+npm install
+npm run dev</pre>
+<p>本地模板通过相对路径引用 SDK。移动项目后，修正 <code>package.json</code> 中的依赖并重新安装，再让 <code>MOKIDOWN_TOOLS</code> 指向源码中的 <code>scripts</code>。远程模板从 GitHub Release 安装带工具的 SDK，保留锁文件后可用 <code>npm ci</code> 恢复依赖。</p>
+<h2 id="session">开发会话与重载</h2>
+<p>开发服务只接受本机回环地址。连接后宿主定期检测新包，构建失败时继续使用上一次成功的版本。保存代码后没有变化，先检查终端里的构建结果，再确认开发会话仍在连接。</p>
+<p>添加权限后要断开并重新连接。暂停插件会停止轮询，断开会卸载开发实例。安装同 ID 的正式包后，编辑器会保留原有设置并停止开发轮询。</p>

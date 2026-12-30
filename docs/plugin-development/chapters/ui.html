@@ -1,0 +1,12 @@
+<p>将状态绑定到 <code>doc.id</code>，切换标签时宿主会隐藏它。下文的 <code>sdk</code> 指回调作用域中的 <code>api</code>。此例假定你已经注册了 <code>reading.review</code> 和 <code>reading.apply</code>，并持有当前快照 <code>doc</code> 和参考文本 <code>referenceText</code>。清单需要 <code>commands</code>、<code>ui.statusBar</code> 和 <code>editor.read</code>。</p>
+<h2>关联文档与命令</h2>
+<pre data-file="Document status &amp; diff">await sdk.statusBar.set('reading.state', {
+  documentId: doc.id, text: '检查完成', tone: 'success',
+  command: 'reading.review',
+});
+await sdk.editor.showDiff({
+  path: doc.path ?? undefined, content: referenceText, label: '修改建议',
+  actions: [{id: 'apply.edits', title: '应用修改', command: 'reading.apply'}],
+});</pre>
+<h2>处理差异操作</h2>
+<p>差异动作回调收到 <code>document</code>、<code>draftContent</code> 和 <code>referenceContent</code>。返回成功结果后关闭对比，抛出异常则保留界面。宿主不解释动作标题，也不承担同步、翻译或其他业务策略。编辑器只显示当前标签对应的状态。版本列表的选择和刷新通过 <code>sdk.versions</code> 事件交给插件。</p>

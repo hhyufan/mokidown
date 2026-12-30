@@ -14,7 +14,8 @@ test('plugin development docs open as an interactive HTML editor tab', async ({ 
   await openDocs();
   await expect(page.locator('.settings-modal')).toBeHidden();
   const docs = page.frameLocator('.editor-content__builtin-html iframe');
-  await expect(docs.locator('main h1')).toBeVisible();
+  await expect(docs.locator('main h1')).toHaveText('创建第一个插件');
+  await docs.locator('.top-links a[href*="api.html"]').click();
   await docs.locator('#api-filter').fill('editor.getActiveDocument');
   await expect(docs.locator('.api-card:visible')).toHaveCount(1);
   const match = docs.locator('.api-member:visible');
@@ -36,34 +37,159 @@ test('plugin development docs open as an interactive HTML editor tab', async ({ 
   expect(await page.evaluate(() => window.trial.docsTabs())).toHaveLength(1);
 });
 
-test('插件文档跳至长章节中部和返回上方时，目录始终跟随当前章节', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 760 });
+test('首页用脚手架启动，独立章节支持前进后退与搜索', async ({ page }) => {
   await page.goto('/docs/plugins/index.html?theme=dark');
-  const current = page.locator('nav [aria-current="location"]');
-  await page.evaluate(() => document.fonts.ready);
-  for (const id of ['manifest', 'api', 'editor', 'api', 'overview']) {
-    await page.locator('#' + id).evaluate((section) => {
-      const offset = section.id === 'api' ? section.offsetHeight / 2 : -128;
-      window.scrollTo({
-        top: section.getBoundingClientRect().top + window.scrollY + offset,
-        behavior: 'instant',
-      });
+  await expect(page.locator('h1')).toHaveText('创建第一个插件');
+  await expect(page.locator('#playground,#api-filter,iframe')).toHaveCount(0);
+  const commands = page.locator('.command-tabs pre:visible');
+  await expect(commands).toContainText('npx --yes github:hhyufan/create-mokidown-plugin');
+  await page.getByRole('button', { name: 'npm create', exact: true }).click();
+  await expect(commands).toContainText('npm create');
+  await page.locator('.pager a').click();
+  await expect(page).toHaveURL(/scaffold\.html\?theme=dark/);
+  await expect(page.locator('h1')).toHaveText('脚手架与模板');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.goBack();
+  await expect(page.locator('h1')).toHaveText('创建第一个插件');
+  await page.keyboard.press('Control+k');
+  await page.locator('#docs-search').fill('editor.getActiveDocument');
+  await page.locator('#docs-search').press('Enter');
+  await expect(page).toHaveURL(/api\.html.*#api-editor.getActiveDocument/);
+  await expect(page.locator('.api-member[open]')).toHaveCount(1);
+});
+test('API 导航跟随能力分组，右侧可直接定位重载，筛选同步两栏', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value) => {
+          window.copiedText = value;
+        },
+      },
     });
-    await expect(current).toHaveAttribute('href', '#' + id);
-  }
-  await page.setViewportSize({ width: 390, height: 800 });
-  await page.locator('.api-member').evaluateAll((members) => {
-    for (const member of members) member.open = true;
   });
+  await page.goto('/docs/plugins/api.html?theme=dark');
+  const sidebar = page.locator('#api-nav');
+  const outline = page.locator('#page-outline');
+  await expect(page.locator('#sidebar .side-nav')).not.toContainText('创建第一个插件');
+  expect(
+    await sidebar.locator('a').evaluateAll((links) => links.map((a) => a.hash.slice(1))),
+  ).toEqual(await page.locator('.api-card').evaluateAll((cards) => cards.map((card) => card.id)));
+  await sidebar.getByRole('link', { name: '自定义文档视图' }).click();
+  await expect(sidebar.locator('[aria-current]')).toHaveAttribute('href', '#cap-ui.customEditors');
+  const overload = '#api-customEditors.postMessage-2';
+  await outline.locator('a[href="' + overload + '"]').click();
+  await expect(page.locator('.api-member[open]')).toHaveAttribute('id', overload.slice(1));
+  await expect(outline.locator('[aria-current]')).toHaveAttribute('href', overload);
+  const signature = page.locator('.api-member[open]');
+  await expect(signature.locator('summary .token.function')).toHaveText('postMessage');
+  await expect(signature.locator('.api-signature .token.function')).toHaveText('postMessage');
+  await signature.getByRole('button', { name: '复制接口链接' }).click();
+  await expect(signature.getByRole('button', { name: '已复制链接' })).toBeVisible();
+  expect(await page.evaluate(() => window.copiedText)).toBe(
+    'https://www.miaogu.xyz/docs/plugins/api.html' + overload,
+  );
+  await page.locator('#api-filter').fill('editor.getActiveDocument');
+  await expect(sidebar.locator('a:visible')).toHaveCount(1);
+  await expect(sidebar.locator('a:visible span')).toHaveText('1');
+  await expect(outline.locator('a')).toHaveText('getActiveDocument');
+  await page.locator('#api-filter').fill('sdk.nonExistent');
+  await expect(page.locator('#api-nav-empty')).toBeVisible();
+  await expect(outline.locator('a')).toHaveCount(0);
+  await page.locator('#api-filter').clear();
+  await expect(sidebar.locator('a:visible')).toHaveCount(19);
+  await page.locator('[id="cap-storage.manage"]').evaluate((el) => el.scrollIntoView());
+  await expect(sidebar.locator('[aria-current]')).toHaveAttribute('href', '#cap-storage.manage');
+  await expect(outline.locator('strong')).toHaveText('sdk.storage');
+});
+
+test('文档正文独立滚动，三栏复用宿主滚动条且页头固定', async ({ page }) => {
+  for (const name of ['index', 'api', 'components', 'component-Button']) {
+    await page.goto('/docs/plugins/' + name + '.html');
+    const content = page.locator('#content');
+    const sidebar = page.locator('#sidebar');
+    const initial = await sidebar.evaluate((node) => node.scrollTop);
+    await content.hover();
+    await page.mouse.wheel(0, 250);
+    await expect.poll(() => content.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(await sidebar.evaluate((node) => node.scrollTop)).toBe(initial);
+    expect(
+      await page.locator('.docs-header').evaluate((node) => node.getBoundingClientRect().top),
+    ).toBe(0);
+    for (const zone of [content, sidebar, page.locator('#page-outline')]) {
+      const style = await zone.evaluate((node) => ({
+        width: getComputedStyle(node, '::-webkit-scrollbar').width,
+        buttons: getComputedStyle(node, '::-webkit-scrollbar-button').display,
+        overflow: getComputedStyle(node).overflowY,
+      }));
+      expect(style).toEqual({ width: '6px', buttons: 'none', overflow: 'auto' });
+    }
+  }
+});
+
+test('手机直接打开页尾 API 时定位到插件配置并可通过抽屉切换分组', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto('/docs/plugins/api.html#cap-configuration.read');
+  await page.evaluate(() => document.fonts.ready);
+  // 直接点击固定页头，避免定位器自动滚动正文改变当前章节。
+  const button = await page.locator('#menu-toggle').boundingBox();
+  await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
+  await expect(page.locator('#sidebar')).toBeVisible();
+  await expect(page.locator('#api-nav [aria-current]')).toHaveText(/插件配置/);
+  await expect(page.locator('.mobile-sections [aria-current]')).toHaveText('API 参考');
+  await page.locator('#api-nav a[href="#cap-editor.selection"]').click();
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await expect(page.locator('[id="cap-editor.selection"]')).toBeInViewport();
+  await expect(page.locator('#api-nav [aria-current]')).toHaveText(/选区读取/);
+});
+
+test('旧书签重定向到独立页面，窄屏可以切换章节', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/docs/plugins/index.html#block-section');
+  await expect(page).toHaveURL(/blocks\.html#block-section/);
+  await expect(page.locator('#block-section')).toBeInViewport();
+  await page.locator('#menu-toggle').click();
+  await page.locator('.side-nav a[href="./manifest.html"]').click();
+  await expect(page.locator('h1')).toHaveText('清单与权限');
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await page.goto('/docs/plugins/index.html#api');
+  await expect(page).toHaveURL(/api\.html$/);
+  await page.locator('.api-member').evaluateAll((rows) => rows.forEach((row) => (row.open = true)));
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBe(true);
   await expect
     .poll(() =>
       page
         .locator('.api-member')
-        .evaluateAll((members) =>
-          members
-            .filter((member) => member.scrollWidth > member.clientWidth + 1)
-            .map((member) => member.dataset.member),
-        ),
+        .evaluateAll((rows) => rows.filter((row) => row.scrollWidth > row.clientWidth + 1).length),
     )
-    .toEqual([]);
+    .toBe(0);
+});
+
+test('组件目录的示例可操作、改写和运行，重置后移除隔离环境', async ({ page }) => {
+  await page.goto('/docs/plugins/components.html#Button');
+  const preview = page.locator('.component-canvas');
+  const logs = page.locator('.component-log');
+  await expect(page.locator('#component-nav a')).toHaveCount(38);
+  await preview.getByRole('button').click();
+  await expect(logs).toContainText('"value":"draft"');
+  const source = await page.locator('#sample-code').textContent();
+  await page.getByText('编辑示例', { exact: true }).click();
+  await page.locator('.tsx-sample .cm-content').focus();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText(
+    source.replace('保存草稿', '立即保存').replace('value="draft"', 'value="updated"'),
+  );
+  await page.keyboard.press('Control+Enter');
+  await expect(preview.getByRole('button')).toHaveText('立即保存');
+  await preview.getByRole('button').click();
+  await expect(logs).toContainText('updated');
+  await page.getByText('重置', { exact: true }).click();
+  await expect(preview.getByRole('button')).toHaveText('保存草稿');
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await page.locator('#control-search').fill('滑块');
+  await page.locator('#component-nav a[href="./component-Slider.html"]').click();
+  await expect(preview).toHaveAttribute('data-name', 'Slider');
+  await expect(page.locator('.component-guide table')).toContainText('step');
 });

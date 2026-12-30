@@ -1,0 +1,580 @@
+{
+  "name": "@mokidown/sdk",
+  "version": "2.0.0",
+  "apiVersion": 1,
+  "module": "./sdk.mjs",
+  "types": "./sdk.d.ts",
+  "jsxTypes": "./jsx-runtime.d.ts",
+  "exports": [
+    "Fragment",
+    "PluginError",
+    "SDK_VERSION",
+    "command",
+    "createPluginClient",
+    "definePlugin",
+    "jsx",
+    "jsxs",
+    "on",
+    "plugin",
+    "service",
+    "ui",
+    "view"
+  ],
+  "components": [
+    "Alert",
+    "AppMark",
+    "AutoComplete",
+    "Button",
+    "Checkbox",
+    "ColorPicker",
+    "ColorPickerPanel",
+    "ColoredOptionDropdown",
+    "Compact",
+    "Dropdown",
+    "Empty",
+    "FloatingSurface",
+    "Image",
+    "Input",
+    "InputNumber",
+    "JsonCodeEditor",
+    "Modal",
+    "NoteMarkColor",
+    "Paragraph",
+    "Password",
+    "PluginBadge",
+    "Popover",
+    "PreviewGroup",
+    "SearchHighlight",
+    "Segmented",
+    "SegmentedSwitch",
+    "Select",
+    "Slider",
+    "Space",
+    "StepSlider",
+    "Switch",
+    "Tag",
+    "TaskRing",
+    "TaskStatusIndicator",
+    "Text",
+    "TextArea",
+    "Tooltip",
+    "Tree"
+  ],
+  "capabilities": [
+    {
+      "id": "ui.filePresentation",
+      "permission": "ui.filePresentation",
+      "title": "文件列表显示",
+      "description": "读取资源管理器中已声明扩展名文件的前 4 KiB，并提供列表标签或隐藏结果。",
+      "methods": [
+        {
+          "path": "filePresentation.register",
+          "signature": "register(definition: { id: string; extensions: string[] }, callback: FilePresentationProvider): Promise<Unsubscribe>",
+          "doc": "注册文件展示回调。扩展名须与清单的 fileExtensions 有交集，只有匹配项会交给回调。\n声明此权限的插件须在启动后的 12 秒内完成至少一次注册。首批文件可能早于注册回执到达。"
+        },
+        {
+          "path": "filePresentation.refresh",
+          "signature": "refresh(id: string): Promise<boolean>",
+          "doc": "请求宿主重新计算该提供者负责的文件展示。返回 true 表示请求已处理，不等待各批次结果。"
+        }
+      ]
+    },
+    {
+      "id": "editor.documents",
+      "permission": "editor.read",
+      "title": "文档快照",
+      "description": "读取当前或指定已打开文档，获取未保存正文、语言及 SHA-256。",
+      "methods": [
+        {
+          "path": "editor.getActiveDocument",
+          "signature": "getActiveDocument(): Promise<PluginDocument | null>",
+          "doc": "需要 editor.read。读取活动文档及其未保存内容，没有活动文档时返回 null。"
+        },
+        {
+          "path": "editor.getDocument",
+          "signature": "getDocument(documentId: string): Promise<PluginDocument | null>",
+          "doc": "需要 editor.read。按标签标识读取正文快照，无需切换标签。文档不存在时返回 null。"
+        },
+        {
+          "path": "editor.listDocuments",
+          "signature": "listDocuments(): Promise<DocumentInfo[]>",
+          "doc": "需要 editor.read。按标签顺序返回全部文档元信息，不包含正文。"
+        },
+        {
+          "path": "editor.readImageAsset",
+          "signature": "readImageAsset(documentId: string, src: string): Promise<ImageAssetResult>",
+          "doc": "需要 editor.read。相对地址优先按文档目录解析。本地图片超过 16 MiB 时拒绝读取，远程图片地址原样返回。"
+        },
+        {
+          "path": "editor.onDidSave",
+          "signature": "onDidSave(callback: PluginListener<PluginEvents['didSave']>): Unsubscribe",
+          "doc": "监听成功保存或另存的文件路径与名称，无需额外权限。事件不含正文。"
+        },
+        {
+          "path": "editor.onDidChangeDocuments",
+          "signature": "onDidChangeDocuments(callback: PluginListener<DocumentInfo[]>): Unsubscribe",
+          "doc": "需要 editor.read。监听文档列表和元信息变化。若首次通知早于订阅，可调用 listDocuments 获取当前状态。"
+        },
+        {
+          "path": "editor.onDidChangeContent",
+          "signature": "onDidChangeContent(callback: PluginListener<PluginEvents['documentContentChanged']>): Unsubscribe",
+          "doc": "需要 editor.read。输入暂停 120 毫秒后合并推送仍处于打开状态的文档 ID。需要正文时按 ID 读取最新快照。"
+        }
+      ]
+    },
+    {
+      "id": "editor.selection",
+      "permission": "editor.read",
+      "title": "选区读取",
+      "description": "读取源码编辑器的 UTF-16 选区与选中文本。",
+      "methods": [
+        {
+          "path": "editor.getSelection",
+          "signature": "getSelection(documentId?: string): Promise<PluginSelection | null>",
+          "doc": "需要 editor.read。读取目标文档的源码选区，缺省时使用活动文档。文档不存在时返回 null，未挂载源码编辑器时拒绝请求。"
+        }
+      ]
+    },
+    {
+      "id": "editor.edit",
+      "permission": "editor.write",
+      "title": "文本编辑与定位",
+      "description": "通过校验和编辑正文、聚焦标签与设置选区，保留撤销历史。",
+      "methods": [
+        {
+          "path": "editor.focusDocument",
+          "signature": "focusDocument(documentId: string): Promise<boolean>",
+          "doc": "需要 editor.write。切换到已打开的标签，找不到文档时拒绝请求。"
+        },
+        {
+          "path": "editor.setSelection",
+          "signature": "setSelection(documentId: string, expectedChecksum: string, from: number, to?: number): Promise<boolean>",
+          "doc": "需要 editor.write。传入当前正文的校验值和从零开始的 UTF-16 半开区间，省略 to 仅移动光标。\n文档已变化、选区越界或没有对应的源码编辑器时拒绝请求。"
+        },
+        {
+          "path": "editor.reloadDocument",
+          "signature": "reloadDocument(documentId: string): Promise<boolean>",
+          "doc": "需要 editor.write 和 workspace.read。从工作区重载已打开文档，成功返回 true，文件已删除时关闭标签并返回 false。\n文档位于工作区外、有未保存修改，或等待期间路径或正文发生变化时，拒绝覆盖。"
+        },
+        {
+          "path": "editor.applyEdits",
+          "signature": "applyEdits(documentId: string, expectedChecksum: string, edits: TextEdit[]): Promise<{ documentId: string; checksum: string }>",
+          "doc": "需要 editor.write。提交 1 至 1000 条基于同一快照的编辑，范围不可重叠。校验值过期或区间非法时整批拒绝。\n可修改源码编辑器或自定义编辑器的文档缓冲，成功返回新正文的校验值。写入磁盘仍需另行保存。"
+        },
+        {
+          "path": "editor.editDocument",
+          "signature": "editDocument(documentId: string, buildEdits: (doc: PluginDocument) => TextEdit[] | null | Promise<TextEdit[] | null>): Promise<{ documentId: string; checksum: string } | null>",
+          "doc": "读取目标文档，按本次快照构建并提交编辑。需要 editor.read 和 editor.write。空编辑或文档已关闭时返回 null，冲突不自动重试。"
+        },
+        {
+          "path": "editor.pickImages",
+          "signature": "pickImages(options?: { documentId?: string; multiple?: boolean; title?: string; }): Promise<PickedImageFile[]>",
+          "doc": "需要 editor.write 或 ui.customEditors。打开系统选图框，默认多选，返回前 20 张，取消时返回空数组。\n传入 documentId 可指定计算相对路径的基准文档，缺省时使用活动标签。"
+        }
+      ]
+    },
+    {
+      "id": "editor.diff",
+      "permission": "editor.read",
+      "title": "差异与版本",
+      "description": "注入差异操作和历史列表，业务策略留在插件。",
+      "methods": [
+        {
+          "path": "editor.showDiff",
+          "signature": "showDiff(options: DiffOptions): Promise<boolean>",
+          "doc": "需要 editor.read。打开与指定参考正文的对比，目标文档须已打开。操作命令成功后关闭对比，失败时保留界面。"
+        },
+        {
+          "path": "editor.showVersions",
+          "signature": "showVersions(options: { path?: string; title?: string; items: VersionItem[]; }): Promise<boolean>",
+          "doc": "需要 editor.read。为已打开的文档显示前 100 个版本，省略 path 使用活动文档。\n用户选中时触发版本事件，若条目含 content 则同时打开对比。"
+        },
+        {
+          "path": "versions.set",
+          "signature": "set(source: VersionSource): Promise<boolean>",
+          "doc": "注册或替换指定路径的版本来源。侧栏只保留前 100 条元信息，用户选择后由插件提供正文。"
+        },
+        {
+          "path": "versions.remove",
+          "signature": "remove(path: string): Promise<boolean>",
+          "doc": "使用提交来源时的原始路径移除该版本列表，其他路径不受影响。"
+        },
+        {
+          "path": "versions.onDidSelect",
+          "signature": "onDidSelect(callback: PluginListener<VersionSelection>): Unsubscribe",
+          "doc": "监听侧栏或 editor.showVersions 弹窗中的选择。回调收到版本标识和可选的版本信息。"
+        },
+        {
+          "path": "versions.onDidRequestRefresh",
+          "signature": "onDidRequestRefresh(callback: PluginListener<undefined>): Unsubscribe",
+          "doc": "用户点击侧栏的刷新按钮时触发。回调不含路径，可重读当前文档并更新版本列表。"
+        }
+      ]
+    },
+    {
+      "id": "languages.register",
+      "permission": "languages",
+      "title": "自定义语言与高亮",
+      "description": "为自定义扩展名注册源码语言、Monarch 分词器与浅深主题配色。",
+      "methods": [
+        {
+          "path": "languages.register",
+          "signature": "register(definition: PluginLanguageDefinition): Promise<Unsubscribe>",
+          "doc": "注册分词器、配色和扩展名映射。定义无效时请求失败，成功后返回仅用于本次注册的注销函数。"
+        },
+        {
+          "path": "languages.remove",
+          "signature": "remove(id: string): Promise<boolean>",
+          "doc": "按语言标识移除本插件的贡献。重复调用仍返回 true，宿主可保留 Monaco 内部已登记的语言标识。"
+        }
+      ]
+    },
+    {
+      "id": "ui.customEditors",
+      "permission": "ui.customEditors",
+      "title": "自定义文档视图",
+      "description": "为指定扩展名注册沙箱化或宿主原生组件视图，支持双向消息、图片画廊与主题同步。",
+      "methods": [
+        {
+          "path": "ui.components",
+          "signature": "readonly components: readonly UiComponentName[]",
+          "doc": "当前 SDK 认识的控件名，只读。实际可用的控件还取决于宿主版本。"
+        },
+        {
+          "path": "ui.component",
+          "signature": "component(name: UiComponentName, props?: UiComponentProps, children?: PluginUiBlock[]): UiComponentBlock",
+          "doc": "创建组件节点，将 props.id 提升为节点的 id。名称未知时同步抛出 TypeError。"
+        },
+        {
+          "path": "customEditors.registerView",
+          "signature": "registerView(definition: PluginView): Promise<Unsubscribe>",
+          "doc": "注册带 render 和可选 onAction 的原生视图，自动分派首帧与控件事件。同一文档只提交最新一轮渲染结果。"
+        },
+        {
+          "path": "customEditors.refreshView",
+          "signature": "refreshView(viewId: string, documentId: string): Promise<boolean>",
+          "doc": "重新调用指定视图的 render，回调可用 documentId 获取最新内容。未注册、已关闭或结果过期时返回 false。"
+        },
+        {
+          "path": "customEditors.register",
+          "signature": "register(definition: CustomEditorDefinition): Promise<Unsubscribe>",
+          "doc": "注册或替换视图，成功返回注销函数。同名 UI 视图更新保留文档模型，改为 HTML 时释放该视图的全部模型。"
+        },
+        {
+          "path": "customEditors.remove",
+          "signature": "remove(id: string): Promise<boolean>",
+          "doc": "注销当前插件的指定视图并释放对应模型，重复移除仍返回 true。"
+        },
+        {
+          "path": "customEditors.setViewModel",
+          "signature": "setViewModel(viewId: string, documentId: string, viewModel: PluginUiViewModel): Promise<boolean>",
+          "doc": "按视图和文档标识替换完整 UI 模型，后台标签也可更新。文档已关闭或没有对应 UI 注册时返回 false。\n文档关闭、视图注销或插件停用会释放相关模型。异步更新应沿用原消息中的 documentId。"
+        },
+        {
+          "path": "customEditors.postMessage",
+          "signature": "postMessage(message: { viewId: string; documentId?: string | null; payload: unknown; }): Promise<boolean>",
+          "doc": "向已挂载的 HTML 视图发送消息。省略 documentId 或传 null 时广播给本插件的同名视图。\n返回值仅表示是否匹配已挂载视图。页面尚未就绪时可能忽略消息。"
+        },
+        {
+          "path": "customEditors.postMessage",
+          "signature": "postMessage(viewId: string, documentId: string | null, payload: unknown): Promise<boolean>",
+          "doc": "按位置参数发送 HTML 视图消息，语义与对象形式相同。向所有同名视图广播时将 documentId 设为 null。"
+        },
+        {
+          "path": "customEditors.onDidReceiveMessage",
+          "signature": "onDidReceiveMessage<T = unknown>(callback: PluginListener<CustomEditorMessageEvent<T>>): Unsubscribe",
+          "doc": "监听自定义视图消息。UI 视图使用 PluginUiMessage，HTML 视图通过 window.mokidownView.postMessage 发送自定义载荷。"
+        }
+      ]
+    },
+    {
+      "id": "clipboard.write",
+      "permission": "clipboard.write",
+      "title": "剪贴板写入",
+      "description": "将提示词或生成的命令写入系统剪贴板。",
+      "methods": [
+        {
+          "path": "clipboard.writeText",
+          "signature": "writeText(text: string): Promise<boolean>",
+          "doc": "将纯文本写入剪贴板。成功返回 true，剪贴板不可用或系统拒绝写入时请求失败。"
+        }
+      ]
+    },
+    {
+      "id": "workspace.files",
+      "permission": "workspace.read",
+      "title": "授权目录",
+      "description": "列出和读取授权目录内声明的文件类型。",
+      "methods": [
+        {
+          "path": "workspace.list",
+          "signature": "list(path?: string): Promise<{ name: string; directory: boolean }[]>",
+          "doc": "需要 workspace.read。列出目录直属条目，省略路径时列根目录。跳过点号开头的名称和符号链接。"
+        },
+        {
+          "path": "workspace.read",
+          "signature": "read(path: string): Promise<{ content: string | null; checksum: string | null }>",
+          "doc": "需要 workspace.read。读取磁盘上的 UTF-8 文本及其校验值。文件不存在时两项均为 null，空文件的正文为空字符串。"
+        }
+      ]
+    },
+    {
+      "id": "workspace.write",
+      "permission": "workspace.write",
+      "title": "文件写入",
+      "description": "通过预期校验和创建、更新或删除文件，拒绝覆盖未保存内容。",
+      "methods": [
+        {
+          "path": "workspace.write",
+          "signature": "write(path: string, content: string, expectedHash?: string | null): Promise<boolean>",
+          "doc": "需要 workspace.write。新建文件可省略 expectedHash，覆盖时传入 workspace.read 的 checksum。\n宿主按需创建父目录并原子写入。磁盘版本不符或文档有未保存修改时拒绝覆盖。"
+        },
+        {
+          "path": "workspace.delete",
+          "signature": "delete(path: string, expectedHash: string): Promise<boolean>",
+          "doc": "需要 workspace.write。用 workspace.read 返回的校验值删除磁盘文件。版本不符或存在未保存修改时拒绝删除。"
+        }
+      ]
+    },
+    {
+      "id": "storage.manage",
+      "permission": "storage",
+      "title": "插件存储",
+      "description": "独立持久存储，支持读取、写入、列举及删除键。",
+      "methods": [
+        {
+          "path": "storage.get",
+          "signature": "get<T = unknown>(key: string): Promise<T | undefined>",
+          "doc": "按键读取保存的 JSON 值。键不存在时返回 undefined。"
+        },
+        {
+          "path": "storage.set",
+          "signature": "set(key: string, value: unknown): Promise<boolean>",
+          "doc": "覆盖指定键并持久化，保存成功返回 true。值须能序列化为 JSON，序列化后最多 16777216 个 UTF-16 码元。"
+        },
+        {
+          "path": "storage.keys",
+          "signature": "keys(): Promise<string[]>",
+          "doc": "列出当前插件存储中符合键名规则的所有键，不读取对应的值。"
+        },
+        {
+          "path": "storage.delete",
+          "signature": "delete(key: string): Promise<boolean>",
+          "doc": "删除指定键并保存。返回是否实际移除了该键，存储失败时拒绝请求。"
+        }
+      ]
+    },
+    {
+      "id": "network.request",
+      "permission": "network",
+      "title": "服务请求",
+      "description": "向配置的服务发送 JSON 请求，密钥由宿主附加。",
+      "methods": [
+        {
+          "path": "net.request",
+          "signature": "request<T = unknown>(path: string, options?: { method?: 'GET' | 'PUT' | 'POST' | 'DELETE'; body?: unknown }): Promise<{ status: number; data: T }>",
+          "doc": "path 以单个 / 开头，相对于配置的服务目录解析。默认 GET，请求体按 JSON 编码。\n请求体和响应体各限 4 MiB，网络等待上限为 30 秒。重定向、非 JSON 响应和网络故障会使请求失败。\n其他响应即使是 HTTP 错误状态也会返回 status 和 data，请自行判断是否成功。"
+        }
+      ]
+    },
+    {
+      "id": "commands.register",
+      "permission": "commands",
+      "title": "命令",
+      "description": "注册异步命令并返回操作结果，卸载时清理。",
+      "methods": [
+        {
+          "path": "commands.register",
+          "signature": "register<Args = unknown>(command: { id: string; title: string; /** 执行本地命令。宿主请求回执时，返回值须可结构化克隆。 */ run(args: Args): unknown; }): Promise<Unsubscribe>",
+          "doc": "将命令标识、标题和本地处理器一起声明。仅标识和标题发送到宿主。"
+        },
+        {
+          "path": "commands.register",
+          "signature": "register<Args = unknown>(id: string, title: string, callback: (args: Args) => unknown): Promise<Unsubscribe>",
+          "doc": "注册命令并返回注销函数。命令标识遵循 StatusAction.id 的格式，回调可同步返回或返回 Promise。\n宿主请求回执时，结果必须可结构化克隆。抛出异常或拒绝 Promise 会使本次命令失败。"
+        }
+      ]
+    },
+    {
+      "id": "ui.status",
+      "permission": "ui.statusBar",
+      "title": "状态与任务",
+      "description": "注入文档状态、菜单动作和任务进度。",
+      "methods": [
+        {
+          "path": "statusBar.set",
+          "signature": "set(id: string, item: StatusItem): Promise<boolean>",
+          "doc": "按标识新增或替换状态项。标识格式与 StatusAction.id 一致，图标或操作列表校验失败时保留上一项。"
+        },
+        {
+          "path": "statusBar.remove",
+          "signature": "remove(id: string): Promise<boolean>",
+          "doc": "移除本插件指定的状态项，不会注销关联命令。"
+        },
+        {
+          "path": "tasks.set",
+          "signature": "set(id: string, task: PluginTask): Promise<boolean>",
+          "doc": "新增或更新任务。标识格式与 StatusAction.id 一致，只有 reveal 为 true 时才主动打开任务面板。"
+        },
+        {
+          "path": "tasks.remove",
+          "signature": "remove(id: string): Promise<boolean>",
+          "doc": "从任务面板移除指定项。若有对应后台操作，插件须自行停止它。"
+        }
+      ]
+    },
+    {
+      "id": "ui.files",
+      "permission": "ui.fileIcons",
+      "title": "文件图标与标记",
+      "description": "按扩展名或路径注入 SVG 图标和状态标记。",
+      "methods": [
+        {
+          "path": "fileIcons.set",
+          "signature": "set(id: string, item: FileDecoration): Promise<boolean>",
+          "doc": "新增或替换一项图标匹配规则。标识格式与 StatusAction.id 一致，静态 SVG 校验失败时拒绝请求。"
+        },
+        {
+          "path": "fileIcons.remove",
+          "signature": "remove(id: string): Promise<boolean>",
+          "doc": "按标识移除文件图标规则，保留其他插件和本插件的其他规则。"
+        },
+        {
+          "path": "fileBadges.set",
+          "signature": "set(id: string, item: FileDecoration): Promise<boolean>",
+          "doc": "新增或替换一项文件标记，标识格式与 StatusAction.id 一致。title 可为图标补充悬停说明。"
+        },
+        {
+          "path": "fileBadges.remove",
+          "signature": "remove(id: string): Promise<boolean>",
+          "doc": "按标识撤销静态文件标记，不影响文件展示提供者生成的文字徽章。"
+        }
+      ]
+    },
+    {
+      "id": "ui.notifications",
+      "permission": "ui.notifications",
+      "title": "编辑器通知",
+      "description": "发送使用编辑器主题的限时通知。",
+      "methods": [
+        {
+          "path": "notifications.show",
+          "signature": "show(message: string, options?: { tone?: Tone; duration?: number }): Promise<boolean>",
+          "doc": "显示以插件名为标题的通知，正文最多 500 个 UTF-16 码元。duration 单位为毫秒，默认 4000，范围 1500 至 10000。\n每个会话在 10 秒内最多发送 8 条，超过限制时请求以 RATE_LIMITED 失败。"
+        }
+      ]
+    },
+    {
+      "id": "styles.markdown",
+      "permission": "styles.markdown",
+      "title": "Markdown 样式",
+      "description": "注入限定到 Markdown 内容区域的样式，卸载即撤销。",
+      "methods": [
+        {
+          "path": "styles.setMarkdown",
+          "signature": "setMarkdown(id: string, css: string): Promise<boolean>",
+          "doc": "新增或替换本插件的样式，id 以小写字母或数字开头，仅含小写字母、数字、点和短横线，最长 80。\n样式文本最多 131072 个 UTF-16 码元。支持普通规则、`@media` 和 `@supports`，拒绝外部资源和未展开的嵌套规则。"
+        },
+        {
+          "path": "styles.remove",
+          "signature": "remove(id: string): Promise<boolean>",
+          "doc": "按标识撤销一项样式。插件停用时宿主会一并清除剩余样式。"
+        }
+      ]
+    },
+    {
+      "id": "host.theme",
+      "title": "主题与生命周期",
+      "description": "查询深浅主题、监听切换，通过 AbortSignal 与清理回调释放资源。",
+      "methods": [
+        {
+          "path": "apiVersion",
+          "signature": "readonly apiVersion: 1",
+          "doc": "当前客户端使用的消息协议版本。"
+        },
+        {
+          "path": "sdkVersion",
+          "signature": "readonly sdkVersion: string",
+          "doc": "插件打包时的 SDK 版本。检查宿主能力时请使用 context 或 capabilities。"
+        },
+        {
+          "path": "signal",
+          "signature": "readonly signal: AbortSignal",
+          "doc": "停止时先于清理回调触发。异步操作可监听此信号，避免停用后再提交结果。"
+        },
+        {
+          "path": "rpc",
+          "signature": "rpc<T = unknown>(method: string, args?: Record<string, unknown>): Promise<T>",
+          "doc": "通过端口调用完整的宿主方法名。参数须可结构化克隆，结果类型 T 由调用方确认。常规操作优先使用对应命名空间。"
+        },
+        {
+          "path": "context",
+          "signature": "context(): Promise<PluginContext>",
+          "doc": "读取当前宿主的版本、授权、连接状态和主题。无需额外权限，不返回凭据或工作区绝对路径。"
+        },
+        {
+          "path": "capabilities.get",
+          "signature": "get(): Promise<string[]>",
+          "doc": "返回当前插件的可用能力名称列表，旧宿主未提供列表时返回空数组。"
+        },
+        {
+          "path": "capabilities.has",
+          "signature": "has(name: string): Promise<boolean>",
+          "doc": "按能力全名判断是否可用，例如 editor.selection。缺少对应权限时也会返回 false。"
+        },
+        {
+          "path": "theme.get",
+          "signature": "get(): Promise<PluginTheme>",
+          "doc": "取得当前主题，可用于首次渲染。"
+        },
+        {
+          "path": "theme.onDidChange",
+          "signature": "onDidChange(callback: PluginListener<PluginTheme>): Unsubscribe",
+          "doc": "仅在主题发生切换时通知，订阅时不补发初值。"
+        },
+        {
+          "path": "on",
+          "signature": "on<K extends keyof PluginEvents>(name: K, callback: PluginListener<PluginEvents[K]>): Unsubscribe",
+          "doc": "按事件名订阅已知载荷类型。同一事件重复订阅同一函数时仅最后一次有效。取消订阅不会中止已开始的回调。"
+        },
+        {
+          "path": "on",
+          "signature": "on(name: string, callback: PluginListener<unknown>): Unsubscribe",
+          "doc": "按字符串订阅扩展事件。回调应先检查未知载荷的结构，再读取具体字段。"
+        },
+        {
+          "path": "onDispose",
+          "signature": "onDispose<T extends PluginCleanup>(callback: T): T",
+          "doc": "登记本地资源清理函数并返回该函数本身。停用后登记会立即执行。清理时请勿依赖新的宿主请求。"
+        },
+        {
+          "path": "dispose",
+          "signature": "dispose(): void",
+          "doc": "立即中止 signal、关闭端口并以 PLUGIN_STOPPED 拒绝未完成和后续请求，再逆序调用清理函数。可重复调用。"
+        }
+      ]
+    },
+    {
+      "id": "configuration.read",
+      "title": "插件配置",
+      "description": "读取、监听或更新已声明的非密钥配置；不返回访问密钥和目录绝对路径。",
+      "methods": [
+        {
+          "path": "configuration.get",
+          "signature": "get<T = Record<string, unknown>>(): Promise<T>",
+          "doc": "读取完整公开配置。未设置的字段采用清单默认值，没有默认值时返回 null。"
+        },
+        {
+          "path": "configuration.update",
+          "signature": "update(patch: Record<string, unknown>): Promise<Record<string, unknown>>",
+          "doc": "按键合并普通字段并返回最新公开配置。宿主忽略未声明、不可修改或不符合选项约束的值。连接参数须由用户修改。"
+        },
+        {
+          "path": "configuration.onDidChange",
+          "signature": "onDidChange<T = Record<string, unknown>>(callback: PluginListener<T>): Unsubscribe",
+          "doc": "监听普通设置变化，每次收到完整公开配置。服务地址、工作区或凭据变动会重启插件，旧订阅随会话释放。"
+        }
+      ]
+    }
+  ]
+}
