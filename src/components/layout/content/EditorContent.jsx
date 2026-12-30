@@ -39,6 +39,7 @@ import {
   isMarkdownTab,
   HtmlFilePreview, MarkdownPreview, MediaFilePreview, MilkdownEditor, PluginCustomEditorView, SettingsPage, TreeEditor, loadHistoryDiffView,
 } from '@utils/editorRendererBoot';
+import { recentPreviewEditors } from '@utils/editorRetention';
 import { registerEditorPaneTransition } from '@utils/editorPaneTransition';
 import { anchorMermaidZoom } from '@utils/mermaidScroll';
 import { externalLink, openEditorLink } from '@utils/editorLinks';
@@ -412,7 +413,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
   }, [webTabs, activeTabId, isWebPage]);
   const hasPreview = isMarkdown || isTree || isHtml || isSvg || isCustomEditor;
   const splitRequested = viewMode === 'split' && hasPreview && !isSettingsSplit;
-  const [splitPreviewMounted, setSplitPreviewMounted] = useState(false);
+  const [splitPreviewTab, setSplitPreviewTab] = useState(null);
   const [htmlPreviewMounted, setHtmlPreviewMounted] = useState(false);
   const [htmlPreviewTab, setHtmlPreviewTab] = useState(null);
   const [mediaPreviewTab, setMediaPreviewTab] = useState(null);
@@ -450,9 +451,11 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     if (!handle) setMarkdownPreviewReady(false);
   }, []);
   useLayoutEffect(() => {
-    if (splitRequested && isMarkdown) setSplitPreviewMounted(true);
+    // 同一标签短暂切回源码时保留分栏视口。离开标签后释放隐藏预览，避免它继续解析其他文件。
+    if (splitRequested && isMarkdown) setSplitPreviewTab(activeTabId);
+    else setSplitPreviewTab((id) => id === activeTabId ? id : null);
     if (viewMode !== 'split') lastSingleMode.current = viewMode;
-  }, [isMarkdown, splitRequested, viewMode]);
+  }, [activeTabId, isMarkdown, splitRequested, viewMode]);
   useLayoutEffect(() => {
     if (isHtml && viewMode !== 'edit') setHtmlPreviewMounted(true);
     if (!isHtml) setHtmlPreviewMounted(false);
@@ -780,15 +783,17 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     if (showMonaco) setMonacoMounted(true);
   }, [showMonaco]);
 
-  // 切换渲染器时保留 Monaco 实例与各文档模型。Milkdown 的 ProseMirror 状态
-  // 随文档实例保存，因此已访问的文档需要各自保留编辑器。
-  const editableTabs = useMemo(() => {
-    const mountedEditors = new Set(viewMode === 'preview' ? visitedEditors.current : []);
-    if (showEditablePreview) mountedEditors.add(activeTabId);
-    return tabs.filter((tab) => mountedEditors.has(tab.id));
+  // 访问顺序与标签栏顺序分离。已淘汰的文档再次激活时从缓冲和视图快照恢复。
+  const retainedEditors = useMemo(() => {
+    return recentPreviewEditors(
+      viewMode === 'preview' ? visitedEditors.current : [],
+      tabs,
+      showEditablePreview ? activeTabId : null,
+    );
   }, [activeTabId, showEditablePreview, tabs, viewMode]);
+  const editableTabs = useMemo(() => tabs.filter((tab) => retainedEditors.has(tab.id)), [tabs, retainedEditors]);
   useLayoutEffect(() => {
-    const retained = new Set(editableTabs.map(({ id }) => id));
+    const retained = retainedEditors;
     const dropped = [...visitedEditors.current].filter(
       (id) => !retained.has(id) && (!showSplitTree || id !== activeTabId),
     );
@@ -800,7 +805,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
         return next;
       });
     }
-  }, [activeTabId, editableTabs, showSplitTree]);
+  }, [activeTabId, retainedEditors, showSplitTree]);
 
   const stopWorkspaceTransition = useCallback((preserveUpdate = false) => {
     const pending = workspaceTransition.current;
@@ -1082,7 +1087,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
                 </RendererErrorBoundary>
               </div>
             )}
-            {!isWebSplit && (splitRequested || (splitPreviewMounted && isMarkdown)) && (
+            {!isWebSplit && (splitRequested || (splitPreviewTab === activeTabId && isMarkdown)) && (
               <div className="editor-content__split-surfaces" hidden={!isSplit}>
                 <Tooltip title={t('editor.splitDivider')} placement="top" mouseEnterDelay={0.5}>
                   <div

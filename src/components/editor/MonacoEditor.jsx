@@ -38,6 +38,7 @@ import { formatTextColorOpenTag } from '@utils/color';
 import { findEnclosingColorSpan } from '@utils/remarkMarkdownTextColor';
 import { installIndentRainbow } from '@utils/monacoIndentRainbow';
 import { setBuffer, getBuffer, registerEditorBufferFlusher } from '@utils/editorBuffer';
+import { trimBackgroundModels } from '@utils/editorRetention';
 import {
   markdownUndoStep,
   noteNativeMarkdownUndo,
@@ -965,10 +966,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       suppressModelChangeRef.current = true;
       editor.setModel(null);
       suppressModelChangeRef.current = false;
-      if (previous && !useEditorStore.getState().tabs.some((item) => item.id === previousId)) {
-        disposeDocumentModel(previous.model);
-        modelsRef.current.delete(previousId);
-      }
+      trimBackgroundModels(modelsRef.current, useEditorStore.getState().tabs, null, disposeDocumentModel);
       setContextMenu((menu) => (menu.visible ? { ...menu, visible: false } : menu));
       closeCodeLanguageMenu();
       return;
@@ -995,13 +993,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       setContextMenu((menu) => (menu.visible ? { ...menu, visible: false } : menu));
     }
     if (replacedModel) disposeDocumentModel(replacedModel);
-    const openIds = new Set(useEditorStore.getState().tabs.map((item) => item.id));
-    for (const [id, cached] of modelsRef.current) {
-      if (!openIds.has(id)) {
-        disposeDocumentModel(cached.model);
-        modelsRef.current.delete(id);
-      }
-    }
+    trimBackgroundModels(modelsRef.current, useEditorStore.getState().tabs, activeTabId, disposeDocumentModel);
 
     if (
       sourceModelValue(entry.model) !== newValue ||
