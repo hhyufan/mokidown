@@ -20,6 +20,7 @@ import {
   readFileBytes as safReadFileBytes,
   readFileText as safReadFileText,
   writeFileText as safWriteFileText,
+  writeFileBytes as safWriteFileBytes,
   deleteUri as safDeleteUri,
   renameUriTo as safRenameUriTo,
   openInFileManager as safOpenInFileManager,
@@ -182,7 +183,8 @@ export async function readImageFile(path, mimeType) {
     const file = await webFiles.get(normalizeWebPath(path))?.handle?.getFile();
     if (!file) throw new Error('File is no longer available');
     if (file.size > maxBytes) throw new TextFileError('too-large');
-    return file.slice(0, file.size, mimeType || file.type);
+    // 保存后文件句柄上的旧 File 不再可读。保留独立快照供矢量撤销和冲突比较使用。
+    return new Blob([await file.arrayBuffer()], { type: mimeType || file.type });
   }
   if (isSafUri(path)) {
     return new Blob([await safReadFileBytes(path)], { type: mimeType || '' });
@@ -236,12 +238,31 @@ async function readTextFile(path) {
   return invoke('read_file_content', { path });
 }
 
-/**
- * 按路径写入纯文本内容，不返回保存元信息。
- */
+/** 原生二进制写入使用 Base64 传输。 */
 export async function writeBinaryFile(path, contentBase64) {
   if (!window.__TAURI_INTERNALS__) throw new Error('Binary write is unavailable');
   return invoke('write_binary_file', { path, contentBase64 });
+}
+
+/** 只通过已打开的文件句柄或原路径写回图片，禁止回退到文本写入。 */
+export async function writeImageFile(path, blob) {
+  if (webDemo && isWebPath(path)) {
+    const handle = webFiles.get(normalizeWebPath(path))?.handle;
+    if (!handle) throw new Error('File is no longer available');
+    const stream = await handle.createWritable();
+    try {
+      await stream.write(blob);
+      await stream.close();
+    } catch (error) {
+      await stream.abort().catch(() => {});
+      throw error;
+    }
+  } else if (isSafUri(path)) {
+    await safWriteFileBytes(path, new Uint8Array(await blob.arrayBuffer()));
+  } else {
+    const { blobToBase64 } = await import('./imageExport');
+    await writeBinaryFile(path, await blobToBase64(blob));
+  }
 }
 
 /** 直接写入文本，适用于创建文件。桌面端 createOnly 要求目标不存在，编辑器保存已有文档应走版本核对流程。 */

@@ -1,5 +1,4 @@
-import { invoke } from '@utils/tauriInvoke';
-import { blobToBase64, canvasToPngBlob, saveImageBlob } from './imageExport';
+import { canvasToPngBlob, saveImageBlob } from './imageExport';
 import { DARK_THEME_NAME, LIGHT_THEME_NAME, prepareMonacoHighlighting } from './monacoShikiAssets';
 import { hsvToRgb, parseColor } from './color';
 
@@ -950,53 +949,7 @@ export async function renderMarkdownSnapshotCanvas(contentElement, options) {
   return canvas;
 }
 
-function canvasToWindowsDib(canvas) {
-  const { width, height } = canvas;
-  if (!width || !height || width * height * 4 > 32 * 1024 * 1024) return null;
-  const header = new DataView(new ArrayBuffer(124));
-  header.setUint32(0, header.byteLength, true);
-  header.setInt32(4, width, true);
-  header.setInt32(8, -height, true);
-  header.setUint16(12, 1, true);
-  header.setUint16(14, 32, true);
-  header.setUint32(16, 3, true); // BI_BITFIELDS
-  header.setUint32(20, width * height * 4, true);
-  header.setUint32(40, 0x00ff0000, true);
-  header.setUint32(44, 0x0000ff00, true);
-  header.setUint32(48, 0x000000ff, true);
-  header.setUint32(52, 0xff000000, true);
-  header.setUint32(56, 0x73524742, true); // LCS_sRGB
-  header.setUint32(108, 4, true); // LCS_GM_IMAGES
-  const { data } = canvas.getContext('2d').getImageData(0, 0, width, height);
-  for (let i = 0; i < data.length; i += 4) {
-    const red = data[i];
-    data[i] = data[i + 2];
-    data[i + 2] = red;
-  }
-  return new Blob([header.buffer, data]);
-}
-
-/**
- * 将截图 Canvas 复制到系统剪贴板（优先 Web Clipboard，Windows Tauri 回退原生 PNG+DIB）。
- */
-export async function copySnapshotCanvas(canvas) {
-  const png = await canvasToPngBlob(canvas);
-  try {
-    if (!navigator.clipboard?.write || typeof window.ClipboardItem !== 'function') {
-      throw new Error('Clipboard image API unavailable');
-    }
-    await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': png })]);
-  } catch (error) {
-    if (!window.__TAURI_INTERNALS__ || !/Windows/i.test(navigator.userAgent)) throw error;
-    const dib = canvasToWindowsDib(canvas);
-    const [contentBase64, dibBase64] = await Promise.all([
-      blobToBase64(png),
-      dib ? blobToBase64(dib) : null,
-    ]);
-    await invoke('write_clipboard_image', { contentBase64, dibBase64 });
-  }
-  return png;
-}
+export { copyImageCanvas as copySnapshotCanvas } from './imageExport';
 
 /**
  * 将截图 Canvas 保存为本地 PNG 文件（桌面端弹出原生保存对话框，浏览器端触发下载）。

@@ -321,7 +321,10 @@ export async function readFileText(uri) {
  * @returns {Promise<{size: number}>} 写入后的文件大小信息。
  */
 export async function writeFileText(uri, content, encoding = 'UTF-8') {
-  const bytes = encodeTextBytes(content ?? '', encoding);
+  return writeFileBytes(uri, encodeTextBytes(content ?? '', encoding));
+}
+
+export async function writeFileBytes(uri, bytes) {
   const data = parseJson(await request('writeFile', uri, bytesToBase64(bytes)));
   if (!data || data.ok === false) {
     throwIfError(data);

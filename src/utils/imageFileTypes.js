@@ -25,3 +25,25 @@ export function isImageAddress(address) {
   const path = address.split(/[?#]/, 1)[0];
   return /\.svg$/i.test(path) || Boolean(rasterImageType(path));
 }
+
+// 只允许覆盖能保持原格式的静态图片。PNG 的动画控制块一定在第一块 IDAT 之前。
+export function writableImageType(type, bytes) {
+  const header = bytes.subarray(0, 21);
+  const tag = (start, length) => String.fromCharCode(...header.slice(start, start + length));
+  if (type === 'image/jpeg' && header[0] === 255 && header[1] === 216) return type;
+  if (type === 'image/bmp' && tag(0, 2) === 'BM') return type;
+  if (type === 'image/webp') {
+    if (tag(0, 4) !== 'RIFF' || tag(8, 4) !== 'WEBP') return null;
+    return tag(12, 4) === 'VP8X' && (header[20] & 2) !== 0 ? null : type;
+  }
+  if (type === 'image/png' && tag(1, 3) === 'PNG') {
+    const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (let pos = 8; pos + 12 <= data.byteLength;) {
+      const chunk = data.getUint32(pos + 4);
+      if (chunk === 0x6163544c) return null; // acTL
+      if (chunk === 0x49444154) return type; // IDAT
+      pos += 12 + data.getUint32(pos);
+    }
+  }
+  return null;
+}

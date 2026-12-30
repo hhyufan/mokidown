@@ -1,11 +1,24 @@
 import { invoke } from '@utils/tauriInvoke';
 
 export function canvasToPngBlob(canvas) {
+  return canvasToImageBlob(canvas, 'image/png');
+}
+
+export function canvasToImageBlob(canvas, type) {
+  if (type === 'image/bmp') {
+    const dib = canvasToWindowsDib(canvas);
+    if (!dib) return Promise.reject(new Error('BMP is too large'));
+    const header = new DataView(new ArrayBuffer(14));
+    header.setUint16(0, 0x4d42, true);
+    header.setUint32(2, dib.size + 14, true);
+    header.setUint32(10, 14 + 124, true);
+    return Promise.resolve(new Blob([header.buffer, dib], { type }));
+  }
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error('Failed to encode PNG'));
-    }, 'image/png');
+      if (blob?.type === type) resolve(blob);
+      else reject(new Error('Failed to encode ' + type));
+    }, type, 0.96);
   });
 }
 
@@ -42,4 +55,52 @@ export async function saveImageBlob(blob, suggestedName) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return { saved: true, path: suggestedName };
+}
+
+function canvasToWindowsDib(canvas) {
+  const { width, height } = canvas;
+  if (!width || !height || width * height * 4 > 32 * 1024 * 1024) return null;
+  const header = new DataView(new ArrayBuffer(124));
+  header.setUint32(0, header.byteLength, true);
+  header.setInt32(4, width, true);
+  header.setInt32(8, -height, true);
+  header.setUint16(12, 1, true);
+  header.setUint16(14, 32, true);
+  header.setUint32(16, 3, true); // BI_BITFIELDS
+  header.setUint32(20, width * height * 4, true);
+  header.setUint32(40, 0x00ff0000, true);
+  header.setUint32(44, 0x0000ff00, true);
+  header.setUint32(48, 0x000000ff, true);
+  header.setUint32(52, 0xff000000, true);
+  header.setUint32(56, 0x73524742, true); // LCS_sRGB
+  header.setUint32(108, 4, true); // LCS_GM_IMAGES
+  const { data } = canvas.getContext('2d').getImageData(0, 0, width, height);
+  for (let i = 0; i < data.length; i += 4) {
+    const red = data[i];
+    data[i] = data[i + 2];
+    data[i + 2] = red;
+  }
+  return new Blob([header.buffer, data]);
+}
+
+/**
+ * 将画布复制到系统剪贴板（优先 Web Clipboard，Windows Tauri 回退原生 PNG+DIB）。
+ */
+export async function copyImageCanvas(canvas) {
+  const png = await canvasToPngBlob(canvas);
+  try {
+    if (!navigator.clipboard?.write || typeof window.ClipboardItem !== 'function') {
+      throw new Error('Clipboard image API unavailable');
+    }
+    await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': png })]);
+  } catch (error) {
+    if (!window.__TAURI_INTERNALS__ || !/Windows/i.test(navigator.userAgent)) throw error;
+    const dib = canvasToWindowsDib(canvas);
+    const [contentBase64, dibBase64] = await Promise.all([
+      blobToBase64(png),
+      dib ? blobToBase64(dib) : null,
+    ]);
+    await invoke('write_clipboard_image', { contentBase64, dibBase64 });
+  }
+  return png;
 }

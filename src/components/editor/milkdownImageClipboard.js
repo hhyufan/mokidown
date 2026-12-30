@@ -1,6 +1,6 @@
 import i18n from '@/i18n';
 import useNotificationStore from '@store/useNotificationStore';
-import { loadMarkdownImageSrc } from '@utils/markdownAssets';
+import { imageUrl } from '@utils/imageSource';
 import { invoke } from '@tauri-apps/api/core';
 
 /** 仅当选区恰好覆盖单张图片时返回其地址，其他选区返回空字符串。 */
@@ -10,27 +10,6 @@ export function selectedImageSource({ doc, selection }) {
   return node?.type.name === 'image' && node.nodeSize === selection.to - selection.from
     ? node.attrs.src
     : '';
-}
-
-async function imageUrl(src, documentPath) {
-  const remote = /^(?:https?:\/\/|\/\/)/i.test(src);
-  if (remote) src = new URL(src, window.location.href).href;
-  const { src: url, objectUrl } = await loadMarkdownImageSrc(src, documentPath);
-  // 本地和内嵌图片已有可显示的地址。再次请求会额外要求 connect-src 权限，img-src 许可并不足够。
-  if (!remote) return { url, objectUrl };
-  try {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`Image request failed: ${response.status}`);
-    const image = URL.createObjectURL(await response.blob());
-    return { url: image, objectUrl: image };
-  } catch (error) {
-    if (!remote || !window.__TAURI_INTERNALS__) throw error;
-    // 部分图床允许用 <img> 展示，但拒绝 WebView 直接请求。
-    const result = await invoke('download_clipboard_image', { url: src });
-    const bytes = Uint8Array.from(atob(result.content_base64), (char) => char.charCodeAt(0));
-    const image = URL.createObjectURL(new Blob([bytes], { type: result.mime_type }));
-    return { url: image, objectUrl: image };
-  }
 }
 
 async function pngBlob(src, documentPath) {

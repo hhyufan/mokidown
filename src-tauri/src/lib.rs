@@ -690,10 +690,7 @@ async fn write_binary_file(path: String, content_base64: String) -> Result<(), S
     let bytes = general_purpose::STANDARD
         .decode(content_base64)
         .map_err(|e| format!("Invalid base64 content: {}", e))?;
-    if let Some(parent) = Path::new(&path).parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("Failed to create directory: {}", e))?;
-    }
-    fs::write(&path, bytes).map_err(|e| format!("Failed to write binary file: {}", e))
+    atomic_write(Path::new(&path), &bytes)
 }
 
 /// 默认将文本按 UTF-8 原子写入目标，必要时创建父目录。
@@ -2530,6 +2527,20 @@ mod tests {
             load_or_create_settings_document(&local, &[old], "service-plugin-sources.jsonc", "{}")
                 .unwrap();
         assert_eq!(fresh.content, "{}");
+    }
+
+    #[test]
+    fn image_overwrite_keeps_original_on_invalid_input_and_replaces_binary_bytes() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path().join("原图.png");
+        fs::write(&target, b"original").unwrap();
+        let path = target.to_string_lossy().into_owned();
+        let write = |content| tauri::async_runtime::block_on(write_binary_file(path.clone(), content));
+        assert!(write("invalid!".into()).is_err());
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+        let image = b"\x89PNG\r\n\x1a\n\x00\xff";
+        write(general_purpose::STANDARD.encode(image)).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), image);
     }
 
     #[test]
