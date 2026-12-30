@@ -353,6 +353,8 @@
   "error.safWrite": "Failed to write the file (Android SAF)",
   "editor.loadFailed": "The Markdown WYSIWYG editor failed to load.",
   "unsaved.title": "Unsaved Files",
+  "unsaved.saveFailed": "Could not save “{{name}}”. {{reason}}",
+  "unsaved.writeDenied": "Write access denied. Save a copy in a writable folder or choose Don’t Save to discard changes.",
   "unsaved.message": "The following files have unsaved changes. Please select the files you want to save:",
   "unsaved.dontSave": "Don't Save",
   "unsaved.saveSelected": "Save Selected Files ({{count}})",

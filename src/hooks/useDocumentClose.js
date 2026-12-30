@@ -27,6 +27,14 @@ function planClose(targets, exit, decision) {
   const ask = [];
   const skipped = new Map();
   const toSave = [];
+  // 另存只处理写入失败的标签，其他文件仍需单独确认。
+  if (decision?.saveAsId) {
+    return {
+      ask,
+      skipped,
+      toSave: targets.filter((tab) => tab.id === decision.saveAsId && tab.modified),
+    };
+  }
   const offered = new Set(decision?.tabs.map((tab) => tab.id));
   const selected = new Set(decision?.selected);
   for (const tab of targets) {
@@ -50,12 +58,14 @@ function planClose(targets, exit, decision) {
 }
 
 /** 前面的草稿可能已完成另存，重试时沿用新路径，只列出仍未保存的文件。 */
-function remainingPrompt(ids, decision) {
-  const offered = new Set(decision.tabs.map((tab) => tab.id));
-  const tabs = readTargets(ids).filter((tab) => tab.modified && offered.has(tab.id));
+function remainingPrompt(ids, decision, failure) {
+  // 自动保存被拒绝时还没有确认框，必须把未处理的文件也列出，不能直接丢弃。
+  const offered = decision && new Set(decision.tabs.map((tab) => tab.id));
+  const tabs = readTargets(ids).filter((tab) => tab.modified && (!offered || offered.has(tab.id)));
   if (!tabs.length) return null;
   const remaining = new Set(tabs.map((tab) => tab.id));
-  return { ids, tabs, selected: decision.selected.filter((id) => remaining.has(id)) };
+  const selected = decision ? decision.selected.filter((id) => remaining.has(id)) : [...remaining];
+  return { ids, tabs, selected, failure: remaining.has(failure?.id) ? failure : null };
 }
 
 /** 为桌面退出时的活动文档采集本地历史，跳过没有本机路径的标签。 */
@@ -73,12 +83,13 @@ function captureExitHistory() {
  * @param {object} options 桌面窗口标记及文件管理器的保存、打开操作。
  * @returns {object} 批量关闭、关闭窗口的回调和未保存确认框属性。
  */
-export function useDocumentClose({ isDesktopWindow, saveTab, openFileFromPath }) {
+export function useDocumentClose({ isDesktopWindow, saveTab, saveTabAs, openFileFromPath }) {
   const [prompt, setPrompt] = useState(null);
   const waiting = !!prompt;
   const busy = useRef(false);
   const allowWindowClose = useRef(false);
 
+  /** 关闭确认后允许移除的文档。 */
   const close = useCallback(
     async (tabIds, decision) => {
       const exit = tabIds === null;
@@ -106,16 +117,29 @@ export function useDocumentClose({ isDesktopWindow, saveTab, openFileFromPath })
         const { toSave, ask, skipped } = planClose(targets, exit, decision);
         // 已有路径的自动保存先完成，混合关闭时“放弃”只处理随后列出的草稿。
         for (const tab of toSave) {
-          const result = await saveTab(tab.id, { automatic: !decision });
+          const result = decision?.saveAsId
+            ? await saveTabAs(tab.id)
+            : await saveTab(tab.id, { automatic: !decision, closing: true });
           if (!result?.ok) {
-            const retry = decision && !result?.conflict && !result?.externalReloaded;
-            setPrompt(retry ? remainingPrompt(ids, decision) : null);
+            const failure = result?.writeFailed
+              ? { id: tab.id, message: result.message }
+              : decision?.failure;
+            const retry = (decision || failure) && !result?.conflict && !result?.externalReloaded;
+            setPrompt(retry ? remainingPrompt(ids, decision, failure) : null);
             if (result?.conflict) useEditorStore.getState().setActiveTab(tab.id);
             return;
           }
           if (ids && result.tabId && result.tabId !== tab.id) {
             ids.delete(tab.id);
             ids.add(result.tabId);
+          }
+        }
+
+        if (decision?.saveAsId) {
+          const remaining = remainingPrompt(ids, decision);
+          if (remaining) {
+            setPrompt(remaining);
+            return;
           }
         }
 
@@ -126,6 +150,7 @@ export function useDocumentClose({ isDesktopWindow, saveTab, openFileFromPath })
 
         // 写入期间用户仍可编辑之前已保存的文件。只跳过用户明确放弃或由快照保护的
         // 那份正文，稍后多出的哪怕一个字也应阻止关闭。
+        /** 识别需要提示保存的修改。 */
         const changed = () =>
           readTargets(ids).some(
             (tab) =>
@@ -154,10 +179,12 @@ export function useDocumentClose({ isDesktopWindow, saveTab, openFileFromPath })
         busy.current = false;
       }
     },
-    [isDesktopWindow, openFileFromPath, waiting, saveTab],
+    [isDesktopWindow, openFileFromPath, waiting, saveTab, saveTabAs],
   );
 
+  /** 关闭多个标签前集中检查未保存内容。 */
   const requestTabsClose = useCallback((ids) => close(ids), [close]);
+  /** 退出窗口前处理待保存文档。 */
   const requestWindowClose = useCallback(() => close(null), [close]);
   useEffect(() => {
     if (!isDesktopWindow || typeof appWindow.onCloseRequested !== 'function') return undefined;
@@ -179,6 +206,10 @@ export function useDocumentClose({ isDesktopWindow, saveTab, openFileFromPath })
       tabs: prompt?.tabs,
       selectedTabIds: prompt?.selected,
       loading: !!prompt?.loading,
+      failure: prompt?.failure,
+      /** 将无法写回的文件另存到用户选择的位置，取消时继续显示待处理列表。 */
+      onSaveAs: () => close(prompt.ids, { ...prompt, saveAsId: prompt.failure.id }),
+      /** 切换确认列表中的文档勾选。 */
       onToggleTab: (tab, checked) => {
         if (busy.current) return;
         setPrompt((previous) => {
@@ -188,8 +219,11 @@ export function useDocumentClose({ isDesktopWindow, saveTab, openFileFromPath })
           return { ...previous, selected: [...selected] };
         });
       },
+      /** 先保存勾选文档再继续关闭。 */
       onSaveSelected: () => close(prompt.ids, prompt),
+      /** 放弃待保存内容并继续关闭。 */
       onDiscard: () => close(prompt.ids, { ...prompt, selected: [] }),
+      /** 取消本次关闭流程。 */
       onCancel: () => {
         if (!busy.current) setPrompt(null);
       },

@@ -152,7 +152,9 @@ function App({ skipCliArgs = false, onStartupReady }) {
   });
 
   const [searchOpen, setSearchOpen] = useState(false);
+  /** 打开全局搜索。 */
   const openSearch = useCallback(() => setSearchOpen(true), []);
+  /** 关闭搜索界面。 */
   const closeSearch = useCallback(() => setSearchOpen(false), []);
 
   const [recoveryDrafts, setRecoveryDrafts] = useState([]);
@@ -170,6 +172,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
   const transferQueue = useRef(Promise.resolve());
   // 原生层在编辑器窗口实际显示后才发送进入工作区的事件。
   const [crtBoot, setCrtBoot] = useState(false);
+  /** 结束工作区入场动画。 */
   const finishWorkspaceEntry = useCallback(() => setCrtBoot(false), []);
   useEffect(() => {
     if (skipCliArgs || !window.__TAURI_INTERNALS__) return undefined;
@@ -193,6 +196,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
   const {
     saveCurrentFile,
     saveTab,
+    saveTabAs,
     saveAsDialog,
     openFileDialog,
     openFileFromPath,
@@ -206,9 +210,12 @@ function App({ skipCliArgs = false, onStartupReady }) {
   const { requestTabsClose, requestWindowClose, unsavedPrompt } = useDocumentClose({
     isDesktopWindow,
     saveTab,
+    saveTabAs,
     openFileFromPath,
   });
+  /** 将单个标签交给批量关闭流程。 */
   const requestTabClose = useCallback((tabId) => requestTabsClose([tabId]), [requestTabsClose]);
+  /** 激活设置标签。 */
   const openSettings = useCallback(() => useEditorStore.getState().openSettingsTab(), []);
 
   useEffect(() => {
@@ -236,10 +243,12 @@ function App({ skipCliArgs = false, onStartupReady }) {
   // 文件队列在核对磁盘后也要避开输入法组词。Android 不监听外部文件，仍需要这层保护。
   useEffect(() => {
     let composing = null;
+    /** 标记输入法开始组合文本。 */
     const compositionStart = (event) => {
       composing = event.target;
       setLocalFileComposing(composing);
     };
+    /** 结束输入法组合状态。 */
     const compositionEnd = (event) => {
       if (event.target !== composing) return;
       composing = null;
@@ -259,10 +268,12 @@ function App({ skipCliArgs = false, onStartupReady }) {
   useEffect(() => {
     if (isAndroid) return undefined;
     const observer = createFileChangeObserver();
+    /** 核对打开文件与磁盘版本。 */
     const checkFile = (tab) => {
       const path = tab?.image || tab?.builtin ? null : tab?.path;
       if (path && !/^[a-z][a-z\d+.-]*:\/\//i.test(path)) observer({ path });
     };
+    /** 检查当前工作区全部文件标签。 */
     const checkOpenFiles = () => {
       if (!window.__TAURI_INTERNALS__ || document.hidden) return;
       const { tabs, activeTabId } = useEditorStore.getState();
@@ -343,7 +354,9 @@ function App({ skipCliArgs = false, onStartupReady }) {
 
   useEffect(() => {
     let cancelled = false;
+    /** 占位等待文件监听的取消函数。 */
     let stopTracking = () => {};
+    /** 在会话监听建立前允许安全清理。 */
     let stopSessionTracking = () => {};
     (async () => {
       try {
@@ -405,6 +418,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
     };
   }, [isAndroid, openFileFromPath, skipCliArgs]);
 
+  /** 对照恢复草稿与已保存内容。 */
   const openRecoveryComparison = useCallback((draft) => {
     const path = draft.path || draft.name;
     return useHistoryStore.getState().openFileComparison(draft.tabId || path, draft.diskContent || '', {
@@ -418,6 +432,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
       modified: draft.content || '',
     }, t('unsaved.recoveryTitle'));
   }, [t]);
+  /** 结束启动阶段并交接工作区。 */
   const finishStartup = useCallback(() => {
     if (recoveryDrafts.length && !openedRecoveryOnStartup.current) {
       openedRecoveryOnStartup.current = true;
@@ -435,6 +450,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
     if (!window.__TAURI_INTERNALS__ || isAndroid) return undefined;
     let disposed = false;
     let queue = Promise.resolve();
+    /** 依次消费等待中的打开请求。 */
     const drain = () => {
       queue = queue
         .then(async () => {
@@ -546,6 +562,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
       const handlers = {
         save: saveCurrentFile,
         openFile: openFileDialog,
+        /** 按当前状态调用搜索。 */
         search: () => {
           const input = document.querySelector('.search-dropdown--open input[role="combobox"]');
           if (input) {
@@ -556,13 +573,17 @@ function App({ skipCliArgs = false, onStartupReady }) {
         openSettings,
         toggleSidebar,
         togglePreview: toggleEditPreview,
+        /** 切换工作区全屏显示。 */
         toggleFullscreen: () => {
           if (!isDesktopWindow) return;
           fullscreenController.toggle().catch(console.error);
         },
+        /** 请求关闭活动标签。 */
         closeTab: () => requestTabsClose([activeTabId]),
+        /** 保留当前标签并关闭其他项。 */
         closeOtherTabs: () =>
           requestTabsClose(tabs.filter(({ id }) => id !== activeTabId).map(({ id }) => id)),
+        /** 请求关闭所有打开的标签。 */
         closeAllTabs: () => requestTabsClose(tabs.map(({ id }) => id)),
         captureSnapshot: captureActiveEditorSnapshot,
         quickSnapshot: captureActiveQuickSnapshot,
@@ -630,6 +651,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
   );
 
   useEffect(() => {
+    /** 分派工作区快捷键。 */
     const onKeyDown = (event) => {
       // Escape 不参与键位配置：它需要同时关闭多个浮层，且总是可用。
       // 正在录入快捷键时例外——那时 Escape 表示取消录入。
@@ -645,6 +667,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
   // Monaco 的命令入口仍可通过事件执行；已在捕获阶段处理的实体按键
   // 会停止传播，确保同一次操作不会再走这条入口。
   useEffect(() => {
+    /** 接收菜单发来的操作命令。 */
     const onCommand = (event) => {
       const actionId = event?.detail?.actionId;
       if (actionId) runHotkeyAction(actionId);
@@ -653,6 +676,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
     return () => window.removeEventListener(HOTKEY_COMMAND_EVENT, onCommand);
   }, [runHotkeyAction]);
 
+  /** 应用恢复草稿处理决定。 */
   const handleResolveRecovery = useCallback(
     async (recoveryId, restore) => {
       const draft = recoveryDrafts.find((item) => item.recoveryId === recoveryId);
@@ -676,6 +700,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
     [closeTabs, isAndroid, recoveryDrafts, t],
   );
 
+  /** 文件冲突时保留编辑缓冲。 */
   const handleKeepExternalEdit = useCallback(() => {
     const store = useEditorStore.getState();
     if (
@@ -691,6 +716,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
     store.clearExternalFileConflict(externalConflict.path, externalConflict);
   }, [externalConflict]);
 
+  /** 用外部磁盘版本替换编辑内容。 */
   const handleUseExternalDisk = useCallback(async () => {
     if (!externalConflict || typeof externalConflict.diskContent !== 'string') return;
     try {
@@ -703,11 +729,13 @@ function App({ skipCliArgs = false, onStartupReady }) {
     useNotificationStore.getState().notify('error', t('sync.conflict.reloadFailed'));
   }, [externalConflict, t]);
 
+  /** 将冲突中的编辑版本另存。 */
   const handleSaveExternalAs = useCallback(async () => {
     if (!externalConflict) return;
     if (useEditorStore.getState().activeTabId === externalConflict.tabId) await saveAsDialog();
   }, [externalConflict, saveAsDialog]);
 
+  /** 按指针坐标判断拖放区域。 */
   const getDropRegion = useCallback((position, physical = false) => {
     if (!position) return null;
     const scale = physical ? window.devicePixelRatio || 1 : 1;
@@ -723,6 +751,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
     return editor ? { kind: 'editor', rect: editor.getBoundingClientRect() } : null;
   }, []);
 
+  /** 显示当前拖放目标。 */
   const showDropRegion = useCallback((region) => {
     setFileDrop((previous) =>
       previous?.kind === region?.kind &&
@@ -732,6 +761,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
         : region,
     );
   }, []);
+  /** 等待用户选择重名文件处理方式。 */
   const resolveDropConflict = useCallback(
     (source, path) =>
       new Promise((resolve) => {
@@ -739,10 +769,12 @@ function App({ skipCliArgs = false, onStartupReady }) {
       }),
     [],
   );
+  /** 收起冲突提示并返回选择。 */
   const finishDropConflict = (name) => {
     dropConflict?.resolve(name);
     setDropConflict(null);
   };
+  /** 按目标区域接收外部文件。 */
   const handleFileDrop = useCallback(
     (paths, region, effect) => {
       showDropRegion(null);
@@ -766,25 +798,31 @@ function App({ skipCliArgs = false, onStartupReady }) {
     if (isAndroid) return;
     let internalDrag = false;
     const stopInternal = installReaderFileDrag(document.body, {
+      /** 随拖动坐标更新目标。 */
       onMove: (gesture) => {
         if (!internalDrag) lastDragPositionRef.current = null;
         internalDrag = true;
         showDropRegion(getDropRegion(gesture));
       },
+      /** 释放指针时结束拖动。 */
       onRelease: (gesture) =>
         handleFileDrop([gesture.id], getDropRegion(gesture), gesture.ctrlKey ? 'copy' : null),
+      /** 清理本次拖放状态。 */
       onEnd: () => {
         internalDrag = false;
         showDropRegion(null);
       },
+      /** 处理拖放失败并撤销高亮。 */
       onError: (error) =>
         useNotificationStore.getState().notify('error', t('drag.failed'), String(error)),
     });
+    /** 移除残留的投放提示。 */
     const clear = () => {
       lastDragPositionRef.current = null;
       if (!internalDrag) showDropRegion(null);
     };
     if (window.__TAURI_INTERNALS__) {
+      /** 刷新拖入文件的落点。 */
       const update = ({ payload }) => {
         if (internalDrag) return;
         lastDragPositionRef.current = payload.position;
@@ -808,6 +846,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
         );
       };
     }
+    /** 允许在有效区域放下文件。 */
     const over = (event) => {
       if (!event.dataTransfer?.types.includes('Files')) return;
       event.preventDefault();
@@ -815,6 +854,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
       event.dataTransfer.dropEffect = region?.kind === 'editor' ? 'copy' : 'none';
       showDropRegion(region?.kind === 'editor' ? region : null);
     };
+    /** 接收浏览器投放的文件。 */
     const drop = (event) => {
       clear();
       const files = Array.from(event.dataTransfer?.files || []);
@@ -823,6 +863,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
       if (getDropRegion({ x: event.clientX, y: event.clientY })?.kind !== 'editor') return;
       void openDroppedBrowserFiles(files);
     };
+    /** 离开目标时清除指示。 */
     const leave = (event) => {
       if (
         event.clientX <= 0 ||
@@ -841,6 +882,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
       window.removeEventListener('dragleave', leave);
     };
   }, [getDropRegion, handleFileDrop, isAndroid, openDroppedBrowserFiles, showDropRegion, t]);
+  /** 处理工作区全局鼠标按下事件。 */
   const handleAppMouseDown = (event) => {
     if (!isDesktopWindow || event.button !== 0 || event.defaultPrevented) return;
     if (isWindowDragExcluded(event.target)) return;

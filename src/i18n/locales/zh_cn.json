@@ -353,6 +353,8 @@
   "error.safWrite": "写入文件失败（Android SAF）",
   "editor.loadFailed": "Markdown 所见即所得编辑器加载失败。",
   "unsaved.title": "未保存的文件",
+  "unsaved.saveFailed": "“{{name}}”保存失败。{{reason}}",
+  "unsaved.writeDenied": "没有写入权限。可以另存到可写目录，或选择不保存以放弃更改。",
   "unsaved.message": "以下文件有未保存的更改，请选择要保存的文件：",
   "unsaved.dontSave": "不保存",
   "unsaved.saveSelected": "保存选中的文件 ({{count}})",

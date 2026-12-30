@@ -1,16 +1,28 @@
 import { test, expect } from '@playwright/test';
 import { createHash } from 'node:crypto';
 
+/** 用本地存储模拟文件和崩溃恢复快照，供刷新前后共享。 */
 function installDisk() {
   const key = 'trial-save-disk';
   let callbackId = 0;
-  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+    /** 接受测试窗口销毁时的事件解绑请求。 */
+    unregisterListener() {},
+  };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-    transformCallback: () => ++callbackId, unregisterCallback() {},
+    /** 为浏览器模拟的桌面回调分配唯一编号。 */
+    transformCallback: () => ++callbackId,
+    /** 忽略浏览器测试中没有原生资源的回调释放请求。 */
+    unregisterCallback() {},
+    /** 将读写和恢复命令路由到测试磁盘，隔离真实文件。 */
     invoke: async (command, args = {}) => {
       if (command === 'read_file_content') return { success: true, content: localStorage.getItem(key) || '', encoding: 'UTF-8' };
       if (command === 'save_file') {
+        if (args.filePath === '/locked.log') {
+          localStorage.setItem('locked-write', 'attempted');
+          return { success: false, message: 'Permission denied' };
+        }
         localStorage.setItem(key, args.content);
         return { success: true, file_path: args.filePath };
       }
@@ -25,6 +37,51 @@ function installDisk() {
     },
   };
 }
+
+test('只查看混合换行的只读日志，收回缓冲和关闭都不应写入磁盘', async ({ page }) => {
+  const content = '[INFO] start\r\n[DEBUG] progress\r42%\r\n[INFO] done\r\n';
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  await page.evaluate(installDisk);
+  await page.evaluate(async (content) => {
+    const { default: store } = await import('/src/store/useEditorStore.js');
+    const { default: config } = await import('/src/store/useConfigStore.js');
+    config.getState().setConfig('autoSave', true);
+    localStorage.setItem('trial-save-disk', content);
+    store.getState().openFile({ path: '/locked.log', name: 'locked.log', content });
+  }, content);
+  await expect(page.locator('.monaco-editor .view-lines').first()).toContainText('progress');
+  const current = await page.evaluate(async () => {
+    const { default: store } = await import('/src/store/useEditorStore.js');
+    const { flushEditorBuffers, getBuffer } = await import('/src/utils/editorBuffer.js');
+    flushEditorBuffers();
+    return { content: getBuffer('/locked.log'), modified: !!store.getState().getActiveTab().modified };
+  });
+  expect(current).toEqual({ content, modified: false });
+  await page.keyboard.press('Control+F4');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('locked-write'))).toBeNull();
+});
+
+test('编辑只读日志后可在保存失败的确认框中放弃并关闭', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  await page.evaluate(installDisk);
+  await page.evaluate(async () => {
+    const { default: store } = await import('/src/store/useEditorStore.js');
+    const { default: config } = await import('/src/store/useConfigStore.js');
+    config.getState().setConfig('autoSave', true);
+    localStorage.setItem('trial-save-disk', 'original');
+    store.getState().openFile({ path: '/locked.log', name: 'locked.log', content: 'original' });
+  });
+  await page.locator('.monaco-editor textarea').first().focus();
+  await page.keyboard.insertText('changed');
+  await page.keyboard.press('Control+F4');
+  await expect(page.locator('.unsaved-modal [role="alert"]')).toContainText('locked.log');
+  await page.locator('.unsaved-modal__discard').click();
+  await expect(page.locator('.editor-content__welcome')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('trial-save-disk'))).toBe('original');
+});
 
 for (const mode of ['edit', 'preview']) {
   test(`${mode} 自动保存尚未触发就关闭时，先写入刚输入的最后一段`, async ({ page }) => {
@@ -60,6 +117,7 @@ for (const mode of ['edit', 'preview']) {
     const name = 'startup-recovery.md';
     const disk = 'On disk\n';
     const draft = 'Recovered unsaved text\n';
+    /** 按正文计算快照校验值，复现启动恢复时的磁盘核对。 */
     const hash = (text) => createHash('sha256').update(text).digest('hex');
     await page.goto('/');
     await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
@@ -160,6 +218,7 @@ for (const first of ['edit', 'preview']) {
       localStorage.setItem('trial-save-disk', 'base');
       store.getState().openFile({ path: '/history.md', name: 'history.md', content: 'base' });
     });
+    /** 切换编辑模式并使输入落到当前编辑器。 */
     const focusMode = async (mode) => {
       await page.evaluate(async (mode) => {
         (await import('/src/store/useEditorStore.js')).default.getState().setViewMode(mode);
@@ -225,6 +284,7 @@ test('focus catches a missed disk event and using disk content refreshes the liv
   });
   const prose = page.locator('.milkdown-editor > p');
   await expect(prose).toHaveText('base');
+  /** 修改模拟磁盘上的文件以触发外部变更检查。 */
   const changeOnDisk = (text, focus = true) => page.evaluate(({ text, focus }) => {
     localStorage.setItem('trial-save-disk', `${text}\n`);
     if (focus) window.dispatchEvent(new Event('focus'));

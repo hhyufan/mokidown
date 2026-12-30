@@ -14,6 +14,11 @@
       color: var(--text-sec);
       font-size: 13px;
       line-height: 1.6;
+      overflow-wrap: anywhere;
+
+      &[role='alert'] {
+        color: var(--error);
+      }
     }
   }
 
@@ -38,6 +43,7 @@
 
     .moki-ui-checkbox-wrapper {
       width: 100%;
+      min-width: 0;
       display: flex;
       align-items: center;
       color: var(--text);

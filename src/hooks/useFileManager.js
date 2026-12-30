@@ -62,6 +62,7 @@ const webImageTypes = Object.entries({ ...rasterImageTypes, svg: 'image/svg+xml'
 let newFileTabQueue = Promise.resolve();
 let newFileIntent = 0;
 
+/** 确定新建文件的激活方式。 */
 function newFileActivation() {
   const intent = ++newFileIntent;
   if (useFileStore.getState().createdFileReveal) {
@@ -70,6 +71,7 @@ function newFileActivation() {
   return () => intent === newFileIntent;
 }
 
+/** 向文件浏览器请求新建条目。 */
 function requestExplorerNewFile() {
   window.dispatchEvent(new CustomEvent('explorer:newFileRequest', { detail: newFileActivation() }));
 }
@@ -105,6 +107,7 @@ function joinPath(dirPath, fileName) {
  * 创建前调用方仍须检查文件是否刚被其他进程占用。
  */
 export async function getNextNewFileName(directory, { stem, extension = DEFAULT_FILE_EXTENSION, startIndex = 1 }) {
+  /** 构造下一个可用名称候选。 */
   const candidate = (index) => {
     const name = untitledFileName(index, extension, stem);
     return { index, name, stem: name.slice(0, -extension.length) };
@@ -191,6 +194,7 @@ function hasOpenExplorerDirectory() {
   return Boolean(currentDir && sidebarVisible && sidebarView === 'explorer');
 }
 
+/** 读取磁盘版本信息。 */
 async function readFileMetadata(path) {
   try {
     return await getFileInfo(path);
@@ -199,6 +203,7 @@ async function readFileMetadata(path) {
   }
 }
 
+/** 区分写入权限不足的失败。 */
 function isWriteDenied(message) {
   return /\bos error (?:5|13)\b|access is denied|permission denied|拒绝访问/i.test(message);
 }
@@ -485,7 +490,7 @@ export function useFileManager() {
   /**
    * 触发“另存为”流程，为指定标签选择新的落点。
    *
-   * @returns {Promise<void>}
+   * @returns {Promise<object|void>} 成功时返回新标签标识，取消或失败时保留当前标签。
    */
   const saveTabAs = useCallback(async (tabId) => {
     flushEditorBuffer(tabId);
@@ -525,6 +530,7 @@ export function useFileManager() {
           }
           addRecentFile({ name, path, ext });
           broadcastToPlugins({ type: 'event', name: 'didSave', payload: { path, name } });
+          return { ok: true, tabId: path };
         } else {
           notify('error', t('notification.error'), result.message);
         }
@@ -542,15 +548,18 @@ export function useFileManager() {
     t,
     updateTabPath,
   ]);
+  /** 打开另存位置选择器。 */
   const saveAsDialog = useCallback(
     () => saveTabAs(useEditorStore.getState().activeTabId),
     [saveTabAs],
   );
 
+  /** 显示保存错误与可用的恢复操作。 */
   const notifySaveFailure = useCallback((tab, path, message) => {
     if (!isAndroid && isWriteDenied(message)) {
       notify('error', t('notification.error'), t('error.saveAccessDenied', { path }), 10000, {
         label: t('sync.conflict.saveAs'),
+        /** 为当前标签改用另存流程。 */
         run: () => saveTabAs(tab.id),
       });
     } else {
@@ -689,6 +698,7 @@ export function useFileManager() {
       }
     }, 1000, 5000);
 
+    /** 安排待处理文件操作。 */
     const schedule = (path, tabId, revision) => {
       if (useEditorStore.getState().externalFileConflicts.has(path)) return;
       if (!jobs.has(path)) {
@@ -703,7 +713,9 @@ export function useFileManager() {
       }
       save(path, jobs.get(path));
     };
-    return { schedule, dispose: () => jobs.forEach(job => job.controller.abort()) };
+    return { schedule,
+      /** 清理文件任务和监听。 */
+      dispose: () => jobs.forEach(job => job.controller.abort()) };
   }, [isAndroid, notifySaveFailure]);
   useEffect(() => autoSaveQueue.dispose, [autoSaveQueue]);
 
@@ -841,10 +853,12 @@ export function useFileManager() {
       }
 
       const previousIndexId = useFileStore.getState().directoryIndex?.id;
+      /** 检查目标名称是否已占用。 */
       const nameTaken = () => {
         if (!retryName) notify('error', t('notification.error'), t('sidebar.explorer.fileExists'));
         return { ok: false, nameTaken: true };
       };
+      /** 新建成功后衔接标签激活。 */
       const completeCreate = async (path) => {
         const modifiedMs = Date.now();
         const providers = usePluginContributions.getState().filePresentations;
@@ -915,6 +929,7 @@ export function useFileManager() {
     [notify, openFileFromPath, t],
   );
 
+  /** 按序号查找可用文件名并创建。 */
   const createNextFileInDirectory = useCallback((directory, defaults, options = {}) => {
     const task = newFileTabQueue.then(async () => {
       let startIndex = defaults.startIndex ?? 1;
@@ -934,6 +949,7 @@ export function useFileManager() {
   }, [createFileInCurrentDir, notify, t]);
 
   // 标签栏加号直接创建，文件树新建操作保留可编辑的名称输入框。
+  /** 创建新的文档标签。 */
   const createNewTab = useCallback(() => {
     const state = useFileStore.getState();
     const directory = selectNewFileDirectory(state);
@@ -1033,7 +1049,7 @@ export function useFileManager() {
    * @returns {Promise<{ok: boolean, tabId?: string, cancelled?: boolean, conflict?: boolean, externalReloaded?: boolean}>} 是否完成保存及需要调用方处理的中止原因。
    */
   const saveTab = useCallback(
-    async (tabId, { replacement, automatic = false } = {}) => {
+    async (tabId, { replacement, automatic = false, closing = false } = {}) => {
       // tab.content 是上一次持久化的快照，保存前先收回编辑器中尚未发布的输入。
       const activeId = useEditorStore.getState().activeTabId;
       flushEditorBuffer(tabId || activeId);
@@ -1106,8 +1122,11 @@ export function useFileManager() {
             previousContent: result.previousContent,
           };
         } else if (!result.conflict && !result.externalReloaded && !result.superseded) {
-          notifySaveFailure(tab, tab.path, result.message);
-          return { ok: false, message: result.message };
+          if (!closing) notifySaveFailure(tab, tab.path, result.message);
+          const message = closing && isWriteDenied(result.message)
+            ? t('unsaved.writeDenied')
+            : result.message;
+          return { ok: false, writeFailed: true, message };
         } else {
           return {
             ok: false,
@@ -1116,8 +1135,8 @@ export function useFileManager() {
           };
         }
       } catch (err) {
-        notify('error', t('notification.error'), String(err));
-        return { ok: false, message: err?.message || String(err) };
+        if (!closing) notify('error', t('notification.error'), String(err));
+        return { ok: false, writeFailed: true, message: err?.message || String(err) };
       } finally {
         controller?.abort();
       }
@@ -1200,6 +1219,7 @@ export function useFileManager() {
         }
         const dirHandle = await window.showDirectoryPicker();
         const root = `web://${dirHandle.name}`;
+        /** 递归处理拖入的文件项。 */
         const walk = async (handle, dirPath) => {
           const entries = [];
           for await (const [name, child] of handle.entries()) {
@@ -1252,6 +1272,7 @@ export function useFileManager() {
     [notify, openFileFromPath, t],
   );
 
+  /** 打开浏览器拖入的文件集合。 */
   const openDroppedBrowserFiles = useCallback(
     async (files) => {
       for (const file of files) {
@@ -1395,5 +1416,6 @@ export function useFileManager() {
     openDroppedBrowserFiles,
     triggerAutoSave,
     saveTab,
+    saveTabAs,
   };
 }

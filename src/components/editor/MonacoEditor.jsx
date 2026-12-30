@@ -129,6 +129,7 @@ function disposeDocumentModel(model) {
   model.dispose();
 }
 
+/** 按编辑布局配置横向滚动条。 */
 function horizontalScrollbarOptions(wrapped) {
   return { horizontal: wrapped ? 'hidden' : 'auto', horizontalScrollbarSize: wrapped ? 0 : 6 };
 }
@@ -197,6 +198,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   const [codeLanguageMenu, setCodeLanguageMenu] = useState(null);
   const [colorPick, setColorPick] = useState(null);
 
+  /** 从容器接收粘贴内容。 */
   const handleContainerPaste = useCallback((event) => {
     const { files, sources } = readImagePasteEvent(event.clipboardData);
     if (!files.length && !sources.length) return;
@@ -209,6 +211,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       console.warn('[paste] Failed to store pasted image:', error);
     });
   }, []);
+  /** 关闭围栏语言菜单。 */
   const closeCodeLanguageMenu = useCallback(() => setCodeLanguageMenu(null), []);
   const { isAndroid, isMobileLayout, isTouchLike } = useResponsiveLayout();
   // 只在实例创建时读取这份快照，后续配置单独更新，避免重建实例并丢失撤销栈。
@@ -236,8 +239,11 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   useImperativeHandle(
     ref,
     () => ({
+      /** 获取已挂载的 Monaco 实例。 */
       getEditor: () => editorRef.current,
+      /** 读取模型的实时正文。 */
       getCurrentValue: () => sourceModelValue(editorRef.current?.getModel()),
+      /** 查询选区当前文字颜色。 */
       getActiveTextColor() {
         const editor = editorRef.current;
         const model = editor?.getModel();
@@ -253,6 +259,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         );
         return span?.color ?? null;
       },
+      /** 将工具栏操作交给源码编辑器。 */
       handleToolbarAction(action) {
         if (action?.command !== 'textColor') return false;
         const editor = editorRef.current;
@@ -346,6 +353,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         editor.focus();
         return true;
       },
+      /** 向光标处写入文字。 */
       insertText(text) {
         const editor = editorRef.current;
         if (!editor) return;
@@ -359,6 +367,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         ]);
         editor.focus();
       },
+      /** 为选区两端插入标记。 */
       wrapSelection(before, after) {
         const editor = editorRef.current;
         if (!editor) return;
@@ -388,6 +397,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     [],
   );
 
+  /** 重放工作区历史操作。 */
   const replayHistory = useCallback((direction) => {
     const editor = editorRef.current;
     const model = editor?.getModel();
@@ -434,6 +444,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     if (tab)
       modelsRef.current.set(tab.id, {
         model: initialModel,
+        syncedValue: initial.value,
+        syncedVersion: initialModel.getVersionId(),
         viewState: initialView,
         contentRevision: tab.contentRevision ?? 0,
       });
@@ -480,12 +492,14 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     });
 
     editorRef.current = editor;
+    /** 根据模型内容更新空白提示。 */
     const updatePlaceholder = () => editor.updateOptions({ placeholder: i18n.t('editor.firstLinePlaceholder') });
     i18n.on('languageChanged', updatePlaceholder);
     const stopIndentRainbow = installIndentRainbow(editor, monaco);
     const stopBase64Folds = bindMonacoBase64Folds(editor, monaco);
     const stopFoldControls = bindMonacoFoldControls(editor, () => currentTabIdRef.current);
     // 运行时可能临时关闭换行，须跟随实际换行状态恢复横向滚动条。
+    /** 跟随布局同步水平滚动条。 */
     const syncHorizontalScrollbar = () => {
       const wrapped = editor.getOption(monaco.editor.EditorOption.wrappingInfo).wrappingColumn >= 0;
       const current = editor.getOption(monaco.editor.EditorOption.scrollbar);
@@ -516,6 +530,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     editor.onDidScrollChange(requestDocumentViewStateSave);
     setEditorInstance(editor);
     const linkOpener = monaco.editor.registerLinkOpener({
+      /** 展开代码块语言选择。 */
       async open(resource) {
         if (resource.scheme === 'file') {
           if (resource.path.endsWith('/')) return false;
@@ -543,10 +558,12 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     let isComposing = false;
     // 连续回车后又触发软换行时，旧布局的滚动目标可能已过期，在下一帧复核光标位置。
     let caretFrame = 0;
+    /** 停止自动跟随输入点。 */
     const cancelFollow = () => {
       if (caretFrame) cancelAnimationFrame(caretFrame);
       caretFrame = 0;
     };
+    /** 输入后保持光标可见。 */
     const followInput = () => {
       if (caretFrame || !editor.hasTextFocus()) return;
       caretFrame = requestAnimationFrame(() => {
@@ -591,6 +608,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       }
       pendingAutoSave.clear();
     };
+    /** 合并短时间内的保存请求。 */
     const scheduleAutoSave = () => {
       if (isComposing || autoSaveTimer !== null) return;
       autoSaveTimer = setTimeout(() => {
@@ -621,10 +639,14 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       if (suppressModelChangeRef.current) return;
       const tabId = currentTabIdRef.current;
       if (!tabId) return;
-      const revision = models.get(tabId)?.contentRevision ?? 0;
+      const entry = models.get(tabId);
+      if (!entry || entry.model !== editor.getModel()) return;
+      const revision = entry.contentRevision ?? 0;
       const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
       if (!tab || (tab.contentRevision ?? 0) !== revision) return;
-      const value = sourceModelValue(editor.getModel(), event);
+      const value = sourceModelValue(entry.model, event);
+      entry.syncedVersion = entry.model.getVersionId();
+      entry.syncedValue = value;
       // 图片的展开和收起只改变模型表示，原文一致时无需记入历史或触发保存。
       if (value === getBuffer(tabId)) return;
       if (!event.isFlush && !event.isUndoing && !event.isRedoing) followInput();
@@ -662,9 +684,15 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         if (isComposing) return;
         const tabId = currentTabIdRef.current;
         const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
-        if (!tab || modelsRef.current.get(tabId)?.contentRevision !== (tab.contentRevision ?? 0))
+        const entry = modelsRef.current.get(tabId);
+        if (!tab || !entry || entry.model !== editor.getModel() ||
+            entry.contentRevision !== (tab.contentRevision ?? 0))
           return;
-        const value = sourceModelValue(editor.getModel());
+        // Monaco 建模时会统一混合换行。没有编辑的模型不能用显示文本覆盖原始缓冲区。
+        if (entry.syncedVersion === entry.model.getVersionId()) return;
+        const value = sourceModelValue(entry.model);
+        entry.syncedVersion = entry.model.getVersionId();
+        entry.syncedValue = value;
         if (tabId && value !== getBuffer(tabId)) {
           setBuffer(tabId, value);
           markTabDirty(tabId, true);
@@ -702,6 +730,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         return sourceModelValue(model);
       },
       {
+        /** 读取源码选择范围。 */
         getSelection: () => {
           const model = editor.getModel(),
             range = editor.getSelection();
@@ -711,6 +740,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
             to: sourceModelOffset(model, range.getEndPosition()),
           };
         },
+        /** 恢复指定的源码选择范围。 */
         setSelection: ({ from, to }) => {
           if (isComposing) throw new Error(i18n.t('pluginErrors.composing'));
           const model = editor.getModel();
@@ -730,6 +760,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     );
 
     let lastReportedTextColor;
+    /** 同步工具栏文字颜色。 */
     const syncActiveTextColor = () => {
       const model = editor.getModel();
       const selection = editor.getSelection();
@@ -834,6 +865,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
 
     let jumpDecoration = null;
     let jumpDecorTimer = null;
+    /** 显示行号跳转界面。 */
     const showJumpLine = (line, className, duration) => {
       clearTimeout(jumpDecorTimer);
       jumpDecoration?.clear();
@@ -890,6 +922,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       }
     });
 
+    /** 按容器实际尺寸重排编辑器。 */
     const layout = () => {
       const width = container.clientWidth;
       const height = container.clientHeight;
@@ -980,8 +1013,10 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       const replaced = entry;
       entry = {
         model: createDocumentModel(newValue, lang, uri, activeTabId),
+        syncedValue: newValue,
         viewState: getDocumentViewState(activeTabId, 'monaco'),
       };
+      entry.syncedVersion = entry.model.getVersionId();
       modelsRef.current.set(activeTabId, entry);
       replacedModel = replaced?.model;
     }
@@ -996,12 +1031,14 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     trimBackgroundModels(modelsRef.current, useEditorStore.getState().tabs, activeTabId, disposeDocumentModel);
 
     if (
-      sourceModelValue(entry.model) !== newValue ||
+      entry.syncedValue !== newValue ||
       (entry.contentRevision !== undefined && entry.contentRevision !== (tab.contentRevision ?? 0))
     ) {
       const pos = editor.getPosition();
       suppressModelChangeRef.current = true;
       editor.setValue(newValue);
+      entry.syncedValue = newValue;
+      entry.syncedVersion = entry.model.getVersionId();
       suppressModelChangeRef.current = false;
       if (pos) editor.setPosition(pos);
     }
@@ -1104,6 +1141,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   useEffect(() => {
     if (!editorInstance) return;
     let binding;
+    /** 绑定编辑器命令和事件。 */
     const bind = () => {
       binding?.dispose();
       const tab = useEditorStore
@@ -1130,6 +1168,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     });
     // 将定义位置解析为工作区标签，使跨文件跳转可以直接打开目标文档。
     const opener = monaco.editor.registerEditorOpener({
+      /** 将定义跳转交给工作区打开。 */
       async openCodeEditor(_source, resource, selection) {
         if (resource.scheme !== 'file') return false;
         try {
@@ -1165,6 +1204,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   // 应用级快捷键必须在这里再注册一次；同时把用户改过的编辑器键位写进 Monaco。
   useEffect(() => {
     if (!editorInstance) return undefined;
+    /** 向当前模型应用编辑操作。 */
     const apply = () =>
       configureMonacoHotkeys(monaco, getResolvedHotkeys(), {
         appHandlers: hotkeyHandlersRef.current,

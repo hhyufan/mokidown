@@ -16,7 +16,12 @@ import { clearDiskBaselines } from '@/services/localFileGuard';
 import { useFileManager } from './useFileManager';
 import { useDocumentClose } from './useDocumentClose';
 
-vi.mock('@/i18n', () => ({ default: { t: (key) => key } }));
+vi.mock('@/i18n', () => ({
+  default: {
+    /** 将翻译键原样返回，便于断言保存失败提示。 */
+    t: (key) => key,
+  },
+}));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
 vi.mock('@utils/tauriApi', async (original) => ({
@@ -30,17 +35,20 @@ const disk = new Map();
 const a = '/a.md';
 const b = '/b.md';
 
+/** 在标签缓冲区模拟用户输入并设置未保存标记。 */
 function edit(id, text) {
   setBuffer(id, text);
   store().markTabDirty(id);
 }
 
+/** 创建已有磁盘基线的文档并加入待写入的修改。 */
 function open(path) {
   disk.set(path, '原文');
   store().openFile({ path, name: path.slice(1), content: disk.get(path) });
   edit(path, '待保存');
 }
 
+/** 把文件管理器接入桌面关闭流程，供用例触发标签或整窗关闭。 */
 function mount() {
   return renderHook(() => {
     const manager = useFileManager();
@@ -87,6 +95,7 @@ it('定时保存已在写入时关闭，等待该回执并跳过重复写入', a
   write.mockImplementationOnce(
     ({ filePath, content }) =>
       new Promise((resolve) => {
+        /** 放行挂起的磁盘写入以复现保存回执与关闭请求交错。 */
         finish = () => {
           disk.set(filePath, content);
           resolve({ success: true });
@@ -156,6 +165,51 @@ it.each(['写入失败', '外部冲突'])('%s会阻止关闭并保留原文档�
     expect(store().externalFileConflicts.get(a)?.diskContent).toBe('外部版本');
     expect(write).not.toHaveBeenCalled();
   }
+});
+
+it('退出时写入被拒绝，允许取消或明确放弃，不会反复写同一个文件', async () => {
+  write.mockResolvedValue({ success: false, message: 'os error 5' });
+  const close = mount();
+  await act(async () => close.current.requestWindowClose());
+  expect(close.current.unsavedPrompt.failure.id).toBe(a);
+  expect(appWindow.close).not.toHaveBeenCalled();
+  act(() => close.current.unsavedPrompt.onCancel());
+  expect(getBuffer(a)).toBe('待保存');
+  await act(async () => close.current.requestWindowClose());
+  await act(async () => close.current.unsavedPrompt.onDiscard());
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(disk.get(a)).toBe('原文');
+  expect(appWindow.close).toHaveBeenCalledOnce();
+});
+
+it('写入失败后取消另存仍能重试，另存成功后只关闭选定的标签', async () => {
+  open(b);
+  write.mockResolvedValueOnce({ success: false, message: 'permission denied' });
+  const close = mount();
+  await act(async () => close.current.requestTabsClose([a]));
+  save.mockResolvedValueOnce(null).mockResolvedValueOnce('/copy.md');
+  await act(async () => close.current.unsavedPrompt.onSaveAs());
+  expect(close.current.unsavedPrompt.failure.id).toBe(a);
+  await act(async () => close.current.unsavedPrompt.onSaveAs());
+  expect(disk.get('/copy.md')).toBe('待保存');
+  expect(disk.get(a)).toBe('原文');
+  expect(store().tabs.map((tab) => tab.id)).toEqual([b]);
+  expect(close.current.unsavedPrompt.open).toBe(false);
+});
+
+it('批量关闭遇到写入错误时，另存一个文件后继续询问其余未保存文件', async () => {
+  open(b);
+  write.mockResolvedValueOnce({ success: false, message: 'disk full' });
+  const close = mount();
+  await act(async () => close.current.requestTabsClose([a, b]));
+  expect(close.current.unsavedPrompt.selectedTabIds).toEqual([a, b]);
+  save.mockResolvedValueOnce('/copy.md');
+  await act(async () => close.current.unsavedPrompt.onSaveAs());
+  expect(close.current.unsavedPrompt.selectedTabIds).toEqual([b]);
+  expect(disk.get(b)).toBe('原文');
+  await act(async () => close.current.unsavedPrompt.onSaveSelected());
+  expect(disk.get(b)).toBe('待保存');
+  expect(store().tabs).toHaveLength(0);
 });
 
 it('关闭前读盘期间关闭自动保存，撤销补存并保留标签', async () => {
