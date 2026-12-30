@@ -9,10 +9,11 @@ let loadedMilkdown;
 let historyRequest;
 const HISTORY_MODULE_TIMEOUT_MS = 15000;
 
+/** 按路径后缀识别 Markdown 和 MDX，忽略后缀大小写。 */
 export const isMarkdownPath = (path) =>
   typeof path === 'string' && /\.(?:md|markdown|mdx)$/i.test(path);
 
-// A restored tab or a virtual document may have a display name without a suffix.
+/** 排除内置页和图片后，综合路径、显示名与扩展名识别 Markdown，兼容恢复时名称缺少后缀的标签。 */
 export const isMarkdownTab = (tab) => Boolean(
   tab && !tab.builtin && !tab.image &&
   (isMarkdownPath(tab.path) || isMarkdownPath(tab.name) || /^(?:md|markdown|mdx)$/i.test(tab.ext)),
@@ -32,7 +33,11 @@ export const MediaFilePreview = lazy(loadMediaPreview);
 export const PluginCustomEditorView = lazy(loadPluginCustomEditor);
 export const SettingsPage = lazy(loadSettingsPage);
 
-export function prepareWorkspaceRenderer(tab, mode, settingsActive) {
+/**
+ * 按活动标签及视图模式预载首屏组件。设置页和媒体页独立加载，
+ * 分栏并行准备源码与预览，缺少专用预览的文件回退到 Monaco。
+ */
+export function prepareWorkspaceRenderer(tab, mode, settingsActive, activeRead) {
   if (settingsActive) return loadSettingsPage();
   if (!tab) return Promise.resolve();
   if (tab.image) return loadMediaPreview();
@@ -43,7 +48,7 @@ export function prepareWorkspaceRenderer(tab, mode, settingsActive) {
   const customEditor = Boolean(findCustomEditorForTab(tab, usePluginContributions.getState().customEditors));
   const loads = [];
   if (mode !== 'preview' || !(markdown || tree || html || svg || customEditor)) {
-    loads.push(preloadMonacoEditor(getFileLanguage(tab.name)));
+    loads.push(preloadMonacoEditor(getFileLanguage(tab.name), activeRead));
   }
   if (markdown && mode === 'preview') loads.push(loadMilkdownEditor());
   if (markdown && mode === 'split') loads.push(loadMarkdownPreview());
@@ -54,6 +59,7 @@ export function prepareWorkspaceRenderer(tab, mode, settingsActive) {
   return Promise.all(loads);
 }
 
+/** 共享 Milkdown 的模块请求。失败后重置请求和惰性组件，避免后续挂载复用失败结果。 */
 export function loadMilkdownEditor() {
   milkdownRequest ??= importWithRetry(() => import('../components/editor/MilkdownMarkdownEditor'))
     .then((module) => {
@@ -70,12 +76,14 @@ export function loadMilkdownEditor() {
 
 let PendingMilkdownEditor = lazy(loadMilkdownEditor);
 
+/** 优先复用已加载的 Milkdown 编辑器，首次按需加载时由外层 Suspense 提供占位。 */
 export const MilkdownEditor = forwardRef(function MilkdownEditor(props, ref) {
-  // Keep the resolved component type stable for each mounted document.
+  // 每个已挂载文档沿用首次选定的组件类型，避免预载完成后重新挂载编辑器。
   const Editor = useRef(loadedMilkdown ?? PendingMilkdownEditor).current;
   return createElement(Editor, { ...props, ref });
 });
 
+/** 预载历史对比模块并共享请求。超过 15 秒仍未完成或导入失败时，清除缓存以便重试。 */
 export function loadHistoryDiffView() {
   if (historyRequest) return historyRequest;
   let timer;
@@ -97,6 +105,7 @@ export function loadHistoryDiffView() {
   return historyRequest;
 }
 
+/** 在后台预热历史视图与对应编辑器，渲染对比用 Milkdown，源码对比用 Monaco。 */
 export function prepareComparisonRenderer(rendered) {
   void loadHistoryDiffView().catch(() => {});
   void (rendered ? loadMilkdownEditor() : preloadMonacoEditor()).catch(() => {});

@@ -38,6 +38,39 @@ it('restores order, current tab and view state while skipping missing files and 
   expect(disk.read).toHaveBeenCalledTimes(3);
 });
 
+it('reuses the active read slot and publishes all tabs together in saved order', async () => {
+  const tabs = Array.from({ length: 24 }, (_, index) => tab(`/file-${index}.md`));
+  const active = tabs[15];
+  save(tabs, active.id);
+  let running = 0;
+  let peak = 0;
+  disk.read.mockImplementation((path) => new Promise((resolve) => {
+    running++;
+    peak = Math.max(peak, running);
+    setTimeout(() => {
+      running--;
+      resolve({ success: true, content: path });
+    }, 10);
+  }));
+
+  const { restoreEditorSession } = await import('./editorSession');
+  const start = Date.now();
+  const restore = restoreEditorSession().then(() => Date.now() - start);
+  expect(disk.read.mock.calls.map(([path]) => path)).toEqual([
+    active.path, tabs[0].path, tabs[1].path, tabs[2].path,
+  ]);
+  // 受控时钟下，24 个文件应分 6 批读完，期间不向界面发布残缺的标签栏。
+  await vi.advanceTimersByTimeAsync(59);
+  expect(useEditorStore.getState().tabs).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(200);
+  expect(await restore).toBe(60);
+  expect(peak).toBe(4);
+  expect(disk.read).toHaveBeenCalledTimes(tabs.length);
+  const state = useEditorStore.getState();
+  expect(state.tabs.map((item) => item.id)).toEqual(tabs.map((item) => item.id));
+  expect(state.activeTabId).toBe(active.id);
+});
+
 it('keeps a valid editor selected when settings and a missing document were open', async () => {
   localStorage.setItem('mokidown-session', JSON.stringify({
     version: 1, tabs: [tab('/a.md'), tab('/missing.md')], activeTabId: '/missing.md',
@@ -73,7 +106,7 @@ it('cannot overwrite the previous snapshot before asynchronous restoration compl
   const pending = session.restoreEditorSession();
   session.flushEditorSession();
   expect(JSON.parse(localStorage.getItem('mokidown-session')).tabs).toHaveLength(1);
-  // A user-opened tab while IO is pending wins the final active selection.
+  // 文件读取期间手动打开的标签应保留焦点。
   useEditorStore.getState().openFile({ path: '/new.md', name: 'new.md', content: 'new' });
   complete({ success: true, content: 'read' });
   await pending;

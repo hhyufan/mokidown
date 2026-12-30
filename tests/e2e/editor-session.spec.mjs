@@ -18,7 +18,7 @@ async function installDesktopMocks(page, readerDenied = false, recoverySnapshot 
         if (readerDenied && command === 'reader_bootstrap') throw 'Access is denied. (os error 5)';
         if (command === 'read_recovery_snapshot') return recoverySnapshot;
         if (command === 'reader_bootstrap') return null;
-        if (['get_cli_args', 'list_language_plugins', 'history_list', 'read_runtime_logs'].includes(command)) return [];
+        if (['get_cli_args', 'list_language_plugins', 'history_list', 'read_runtime_logs', 'reader_editor_handover'].includes(command)) return [];
         return true;
       },
     };
@@ -195,17 +195,26 @@ test('reload restores ordered tabs, active document, layout and Monaco cursor/sc
   test.setTimeout(60000);
   await prepare(page, 'split');
   await expect(page.locator('.md-preview h1')).toHaveText('Document A');
-  const before = await page.evaluate(async () => {
+  await expect(page.locator('.editor-content__editor .monaco-editor')).toBeVisible();
+  await page.evaluate(async () => {
     const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
     const editor = monaco.editor.getEditors()[0];
     editor.setPosition({ lineNumber: 40, column: 5 });
-    const preview = document.querySelector('.md-preview');
-    preview.scrollTop = 600;
-    // The panes now persist one synchronized position.
-    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+  });
+  // 分栏恢复后以源码视口为同步起点，先确认预览的滚动已传到源码栏。
+  await page.locator('.md-preview').hover();
+  await page.mouse.wheel(0, 600);
+  const readPanes = () => page.evaluate(async () => {
+    const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+    const editor = monaco.editor.getEditors()[0];
+    return { cursor: editor.getPosition(), scroll: editor.getScrollTop(), preview: document.querySelector('.md-preview').scrollTop };
+  });
+  await expect.poll(async () => (await readPanes()).scroll).toBeGreaterThan(0);
+  const before = await readPanes();
+  expect(Math.abs(before.preview - 600)).toBeLessThan(2);
+  await page.evaluate(async () => {
     const { flushEditorSession } = await import('/src/services/editorSession.js');
     flushEditorSession();
-    return { cursor: editor.getPosition(), scroll: editor.getScrollTop(), preview: preview.scrollTop };
   });
   await page.reload();
   await expect(page.locator('.md-preview h1')).toHaveText('Document A');
@@ -215,11 +224,8 @@ test('reload restores ordered tabs, active document, layout and Monaco cursor/sc
     return { tabs: state.tabRenderList.map((tab) => tab.id), active: state.activeTabId,
       mode: state.viewMode, sidebar: state.sidebarView, toolbar: state.toolbarVisible };
   })).toEqual({ tabs: ['/a.md', '/b.md'], active: '/a.md', mode: 'split', sidebar: 'outline', toolbar: true });
-  await expect.poll(() => page.evaluate(async () => {
-    const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
-    const editor = monaco.editor.getEditors()[0];
-    return { cursor: editor.getPosition(), scroll: editor.getScrollTop(), preview: document.querySelector('.md-preview').scrollTop };
-  })).toMatchObject({ cursor: before.cursor, scroll: before.scroll });
+  await expect(page.locator('.editor-content__editor .monaco-editor')).toBeVisible();
+  await expect.poll(readPanes).toMatchObject({ cursor: before.cursor, scroll: before.scroll });
   await expect.poll(async () => Math.abs(before.preview - await page.locator('.md-preview').evaluate((element) => element.scrollTop)))
     .toBeLessThan(2);
   // Closing a tab is persisted immediately; it must never reappear on reload.
@@ -260,4 +266,31 @@ test('reload restores Milkdown selection and viewport', async ({ page }) => {
     return { text: selection.toString(), anchor: selection.anchorOffset, head: selection.focusOffset,
       top: document.querySelector('.md-preview--milkdown').scrollTop };
   })).toEqual(before);
+});
+
+test('saving on blur before selectionchange preserves a backward Milkdown selection', async ({ page }) => {
+  test.setTimeout(60000);
+  await prepare(page, 'preview');
+  const paragraph = page.locator('.milkdown-editor > p').first();
+  await paragraph.click();
+  const snapshot = await paragraph.evaluate(async (element) => {
+    const { flushEditorSession } = await import('/src/services/editorSession.js');
+    const text = element.firstChild;
+    // 浏览器已更新选区，失焦触发的会话保存可能先于异步 selectionchange 事件。
+    const selection = window.getSelection();
+    selection.setBaseAndExtent(text, 8, text, 2);
+    element.closest('.milkdown-editor').blur();
+    flushEditorSession();
+    const { anchor, head } = JSON.parse(localStorage.getItem('mokidown-session')).views['/a.md'].milkdown;
+    return { text: selection.toString(), distance: head - anchor };
+  });
+  expect(snapshot).toEqual({ text: 'ragrap', distance: -6 });
+  await page.reload();
+  const editor = page.locator('.milkdown-editor');
+  await expect(editor).toBeVisible();
+  await editor.evaluate((element) => element.focus({ preventScroll: true }));
+  await expect.poll(() => page.evaluate(() => {
+    const selection = window.getSelection();
+    return [selection.toString(), selection.anchorOffset, selection.focusOffset];
+  })).toEqual(['ragrap', 8, 2]);
 });

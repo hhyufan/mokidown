@@ -11,15 +11,16 @@ import {
 } from '@utils/documentViewState';
 
 const STORAGE_KEY = 'mokidown-session';
+const MAX_PARALLEL_READS = 4;
 let restorePromise;
 let restored = false;
 let timer;
 
+/** 读取标签和视图快照，兼容尚未迁移到独立会话存储的旧版本。 */
 function readSession() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (saved?.version === 1 && Array.isArray(saved.tabs)) return saved;
-    // Older versions may have kept tabs in the editor store itself.
     const legacy = JSON.parse(localStorage.getItem('mokidown-editor') || 'null')?.state;
     return Array.isArray(legacy?.tabs) ? { ...legacy, version: 1 } : null;
   } catch (error) {
@@ -27,9 +28,10 @@ function readSession() {
     return null;
   }
 }
-// Capture before cursor/layout updates overwrite a legacy editor snapshot.
+// 光标或布局变化可能覆盖旧版快照，必须在首次更新编辑器状态前读取。
 const savedAtBoot = readSession();
 
+/** 普通文件以当前磁盘内容为准，旧版本留下的未保存草稿优先保留。 */
 async function loadTab(tab) {
   if (!tab || typeof tab.id !== 'string' || typeof tab.name !== 'string') return null;
 
@@ -58,6 +60,10 @@ async function loadTab(tab) {
   }
 }
 
+/**
+ * 启动入口、命令行文件打开和草稿恢复共享同一个任务，避免重复读取或覆盖新标签。
+ * 先恢复视图状态，再并行预加载活动渲染器和读取各文件，最后按原顺序提交标签。
+ */
 export function restoreEditorSession() {
   if (!restorePromise) {
     restorePromise = (async () => {
@@ -65,29 +71,29 @@ export function restoreEditorSession() {
       if (!savedAtBoot) return;
       restoreDocumentViewStates(savedAtBoot.views);
       const { tabs: initialTabs, viewMode } = useEditorStore.getState();
-      const active = savedAtBoot.tabs.find((tab) => tab?.id === savedAtBoot.activeTabId);
-      void prepareWorkspaceRenderer(active, viewMode, savedAtBoot.settingsActive)
+      const activeIndex = savedAtBoot.tabs.findIndex((tab) => tab?.id === savedAtBoot.activeTabId);
+      const active = savedAtBoot.tabs[activeIndex];
+      const activeRead = activeIndex >= 0 ? loadTab(active) : null;
+      void prepareWorkspaceRenderer(active, viewMode, savedAtBoot.settingsActive, activeRead)
         .catch((error) => console.warn('[session] Could not preload the active renderer:', error));
       const tabs = new Array(savedAtBoot.tabs.length);
-      const activeIndex = savedAtBoot.tabs.indexOf(active);
-      const order = tabs.keys();
-      // The active document gets the first read; the tab strip keeps its saved order.
-      const activeRead = activeIndex >= 0 ? loadTab(active) : null;
-      // Bound native reads; Promise.all preserves order through indexed results.
+      // 首个任务优先读取活动文件，完成后与其他任务共享队列，避免长期闲置一个读取名额。
+      // 按原下标保存结果，全部读完再一次性恢复标签和选中状态。
+      const pending = savedAtBoot.tabs.keys();
       await Promise.all(
-        Array.from({ length: Math.min(activeRead ? 3 : 4, tabs.length) }, async () => {
-          for (const index of order) {
+        Array.from({ length: Math.min(MAX_PARALLEL_READS, tabs.length) }, async (_, worker) => {
+          if (worker === 0 && activeIndex >= 0) tabs[activeIndex] = await activeRead;
+          for (const index of pending) {
             if (index === activeIndex) continue;
             tabs[index] = await loadTab(savedAtBoot.tabs[index]);
           }
         }),
       );
-      if (activeRead) tabs[activeIndex] = await activeRead;
       useEditorStore
         .getState()
         .restoreSessionTabs(tabs.filter(Boolean), savedAtBoot.activeTabId, initialTabs);
       if (savedAtBoot.settingsOpen) {
-        // The saved selection may have disappeared or a launch file may have taken priority.
+        // 上次选中的文件可能已删除，也可能已有启动参数指定的文件抢先打开。
         const { activeTabId } = useEditorStore.getState();
         useEditorStore.getState().openSettingsTab();
         if (!savedAtBoot.settingsActive && activeTabId) {
@@ -101,10 +107,11 @@ export function restoreEditorSession() {
   return restorePromise;
 }
 
+/** 只持久化标签元信息和各视图的位置，正文草稿由恢复服务单独管理。 */
 export function flushEditorSession() {
   clearTimeout(timer);
   timer = undefined;
-  // Startup must not replace yesterday's session with a temporary empty store.
+  // 恢复期间的临时空工作区不能覆盖上次会话。
   if (!restored) return;
   const { tabs, activeTabId } = useEditorStore.getState();
   const files = tabs.filter((tab) => !tab.builtin && !tab.imageSource);
@@ -134,12 +141,14 @@ export function flushEditorSession() {
   }
 }
 
+/** 将连续的视图变化合并到下一次会话快照。已有待执行任务时保留原定时间，避免长时间滚动推迟写入。 */
 export function scheduleEditorSession() {
-  // Throttle instead of resetting a debounce forever during continuous scrolling.
+  // 连续滚动时仍按固定间隔保存，避免每次更新都推迟写入。
   if (!restored || timer !== undefined) return;
   timer = setTimeout(flushEditorSession, 700);
 }
 
+/** 标签结构和活动项变化时立即保存，视图变化合并写入，离开页面时补写最后一次状态。 */
 export function startEditorSessionTracking() {
   const unsubscribeStore = useEditorStore.subscribe((state, previous) => {
     if (state.tabRenderList !== previous.tabRenderList) {

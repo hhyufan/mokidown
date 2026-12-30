@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { TokenizationRegistry } from 'monaco-editor/esm/vs/editor/common/languages.js';
 import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 import useHistoryStore from '@store/useHistoryStore';
@@ -22,11 +23,14 @@ vi.mock('@hooks/useResponsiveLayout', () => ({
   useResponsiveLayout: () => ({ isMobileLayout: false }),
 }));
 vi.mock('@components/editor/LazyMonacoEditor', () => ({
-  default: React.forwardRef(({ className }, _ref) => (
-    <div data-testid="source" className={className}>
-      source
-    </div>
-  )),
+  default: React.forwardRef(({ className, onEditorReady }, _ref) => {
+    React.useLayoutEffect(() => {
+      if (!startupEditor) return;
+      onEditorReady(startupEditor);
+      return () => onEditorReady(null);
+    }, [onEditorReady]);
+    return <div data-testid="source" className={className}>source</div>;
+  }),
 }));
 vi.mock('@components/editor/MarkdownPreview', () => ({
   default: React.forwardRef(({ className, onReady }, _ref) => {
@@ -73,10 +77,14 @@ vi.mock('@components/history/HistoryDiffView', () => ({
   },
 }));
 vi.mock('@components/ui/Toast', () => ({ default: () => null }));
+let startupEditor;
 beforeEach(() => {
+  startupEditor = null;
   usePluginContributions.setState({ customEditors: [] });
   useHistoryStore.getState().clearDiff();
-  useEditorStore.setState({ tabs: [], tabRenderList: [], activeTabId: null, viewMode: 'edit' });
+  useEditorStore.setState({
+    tabs: [], tabRenderList: [], activeTabId: null, viewMode: 'edit', webSplitUrl: null,
+  });
   useConfigStore.setState({
     fontSize: 14,
     lineHeight: 24,
@@ -104,7 +112,10 @@ it('zooms both diff panes without changing the main editor or preview typography
   expect(original).toHaveStyle({ fontSize: '15px' });
   expect(useConfigStore.getState()).toMatchObject({ fontSize: 22, previewFontSize: 24 });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 function open(name, mode = 'edit') {
   act(() =>
     useEditorStore.setState({
@@ -115,6 +126,78 @@ function open(name, mode = 'edit') {
     }),
   );
 }
+
+function mountSource() {
+  const model = {
+    getLanguageId: () => 'cpp',
+    isDisposed: () => false,
+    tokenization: { forceTokenization: vi.fn() },
+  };
+  startupEditor = {
+    getModel: () => model,
+    getContribution: () => null,
+    getVisibleRanges: () => [{ startLineNumber: 1, endLineNumber: 10 }],
+    render: vi.fn(),
+  };
+  open('test.cpp');
+  const ready = vi.fn();
+  const view = render(<EditorContent onStartupReady={ready} />);
+  return { ...view, ready, model };
+}
+
+it('首屏语法模块加载失败后仍可显示源码，只报告一次启动就绪', async () => {
+  const failure = new Error('grammar unavailable');
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(TokenizationRegistry, 'getOrCreate').mockRejectedValueOnce(failure);
+  const { ready, rerender, model } = mountSource();
+  await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce());
+  expect(warning).toHaveBeenCalledWith(expect.any(String), failure);
+  expect(model.tokenization.forceTokenization).not.toHaveBeenCalled();
+  expect(startupEditor.render).toHaveBeenCalledWith(true);
+  await act(async () => rerender(<EditorContent onStartupReady={() => ready()} />));
+  expect(ready).toHaveBeenCalledOnce();
+});
+
+it('启动期间切换文件，旧语法加载失败不能抢先交接，新模型仍可在折叠失败后完成着色', async () => {
+  const requests = [];
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(TokenizationRegistry, 'getOrCreate').mockImplementation(() =>
+    new Promise((resolve, reject) => { requests.push({ resolve, reject }); }),
+  );
+  const { ready, model } = mountSource();
+  await vi.waitFor(() => expect(requests).toHaveLength(1));
+  const next = { ...model, getLanguageId: () => 'rust', tokenization: { forceTokenization: vi.fn() } };
+  const failure = new Error('folds unavailable');
+  startupEditor.getModel = () => next;
+  startupEditor.getContribution = () => ({ getFoldingModel: () => Promise.reject(failure) });
+  open('next.rs');
+  await vi.waitFor(() => expect(requests).toHaveLength(2));
+  await act(async () => requests[0].reject(new Error('old grammar unavailable')));
+  expect(ready).not.toHaveBeenCalled();
+  expect(startupEditor.render).not.toHaveBeenCalled();
+  await act(async () => requests[1].resolve({}));
+  expect(warning).toHaveBeenCalledWith(expect.any(String), failure);
+  expect(model.tokenization.forceTokenization).not.toHaveBeenCalled();
+  expect(next.tokenization.forceTokenization).toHaveBeenCalledWith(10);
+  expect(startupEditor.render).toHaveBeenCalledOnce();
+  expect(ready).toHaveBeenCalledOnce();
+});
+
+it('等待分词器时切换模型并卸载，迟到的结果不能绘制旧视口或报告启动就绪', async () => {
+  let resolve;
+  const load = vi.spyOn(TokenizationRegistry, 'getOrCreate').mockImplementation(() =>
+    new Promise((done) => { resolve = done; }),
+  );
+  const { unmount, ready, model } = mountSource();
+  await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+  startupEditor.getModel = () => null;
+  unmount();
+  await act(async () => resolve({}));
+  expect(startupEditor.render).not.toHaveBeenCalled();
+  expect(model.tokenization.forceTokenization).not.toHaveBeenCalled();
+  expect(ready).not.toHaveBeenCalled();
+});
+
 it('drifts the welcome ornaments while keeping the character static', () => {
   useConfigStore.setState({ mokiDisplay: 'welcome' });
   const { container } = render(<EditorContent />);
@@ -129,6 +212,91 @@ it('drops the character from the welcome page when the switch is off', () => {
   expect(container.querySelector('.moki-sprite')).not.toBeInTheDocument();
   expect(container.querySelector('.moki-welcome--plain')).toBeInTheDocument();
 });
+it('opens plugin documentation on demand in the same sandboxed frame', async () => {
+  const { container } = render(<EditorContent />);
+  expect(container.querySelector('iframe')).toBeNull();
+  act(() => useEditorStore.getState().openPluginDocs('Plugin documentation'));
+  const frame = await screen.findByTitle('Plugin documentation');
+  expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-downloads');
+  expect(new URL(frame.src).pathname).toBe('/docs/plugins/index.html');
+});
+
+const splitStart = 'https://preview.example/a';
+const splitPage = 'https://preview.example/b';
+
+/** 模拟网页自行跳转或重定向后，通过预览桥上报新地址。 */
+async function navigateInSplit(location = splitPage) {
+  useEditorStore.getState().openWebSplit(splitStart);
+  render(<EditorContent />);
+  // 懒加载后等待消息监听器挂载，再发送地址回执。
+  await act(async () => {
+    await import('@components/editor/WebPageView');
+  });
+  const frame = screen.getByTitle(splitStart);
+  fireEvent(
+    window,
+    new MessageEvent('message', {
+      source: frame.contentWindow,
+      origin: new URL(location).origin,
+      data: { type: 'mokidown:preview-page', url: location, icons: [] },
+    }),
+  );
+  expect(screen.getByTitle(location)).toBe(frame);
+  expect(frame).toHaveAttribute('src', splitStart);
+  return frame;
+}
+
+it('网页分屏发生跳转后，打开旧地址不收起当前页', async () => {
+  const frame = await navigateInSplit();
+  act(() => useEditorStore.getState().openWebTab(splitStart));
+  expect(frame).toBeInTheDocument();
+  expect(screen.getByTitle(splitStart)).not.toBe(frame);
+});
+
+it('网页分屏按跳转后的实际地址去重，移入标签时不再重复挂载', async () => {
+  const frame = await navigateInSplit();
+  act(() => useEditorStore.getState().openWebTab(splitPage));
+  expect(screen.getAllByTitle(splitPage)).toHaveLength(1);
+  expect(frame).not.toBeInTheDocument();
+  expect(useEditorStore.getState().webSplitUrl).toBeNull();
+});
+
+it('分屏跳转到本机服务后，同端口的回环别名仍合并，不同端口可并排', async () => {
+  const frame = await navigateInSplit('http://localhost:5173/one');
+  act(() => useEditorStore.getState().openWebTab('http://127.0.0.1:5174/other'));
+  expect(frame).toBeInTheDocument();
+  act(() => useEditorStore.getState().openWebTab('http://127.0.0.1:5173/two'));
+  expect(frame).not.toBeInTheDocument();
+  expect(useEditorStore.getState().webSplitUrl).toBeNull();
+});
+
+it('重复打开分屏当前地址保留原页面，显式返回初始地址仍能导航', async () => {
+  const frame = await navigateInSplit();
+  act(() => useEditorStore.getState().openWebSplit(splitPage));
+  expect(screen.getByTitle(splitPage)).toBe(frame);
+  act(() => useEditorStore.getState().openWebSplit(splitStart));
+  expect(frame).not.toBeInTheDocument();
+  expect(screen.getByTitle(splitStart)).toHaveAttribute('src', splitStart);
+});
+
+it('刷新和分屏互转沿用实际地址，关闭后重开不受上一轮回执影响', async () => {
+  const frame = await navigateInSplit();
+  const previous = useEditorStore.getState().webSplitRevision;
+  fireEvent.click(screen.getByLabelText('htmlPreview.refresh'));
+  expect(frame).not.toBeInTheDocument();
+  expect(screen.getByTitle(splitPage)).toHaveAttribute('src', splitPage);
+  fireEvent.click(screen.getByLabelText('web.newTab'));
+  expect(useEditorStore.getState().webSplitUrl).toBeNull();
+  fireEvent.click(screen.getByLabelText('web.splitOpen'));
+  expect(useEditorStore.getState().webSplitUrl).toBe(splitPage);
+  fireEvent.click(screen.getByLabelText('web.closeSplit'));
+  act(() => useEditorStore.getState().setWebSplitPage(previous, splitPage));
+  expect(useEditorStore.getState().webSplitUrl).toBeNull();
+  act(() => useEditorStore.getState().openWebSplit(splitStart));
+  act(() => useEditorStore.getState().setWebSplitPage(previous, splitPage));
+  expect(useEditorStore.getState().webSplitUrl).toBe(splitStart);
+});
+
 it('binds Ctrl+wheel after an empty workspace opens its first source file', async () => {
   render(<EditorContent />);
   open('first.js');

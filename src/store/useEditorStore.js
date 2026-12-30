@@ -1,10 +1,8 @@
-/**
- * ?????????????
- *
- * ???????????????????????????????????????????
- */
+/** @file 协调编辑器标签、正文快照、文件冲突、视图模式和工作区布局。 */
+
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { createPreferenceStorage } from './preferenceStorage';
 import {
   setBuffer,
   getBuffer,
@@ -27,14 +25,39 @@ import { isMarkdownTab, loadMilkdownEditor } from '@utils/editorRendererBoot';
 let untitledCounter = 1;
 let imageTabCounter = 1;
 const pluginDocsTabId = 'mokidown:plugin-docs';
+/** 设置页使用的固定标签标识，用于复用标签并维护分屏返回位置。 */
 export const SETTINGS_TAB_ID = 'mokidown:settings';
+/** 恢复标签的保留前缀，供标签栏识别恢复入口。 */
 export const RECOVERY_TAB_PREFIX = 'mokidown:recovery:';
 
+/** 优先保留已打开的真实路径，仅 Windows 盘符和共享路径合并大小写、分隔符差异。 */
+function findDocumentByPath(tabs, path) {
+  if (!path) return null;
+  const exact = tabs.find((item) => item.path === path);
+  if (exact) return exact;
+  if (!/^(?:[a-z]:[\\/]|[\\/]{2})/i.test(path)) return null;
+  const key = explorerPathKey(path);
+  return tabs.find((item) => item.path && explorerPathKey(item.path) === key) ?? null;
+}
+
+/**
+ * 查找与标签匹配且声明了默认模式或新建模式的自定义编辑器。
+ * @param {Object|undefined} tab 要检查的标签。
+ * @param {Array} [customEditors] 已注册的编辑器，默认读取当前插件贡献。
+ * @returns {Object|null} 支持视图模式的自定义编辑器，未匹配时返回 null。
+ */
 function customEditorWithModes(tab, customEditors = usePluginContributions.getState().customEditors) {
   const editor = findCustomEditorForTab(tab, customEditors);
   return editor?.defaultMode || editor?.newFileMode ? editor : null;
 }
 
+/**
+ * 解析活动标签的实际视图模式。适用自定义编辑器时，依次采用标签手动设置、新建模式、
+ * 编辑器默认模式和全局模式。新建模式只在带有新建标记的标签上生效。
+ * @param {Object} state 包含 tabs、activeTabId 和 viewMode 的编辑器状态。
+ * @param {Array} [customEditors] 可显式传入当前已注册的自定义编辑器列表。
+ * @returns {string} 实际生效的视图模式。
+ */
 export function getEditorViewMode(state, customEditors) {
   const tab = state.tabs.find((item) => item.id === state.activeTabId);
   const editor = customEditorWithModes(tab, customEditors);
@@ -43,19 +66,19 @@ export function getEditorViewMode(state, customEditors) {
     editor.defaultMode ?? state.viewMode;
 }
 
+/**
+ * 在 React 中订阅当前视图模式，同时跟踪活动标签和插件编辑器的变化。
+ * @returns {string} 与 getEditorViewMode 解析规则一致的视图模式。
+ */
 export function useEditorViewMode() {
   const customEditors = usePluginContributions((state) => state.customEditors);
   return useEditorStore((state) => getEditorViewMode(state, customEditors));
 }
 
 /**
- * 编辑器主 store。
- *
- * 拆分保存中的“标签持久化快照”和“用于 UI 渲染的 tab 元信息”，并把
- * 高频编辑内容外置到 `editorBuffer`，从而避免输入过程中反复触发全局渲染。
- */
-/**
- * ?????? UI ?????????????
+ * 从标签快照提取界面渲染所需的轻量元数据，避免标签栏订阅正文。
+ * @param {Object|null} tab 原始标签。
+ * @returns {Object|null} 含标识、显示名称、修改状态等信息的对象，空输入返回 null。
  */
 function toTabMeta(tab) {
   if (!tab) return null;
@@ -78,13 +101,21 @@ function toTabMeta(tab) {
   };
 }
 
+/**
+ * 创建编辑器状态及操作。tabs 保存文档基线，tabRenderList 保存界面元数据，
+ * 实时正文存入 editorBuffer，避免每次输入都触发全局状态更新。
+ * @param {Function} set Zustand 的状态更新函数。
+ * @param {Function} get 读取最新状态的函数。
+ * @returns {Object} 当前会话的初始状态及操作方法。
+ */
 const createEditorState = (set, get) => ({
       tabs: [],
       tabRenderList: [],
       activeTabId: null,
       newlyCreatedTabId: null,
-      // 右侧分屏打开的网页地址；null 表示没有网页分屏。
+      // 地址跟随网页内部跳转。只有编辑器主动导航时才递增版本，避免回执触发重复加载。
       webSplitUrl: null,
+      webSplitRevision: 0,
       noteLegendOpen: false,
       settingsSplit: false,
       settingsReturnTabId: null,
@@ -96,22 +127,41 @@ const createEditorState = (set, get) => ({
       sidebarView: 'explorer',
       sidebarWidth: 280,
       sidebarMinWidth: 220,
+      // 未拖动时跟随导航的文字宽度。标签临时变多只撑开侧栏，不覆盖用户选定的宽度。
+      sidebarPreferredWidth: null,
+      /**
+       * 更新侧栏最小宽度。
+       * @param {number} width 实测所需的像素宽度，向上取整且至少为 220。
+       */
       setSidebarMinWidth: (width) =>
         set((s) => {
+          if (!Number.isFinite(width)) return s;
           const minimum = Math.max(220, Math.ceil(width));
-          return s.sidebarMinWidth === minimum ? s : { sidebarMinWidth: minimum };
+          const sidebarWidth = Math.max(minimum, s.sidebarPreferredWidth ?? 0);
+          return s.sidebarMinWidth === minimum && s.sidebarWidth === sidebarWidth
+            ? s
+            : { sidebarMinWidth: minimum, sidebarWidth };
         }),
+      /**
+       * 设置侧栏宽度，限制在当前最小宽度和常规上限 640 像素之间。最小宽度高于上限时以最小宽度为准。
+       * @param {number} width 目标像素宽度，非有限值按 280 处理。
+       */
       setSidebarWidth: (width) =>
         set((s) => {
           const next = Number(width);
+          const sidebarWidth = Math.max(s.sidebarMinWidth, Math.min(640, Number.isFinite(next) ? next : 280));
           return {
-            sidebarWidth: Math.max(
-              s.sidebarMinWidth,
-              Math.min(Math.max(640, s.sidebarMinWidth), Number.isFinite(next) ? next : 280),
-            ),
+            sidebarWidth,
+            sidebarPreferredWidth: sidebarWidth > s.sidebarMinWidth ? sidebarWidth : null,
+            uiStateUpdatedAt: Date.now(),
           };
         }),
       knowledgeJump: null,
+      /**
+       * 请求在活动文档中定位代码块。纯编辑模式下先打开分屏，过渡期间若已切换标签则忽略本次请求。
+       * @param {string} language 代码块语言标记。
+       * @param {number} index 该语言的代码块序号，从 1 开始。
+       */
       requestKnowledgeJump: (language, index) => {
         const { activeTabId, viewMode } = get();
         const jump = () => {
@@ -133,13 +183,22 @@ const createEditorState = (set, get) => ({
       uiStateUpdatedAt: 0,
       cursorPosition: { lineNumber: 1, column: 1 },
       characterCount: 0,
-      // Runtime-only. Each tab can have its own unresolved disk change.
+      // 各文件的待处理冲突只在当前会话中保留。
       externalFileConflicts: new Map(),
 
+      /**
+       * 按文件路径登记外部变更冲突。同一路径的新事件会替换旧记录。
+       * @param {{path:string}} conflict 含文件路径的冲突对象。
+       */
       setExternalFileConflict: (conflict) =>
         set((state) => ({
           externalFileConflicts: new Map(state.externalFileConflicts).set(conflict.path, conflict),
         })),
+      /**
+       * 移除已处理的冲突。异步处理时可指定原对象，避免误删后来发生的冲突。
+       * @param {string} path 文件路径。
+       * @param {Object} [expected] 仅当当前记录与此对象引用相同时清除。
+       */
       clearExternalFileConflict: (path, expected) => {
         const current = get().externalFileConflicts;
         if (!current.has(path) || (expected && current.get(path) !== expected)) return;
@@ -149,10 +208,14 @@ const createEditorState = (set, get) => ({
       },
 
       /**
-       * 打开本地文件。
-       *
-       * `tabs` 保留持久化内容快照，`tabRenderList` 只保留渲染所需轻量元数据；
-       * 真正的实时编辑内容交给 `editorBuffer` 托管。
+       * 用调用方提供的快照打开本地文件。一般打开时复用同路径标签，文件重建时用新快照替换旧内容，
+       * 将旧标签未保存的编辑保留为独立草稿，并重置该文件的撤销记录与冲突状态。
+       * @param {{path:string,name:string,content?:string,encoding?:string,lineEnding?:string,image?:boolean}} file 已读取的文件信息。
+       * @param {Object} [options] 标签替换与激活选项。
+       * @param {string} [options.replaceComparisonId] 要替换的对比标签标识，只有该标签仍活跃时才自动切换。
+       * @param {() => boolean} [options.activate] 在应用快照前检查是否应切换标签，返回 false 时在后台打开。
+       * @param {boolean} [options.newlyCreated=false] 文件刚完成创建，按规范化路径检查同名旧标签。
+       * @returns {boolean} 打开或复用成功时返回 true，指定的对比标签已不存在时返回 false。
        */
       openFile: (file, { replaceComparisonId, activate, newlyCreated = false } = {}) => {
         const { activeTabId } = get();
@@ -161,9 +224,7 @@ const createEditorState = (set, get) => ({
         const { tabs, tabRenderList } = get();
         const replacement = tabs.find((tab) => tab.id === replaceComparisonId && tab.builtin === 'diff');
         if (replaceComparisonId && !replacement) return false;
-        const existing = tabs.find((tab) => tab.path === file.path || (
-          newlyCreated && tab.path && explorerPathKey(tab.path) === explorerPathKey(file.path)
-        ));
+        const existing = findDocumentByPath(tabs, file.path);
         if (existing && !newlyCreated) {
           set({
             ...(replacement ? {
@@ -175,8 +236,7 @@ const createEditorState = (set, get) => ({
           return true;
         }
         if (existing) {
-          // A deleted file can still have an open buffer. Preserve any unsaved edits
-          // in a draft before binding this tab to the newly created file.
+          // 已删除文件的缓冲区可能仍处于打开状态，复用标签前先把未保存的正文转成草稿。
           flushEditorBuffer(existing.id);
           const draft = get().getTabByPath(existing.path);
           if (draft?.modified) get().createUntitledTab(draft, { activate: false });
@@ -216,6 +276,12 @@ const createEditorState = (set, get) => ({
         return true;
       },
 
+      /**
+       * 打开图片预览标签，来源地址和来源类型均相同的标签会被复用。
+       * @param {string} source 图片地址或本地文件路径。
+       * @param {string} name 标签显示名称。
+       * @param {{file?:boolean}} [options] file 为 true 表示来源是文件路径。
+       */
       openImageTab: (source, name, { file = false } = {}) => {
         const { tabs, tabRenderList, activeTabId } = get();
         const existing = tabs.find((tab) => tab.imageSource === source && tab.imageSourceIsFile === file);
@@ -277,6 +343,10 @@ const createEditorState = (set, get) => ({
         });
       },
 
+      /**
+       * 打开或复用设置标签，并记录关闭设置时可返回的文档。
+       * @param {{split?:boolean}} [options] 请求分屏时优先保留当前文档，没有可用文档时直接激活设置标签。
+       */
       openSettingsTab: ({ split = false } = {}) => {
         const { tabs, tabRenderList, activeTabId, settingsReturnTabId } = get();
         const tab = { id: SETTINGS_TAB_ID, name: 'Settings', builtin: 'settings', modified: false };
@@ -296,8 +366,13 @@ const createEditorState = (set, get) => ({
           settingsSplit: Boolean(split && otherDocument),
         });
       },
+      /** 退出设置分屏，保留设置标签。 */
       closeSettingsSplit: () => set({ settingsSplit: false }),
 
+      /**
+       * 打开或激活唯一的插件开发文档标签。
+       * @param {string} name 首次创建标签时使用的显示名称。
+       */
       openPluginDocs: (name) => {
         const { tabs, tabRenderList, activeTabId } = get();
         if (activeTabId === pluginDocsTabId) return;
@@ -321,11 +396,12 @@ const createEditorState = (set, get) => ({
       },
 
       /**
-       * 打开网页链接：activate 为 false 时只建标签、不切换。
-       *
-       * @param {string} url 网页地址。
-       * @param {{ activate?: boolean, replaceTabId?: string, fromSplit?: boolean }} [options] 打开选项。
-       * @returns {void}
+       * 打开网页标签，地址无效时忽略。按页面当前完整地址复用标签，同一本机服务的不同路由可分别打开。
+       * @param {string} url 待解析的网页地址。
+       * @param {Object} [options] 打开选项。
+       * @param {boolean} [options.activate=true] 传 false 时在后台打开，替换活动标签时仍会跟随新标签。
+       * @param {string} [options.replaceTabId] 要替换的网页标签标识。
+       * @param {boolean} [options.fromSplit=false] 从分屏移入标签栏时同时关闭原分屏。
        */
       openWebTab: (url, options = {}) => {
         const { activate = true, replaceTabId, fromSplit = false } = options;
@@ -361,10 +437,15 @@ const createEditorState = (set, get) => ({
         });
       },
 
+      /**
+       * 将网页移到右侧分屏并移除匹配的网页标签。本机回环地址按协议和端口匹配，
+       * 即使主机名或路由不同，也会一并移除指向同一服务的标签。
+       * @param {string} url 待解析的地址，无效时忽略。
+       */
       openWebSplit: (url) => {
         const parsed = parsePreviewAddress(url);
         if (!parsed) return;
-        const { tabs, tabRenderList, activeTabId } = get();
+        const { tabs, tabRenderList, activeTabId, webSplitUrl, webSplitRevision = 0 } = get();
         const closing = new Set(
           tabs
             .filter(
@@ -373,9 +454,11 @@ const createEditorState = (set, get) => ({
             )
             .map((tab) => tab.id),
         );
+        if (parsed.href === webSplitUrl && !closing.size) return;
         const remaining = tabs.filter((tab) => !closing.has(tab.id));
         set({
           webSplitUrl: parsed.href,
+          webSplitRevision: parsed.href === webSplitUrl ? webSplitRevision : webSplitRevision + 1,
           ...(closing.size
             ? {
                 tabs: remaining,
@@ -388,8 +471,24 @@ const createEditorState = (set, get) => ({
         });
       },
 
+      /** 只接收当前分屏上报的实际地址，关闭或切换后丢弃旧页面的迟到回执。 */
+      setWebSplitPage: (revision, url) => {
+        const { webSplitUrl, webSplitRevision } = get();
+        if (!webSplitUrl || revision !== webSplitRevision || url === webSplitUrl) return;
+        const parsed = parsePreviewAddress(url);
+        if (parsed && parsed.href !== webSplitUrl) set({ webSplitUrl: parsed.href });
+      },
+
+      /** 关闭网页分屏，独立网页标签保持不变。 */
       closeWebSplit: () => set({ webSplitUrl: null }),
 
+      /**
+       * 页面内部跳转后，用 webLocation 匹配已有标签并在重新挂载时恢复当前地址。
+       * 保留编辑器请求的原始 url，避免回执触发再次加载。图标仅检查前 8 项，过滤无效地址并去重。
+       * @param {string} tabId 网页标签标识。
+       * @param {string} webLocation 页面跳转后的实际地址。
+       * @param {string[]} urls 按优先级排列的图标地址，允许 HTTP、HTTPS 和图片 data URI。
+       */
       setWebTabPage: (tabId, webLocation, urls) => {
         const { tabs, tabRenderList } = get();
         const tab = tabs.find((entry) => entry.id === tabId && entry.builtin === 'web');
@@ -421,7 +520,9 @@ const createEditorState = (set, get) => ({
       },
 
       /**
-       * 创建未命名标签，初始内容只落在内存缓冲中，等待首次保存拿到真实路径。
+       * 创建未绑定磁盘路径的草稿。传入文件快照时保留其内容并标记为未保存，否则创建空白 Markdown 标签。
+       * @param {{name?:string,content?:string,encoding?:string,lineEnding?:string}|null} [file=null] 用于恢复或保留旧编辑内容的快照。
+       * @param {{activate?:boolean}} [options] 默认激活新标签，传入 activate 为 false 可在后台保留草稿。
        */
       createUntitledTab: (file = null, { activate = true } = {}) => {
         if (activate) flushEditorBuffer(get().activeTabId);
@@ -451,7 +552,12 @@ const createEditorState = (set, get) => ({
         });
       },
 
-      /** Reorder both document snapshots and tab metadata without changing identity or buffers. */
+      /**
+       * 同步调整文档快照和标签元数据的顺序，保留各自的标识与缓冲区。
+       * @param {string} draggedId 拖动的标签。
+       * @param {string} targetId 作为插入位置的目标标签。
+       * @param {boolean} [after=false] 为 true 时插到目标之后，否则插在之前。
+       */
       reorderTabs: (draggedId, targetId, after = false) => {
         const state = get();
         if (
@@ -471,7 +577,13 @@ const createEditorState = (set, get) => ({
         });
       },
 
-      /** Restore a session in one update; files opened meanwhile retain priority. */
+      /**
+       * 一次性合并恢复的标签。恢复期间已打开的同标识标签沿用原缓冲区，不能用磁盘快照覆盖最新输入。
+       * 标识不同但路径重复时，跳过未修改的副本，有修改的副本去掉路径后作为草稿保留。
+       * @param {Array} restoredTabs 已读入正文的会话标签快照。
+       * @param {string|null} activeId 会话中原先激活的标签标识。
+       * @param {Array|null} [initialTabs=null] 开始恢复时的 tabs 数组引用，用于检测恢复期间是否已有其他操作。
+       */
       restoreSessionTabs: (restoredTabs, activeId, initialTabs = null) => {
         const current = get();
         const tabsToKeep = current.tabs === initialTabs ? [] : current.tabs;
@@ -506,7 +618,11 @@ const createEditorState = (set, get) => ({
         }
       },
 
-      /** Restore a draft as a dirty tab without writing over its original disk file. */
+      /**
+       * 恢复未保存的正文，优先复用没有本地修改的原标签。已有编辑冲突时另建无路径草稿，避免覆盖磁盘原件。
+       * @param {Object} draft 恢复记录，含正文 content、原始路径 path、磁盘状态 diskState 和可选的磁盘快照 diskContent。
+       * @returns {string} 已激活的恢复标签标识。
+       */
       restoreRecoveredTab: (draft) => {
         flushEditorBuffer(get().activeTabId);
         const { tabs, tabRenderList } = get();
@@ -538,9 +654,10 @@ const createEditorState = (set, get) => ({
         const recovered = {
           id,
           name: draft.name || 'Recovered.md',
-          // A second dirty copy must have its own editor and Save As target.
+          // 新建恢复标签时，已有本地编辑、文件缺失或无法按文本读取都要求保存时重新选择路径。
           path: existing || ['missing', 'blocked'].includes(draft.diskState) ? '' : path,
           ext: (draft.name || '').split('.').pop() || 'md',
+          // 草稿正文单独写入缓冲区。此处只记录磁盘基线，独立副本不继承原标签的基线。
           content: existing ? '' : draft.diskContent || '',
           ...metadata,
           modified: true,
@@ -555,7 +672,11 @@ const createEditorState = (set, get) => ({
         return id;
       },
 
-      /** ????????????????????? */
+      /**
+       * 调整标签显示名称和扩展名，保持文件路径与缓冲区标识不变。
+       * @param {string} tabId 目标标签标识。
+       * @param {string} newName 新显示名称。
+       */
       renameTab: (tabId, newName) => {
         set((state) => ({
           tabs: state.tabs.map((t) =>
@@ -568,51 +689,66 @@ const createEditorState = (set, get) => ({
       },
 
       /**
-       * 为标签绑定真实路径。
-       *
-       * 常用于未命名标签首次保存或外部云文档“认领”为本地文件后，顺带把
-       * `editorBuffer` 的键也从旧 tabId 迁移到新路径。
+       * 首次保存或文件移动后，将标签绑定到新路径。同步迁移视图状态、正文缓冲和撤销记录。
+       * @param {string} tabId 原标签标识。
+       * @param {string} path 文件的新路径，同时作为新的标签标识。
+       * @param {string} name 包含扩展名的新文件名。
+       * @param {{preserveConflict?: boolean}} [options] 原文件移动时冲突跟随路径，另存为时清理旧冲突。
        */
-      updateTabPath: (tabId, path, name) => {
+      updateTabPath: (tabId, path, name, { preserveConflict = false } = {}) => {
+        // 磁盘操作进行期间仍可输入。趁旧标识有效，同步收回富文本编辑器尚未发布的尾段。
+        flushEditorBuffer(tabId);
+        const tab = get().tabs.find((item) => item.id === tabId);
+        if (!tab) return;
+        // 文件选择和实际写入之间，用户可能又打开了目标文件。先单独保留该标签中的编辑。
+        const occupied = get().tabs.find(
+          (item) => item.id !== tabId && item.path && explorerPathKey(item.path) === explorerPathKey(path),
+        );
+        if (occupied) {
+          flushEditorBuffer(occupied.id);
+          const draft = get().getTabByPath(occupied.path);
+          if (draft?.modified) get().createUntitledTab(draft, { activate: false });
+          get().closeTab(occupied.id);
+        }
         renameDocumentViewState(tabId, path);
         renameBuffer(tabId, path);
         renameMarkdownUndo(tabId, path);
-        const oldPath = get().tabs.find((tab) => tab.id === tabId)?.path;
-        get().clearExternalFileConflict(oldPath);
+        const conflict = get().externalFileConflicts.get(tab.path);
+        const conflicts = new Map(get().externalFileConflicts);
+        conflicts.delete(tab.path);
+        if (conflict && preserveConflict) {
+          conflicts.set(path, { ...conflict, path, tabId: path });
+        }
+        const rename = (item) => item.id === tabId
+          ? { ...item, id: path, path, name, ext: name.split('.').pop() || '' }
+          : item;
         set((state) => ({
-          tabs: state.tabs.map((t) =>
-            t.id === tabId
-              ? {
-                  ...t,
-                  id: path,
-                  path,
-                  name,
-                  ext: name.split('.').pop() || '',
-                }
-              : t,
-          ),
-          tabRenderList: state.tabRenderList.map((t) =>
-            t.id === tabId
-              ? {
-                  ...t,
-                  id: path,
-                  path,
-                  name,
-                  ext: name.split('.').pop() || '',
-                }
-              : t,
-          ),
+          tabs: state.tabs.map(rename),
+          tabRenderList: state.tabRenderList.map(rename),
+          ...(conflict && { externalFileConflicts: conflicts }),
+          ...(state.settingsReturnTabId === tabId && { settingsReturnTabId: path }),
           activeTabId: state.activeTabId === tabId ? path : state.activeTabId,
         }));
       },
 
-      /** ??????????????? */
+      /**
+       * 更新状态栏显示的光标位置。
+       * @param {{lineNumber:number,column:number}} pos 行列均从 1 开始。
+       */
       setCursorPosition: (pos) => set({ cursorPosition: pos }),
-      /** ?????????????? */
+      /**
+       * 更新活动文档的字符统计。
+       * @param {number} count 编辑器提供的字符数。
+       */
       setCharacterCount: (count) => set({ characterCount: count }),
 
-      /** ??????????????????????? */
+      /** 按标签标识 tabId 关闭单个标签，清理规则同 closeTabs。 */
       closeTab: (tabId) => get().closeTabs([tabId]),
+      /**
+       * 批量关闭标签，释放缓冲区、撤销记录和冲突状态，按需清理历史对比及分屏。
+       * 此操作不会弹出保存提示，调用方应在关闭前处理未保存的内容。
+       * @param {Iterable<string>} tabIds 要关闭的标签标识，重复或不存在的标识会被忽略。
+       */
       closeTabs: (tabIds) => {
         const { tabs, tabRenderList, activeTabId, externalFileConflicts } = get();
         const requested = new Set(tabIds);
@@ -620,7 +756,7 @@ const createEditorState = (set, get) => ({
         if (!closing.length) return;
         const conflicts = new Map(externalFileConflicts);
         for (const { id, path, content } of closing) {
-          // Take the final history snapshot before releasing the document buffer.
+          // 释放缓冲区前，用当前正文记录最后一份本地历史快照。
           if (path && !/^[a-z][a-z\d+.-]*:\/\//i.test(path)) {
             historyCapture(path, getBuffer(id, content || '')).catch(() => {});
           }
@@ -631,10 +767,8 @@ const createEditorState = (set, get) => ({
         const remaining = tabs.filter((tab) => !requested.has(tab.id));
         const diffTabs = closing.filter((tab) => tab.builtin === 'diff').map((tab) => tab.id);
         if (diffTabs.length) {
-          // 动态引入，避免 editor / history 两个 store 的静态循环依赖。
-          void import('@store/useHistoryStore').then(({ default: history }) => {
-            history.getState().discardComparisons(diffTabs);
-          });
+          // 等标签和激活状态更新完再释放对应比较数据，避免订阅者读到半更新的视图。
+          queueMicrotask(() => useHistoryStore.getState().discardComparisons(diffTabs));
         }
         // 关闭最后一个网页标签时同步收起网页分屏，否则分屏用的原生网页视图会留在原地。
         const closedWebTab = closing.some((tab) => tab.builtin === 'web');
@@ -651,7 +785,11 @@ const createEditorState = (set, get) => ({
         });
       },
 
-      /** ??????????? */
+      /**
+       * 切换前同步写回当前编辑器的正文。过渡期间如果活动标签已变化，则忽略过期的切换请求。
+       * @param {string} tabId 要激活的现有标签标识。
+       * @param {{animate?:boolean}} [options] animate 为 true 时启用窗格过渡，对比页自行处理淡入。
+       */
       setActiveTab: (tabId, { animate = false } = {}) => {
         const { activeTabId: from, tabRenderList } = get();
         const opensComparison = tabRenderList.some(
@@ -666,17 +804,15 @@ const createEditorState = (set, get) => ({
           set({ activeTabId: tabId, newlyCreatedTabId: null });
           return true;
         };
-        // Comparisons fade in once Monaco or Milkdown is ready. They can need live
-        // layout and animation frames, so don't hold them behind a workspace snapshot.
+        // 对比页要等 Monaco 或 Milkdown 完成布局后再淡入，避免工作区过渡阻塞其动画帧。
         if (animate && !opensComparison) transitionEditorPane(activate);
         else activate();
       },
 
       /**
-       * 只更新标签脏状态，不直接改写内容本身。
-       *
-       * 编辑流程通常在“保存后第一次输入”时调用它；实时正文仍保存在
-       * `editorBuffer` 中，等到持久化成功后再回写到 `tabs`。
+       * 同步修改文档快照和标签栏的未保存标记，实时正文仍由 editorBuffer 维护。
+       * @param {string} tabId 目标标签标识。
+       * @param {boolean} [modified=true] 是否有未保存的修改。
        */
       markTabDirty: (tabId, modified = true) => {
         if (!tabId) return;
@@ -690,10 +826,14 @@ const createEditorState = (set, get) => ({
       },
 
       /**
-       * 用外部内容快照替换指定标签的持久化内容。
-       *
-       * 常用于文件监听器回写、远端同步落盘等场景；如果 patch 中包含文本，
-       * 会先同步更新 `editorBuffer`，再推进 `tabsRevision` 通知编辑器刷新。
+       * 应用外部文件变更或恢复快照，推进内容版本以通知编辑器刷新。
+       * 传入字符串正文时重置撤销记录并写入缓冲区。标记为未保存时保留原正文基线。
+       * @param {string} tabId 目标标签标识。
+       * @param {Object} [patch] 要合并的正文、编码或换行符等字段。
+       * @param {Object} [options] 标签状态选项。
+       * @param {boolean} [options.modified=false] 新正文是否仍待保存。
+       * @param {boolean} [options.activate=false] 是否同时切换到此标签。
+       * @returns {boolean} 找到并更新标签时返回 true。
        */
       replaceTabContent: (tabId, patch = {}, { modified = false, activate = false } = {}) => {
         const tab = get().tabs.find((item) => item.id === tabId);
@@ -720,32 +860,40 @@ const createEditorState = (set, get) => ({
         return true;
       },
 
-      /** ????? `fileId` ????????? */
-
       /**
-       * 保存实际落盘的快照；保存期间的新输入继续保持未保存状态。
+       * 按实际写入的正文更新标签基线，保留缓冲区里的后续输入，并据此判断是否仍有修改待保存。
+       * 此处仅按标签标识匹配，异步保存的调用方需先确认回执仍属于当前文档。
+       * @param {string} tabId 已保存的标签标识。
+       * @param {string} [savedContent] 写入时的正文。异步保存时应显式传入，以便与当前缓冲区比较。
+       * @param {string} [encoding] 读取或写入时确认的磁盘编码，未提供时保留原编码。
        */
-      markTabSaved: (tabId, savedContent) => {
+      markTabSaved: (tabId, savedContent, encoding) => {
         if (!tabId) return;
         const liveContent = getBuffer(tabId, undefined);
         set((state) => {
           const tab = state.tabs.find((t) => t.id === tabId);
           const content = savedContent ?? liveContent ?? tab?.content;
           const modified = (liveContent ?? tab?.content) !== content;
+          const metadata = { modified, ...(encoding && { encoding }) };
           return {
             tabs: state.tabs.map((t) =>
               t.id === tabId
-                ? { ...t, content: typeof content === 'string' ? content : t.content, modified }
+                ? { ...t, content: typeof content === 'string' ? content : t.content, ...metadata }
                 : t,
             ),
             tabRenderList: state.tabRenderList.map((t) =>
-              t.id === tabId ? { ...t, modified } : t,
+              t.id === tabId ? { ...t, ...metadata } : t,
             ),
           };
         });
       },
 
-      /** ???????????????????????? */
+      /**
+       * 读取已写入缓冲区的正文，缓冲区不存在时回退到标签快照。此操作不触发编辑器回写，
+       * 需要包含尚未同步的输入时，应先调用 flushEditorBuffer(tabId)。
+       * @param {string} tabId 标签标识。
+       * @returns {string} 当前正文，未找到时返回空字符串。
+       */
       getTabContent: (tabId) => {
         if (!tabId) return '';
         if (hasBuffer(tabId)) return getBuffer(tabId, '');
@@ -753,9 +901,8 @@ const createEditorState = (set, get) => ({
       },
 
       /**
-       * 获取当前激活标签的“实时视图”。
-       *
-       * 返回值会优先合并缓冲区中的最新正文与 `tabRenderList` 中的脏状态。
+       * 合并实时正文和标签栏的未保存标记，生成当前活动标签的快照。
+       * @returns {Object|null} 活动标签，未激活文档时返回 null。
        */
       getActiveTab: () => {
         const { tabs, activeTabId } = get();
@@ -770,10 +917,14 @@ const createEditorState = (set, get) => ({
         };
       },
 
-      /** ?????????????????????? */
+      /**
+       * 按路径查找文档并合并实时正文与未保存标记，Windows 的路径别名复用原标签。
+       * @param {string} path 待查找的非空文件路径。
+       * @returns {Object|null} 匹配的标签快照，未找到时返回 null。
+       */
       getTabByPath: (path) => {
         if (!path) return null;
-        const tab = get().tabs.find((t) => t.path === path) || null;
+        const tab = findDocumentByPath(get().tabs, path);
         if (!tab) return null;
         const meta = get().tabRenderList.find((t) => t.id === tab.id || t.path === path);
         // 优先读取实时编辑缓冲区，避免使用落后于编辑器的持久化内容。
@@ -785,27 +936,39 @@ const createEditorState = (set, get) => ({
         };
       },
 
-      /** ????? `fileId` ?????????? */
-
-      /** ??????????? UI ?????? */
+      /** 切换侧栏可见性并记录布局修改时间。 */
       toggleSidebar: () =>
         set((s) => ({
           sidebarVisible: !s.sidebarVisible,
           uiStateUpdatedAt: Date.now(),
         })),
-      /** ???????????? */
+      /**
+       * 设置侧栏可见性。
+       * @param {boolean} visible 是否显示侧栏。
+       * @param {{updatedAt?:number}} [meta] 可选的布局修改时间，单位为毫秒。
+       */
       setSidebarVisible: (visible, meta = {}) =>
         set({
           sidebarVisible: visible,
           uiStateUpdatedAt: meta.updatedAt ?? Date.now(),
         }),
+      /**
+       * 选择侧栏面板，保持现有显隐状态。
+       * @param {string} view 面板标识。
+       * @param {{updatedAt?:number}} [meta] 可选的布局修改时间，单位为毫秒。
+       */
       setSidebarView: (view, meta = {}) =>
         set({
           sidebarView: view,
           uiStateUpdatedAt: meta.updatedAt ?? Date.now(),
         }),
 
-      /** ?????????? */
+      /**
+       * 切换视图前写回正文并记录源码折叠状态。声明独立模式的插件编辑器只更新当前标签，
+       * 其余文档共用全局视图模式。
+       * @param {'edit'|'preview'|'split'} mode 源码、预览或分屏模式。
+       * @param {{animate?:boolean,updatedAt?:number}} [meta] 是否使用窗格过渡，以及更新全局布局时采用的毫秒时间戳。
+       */
       setViewMode: (mode, meta = {}) => {
         const state = get();
         const { activeTabId: from, tabs } = state;
@@ -821,7 +984,7 @@ const createEditorState = (set, get) => ({
           if (meta.animate && activeTabId !== from) return false;
           if (viewMode !== mode) {
             flushEditorBuffer(activeTabId);
-            // Capture folding before switching away from the source pane.
+            // 离开源码窗格前记录折叠状态。
             captureDocumentViewState(activeTabId, 'monaco');
           }
           const tab = state.tabs.find((item) => item.id === activeTabId);
@@ -838,6 +1001,7 @@ const createEditorState = (set, get) => ({
         if (meta.animate) transitionEditorPane(apply);
         else apply();
       },
+      /** 切换源码和预览，普通分屏保持原状。Markdown 对比页使用自己的模式，其他对比页忽略此操作。 */
       toggleEditPreview: () => {
         const state = get();
         const { activeTabId, tabRenderList, setViewMode } = state;
@@ -856,26 +1020,43 @@ const createEditorState = (set, get) => ({
           setViewMode(viewMode === 'edit' ? 'preview' : 'edit', { animate: true });
         }
       },
-      /** ????????????????? */
+      /** 在分屏和源码模式之间切换，从预览模式调用时进入分屏。 */
       toggleSplit: () => {
         const state = get();
         state.setViewMode(getEditorViewMode(state) === 'split' ? 'edit' : 'split', { animate: true });
       },
 
+      /** 切换工具栏显隐并更新布局时间。 */
       toggleToolbar: () =>
         set((s) => ({
           toolbarVisible: !s.toolbarVisible,
           uiStateUpdatedAt: Date.now(),
         })),
+      /** 按 open 的布尔值显示或隐藏薄涂图例。 */
       setNoteLegendOpen: (open) => set({ noteLegendOpen: Boolean(open) }),
+      /** 切换薄涂图例的可见状态。 */
       toggleNoteLegend: () => set((s) => ({ noteLegendOpen: !s.noteLegendOpen })),
+      /**
+       * 调整分屏比例。
+       * @param {number} value 分栏占比，限制在 0.15 到 0.85 之间。
+       */
       setSplitRatio: (value) => set({ splitRatio: Math.max(0.15, Math.min(0.85, value)) }),
+      /**
+       * 设置工具栏显隐。
+       * @param {boolean} v 是否显示工具栏。
+       * @param {{updatedAt?:number}} [meta] 可选的布局修改时间，单位为毫秒。
+       */
       setToolbarVisible: (v, meta = {}) =>
         set({
           toolbarVisible: v,
           uiStateUpdatedAt: meta.updatedAt ?? Date.now(),
         }),
 
+      /**
+       * 批量恢复侧栏、视图模式、分栏比例和工具栏状态。未提供的字段沿用当前状态。
+       * @param {Object} [uiState] 保存的布局快照，宽度使用像素，分栏比例使用小数。
+       * @param {{updatedAt?:number}} [meta] 来源布局的毫秒时间戳，省略时保留原有修改时间。
+       */
       applyLayoutSnapshot: (uiState = {}, meta = {}) =>
         set((state) => {
           const minWidth = Number(uiState.sidebarMinWidth);
@@ -883,6 +1064,11 @@ const createEditorState = (set, get) => ({
             ? Math.max(220, Math.ceil(minWidth))
             : state.sidebarMinWidth;
           const width = Number(uiState.sidebarWidth);
+          const sidebarWidth = Math.max(
+            sidebarMinWidth,
+            Number.isFinite(width) ? Math.min(800, width) : state.sidebarWidth,
+          );
+          const changedWidth = Number.isFinite(width) && width !== state.sidebarWidth;
           const splitRatio = Number(uiState.splitRatio);
           return {
             sidebarVisible:
@@ -891,9 +1077,10 @@ const createEditorState = (set, get) => ({
                 : state.sidebarVisible,
             sidebarView: uiState.sidebarView || state.sidebarView,
             sidebarMinWidth,
-            sidebarWidth: Number.isFinite(width)
-              ? Math.max(sidebarMinWidth, Math.min(800, width))
-              : state.sidebarWidth,
+            sidebarWidth,
+            sidebarPreferredWidth: changedWidth
+              ? (sidebarWidth > sidebarMinWidth ? sidebarWidth : null)
+              : state.sidebarPreferredWidth,
             viewMode: uiState.viewMode || state.viewMode,
             splitRatio: Number.isFinite(splitRatio)
               ? Math.max(0.15, Math.min(0.85, splitRatio))
@@ -915,10 +1102,12 @@ const useEditorStore = hotData?.editorStore ?? create(
     createEditorState,
     {
       name: 'mokidown-editor',
+      storage: createPreferenceStorage(),
       partialize: (state) => ({
         sidebarVisible: state.sidebarVisible,
         sidebarView: state.sidebarView,
         sidebarWidth: state.sidebarWidth,
+        sidebarPreferredWidth: state.sidebarPreferredWidth,
         viewMode: state.viewMode,
         toolbarVisible: state.toolbarVisible,
         splitRatio: state.splitRatio,
@@ -929,7 +1118,7 @@ const useEditorStore = hotData?.editorStore ?? create(
 );
 
 if (hotData?.editorStore) {
-  // Refresh action implementations without replacing documents or subscriptions.
+  // 只刷新操作方法，保留现有文档和订阅关系。
   const fresh = createEditorState(useEditorStore.setState, useEditorStore.getState);
   useEditorStore.setState(Object.fromEntries(
     Object.entries(fresh).filter(([, value]) => typeof value === 'function'),

@@ -30,11 +30,10 @@ import { applyMarkdownToolbarAction } from '@components/editor/applyMarkdownTool
 import FloatingRunButton from '@components/editor/FloatingRunButton';
 import ScrollEdgeShadows from '@components/editor/ScrollEdgeShadows';
 import { useFileManager } from '@hooks/useFileManager';
+import { onTabMoved } from '@/services/workspaceMoves';
 import { useResponsiveLayout } from '@hooks/useResponsiveLayout';
-import usePreviewFrame from '@hooks/usePreviewFrame';
 import { startContentTransition } from '@hooks/useContentTransition';
 import { lazyWithRetry } from '@utils/lazyWithRetry';
-import { hasWorkspaceBackground } from '@utils/workspaceBackground';
 import useActiveTabHasDye from '@hooks/useActiveTabHasDye';
 import {
   isMarkdownTab,
@@ -59,27 +58,6 @@ import WelcomeScreen from '@components/moki/WelcomeScreen';
 // 轻量的 Monaco 路径；纯预览模式使用可编辑的所见即所得，分栏预览则只读。
 const HistoryDiffView = lazy(loadHistoryDiffView);
 const loadSnapshotModal = () => import('@components/overlays/SnapshotModal');
-import WebPageView from '@components/editor/WebPageView';
-
-function PluginDocsPage({ title }) {
-  const backgroundOn = useConfigStore(hasWorkspaceBackground);
-  const frameRef = useRef(null);
-  const { syncFrameTheme, wallpaperProps } = usePreviewFrame(frameRef, { transparent: true });
-  const url = new URL(`${import.meta.env.BASE_URL}docs/plugins/index.html`, document.baseURI);
-  if (backgroundOn) url.searchParams.set('transparent', '1');
-  return (
-    <div className="editor-content__builtin-html preview-wallpaper" {...wallpaperProps}>
-      <iframe
-        ref={frameRef}
-        onLoad={syncFrameTheme}
-        className="editor-content__builtin-html__frame"
-        title={title}
-        src={url.href}
-        sandbox="allow-scripts allow-same-origin allow-downloads"
-      />
-    </div>
-  );
-}
 
 /**
  * Markdown 预览懒加载期间的占位节点。
@@ -140,6 +118,27 @@ function RendererLoadError({
   );
 }
 
+/**
+ * 网页和插件文档不写入会话，首次显示时再加载各自的视图及共享的跨域桥接脚本。
+ * 每个页面独立等待模块加载，避免分栏另一侧的编辑器或已访问的网页跟着卸载。
+ */
+function lazyPage(importer) {
+  const Page = lazyWithRetry(importer);
+  return function DeferredPage(props) {
+    const visible = props.active !== false;
+    return (
+      <RendererErrorBoundary fallback={visible && <RendererLoadError />}>
+        <Suspense fallback={visible && <div className={props.className} />}>
+          <Page {...props} />
+        </Suspense>
+      </RendererErrorBoundary>
+    );
+  };
+}
+
+const WebPageView = lazyPage(() => import('@components/editor/WebPageView'));
+const PluginDocsPage = lazyPage(() => import('./PluginDocsPage'));
+
 function SnapshotOverlay() {
   const [{ attempt, View }, setRenderer] = useState(() => ({
     attempt: 0,
@@ -196,12 +195,6 @@ const ZOOM_AREA_EDITOR = 'editor';
 const ZOOM_AREA_PREVIEW = 'preview';
 const ZOOM_TARGET_BOTH = 'both';
 
-/**
- * 编辑器主工作区。
- *
- * 根据当前标签与视图模式在 Monaco、Milkdown 预览和分栏模式之间切换，
- * 并统一承接缩放、拖拽分栏与自动保存触发等高频交互。
- */
 /**
  * 将字号限制在允许范围内，避免缩放结果超出配置边界。
  *
@@ -384,6 +377,8 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
   const [milkdownTextColor, setMilkdownTextColor] = useState(null);
   const setConfig = useConfigStore((s) => s.setConfig);
   const { triggerAutoSave, openFileFromPath } = useFileManager();
+  // 原路径的定时器随标签失效。新路径即使尚未收到编辑器的延迟通知，也要接续保存。
+  useEffect(() => onTabMoved(triggerAutoSave), [triggerAutoSave]);
   const { isMobileLayout } = useResponsiveLayout();
   const activeTabMeta = useMemo(
     () => tabs.find((item) => item.id === activeTabId) || null,
@@ -431,8 +426,9 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
   const lastSingleMode = useRef('edit');
   // 网页分屏：右侧直接展示链接，不依赖 Markdown 预览的就绪状态。
   const webSplitUrl = useEditorStore((state) => state.webSplitUrl);
+  const webSplitRevision = useEditorStore((state) => state.webSplitRevision);
   const isWebSplit = Boolean(webSplitUrl) && !isSettings && !isSettingsSplit;
-  // Leave the current pane full size until the split preview has real content.
+  // Markdown 分栏预览准备好之前，当前编辑区保持全宽。
   const isSplit =
     isSettingsSplit || isWebSplit || (splitRequested && (!isMarkdown || markdownPreviewReady));
   const showMilkdown =
@@ -462,7 +458,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     if (!isHtml) setHtmlPreviewMounted(false);
   }, [isHtml, viewMode]);
 
-  // The legend is a per-document temporary state; switching tabs resets it.
+  // 图例的展开状态仅对当前文档生效，切换标签时收起。
   useEffect(() => {
     setNoteLegendOpen(false);
   }, [activeTabId, setNoteLegendOpen]);
@@ -784,8 +780,8 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     if (showMonaco) setMonacoMounted(true);
   }, [showMonaco]);
 
-  // Keep the Monaco widget and its document models alive across other renderers.
-  // Milkdown has per-document ProseMirror state, so retain each visited instance.
+  // 切换渲染器时保留 Monaco 实例与各文档模型。Milkdown 的 ProseMirror 状态
+  // 随文档实例保存，因此已访问的文档需要各自保留编辑器。
   const editableTabs = useMemo(() => {
     const mountedEditors = new Set(viewMode === 'preview' ? visitedEditors.current : []);
     if (showEditablePreview) mountedEditors.add(activeTabId);
@@ -821,7 +817,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     if (showHistoryDiff) stopWorkspaceTransition();
   }, [showHistoryDiff, stopWorkspaceTransition]);
   useLayoutEffect(() => {
-    // Snapshots taken at the old viewport size must not cover the resized editor.
+    // 窗口尺寸变化时立即移除旧尺寸的快照，避免遮挡调整后的编辑区。
     const onResize = () => stopWorkspaceTransition(true);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
@@ -842,7 +838,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
         }
         return new Promise((resolve) => {
           pending.resolve = resolve;
-          // Rendering can need a frame or a lazy import while the old snapshot is held.
+          // 等待新视图完成首帧或按需加载，同时限制旧快照的最长显示时间。
           pending.timer = setTimeout(stopWorkspaceTransition, MAX_WORKSPACE_SNAPSHOT_MS);
           const previousTab = useEditorStore.getState().activeTabId;
           flushSync(() => {
@@ -914,7 +910,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     showMonaco, splitEditor, workspaceReady,
   ]);
 
-  // Keep mounted iframes in the same DOM order when the tab strip is reordered.
+  // 标签栏重排时保持 iframe 的 DOM 顺序，避免网页重新加载并丢失输入内容。
   const mountedWebTabs = new Set(visitedWebTabs.current);
   if (isWebPage) mountedWebTabs.add(activeTabId);
 
@@ -1214,6 +1210,8 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
                   <WebPageView
                     className="editor-content__preview editor-content__preview--half"
                     url={webSplitUrl}
+                    requestKey={webSplitRevision}
+                    onPage={(url) => useEditorStore.getState().setWebSplitPage(webSplitRevision, url)}
                     moveLabel={t('web.newTab')}
                     onMove={(url) => useEditorStore.getState().openWebTab(url, { fromSplit: true })}
                     onNavigate={(url) => useEditorStore.getState().openWebSplit(url)}
