@@ -4,7 +4,8 @@ import { hsvToRgb, parseColor } from '@utils/color';
 const HEX_COLOR = /#(?:[0-9a-fA-F]{6})\b/g;
 const RGB_COLOR = /\brgba?\([^)\r\n]*\)/gi;
 const DECORATION_STYLE_ID = 'moki-monaco-color-decoration-styles';
-const swatchClasses = new Set();
+// 主编辑器和比较两栏共享规则，每个编辑器对同一种颜色只持有一个引用。
+const swatchUsers = new Map();
 
 function clampChannel(value) {
   return Math.min(1, Math.max(0, value));
@@ -28,10 +29,10 @@ function colorInfo(raw, offset, length) {
 }
 
 /**
- * Finds six-digit hex colours and CSS rgb()/rgba() functions in a text model.
+ * 查找六位十六进制色值和 CSS 的 rgb()、rgba() 表达式。
  *
- * @param {string} text Model text.
- * @returns {Array<{offset: number, length: number, raw: string, color: object}>} Matches.
+ * @param {string} text 全文或可视行文本。
+ * @returns {Array<{offset: number, length: number, raw: string, color: object}>} 按文本偏移排列的颜色。
  */
 export function collectCssColors(text) {
   if (typeof text !== 'string' || !text) return [];
@@ -55,11 +56,11 @@ function hexChannel(value) {
 }
 
 /**
- * Produces replacement text in the same notation as the original colour.
+ * 沿用原色值的表示方式生成替换文本。
  *
- * @param {string} raw Original `#rrggbb`, `rgb(...)`, or `rgba(...)`.
- * @param {{red:number, green:number, blue:number, alpha:number}} color Colour.
- * @returns {string} Replacement text.
+ * @param {string} raw 选中位置的原始色值。
+ * @param {{red:number, green:number, blue:number, alpha:number}} color 各通道取值范围为 0 至 1。
+ * @returns {string} 可直接写回文档的色值。
  */
 export function colorPresentationText(raw, color) {
   const red = Math.round(clampChannel(color.red) * 255);
@@ -75,17 +76,27 @@ export function colorPresentationText(raw, color) {
 }
 
 function hashColor(color) {
+  // 精度高于百分比时保留完整透明度，避免不同色值共用上一次生成的样式。
+  const percent = Math.round(color.alpha * 100);
+  const alpha = percent / 100 === color.alpha ? percent : String(color.alpha).replace('.', '_');
   return `${Math.round(color.red * 255)}-${Math.round(color.green * 255)}-${Math.round(
     color.blue * 255,
-  )}-${Math.round(color.alpha * 100)}`;
+  )}-${alpha}`;
 }
 
-function ensureSwatchClass(color) {
+/**
+ * 为本次刷新使用的颜色登记共享样式。相同颜色在同一视口内只计一次，
+ * 规则由所有使用它的编辑器共用，最后一个引用释放后再从样式表移除。
+ */
+function ensureSwatchClass(color, palette) {
   const key = hashColor(color);
   const className = `monaco-color-swatch--${key}`;
-  if (swatchClasses.has(className)) return className;
+  if (typeof document === 'undefined' || palette.has(className)) return className;
+  palette.add(className);
+  const users = swatchUsers.get(className) ?? 0;
+  swatchUsers.set(className, users + 1);
+  if (users) return className;
 
-  if (typeof document === 'undefined') return className;
   let style = document.getElementById(DECORATION_STYLE_ID);
   if (!style) {
     style = document.createElement('style');
@@ -95,9 +106,37 @@ function ensureSwatchClass(color) {
   const rgba = `rgba(${Math.round(color.red * 255)}, ${Math.round(
     color.green * 255,
   )}, ${Math.round(color.blue * 255)}, ${color.alpha})`;
-  style.append(`.monaco-color-swatch--${key}{--moki-swatch-color:${rgba}}`);
-  swatchClasses.add(className);
+  // 只解析新增的规则。逐条向 style 追加文本会让浏览器反复重建整张表。
+  const sheet = style.sheet;
+  sheet?.insertRule(`.${className}{--moki-swatch-color:${rgba}}`, sheet.cssRules.length);
   return className;
+}
+
+/** 先登记新视口，再释放旧视口。仍然可见的颜色不会被删除或重新插入。 */
+function releasePalette(palette) {
+  let stale = false;
+  for (const className of palette) {
+    const users = swatchUsers.get(className);
+    if (users > 1) swatchUsers.set(className, users - 1);
+    else {
+      swatchUsers.delete(className);
+      stale = true;
+    }
+  }
+  palette.clear();
+  if (!stale) return;
+  const style = document.getElementById(DECORATION_STYLE_ID);
+  if (!style) return;
+  if (!swatchUsers.size) {
+    style.remove();
+    return;
+  }
+  const sheet = style.sheet;
+  if (!sheet) return;
+  // cssRules 是实时列表，倒序删除可避免后续规则下标变化。
+  for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+    if (!swatchUsers.has(sheet.cssRules[i].selectorText.slice(1))) sheet.deleteRule(i);
+  }
 }
 
 function modelRange(monaco, model, offset, length) {
@@ -107,12 +146,16 @@ function modelRange(monaco, model, offset, length) {
 }
 
 /**
- * Attaches clickable colour swatches to Monaco's glyph margin.
+ * 在色值前插入可点击的色块。大文档只维护可视行装饰，滚动、折叠和布局变化时
+ * 按帧更新。编辑内容的刷新短暂延后，切换模型时取消延后任务并立即重建。
+ * 视口缓存按模型版本和可见逻辑行范围判断是否有效，销毁时释放本编辑器持有的颜色规则。
  *
- * @param {object} monaco Monaco namespace.
- * @param {object} editor Monaco editor instance.
- * @param {(match: object) => void} onPick Called when a swatch is clicked.
- * @returns {{dispose: Function}} Disposable.
+ * @param {object} monaco Monaco 命名空间。
+ * @param {object} editor 编辑器实例。
+ * @param {Function|null} onPick 点击色块后接收文档范围和弹层位置。
+ * @param {object} [options] 交互选项。
+ * @param {boolean|Function} [options.interactive=true] 可禁用点击，或传入函数按当前状态判断。
+ * @returns {{dispose: Function}} 销毁时取消更新任务、解绑事件并移除装饰。
  */
 export function attachMonacoColorDecorations(
   monaco,
@@ -131,16 +174,40 @@ export function attachMonacoColorDecorations(
     typeof interactive === 'function' ? interactive() : interactive;
   let decorationIds = [];
   let matches = [];
+  let palette = new Set();
+  let disposed = false;
   let timer = 0;
+  let frame = 0;
+  let viewport = '';
+  let windowed = false;
 
   const refresh = () => {
+    if (disposed) return;
     const model = editor.getModel();
+    windowed = Boolean(editor.getVisibleRanges && model &&
+      (model.getValueLength() > 200_000 || model.getLineCount() > 1_000));
     if (!model) {
+      releasePalette(palette);
       decorationIds = editor.deltaDecorations(decorationIds, []);
       matches = [];
       return;
     }
-    matches = collectCssColors(model.getValue());
+    if (windowed) {
+      // 色块表达式不会跨行。只扫描可见的完整逻辑行，避免创建视口外的装饰。
+      const visible = editor.getVisibleRanges();
+      const key = model.getVersionId() + ':' + visible.map(r => r.startLineNumber + '-' + r.endLineNumber).join(',');
+      if (viewport === key) return;
+      viewport = key;
+      matches = visible.flatMap(({ startLineNumber, endLineNumber }) => {
+        const range = new monaco.Range(startLineNumber, 1, endLineNumber, model.getLineMaxColumn(endLineNumber));
+        const offset = model.getOffsetAt(range.getStartPosition());
+        return collectCssColors(model.getValueInRange(range)).map(match => ({ ...match, offset: offset + match.offset }));
+      });
+    } else {
+      viewport = '';
+      matches = collectCssColors(model.getValue());
+    }
+    const nextPalette = new Set();
     const decorations = matches.map((match, index) => {
       const range = modelRange(monaco, model, match.offset, match.length);
       match.range = range;
@@ -150,6 +217,7 @@ export function attachMonacoColorDecorations(
         options: {
           beforeContentClassName: `moki-inline-color-swatch ${match.className} ${ensureSwatchClass(
             match.color,
+            nextPalette,
           )}${
             interactive === false ? ' moki-inline-color-swatch--readonly' : ''
           }`,
@@ -160,6 +228,8 @@ export function attachMonacoColorDecorations(
         },
       };
     });
+    releasePalette(palette);
+    palette = nextPalette;
     decorationIds = editor.deltaDecorations(decorationIds, decorations);
   };
 
@@ -169,8 +239,20 @@ export function attachMonacoColorDecorations(
   };
 
   refresh();
+  const onViewportChange = () => {
+    if (!windowed || frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      refresh();
+    });
+  };
+  const scroll = editor.onDidScrollChange?.(onViewportChange);
+  const layout = editor.onDidLayoutChange?.(onViewportChange);
+  const folding = editor.onDidChangeHiddenAreas?.(onViewportChange);
   const contentSubscription = editor.onDidChangeModelContent(scheduleRefresh);
   const modelSubscription = editor.onDidChangeModel(() => {
+    window.clearTimeout(timer);
+    viewport = '';
     decorationIds = [];
     refresh();
   });
@@ -187,7 +269,7 @@ export function attachMonacoColorDecorations(
       ...match,
       editor,
       element: swatch,
-      refresh: refresh,
+      refresh,
       x: browserEvent.clientX,
       y: browserEvent.clientY,
     });
@@ -195,10 +277,18 @@ export function attachMonacoColorDecorations(
 
   return {
     dispose() {
+      if (disposed) return;
+      disposed = true;
       window.clearTimeout(timer);
+      if (frame) cancelAnimationFrame(frame);
+      scroll?.dispose();
+      layout?.dispose();
+      folding?.dispose();
       contentSubscription.dispose();
       modelSubscription.dispose();
       mouseSubscription.dispose();
+      releasePalette(palette);
+      matches = [];
       editor.deltaDecorations(decorationIds, []);
       decorationIds = [];
     },

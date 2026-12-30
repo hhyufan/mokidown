@@ -1,13 +1,27 @@
 import i18n from '@/i18n';
 import { getPluginLanguageFeatures } from '@store/usePluginContributions';
 import { markdownBase64Ranges } from './markdownSections';
-import { hasBase64Projection, projectedBase64Ranges, restoreBase64ModelText, toggleBase64Projection } from './monacoBase64Projection';
+import { bindBase64Find } from './monacoBase64Find';
+import {
+  compactModelValue,
+  hasBase64Projection,
+  projectedBase64Ranges,
+  restoreBase64ModelText,
+  toggleBase64Projection,
+} from './monacoBase64Projection';
 
 const toggleClass = 'moki-base64-toggle';
 const toggleIdPrefix = 'moki-base64-toggle-at-';
 const collapsedClass = 'moki-base64-collapsed';
 
+/**
+ * 为单个编辑器绑定内嵌图片与普通超长行的折叠控件。区间使用模型行列号，
+ * 切换模型时重建，普通编辑只重算受影响的行。清理函数会解绑监听并清除装饰。
+ * 清理函数上的 reveal(position, insideToken) 供插件定位时展开单个区间。
+ * 若端点在短令牌内部，展开会把原始图片写回模型，后续位置须按新模型版本计算。
+ */
 export function bindMonacoBase64Folds(editor, monaco) {
+  const stopFind = bindBase64Find(editor, monaco);
   const decorations = editor.createDecorationsCollection();
   const option = monaco.editor.EditorOption.stopRenderingLineAfter;
   const defaultRenderLimit = editor.getOption(option);
@@ -16,6 +30,8 @@ export function bindMonacoBase64Folds(editor, monaco) {
   const key = ({ line, start }) => `${line}:${start}`;
   let model;
   let ranges = [];
+  let lineCount = 0;
+  let version;
   let renderLimit = defaultRenderLimit;
   let pending;
   let animationTimer;
@@ -23,6 +39,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
   let pointer;
   let snapping = false;
 
+  // 根据光标移动方向跳过隐藏区，避免复制或删除时只选中半个令牌。
   const snapSelections = (previous = []) => {
     if (snapping) return;
     const selections = editor.getSelections();
@@ -55,6 +72,8 @@ export function bindMonacoBase64Folds(editor, monaco) {
     let limit = defaultRenderLimit;
     const next = ranges.flatMap((range) => {
       const id = key(range);
+      // 整篇替换或原生撤销可能在相同位置恢复令牌，不能沿用此前的展开状态。
+      if (range.token) expanded.delete(id);
       const open = expanded.has(id);
       const label = range.longLine ? 'editor.longLine' : 'editor.base64';
       if (!open && !range.longLine && limit >= 0) limit = Math.max(limit, model.getLineLength(range.line) + 128);
@@ -90,8 +109,7 @@ export function bindMonacoBase64Folds(editor, monaco) {
       }];
     });
     decorations.set(next);
-    // Keep the closing delimiter in the real model line so the cursor and
-    // selection can move through it after the payload is hidden.
+    // 保留模型行里的右括号，隐藏图片后光标和选区仍可越过闭合符号。
     if (renderLimit !== limit) {
       renderLimit = limit;
       editor.updateOptions({ stopRenderingLineAfter: limit });
@@ -101,24 +119,77 @@ export function bindMonacoBase64Folds(editor, monaco) {
   const supportsBase64Fold = (langId) =>
     langId === 'markdown' || Boolean(getPluginLanguageFeatures(langId).base64Fold);
 
+  const longLine = (line, length) => ({
+    line,
+    // 保留 56 个 UTF-16 单元，避免切开代理对。
+    start: 57 - Number(/[\uD800-\uDBFF]/.test(model.getLineContent(line)[55])),
+    end: length + 1,
+    longLine: true,
+  });
   const refresh = () => {
+    lineCount = model?.getLineCount() ?? 0;
+    version = model?.getVersionId();
     ranges = [];
-    if (hasBase64Projection(model)) {
-      ranges = projectedBase64Ranges(model, model.getValue());
-    } else if (supportsBase64Fold(model?.getLanguageId())) {
-      ranges = markdownBase64Ranges(model.getValue());
-    }
-    if (model && defaultRenderLimit > 56) {
-      const imageLines = new Set(ranges.map(({ line }) => line));
-      for (let line = 1; line <= model.getLineCount(); line++) {
-        const length = model.getLineLength(line);
-        if (length > defaultRenderLimit && !imageLines.has(line)) {
-          const prefix = model.getLineContent(line).slice(0, 56);
-          const start = 57 - Number(/[\uD800-\uDBFF]$/.test(prefix));
-          ranges.push({ line, start, end: length + 1, longLine: true });
+    if (model) {
+      const projected = hasBase64Projection(model);
+      const images = projected || supportsBase64Fold(model.getLanguageId());
+      const checkLength = defaultRenderLimit > 56 && model.getValueLength() > defaultRenderLimit;
+      const text = images || checkLength ? compactModelValue(model) : '';
+      if (images) ranges = projected ? projectedBase64Ranges(model, text) : markdownBase64Ranges(text);
+      if (checkLength) {
+        // 重建索引时直接查找行尾，避免逐行访问 Monaco 的文本树。
+        const imageLines = new Set(ranges.map(({ line }) => line));
+        const eol = model.getEOL();
+        let start = 0;
+        for (let line = 1; line <= lineCount; line++) {
+          const end = line === lineCount ? text.length : text.indexOf(eol, start);
+          if (end - start > defaultRenderLimit && !imageLines.has(line)) {
+            ranges.push(longLine(line, end - start));
+          }
+          start = end + eol.length;
         }
       }
     }
+    render();
+  };
+
+  const updateRanges = event => {
+    if (!model) return;
+    // 批量撤销可能合并多个版本的事件，首尾行不再属于同一份旧文本。
+    if (event.isFlush || event.isEolChange || event.versionId !== version + 1) return refresh();
+    version = event.versionId;
+    if (!event.changes.length) return;
+    const projected = hasBase64Projection(model);
+    // 未投影的历史比较还要检查 Markdown 上下文，例如跨行 HTML 和代码围栏。
+    if (!projected && supportsBase64Fold(model.getLanguageId())) {
+      clearTimeout(pending);
+      pending = setTimeout(refresh, 120);
+      return;
+    }
+    // Monaco 按位置倒序报告变更；最末受影响行的新位置等于旧位置加总行数差。
+    const delta = model.getLineCount() - lineCount;
+    lineCount = model.getLineCount();
+    const first = event.changes.at(-1).range.startLineNumber;
+    const last = event.changes[0].range.endLineNumber;
+    const changed = [];
+    for (let line = first; line <= last + delta; line++) {
+      const length = model.getLineLength(line);
+      const images = projected ? projectedBase64Ranges(model, model.getLineContent(line), line) : [];
+      if (images.length) changed.push(...images);
+      else if (defaultRenderLimit > 56 && length > defaultRenderLimit) changed.push(longLine(line, length));
+    }
+    if (!changed.length && !ranges.some(item => item.line >= first && (delta || item.line <= last))) return;
+    // 变更区间之后的折叠沿用原来的展开状态，只平移行号。
+    const open = new Set(changed.map(key).filter(id => expanded.has(id)));
+    for (const item of ranges) {
+      if (item.line >= first && item.line <= last) continue;
+      const next = item.line > last && delta ? { ...item, line: item.line + delta } : item;
+      if (expanded.has(key(item))) open.add(key(next));
+      changed.push(next);
+    }
+    expanded.clear();
+    for (const id of open) expanded.add(id);
+    ranges = changed;
     render();
   };
   const attach = () => {
@@ -128,8 +199,8 @@ export function bindMonacoBase64Folds(editor, monaco) {
     pointer = undefined;
     model = editor.getModel();
     expanded.clear();
-    // Monaco wraps before rendering inline decorations. Give collapsed lines
-    // an unwrapped projection so the hidden bytes contribute no visual rows.
+    // Monaco 先计算软换行再绘制行内装饰。折叠行单独走无换行路径，
+    // 避免隐藏内容占据空白可视行。复制时则从视图模型还原完整数据。
     const view = editor._getViewModel();
     if (view?.getPlainTextToCopy) {
       const copy = view.getPlainTextToCopy.bind(view);
@@ -209,26 +280,11 @@ export function bindMonacoBase64Folds(editor, monaco) {
     editor.onDidChangeModel(attach),
     editor.onDidChangeModelLanguage(refresh),
     editor.onDidChangeCursorSelection(({ oldSelections }) => snapSelections(oldSelections ?? [])),
-    editor.onDidChangeModelContent((event) => {
-      clearTimeout(pending);
-      if (!model) return;
-      const changedImage = (hasBase64Projection(model) || supportsBase64Fold(model.getLanguageId())) && event.changes.some(({ text, range }) =>
-        /data:image\//i.test(text) ||
-        /data:image\//i.test(model.getLineContent(Math.min(range.startLineNumber, model.getLineCount()))),
-      );
-      const changedLongLine = defaultRenderLimit > 56 && event.changes.some(({ text, range }) =>
-        text.length > defaultRenderLimit ||
-        model.getLineLength(Math.min(range.startLineNumber, model.getLineCount())) > defaultRenderLimit,
-      );
-      if (event.isFlush || changedImage || changedLongLine) {
-        refresh();
-        return;
-      }
-      pending = setTimeout(refresh, 120);
-    }),
+    editor.onDidChangeModelContent(updateRanges),
   ];
   attach();
-  return () => {
+  const dispose = () => {
+    stopFind();
     clearTimeout(pending);
     clearTimeout(animationTimer);
     container.removeEventListener('pointerdown', beginClick, true);
@@ -236,4 +292,16 @@ export function bindMonacoBase64Folds(editor, monaco) {
     subscriptions.forEach((subscription) => subscription.dispose());
     decorations.clear();
   };
+  // 插件可以直接定位原文中的某个字符。只展开端点所在区间，避免光标被吸附到折叠边界。
+  dispose.reveal = ({ lineNumber, column }, insideToken) => {
+    const range = ranges.find(item => item.line === lineNumber && item.start < column && column < item.end);
+    if (!range || (!insideToken && expanded.has(key(range)))) return false;
+    expanded.add(key(range));
+    if (insideToken) {
+      toggleBase64Projection(model, new monaco.Range(range.line, range.start, range.line, range.end), true);
+    }
+    render();
+    return true;
+  };
+  return dispose;
 }

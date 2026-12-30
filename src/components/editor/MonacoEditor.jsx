@@ -26,6 +26,7 @@ import useLspStore from '@store/useLspStore';
 import { attachMonacoLsp } from '@/services/monacoLsp';
 import { languageSuggestionOptions } from '@/services/monacoLanguageServices';
 import { watchMonacoProblems } from '@/services/monacoProblems';
+import { markdownAnalysis } from '@/services/markdownAnalysis';
 import useProblemsStore from '@store/useProblemsStore';
 import { externalLink, openEditorLink } from '@utils/editorLinks';
 import { getFileLanguage } from '@utils/fileLanguage';
@@ -59,41 +60,38 @@ import { bindMonacoMarkdownPairs } from './monacoMarkdownPairs';
 import { bindMermaidMonaco } from './mermaidMonaco';
 import MarkdownCodeLanguageMenu from './MarkdownCodeLanguageMenu';
 import './monaco-editor.scss';
-import { markdownFoldingRanges, sourceImageAt } from './markdownSections';
+import { sourceImageAt } from './markdownSections';
+import { createMarkdownFoldingProvider } from './monacoMarkdownFolding';
 import { bindMonacoBase64Folds } from './monacoBase64Folds';
-import { createBase64Model, sourceModelRange, sourceModelValue } from './monacoBase64Projection';
+import {
+  compactModelEdits,
+  createBase64Model,
+  hasBase64Tokens,
+  sourceModelOffset,
+  sourceModelPosition,
+  sourceModelRange,
+  sourceModelValue,
+} from './monacoBase64Projection';
 import { monacoEditingCommands, pasteMonacoClipboard, pasteMonacoImages } from './monacoImagePaste';
 import { readImagePasteEvent } from '@utils/clipboardImages';
 import { handleEditingShortcut } from '@utils/basicEditingShortcuts';
 import { bindMonacoFoldControls, restoreMonacoViewState } from './markdownSplitSync';
 import { readMonacoSnapshot, registerSnapshotSource } from '@utils/snapshotCapture';
-import { computeRanges } from 'monaco-editor/esm/vs/editor/contrib/folding/browser/indentRangeProvider.js';
-import { conf as markdownLanguage } from 'monaco-editor/esm/vs/basic-languages/markdown/markdown.js';
 import { attachMonacoColorDecorations } from './monacoColorDecorations';
 import MonacoColorPopover from './MonacoColorPopover';
 import './monaco-color-decorations.scss';
 
+// Monaco 会把连续输入合并为同一撤销步骤。以原生历史条目的身份对齐 Markdown 跨模式撤销，
+// 只把分组标识传入共享历史，避免它间接持有已关闭文档的模型。
 const nativeUndoGroups = new WeakMap();
-const markdownFoldingCache = new WeakMap();
-const markdownFoldingProvider = monaco.languages.registerFoldingRangeProvider('markdown', {
-  provideFoldingRanges(model) {
-    const version = model.getVersionId();
-    const cached = markdownFoldingCache.get(model);
-    if (cached?.version === version) return cached.ranges;
-    const ranges = markdownFoldingRanges(model.getValue());
-    const existing = computeRanges(model, false, markdownLanguage.folding.markers);
-    for (let index = 0; index < existing.length; index++) {
-      ranges.push({
-        start: existing.getStartLineNumber(index),
-        end: existing.getEndLineNumber(index),
-      });
-    }
-    markdownFoldingCache.set(model, { version, ranges });
-    return ranges;
-  },
-});
+const documentIds = new WeakMap();
+const markdownFoldingProvider = monaco.languages.registerFoldingRangeProvider(
+  'markdown',
+  createMarkdownFoldingProvider(documentIds, markdownAnalysis),
+);
 if (import.meta.hot) import.meta.hot.dispose(() => markdownFoldingProvider.dispose());
 
+/** 从标签的内存缓冲区读取最新内容，并为本地文件或虚拟文档建立稳定的模型地址。 */
 function documentModelInfo(tab) {
   const language = getFileLanguage(tab.name);
   if (!monaco.languages.getLanguages().some((item) => item.id === language))
@@ -110,17 +108,21 @@ function documentModelInfo(tab) {
   };
 }
 
-function createDocumentModel(value, language, uri) {
-  // A contributed language may register just after the tab starts opening.
+/** 为当前标签创建可复用模型，并记录后台分析使用的标签标识。 */
+function createDocumentModel(value, language, uri, tabId) {
+  // 插件语言可能晚于文件打开才注册，纯文本阶段也要识别内嵌图片。
   const compactImages = language === 'markdown' || getPluginLanguageFeatures(language).base64Fold ||
     (language === 'plaintext' && value.length > 256 && /data:image\/[\w.+-]+;base64,/i.test(value));
-  return createBase64Model(monaco, value, language, uri, compactImages);
+  const model = createBase64Model(monaco, value, language, uri, compactImages);
+  documentIds.set(model, tabId);
+  return model;
 }
 
+/** 在释放模型前清除无法按 URI 安全复用的原生历史，普通磁盘文件沿用 Monaco 的保留策略。 */
 function disposeDocumentModel(model) {
-  if (model.uri.scheme === 'inmemory' || model.getLanguageId() === 'markdown') {
-    // Markdown history survives through the shared journal. Release native
-    // entries, which can otherwise retain disposed models during redo.
+  if (model.uri.scheme === 'inmemory' || model.getLanguageId() === 'markdown' || hasBase64Tokens(model)) {
+    // Markdown 的跨模式撤销由共享历史接管，释放原生记录以免重做时引用已销毁的模型。
+    // 其他语言的图片令牌也只属于当前模型，按相同路径重开时无法再还原旧令牌。
     StandaloneServices.get(IUndoRedoService).removeElements(model.uri);
   }
   model.dispose();
@@ -133,20 +135,19 @@ function horizontalScrollbarOptions(wrapped) {
 /**
  * Monaco 编辑器组件。
  *
- * 负责将当前活动标签映射到 Monaco model，并通过 ref 暴露插入、包裹选区等
- * 编辑能力给外层工具栏与工作区组件使用。
+ * 负责将当前活动标签映射到 Monaco 模型，并通过 ref 向工具栏和工作区暴露编辑操作。
+ * 同一实例保留各标签的撤销栈和视口，只增量更新主题、排版与语言。
  *
  * @param {object} props 组件属性。
  * @param {string} [props.className] 附加到容器上的样式类名。
- * @param {Function} [props.onAutoSave] 编辑内容变化后的自动保存回调。
+ * @param {string|null} [props.tabId] 指定要显示的标签，省略时跟随活动标签，传 null 时卸下模型。
+ * @param {Function} [props.onAutoSave] 按标签标识提交自动保存请求。
+ * @param {Function} [props.onOpenFile] 在工作区打开链接或定义跳转指向的文件。
+ * @param {object} [props.appHotkeyHandlers] 编辑器聚焦时仍需响应的应用快捷键处理函数。
+ * @param {Function} [props.onEditorReady] 挂载后接收编辑器实例，解绑时接收 null。
+ * @param {Function} [props.onActiveTextColorChange] 同步当前文字颜色，供工具栏显示。
  * @param {import('react').ForwardedRef<object>} ref 暴露给父组件的编辑器操作句柄。
  * @returns {JSX.Element} Monaco 编辑器及其配套浮层。
- */
-/**
- * Monaco 编辑器封装。
- *
- * 负责初始化编辑器实例、同步标签缓冲区、接入右键菜单与移动端选区能力，
- * 并对主题、字号、语言与自动保存等外部配置变化做增量响应。
  */
 const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   { className, onAutoSave, onOpenFile, appHotkeyHandlers = {}, onEditorReady, onActiveTextColorChange, tabId },
@@ -164,6 +165,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   const suppressModelChangeRef = useRef(false);
   const replayingHistoryRef = useRef(false);
   const pendingJump = useProblemsStore((state) => state.pendingJump);
+  const highlightJumpRef = useRef(null);
 
   // 编辑器只关心当前激活的是哪个标签页，不直接订阅正文内容，因此输入过程
   // 不会反向触发本组件或其他内容感知组件的 React 重渲染。
@@ -172,9 +174,6 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   const tabsRevision = useEditorStore((s) => s.tabsRevision);
   const languageRevision = useLspStore((s) => s.revision);
   const pluginLanguageRevision = usePluginContributions((s) => s.languageRevision);
-  const markTabDirty = useEditorStore((s) => s.markTabDirty);
-  const setCursorPosition = useEditorStore((s) => s.setCursorPosition);
-  const setCharacterCount = useEditorStore((s) => s.setCharacterCount);
 
   const fontSize = useConfigStore((s) => s.fontSize);
   const fontFamilyBase = useConfigStore((s) => s.fontFamily);
@@ -211,6 +210,10 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   }, []);
   const closeCodeLanguageMenu = useCallback(() => setCodeLanguageMenu(null), []);
   const { isAndroid, isMobileLayout, isTouchLike } = useResponsiveLayout();
+  // 只在实例创建时读取这份快照，后续配置单独更新，避免重建实例并丢失撤销栈。
+  const initialOptions = useRef({
+    minimap, fontSize, fontFamily, lineHeight, lineNumbers, wordWrap, renderWhitespaceEnabled, tabSize, isAndroid,
+  });
   // 仅在真实移动端触摸布局或 Android 运行时启用移动端选区能力。像带触摸屏的
   // Windows 笔记本虽然也会上报触摸能力，但交互上仍更适合保留桌面端的
   // 原生选区与右键菜单流程。
@@ -414,13 +417,17 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     const container = containerRef.current;
     if (!container) return;
     const models = modelsRef.current;
+    const {
+      minimap, fontSize, fontFamily, lineHeight, lineNumbers, wordWrap, renderWhitespaceEnabled, tabSize, isAndroid,
+    } = initialOptions.current;
+    const { markTabDirty, setCursorPosition, setCharacterCount } = useEditorStore.getState();
 
     const isDark = document.documentElement.dataset.theme === 'dark';
     const initialTheme = getMonacoThemeName(isDark);
     const tab = useEditorStore.getState().tabs.find((item) => item.id === currentTabIdRef.current);
     const initial = tab ? documentModelInfo(tab) : null;
     const initialModel = initial
-      ? createDocumentModel(initial.value, initial.language, initial.uri)
+      ? createDocumentModel(initial.value, initial.language, initial.uri, tab.id)
       : null;
     const initialView = tab ? getDocumentViewState(tab.id, 'monaco') : null;
     if (tab)
@@ -432,8 +439,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     currentTabIdRef.current = tab?.id || null;
 
     const editor = monaco.editor.create(container, {
-      // Create the real document once, instead of constructing and immediately
-      // disposing a blank Markdown model before attaching the active file.
+      // 直接挂载活动文档，省去临时空白模型的创建和销毁。
       model: initialModel,
       placeholder: i18n.t('editor.firstLinePlaceholder'),
       theme: initialTheme,
@@ -463,8 +469,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       overviewRulerBorder: false,
       renderLineHighlight: 'none',
       unusualLineTerminators: 'off',
-      // Keep the hidden textarea scoped to active IME composition text on desktop
-      // so wrapped lines never freeze or scroll the whole line over `.view-line`.
+      // 桌面端只让隐藏的文本框承载输入法组合文本，避免软换行时整行文字覆盖可视行。
       accessibilitySupport: isAndroid ? 'auto' : 'off',
       scrollbar: {
         verticalScrollbarSize: 6,
@@ -479,8 +484,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     const stopIndentRainbow = installIndentRainbow(editor, monaco);
     const stopBase64Folds = bindMonacoBase64Folds(editor, monaco);
     const stopFoldControls = bindMonacoFoldControls(editor, () => currentTabIdRef.current);
-    // Follow effective wrapping, including temporary runtime overrides, so an
-    // unwrapped line never becomes inaccessible behind a hidden scrollbar.
+    // 运行时可能临时关闭换行，须跟随实际换行状态恢复横向滚动条。
     const syncHorizontalScrollbar = () => {
       const wrapped = editor.getOption(monaco.editor.EditorOption.wrappingInfo).wrappingColumn >= 0;
       const current = editor.getOption(monaco.editor.EditorOption.scrollbar);
@@ -536,8 +540,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     let autoSaveTimer = null;
     const pendingAutoSave = new Map();
     let isComposing = false;
-    // A burst of new lines followed by a wrapped edit can finish after
-    // Monaco calculated its scroll destination for the previous layout.
+    // 连续回车后又触发软换行时，旧布局的滚动目标可能已过期，在下一帧复核光标位置。
     let caretFrame = 0;
     const cancelFollow = () => {
       if (caretFrame) cancelAnimationFrame(caretFrame);
@@ -576,7 +579,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     };
 
     /**
-     * 在短暂空闲后触发自动保存回调，合并连续输入期间的多次变更。
+     * 分批提交待保存的标签。只处理仍打开且内容修订号一致的文档，
+     * 避免延迟回调误保存外部重载后的版本。输入法组字结束后再安排下一批。
      */
     const flushAutoSave = () => {
       const tabs = useEditorStore.getState().tabs;
@@ -608,8 +612,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     editor.onDidCompositionEnd(() => {
       isComposing = false;
       followInput();
-      // Monaco can emit its final content change after compositionend. Let
-      // that event update the buffer before the pending save is dispatched.
+      // 输入法结束后 Monaco 可能才派发最后一次变更，先让它写入缓冲区再自动保存。
       if (pendingAutoSave.size) scheduleAutoSave();
     });
 
@@ -620,8 +623,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       const revision = models.get(tabId)?.contentRevision ?? 0;
       const tab = useEditorStore.getState().tabs.find((item) => item.id === tabId);
       if (!tab || (tab.contentRevision ?? 0) !== revision) return;
-      const value = sourceModelValue(editor.getModel());
-      // Expanding/collapsing the projection changes only Monaco's view text.
+      const value = sourceModelValue(editor.getModel(), event);
+      // 图片的展开和收起只改变模型表示，原文一致时无需记入历史或触发保存。
       if (value === getBuffer(tabId)) return;
       if (!event.isFlush && !event.isUndoing && !event.isRedoing) followInput();
       const model = editor.getModel();
@@ -644,9 +647,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       }
       // 1. 先同步写入编辑缓冲区，让预览、大纲等消费者按各自节流节奏读取。
       setBuffer(tabId, value);
-      // 2. 脏标记、字数统计与自动保存统一节流，避免每次击键都穿透 Zustand。
-      // markTabDirty is a no-op for an already dirty tab. Mark immediately so
-      // switching within 200 ms cannot attribute this edit to the next tab.
+      // 2. 立即标记当前标签，避免快速切换后标错文档。已标记的标签不会重复更新。
+      // 字数统计和自动保存各自节流。
       markTabDirty(tabId, true);
       scheduleCharCount();
       pendingAutoSave.set(tabId, revision);
@@ -668,6 +670,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         }
       },
     );
+    // 插件以完整原文的 UTF-16 偏移读写，Monaco 的行列号则基于紧凑文本。
+    // 同批修改在写入前一次换算，确保后面的修改不受前面替换长度的影响。
     const stopPluginEditor = registerPluginEditor(
       () => currentTabIdRef.current,
       (edits) => {
@@ -675,9 +679,9 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         const model = editor.getModel();
         if (!model) throw new Error('Editor model unavailable');
         editor.pushUndoStop();
-        editor.executeEdits(
+        const applied = editor.executeEdits(
           'mokidown.plugin',
-          edits.map((edit) => {
+          compactModelEdits(model, edits).map((edit) => {
             const start = model.getPositionAt(edit.from),
               end = model.getPositionAt(edit.to);
             return {
@@ -693,6 +697,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
           }),
         );
         editor.pushUndoStop();
+        if (!applied) throw new Error(i18n.t('pluginErrors.sourceEditor'));
+        return sourceModelValue(model);
       },
       {
         getSelection: () => {
@@ -700,15 +706,16 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
             range = editor.getSelection();
           if (!model || !range) throw new Error('Editor selection unavailable');
           return {
-            from: model.getOffsetAt(range.getStartPosition()),
-            to: model.getOffsetAt(range.getEndPosition()),
+            from: sourceModelOffset(model, range.getStartPosition()),
+            to: sourceModelOffset(model, range.getEndPosition()),
           };
         },
         setSelection: ({ from, to }) => {
+          if (isComposing) throw new Error(i18n.t('pluginErrors.composing'));
           const model = editor.getModel();
           if (!model) throw new Error('Editor model unavailable');
-          const start = model.getPositionAt(from),
-            end = model.getPositionAt(to);
+          const start = sourceModelPosition(model, from, stopBase64Folds.reveal);
+          const end = from === to ? start : sourceModelPosition(model, to, stopBase64Folds.reveal);
           editor.setSelection({
             startLineNumber: start.lineNumber,
             startColumn: start.column,
@@ -859,28 +866,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     };
     window.addEventListener('outline:jump', handleOutlineJump);
 
-    /**
-     * 响应搜索结果跳转事件，并短暂高亮目标行。
-     *
-     * @param {CustomEvent} e 包含目标行号的搜索跳转事件。
-     */
-    const handleSearchJump = (e) => {
-      const { line } = e.detail ?? {};
-      if (!line || !currentTabIdRef.current) return;
-
-      editor.revealLineInCenter(line);
-      editor.setPosition({ lineNumber: line, column: 1 });
-      editor.focus();
-
-      // 这里刻意不释放组合事件监听：一旦释放，局部的 `isComposing` 就会永远停留在
-      // 释放瞬间的值，此后自动保存要么彻底不再触发，要么在输入法组合中途触发。
-      if (autoSaveTimer !== null) {
-        clearTimeout(autoSaveTimer);
-        autoSaveTimer = null;
-      }
-      showJumpLine(line, 'search-jump-highlight', 1800);
-    };
-    window.addEventListener('editor:jump-to-line', handleSearchJump);
+    highlightJumpRef.current = showJumpLine;
 
     /**
      * 吞掉已取消请求带来的未处理拒绝，避免无意义的全局报错提示。
@@ -908,7 +894,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       const height = container.clientHeight;
       const current = editor.getLayoutInfo();
       if (width > 0 && height > 0 && (current.width !== width || current.height !== height)) {
-        // ResizeObserver runs before paint. layout() also renders the resized viewport.
+        // 尺寸变化回调发生在绘制前，layout() 会同步绘制新视口。
         editor.layout({ width, height });
       }
     };
@@ -923,7 +909,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       resize?.disconnect();
       if (!resize) window.removeEventListener('resize', layout);
       window.removeEventListener('outline:jump', handleOutlineJump);
-      window.removeEventListener('editor:jump-to-line', handleSearchJump);
+      highlightJumpRef.current = null;
       window.removeEventListener('unhandledrejection', handleUnhandledRejection);
       if (jumpDecorTimer) clearTimeout(jumpDecorTimer);
       cancelFollow();
@@ -955,8 +941,9 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     return () => onEditorReady(null);
   }, [onEditorReady]);
 
-  // 激活标签切换时，同步替换编辑器内容。优先读取最新缓冲区内容，必要时再
-  // 回退到标签页持久化内容，保证切回标签时未保存修改仍然保留。
+  // 切换标签时先保存视口，按标签标识复用模型和撤销栈。改名导致 URI 改变时，
+  // 用最新缓冲区创建新模型，待编辑器切换完成后再释放旧模型。
+  // 仅在原文或内容修订号变化时调用 setValue，避免普通切换重置原生撤销历史。
   useLayoutEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
@@ -971,6 +958,10 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     }
     if (!activeTabId || !tab) {
       currentTabIdRef.current = null;
+      // 先让旧模型接收失焦事件。直接卸载聚焦的输入框会让 Monaco 在下次挂载后
+      // 仍把文本快捷键判为未激活，导致能打字却无法用 End、方向键等移动光标。
+      const focused = document.activeElement;
+      if (editor.hasTextFocus() && editor.getDomNode()?.contains(focused)) focused.blur();
       suppressModelChangeRef.current = true;
       editor.setModel(null);
       suppressModelChangeRef.current = false;
@@ -990,7 +981,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     if (!entry || entry.model.uri.toString() !== uri.toString()) {
       const replaced = entry;
       entry = {
-        model: createDocumentModel(newValue, lang, uri),
+        model: createDocumentModel(newValue, lang, uri, activeTabId),
         viewState: getDocumentViewState(activeTabId, 'monaco'),
       };
       modelsRef.current.set(activeTabId, entry);
@@ -1051,19 +1042,19 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       }
     }
     if (switchedModel) {
-      restoreMonacoViewState(editor, entry.viewState);
-      // Paint the restored viewport before the workspace takes its new snapshot.
+      restoreMonacoViewState(editor, entry.viewState, activeTabId);
+      // 在工作区捕获快照前绘制恢复后的视口。
       editor.render(true);
     }
 
-    setCharacterCount(newValue.length);
+    useEditorStore.getState().setCharacterCount(newValue.length);
   }, [
     activeTabId,
     closeCodeLanguageMenu,
     tabsRevision,
     languageRevision,
     pluginLanguageRevision,
-    setCharacterCount,
+    insertSpaces,
     tabSize,
   ]);
 
@@ -1079,14 +1070,11 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   }, [renderWhitespaceEnabled]);
 
   useEffect(() => {
-    const model = editorRef.current?.getModel();
-    if (model && model.getLanguageId() !== 'mgtree') model.updateOptions({ insertSpaces });
-  }, [insertSpaces]);
-
-  useEffect(() => {
     if (!editorInstance || !pendingJump || pendingJump.tabId !== activeTabId) return;
+    // 延迟挂载或切换标签时，旧请求可能已失效。只在当前模型恢复视图后消费对应的定位。
+    if (useProblemsStore.getState().pendingJump !== pendingJump) return;
     const model = editorInstance.getModel();
-    if (!model) return;
+    if (!model || model !== modelsRef.current.get(activeTabId)?.model) return;
     const { start, end } = pendingJump.range;
     const range = model.validateRange(
       new monaco.Range(start.line + 1, start.character + 1, end.line + 1, end.character + 1),
@@ -1094,6 +1082,9 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     editorInstance.setSelection(range);
     editorInstance.revealRangeInCenter(range);
     editorInstance.focus();
+    if (pendingJump.kind === 'markdown') {
+      highlightJumpRef.current?.(range.startLineNumber, 'search-jump-highlight', 1800);
+    }
     useProblemsStore.getState().finishJump(pendingJump.token);
   }, [pendingJump, activeTabId, editorInstance]);
 
@@ -1145,7 +1136,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       const before = previous.tabs.find((candidate) => candidate.id === tab?.id);
       if (tab && before?.modified && !tab.modified) binding?.save?.();
     });
-    // Resolve definition targets into real tabs, so Monaco's navigation can open another file.
+    // 将定义位置解析为工作区标签，使跨文件跳转可以直接打开目标文档。
     const opener = monaco.editor.registerEditorOpener({
       async openCodeEditor(_source, resource, selection) {
         if (resource.scheme !== 'file') return false;

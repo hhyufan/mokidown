@@ -15,7 +15,11 @@ beforeEach(() => {
 
 it('loads component code in parallel with highlighting but only exposes a safe editor', async () => {
   let finish;
-  mock.init.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  mock.init.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
   const boot = await import('./monacoRuntimeBoot');
   const preload = boot.preloadMonacoEditor();
   expect(boot.preloadMonacoEditor()).toBe(preload);

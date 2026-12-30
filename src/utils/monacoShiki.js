@@ -1,24 +1,10 @@
 /**
- * Monaco syntax-highlighting bootstrap.
+ * Shiki 用 TextMate 语法和 One Light、One Dark Pro 主题为 Monaco 提供高亮。
+ * Markdown 围栏内的代码也能按各自语言分词，不再只给围栏标记上色。
  *
- * Highlighting is provided by Shiki: real TextMate grammars for every language
- * the app can open, coloured by the One Dark Pro / One Light themes.
- *
- * Why TextMate matters here: Monaco's own Markdown support is a Monarch lexer,
- * which only understands Markdown punctuation — the code inside ``` fenced
- * blocks stays flat and uncoloured. Shiki installs TextMate tokenizers, so
- * embedded grammars highlight the code inside fences exactly like the One
- * Dark / One Light themes do in an editor.
- *
- * Ordering is the whole point of this module. `shikiToMonaco()` both installs
- * the tokenizers and monkey-patches `monaco.editor.setTheme` / `.create`, and
- * Shiki's tokenizer derives Monaco token types from the *currently active*
- * Shiki theme. If an editor is created before that patch is in place — which is
- * what used to happen, because the highlighter takes a while to load and the
- * editor was mounted first — the editor keeps Monaco's Monarch tokenizers and
- * unpainted tokens. Startup preloading can import the editor component in
- * parallel, but only exposes it after `prepareMonacoRuntime()` resolves, so
- * the patch and tokenizers are in place before the first editor exists.
+ * 适配器既注册分词器，也会接管 create 和 setTheme，生成的词法类型取决于当前主题。
+ * 如果先创建编辑器，首屏可能仍使用原有的 Monarch 分词器。组件代码可以并行预载，
+ * 首个实例必须等 prepareMonacoRuntime 完成后再创建。
  */
 import * as monaco from 'monaco-editor';
 import { registerMgtreeLanguage, treeTokenRules } from './mgtreeLanguage';
@@ -26,11 +12,11 @@ import { pluginTokenRules } from '@/services/monacoPluginLanguages';
 import { disableBundledLanguageServices } from './monacoBuiltinServices';
 import { DARK_THEME_NAME, LIGHT_THEME_NAME, prepareMonacoHighlighting } from './monacoShikiAssets';
 
-/** Theme identifiers referenced by `MonacoEditor` and persisted UI state. */
+/** 源码编辑器和界面状态共用的主题标识。 */
 export { DARK_THEME_NAME, LIGHT_THEME_NAME };
 
-// Monaco keeps Shiki's patched methods across Vite module replacement. Keep its
-// readiness and single initialization task on the same instance as those methods.
+// Vite 热更新后 Monaco 仍保留适配器改写过的方法。原始方法、就绪状态与初始化任务
+// 一起挂在同一实例上，避免新模块再次包装旧方法。
 const RUNTIME_KEY = Symbol.for('mokidown.monaco.shiki.runtime');
 const runtime = (monaco.editor[RUNTIME_KEY] ||= {
   ready: false,
@@ -40,10 +26,9 @@ const runtime = (monaco.editor[RUNTIME_KEY] ||= {
   setTheme: monaco.editor.setTheme,
 });
 
-// The find drawer overlays the document. Monaco otherwise adds a view zone
-// above line one and moves all lines when Replace opens, even in a short file.
-// Register once across HMR for source, reader, embedded and both diff editors.
-runtime.findOverlay ??= monaco.editor.onDidCreateEditor?.(editor => {
+// 查找替换面板覆盖正文，避免展开时在首行上方插入留白并推低整篇文档。
+// 只注册一次，统一覆盖源码、阅读、嵌入式编辑器和差异视图两侧。
+runtime.findOverlay ??= monaco.editor.onDidCreateEditor?.((editor) => {
   editor.updateOptions({ find: { addExtraSpaceOnTop: false } });
 });
 
@@ -76,8 +61,7 @@ function themeOverrides(dark) {
 }
 
 if (!runtime.ready) {
-  // These names stay safe even when Shiki cannot load. Never send `vs` to a
-  // previously patched Shiki setter during hot replacement.
+  // 备用主题沿用正式名称，热更新时不会把 vs 传给只认识 Shiki 主题的旧方法。
   for (const [name, dark] of [
     [LIGHT_THEME_NAME, false],
     [DARK_THEME_NAME, true],
@@ -114,13 +98,8 @@ function readPreferredThemeName() {
 }
 
 /**
- * 给 Shiki 生成的主题补上 `mgtree` 的配色规则。
- *
- * `mgtree` 是本应用自定义语言，不属于 Shiki，它由 `registerMgtreeLanguage` 的
- * Monarch 分词器提供 token，因此必须有自己的主题规则，否则这棵树的层级颜色会丢。
- *
- * 同时把 `inherit` 打开：Shiki 的 TextMate 主题只描述语法色，缺少 `--vscode-*`
- * 这类控件变量，完全继承会导致查找框、悬浮提示的前景色变成透明。
+ * 合并知识树和插件语言的额外配色，它们的分词规则独立于 Shiki。
+ * TextMate 主题主要描述语法色，需继承 Monaco 基础主题以补全查找框、悬浮提示等控件的颜色。
  *
  * @param {string} themeName 主题名。
  * @param {object} monacoTheme `textmateThemeToMonacoTheme` 的转换结果。
@@ -131,13 +110,16 @@ function withMgtreeRules(themeName, monacoTheme) {
   return {
     ...monacoTheme,
     inherit: true,
-    // The minimap paints its background into a canvas; CSS transparency alone
-    // cannot expose the editor surface (including a custom background image).
+    // 缩略图直接在画布上绘制背景，仅设 CSS 透明仍会遮住编辑区的背景图。
     colors: { ...monacoTheme.colors, ...themeOverrides(dark) },
     rules: [...(monacoTheme.rules || []), ...treeTokenRules(dark), ...pluginTokenRules(dark)],
   };
 }
 
+/**
+ * 插件语言变化时，从保存的原始主题重新生成深浅两套规则，避免重复叠加。
+ * Shiki 尚未就绪时沿用基础主题，更新后重新应用当前界面选用的主题。
+ */
 export function refreshMonacoThemes() {
   for (const [themeName, dark] of [
     [LIGHT_THEME_NAME, false],
@@ -158,15 +140,51 @@ export function refreshMonacoThemes() {
   try {
     monaco.editor.setTheme(readPreferredThemeName());
   } catch {
-    /* Ignore if Monaco editor is not mounted yet. */
+    /* 编辑器尚未挂载时允许暂时无法切换主题。 */
   }
 }
 
 /**
- * 初始化 Monaco 的语言与主题注册。
+ * 语言可能来自刚粘贴的围栏或稍后切换到的文档。只观察 Monaco 正在分词的行，
+ * 不订阅整篇文档的每次编辑。Shiki 补齐嵌入语法后会重建 Markdown 语法对象，
+ * 需通过公开的分词器注册接口刷新旧行状态。合并同批请求，不改动模型或撤销栈。
+ */
+function markdownProvider(provider, loadMarkdownFences) {
+  let pending = 0;
+  let changed = false;
+  let registration;
+  const wrapped = {
+    getInitialState: () => provider.getInitialState(),
+    tokenize(line, state) {
+      const loading = loadMarkdownFences(line);
+      if (loading) {
+        pending++;
+        void loading
+          .then(
+            () => {
+              changed = true;
+            },
+            (error) => console.warn('[mokidown/highlight] Markdown grammar unavailable:', error),
+          )
+          .finally(() => {
+            if (--pending || !changed) return;
+            changed = false;
+            const old = registration;
+            registration = monaco.languages.setTokensProvider('markdown', wrapped);
+            old?.dispose();
+          });
+      }
+      return provider.tokenize(line, state);
+    },
+  };
+  return wrapped;
+}
+
+/**
+ * 按首个文档的语言初始化分词器与主题。并发调用共享一次初始化，成功后无需重复注册。
+ * 加载失败时记录错误，恢复使用基础主题的创建和切换方法，下次调用可重试。
  *
- * 整个流程只执行一次；失败时退化为 Monaco 内置主题并显式上报，而不是静默留下一个
- * 没有颜色的编辑器。
+ * @param {string} [language] 首个文档的语言标识，默认预备 Markdown 及其嵌入语法。
  *
  * @returns {Promise<void>} 注册完成（或失败并已上报）后解析。
  */
@@ -179,32 +197,42 @@ export function initMonacoShiki(language) {
     try {
       registerMgtreeLanguage(monaco);
 
-      const { highlighter, adapter, loaded, providers, loadLanguage } =
+      const { highlighter, adapter, loaded, providers, loadLanguage, loadMarkdownFences } =
         await prepareMonacoHighlighting(language);
       const { shikiToMonaco, textmateThemeToMonacoTheme } = adapter;
 
-      // Patch a private, writable API first. A partial bootstrap failure must not
-      // leave Monaco's public create/setTheme methods calling an unloaded theme.
+      // 先在可写副本上安装适配器，避免中途失败后公开接口引用尚未加载的主题。
       const shikiEditor = { ...monaco.editor, create: runtime.create, setTheme: runtime.setTheme };
-      // Let the adapter build every real tokenizer while only resolving the
-      // first document's grammar. Monaco loads the others on first use.
+      // 先注册全部分词器。首个文档未用到的语法交给 Monaco 在首次使用时加载。
       const shikiLanguages = {
         getLanguages: monaco.languages.getLanguages,
-        setTokensProvider(id, provider) {
+        setTokensProvider(id, original) {
+          const provider =
+            id === 'markdown' ? markdownProvider(original, loadMarkdownFences) : original;
           if (loaded.has(id)) return monaco.languages.setTokensProvider(id, provider);
           return monaco.languages.registerTokensProviderFactory(id, {
             async create() {
-              await loadLanguage(id);
-              return provider;
+              try {
+                await loadLanguage(id);
+                return provider;
+              } catch (error) {
+                // Monaco 还会在模型激活时自行触发工厂且不等待结果。返回空值让该语言退回纯文本。
+                console.warn(`[mokidown/highlight] Grammar unavailable for ${id}:`, error);
+                return null;
+              }
             },
           });
         },
       };
-      shikiToMonaco({
-        ...highlighter, getLoadedLanguages: () => [...providers],
-      }, { editor: shikiEditor, languages: shikiLanguages });
+      shikiToMonaco(
+        {
+          ...highlighter,
+          getLoadedLanguages: () => [...providers],
+        },
+        { editor: shikiEditor, languages: shikiLanguages },
+      );
 
-      // 给已加载的主题合并 mgtree 规则，再提交安全的公共方法。
+      // 保存原始主题，合并知识树和插件规则后再替换公开方法。
       runtime.shikiThemes = {};
       for (const themeName of [LIGHT_THEME_NAME, DARK_THEME_NAME]) {
         const baseTheme = textmateThemeToMonacoTheme(highlighter.getTheme(themeName));
@@ -239,7 +267,7 @@ export function initMonacoShiki(language) {
 }
 
 /**
- * 判断 Monaco 的语言与主题是否已经注册完成。
+ * 检查 Shiki 适配器是否安装成功。使用备用主题时编辑器可用，但此处返回 false。
  *
  * @returns {boolean} 注册完成时为 true。
  */

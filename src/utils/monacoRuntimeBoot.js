@@ -1,51 +1,57 @@
 import { prepareMonacoHighlighting } from './monacoShikiAssets';
 
 /**
- * Prepare every Monaco runtime dependency before an editor instance exists.
- *
- * Production chunks are evaluated in a different order from Vite dev modules.
- * Keeping language registration and theme definition behind one promise
- * guarantees that an editor is never created — and never painted — before
- * syntax highlighting is available.
- */
-/**
- * 返回 Monaco 运行时（语言 + 主题）准备完成的 Promise。
- *
- * 初始化任务由 Monaco 实例保存，热更新不会遗留模块级旧 Promise。
- *
- * @returns {Promise<void>} 准备完成后的 Promise。
+ * 按首个文档的语言准备 Monaco 运行时。创建编辑器前应等待此任务完成，
+ * 让开发和生产构建都先注册语言、主题和高亮适配器，或在初始化失败时使用备用主题。
+ * 初始化状态保存在 Monaco 实例上，同一个实例共享正在进行的任务。
  */
 export function prepareMonacoRuntime(language) {
-  // Start fetching and parsing TextMate assets while Monaco loads in production.
+  // 生产构建中并行加载 TextMate 资源和 Monaco，正式初始化时会复用资源请求。
   if (import.meta.env.PROD) void prepareMonacoHighlighting(language).catch(() => {});
-  // Keep this import dynamic so Monaco stays outside the entry chunk.
+  // 保留动态导入，避免把 Monaco 本体打进应用入口。
   return import('./monacoShiki').then(({ initMonacoShiki }) => initMonacoShiki(language));
+}
+
+/**
+ * 并行等待活动文件和高亮器。只预取首屏附近的围栏，不为大文件重复扫描全文。
+ * 文档加载失败或语法资源暂不可用时仍允许打开编辑器，后续分词会按需重试。
+ */
+async function warmMarkdownFences(activeRead) {
+  try {
+    const [tab, assets] = await Promise.all([activeRead, prepareMonacoHighlighting('markdown')]);
+    if (tab?.content) await assets.loadMarkdownFences(tab.content.slice(0, 65536));
+  } catch (error) {
+    console.warn('[mokidown/highlight] Could not preload Markdown fences:', error);
+  }
 }
 
 let editorLoad = null;
 let loadedEditor = null;
 
-/** Start at application boot, and share the result with every editor mount. */
-export function preloadMonacoEditor(language) {
+/**
+ * 预载源码编辑器模块，多个挂载点共享一次加载。导入失败后清除请求，允许再次尝试。
+ */
+export function preloadMonacoEditor(language, activeRead) {
   if (!editorLoad) {
-    // Importing the component does not create an editor. Load its code alongside
-    // the highlighter, but expose it only after themes and tokenizers are ready.
+    // 导入组件不会立即创建编辑器。代码可与高亮器并行加载，两者就绪后再交给 React。
     editorLoad = Promise.all([
       prepareMonacoRuntime(language),
       import('../components/editor/MonacoEditor'),
-    ]).then(([, module]) => {
-      loadedEditor = module.default;
-      return module;
-    }).catch((error) => {
-      editorLoad = null;
-      throw error;
-    });
+      language === 'markdown' && activeRead ? warmMarkdownFences(activeRead) : null,
+    ])
+      .then(([, module]) => {
+        loadedEditor = module.default;
+        return module;
+      })
+      .catch((error) => {
+        editorLoad = null;
+        throw error;
+      });
   }
   return editorLoad;
 }
 
-// A resolved preload can render synchronously without React.lazy suspending for
-// an extra microtask when the user opens the first file.
+/** 同步读取已预载的组件，未就绪时返回 null，避免预载完成后仍因 React.lazy 暂停一轮。 */
 export function getLoadedMonacoEditor() {
   return loadedEditor;
 }

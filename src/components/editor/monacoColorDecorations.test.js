@@ -1,9 +1,101 @@
-import { describe, expect, it } from 'vitest';
-import { collectCssColors, colorPresentationText } from './monacoColorDecorations';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { attachMonacoColorDecorations, collectCssColors, colorPresentationText } from './monacoColorDecorations';
 
 const color = (red, green, blue, alpha = 1) => ({ red, green, blue, alpha });
+const swatchStyle = () => document.getElementById('moki-monaco-color-decoration-styles');
+const mounts = [];
+
+function attach(text) {
+  const listeners = {};
+  const listen = key => callback => {
+    listeners[key] = callback;
+    return { dispose() { delete listeners[key]; } };
+  };
+  const model = {
+    getValue: () => text,
+    getPositionAt: offset => ({ lineNumber: 1, column: offset + 1 }),
+  };
+  const editor = {
+    getModel: () => text === null ? null : model,
+    deltaDecorations: (_, decorations) => {
+      editor.decorations = decorations;
+      return [];
+    },
+    onDidChangeModelContent: listen('change'),
+    onDidChangeModel: listen('switch'),
+    onMouseDown: listen('click'),
+  };
+  const monaco = { Range: class {}, editor: { TrackedRangeStickiness: {} } };
+  const binding = attachMonacoColorDecorations(monaco, editor, null, { interactive: false });
+  mounts.push(binding);
+  return {
+    editor,
+    dispose: binding.dispose,
+    change(next) { text = next; listeners.change(); },
+    switch(next) { text = next; listeners.switch(); },
+  };
+}
+
+afterEach(() => {
+  for (const binding of mounts.splice(0)) binding.dispose();
+  vi.useRealTimers();
+});
 
 describe('monacoColorDecorations', () => {
+  it('单行两千个颜色只生成对应的规则，刷新不重建已有规则', () => {
+    const text = ':root{' + Array.from({ length: 2000 }, (_, i) =>
+      '--tone-' + i + ':#' + (i * 37 + 1).toString(16).padStart(6, '0') + ';').join('') + '}';
+    const view = attach(text);
+    const style = swatchStyle();
+    const rules = style.sheet.cssRules;
+    expect(text).toHaveLength(38897);
+    expect(view.editor.decorations).toHaveLength(2000);
+    expect(rules).toHaveLength(2000);
+    expect(style.childNodes).toHaveLength(0);
+    const first = rules[0];
+    expect(first.style.getPropertyValue('--moki-swatch-color')).toBe('rgba(0, 0, 1, 1)');
+    expect(rules[1999].style.getPropertyValue('--moki-swatch-color')).toBe('rgba(1, 32, 236, 1)');
+    view.switch(text + ' #000001');
+    expect(view.editor.decorations).toHaveLength(2001);
+    expect(rules).toHaveLength(2000);
+    expect(rules[0]).toBe(first);
+    view.dispose();
+    expect(swatchStyle()).toBeNull();
+  });
+
+  it('两栏共享颜色，修改、切换模型和销毁时只清理不再使用的样式', () => {
+    vi.useFakeTimers();
+    const left = attach('#ff0000 #00ff00 #ff0000');
+    const right = attach('rgb(255, 0, 0) #0000ff');
+    const palette = () => Array.from(swatchStyle().sheet.cssRules, rule => rule.selectorText);
+    const red = '.monaco-color-swatch--255-0-0-100';
+    const blue = '.monaco-color-swatch--0-0-255-100';
+    const green = '.monaco-color-swatch--0-255-0-100';
+    expect(palette()).toEqual([red, green, blue]);
+    left.change('#0000ff');
+    vi.advanceTimersByTime(120);
+    expect(palette()).toEqual([red, blue]);
+    right.switch(null);
+    expect(palette()).toEqual([blue]);
+    right.switch('#00ff00');
+    expect(palette()).toEqual([blue, green]);
+    left.change('#777777');
+    left.dispose();
+    vi.advanceTimersByTime(120);
+    expect(palette()).toEqual([green]);
+    right.dispose();
+    expect(swatchStyle()).toBeNull();
+  });
+
+  it('同一百分比内的不同透明度不能串用样式', () => {
+    const view = attach('rgba(1, 2, 3, .121) rgba(1, 2, 3, .124)');
+    const rules = swatchStyle().sheet.cssRules;
+    expect(rules).toHaveLength(2);
+    view.switch('rgba(1, 2, 3, .124)');
+    expect(rules).toHaveLength(1);
+    expect(rules[0].style.getPropertyValue('--moki-swatch-color')).toBe('rgba(1, 2, 3, 0.124)');
+  });
+
   it('finds six-digit hex and rgb/rgba colours with exact ranges', () => {
     const text =
       'a { color: #282c34; background: rgb(64, 145, 255); border-color: rgba(255, 0, 0, .5); }';
