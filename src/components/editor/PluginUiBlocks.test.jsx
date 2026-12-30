@@ -361,3 +361,83 @@ describe('PluginUiBlocks', () => {
     expect(screen.getByText('#Field')).toBeInTheDocument();
   });
 });
+
+it('shares Markdown, KaTeX, Prism and live plugin style overrides with the document preview', async () => {
+  const { setPluginStyle, clearPluginStyles } = await import('../../services/pluginStyles');
+  const onAction = vi.fn();
+  const source = [
+    '# 标题',
+    '',
+    '[查看](item.note) **加粗** $x^2$',
+    '',
+    '- [x] 跟踪',
+    '',
+    '| a | b |',
+    '| --- | --- |',
+    '| 1 | 2 |',
+    '',
+    '~~~js',
+    'const i=1',
+    '~~~',
+    '',
+    '<span data-moki-color="#ef4444" style="position:fixed">标记</span>',
+    '',
+    '正文[^id]',
+    '',
+    '[^id]: 脚注',
+  ].join('\n');
+  const { container } = render(
+    <>
+      <div className="md-preview">
+        <h1>普通文档</h1>
+      </div>
+      <PluginUiBlocks
+        viewModel={{ blocks: [{ type: 'markdown', text: source, linkActionId: 'open' }] }}
+        onAction={onAction}
+      />
+    </>,
+  );
+  const heading = await screen.findByText('标题', {}, { timeout: 5000 });
+  expect(container.querySelector('.katex')).toBeTruthy();
+  expect(container.querySelector('table')).toBeTruthy();
+  expect(container.querySelector('.token.keyword')).toBeTruthy();
+  expect(container.querySelector('[data-footnote-ref]')).toBeTruthy();
+  expect(screen.getByText('标记').style.position).toBe('');
+  fireEvent.click(screen.getByText('查看'));
+  expect(onAction).toHaveBeenCalledWith({ type: 'uiAction', actionId: 'open', value: 'item.note' });
+  try {
+    setPluginStyle('theme', 'test', 'markdown', 'h1 { color: rgb(1, 2, 3); }');
+    for (const node of [heading, screen.getByText('普通文档')])
+      expect(getComputedStyle(node).color).toBe('rgb(1, 2, 3)');
+  } finally {
+    clearPluginStyles('theme');
+  }
+  expect(getComputedStyle(heading).color).not.toBe('rgb(1, 2, 3)');
+});
+
+it('uses the preview grammar for plain code and preserves explicit dye tokens on updates', async () => {
+  const { container, rerender } = render(
+    <PluginUiBlocks
+      viewModel={{ blocks: [{ type: 'codeBlock', language: 'ts', text: 'const n = 4' }] }}
+    />,
+  );
+  await waitFor(() =>
+    expect(container.querySelector('code .token.keyword')).toHaveTextContent('const'),
+  );
+  rerender(
+    <PluginUiBlocks
+      viewModel={{
+        blocks: [
+          {
+            type: 'codeBlock',
+            language: 'ts',
+            text: 'const n = 4',
+            tokens: [{ text: 'const n = 4', dye: 'amber' }],
+          },
+        ],
+      }}
+    />,
+  );
+  expect(container.querySelector('.token.keyword')).toBeNull();
+  expect(container.querySelector('code .moki-text-color')).toHaveTextContent('const n = 4');
+});

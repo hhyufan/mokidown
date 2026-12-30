@@ -244,6 +244,14 @@ export default function PluginComponent({ block, onAction, children, renderImage
       );
     case 'Empty':
       return <Component description={str(p.description) ?? text} />;
+    case 'ScrollArea':
+      return (
+        <Component label={label} maxHeight={p.maxHeight} axis={p.axis}>
+          {children}
+        </Component>
+      );
+    case 'DyeText':
+      return <Component text={text} color={str(p.color)} />;
     case 'Space':
       return (
         <Component direction={p.vertical ? 'vertical' : 'horizontal'} wrap={!!p.wrap}>

@@ -43,13 +43,14 @@ export const TEXT_COLOR_PRESETS = Object.freeze([
   { id: 'slate', color: '#64748b', labelKey: 'colorPicker.preset.slate' },
 ]);
 
-const NAMED_COLORS = Object.freeze({
+export const NAMED_COLORS = Object.freeze({
   black: '#000000',
   white: '#ffffff',
   red: '#ef4444',
   crimson: '#dc143c',
   coral: '#ff7f50',
   tomato: '#ff6347',
+  amber: '#f59e0b',
   orange: '#f97316',
   gold: '#eab308',
   yellow: '#facc15',
@@ -76,6 +77,12 @@ const NAMED_COLORS = Object.freeze({
   grey: '#64748b',
   silver: '#94a3b8',
 });
+
+/** 只接受宿主色表自身的颜色名，防止把未校验的字符串插入 CSS。 */
+export function namedTextColor(name) {
+  const key = typeof name === 'string' ? name.toLowerCase() : '';
+  return Object.hasOwn(NAMED_COLORS, key) ? NAMED_COLORS[key] : undefined;
+}
 
 const HEX_PATTERN = /^#?([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const FUNCTION_PATTERN = /^(rgba?|hsla?)\(\s*([^)]*)\s*\)$/i;
@@ -260,7 +267,7 @@ export function parseColor(input, allowAlpha = true) {
   const text = input.trim();
   if (text.length === 0) return null;
 
-  const named = NAMED_COLORS[text.toLowerCase()];
+  const named = namedTextColor(text);
   if (named) return parseHex(named);
 
   const hex = parseHex(text);

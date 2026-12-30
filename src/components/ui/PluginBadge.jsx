@@ -5,7 +5,7 @@ import './plugin-badge.scss';
 /**
  * 显示插件提供的文字标签或状态栏简写。先通过宿主校验，避免直接采用任意样式字符串。
  * @param {Object} props 徽章选项。
- * @param {{text:string,color:string,mark?:string,superscript?:string}} props.badge 非空文字、#RRGGBB 颜色及可选简写和上标。
+ * @param {{text:string,color:string,mark?:string,superscript?:string}} props.badge 非空文字、宿主色名或 #RRGGBB 颜色及可选简写和上标。
  * @param {'tag'|'status'} [props.variant='tag'] status 使用图形简写，并以完整标签作为无障碍名称。
  * @param {string} [props.className] 根元素附加类名。
  * @returns {JSX.Element|null} 徽章，缺少文字或颜色格式不合法时不渲染。

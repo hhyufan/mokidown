@@ -59,7 +59,7 @@ it('HTML 视图切换主题、链接偏好和壁纸后仍接收正文、配置�
   send.mockClear();
 
   act(() => useThemeStore.setState({ theme: 'dark' }));
-  expect(send).toHaveBeenCalledWith({ type: 'mokidown:view-theme', theme: 'dark' }, '*');
+  expect(send).toHaveBeenCalledWith({ type: 'mokidown:view-theme', theme: 'dark', tokens: expect.any(Object) }, '*');
   act(() => useConfigStore.setState({ openLinksInEditor: true }));
   act(() => useConfigStore.setState({ backgroundEnabled: true, defaultBackgroundEnabled: true }));
   expect(screen.getByTitle(tab.name)).toBe(frame);

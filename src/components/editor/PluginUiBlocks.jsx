@@ -1,6 +1,6 @@
 import { ColorMark, Swatch, TextViewport } from '@components/ui/Primitives';
 import { layout } from '@components/ui/layout';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Empty, Image, Input, Segmented, Select, Space, Tag, Tooltip } from '@components/ui';
 import { CheckOutlined, CloseOutlined, DeleteOutlined, EyeInvisibleOutlined, PlusOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
@@ -9,10 +9,11 @@ import useThemeStore from '@store/useThemeStore';
 import ImageCopyIcon from '@components/ui/ImageCopyIcon';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import PluginBadge from '@components/ui/PluginBadge';
+import { DyeText } from '@components/ui/PluginDrawing';
 import PluginComponent from '@components/ui/PluginComponent';
 import ColoredOptionDropdown from '@components/ui/ColoredOptionDropdown';
 import { ImagePreviewBounds } from '@components/ui/imagePreviewBounds';
-import { useMarkdownImage } from '@hooks/useMarkdownImage';
+import ResolvedImage from './ResolvedImage';
 import { resolveMarkdownAssetPath, loadMarkdownImageSrc } from '@utils/markdownAssets';
 import { watchImageFile } from '@/services/imageFileEvents';
 import { normalizeTextColor } from '@utils/color';
@@ -24,23 +25,14 @@ import './markdown-preview.scss';
 import '../layout/content/note-legend.scss';
 import './plugin-ui-blocks.scss';
 
+const PluginMarkdown = lazy(() => import('./PluginMarkdown'));
+
 const BUTTON_ICONS = {
   copy: ImageCopyIcon,
   plus: PlusOutlined,
   delete: DeleteOutlined,
   check: CheckOutlined,
 };
-
-/** 根据文档位置解析插件图片。 */
-function ResolvedImage({ src, alt, documentPath }) {
-  const direct = /^(?:data:image\/|https?:\/\/|blob:)/i.test(src || '');
-  const asset = useMarkdownImage(direct ? null : src, documentPath);
-  const resolved = direct ? src : asset?.src;
-
-  if (!src) return null;
-  if (!resolved) return <div className="plugin-ui-view__pending-media" aria-hidden="true" />;
-  return <Image src={resolved} alt={alt || ''} />;
-}
 
 /** 按明暗主题选取插图。 */
 function themedArt(art, theme) {
@@ -179,6 +171,18 @@ function CodeBlockItem({ block }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const language = typeof block.language === 'string' ? block.language.trim() : '';
+  const code = useRef(null);
+  const marked = Array.isArray(block.tokens) && block.tokens.length > 0;
+  const grammar = !marked && /^[a-z0-9_+.#-]+$/i.test(language) ? language.toLowerCase().replace(/^c#$/, 'csharp') : '';
+  useEffect(() => {
+    if (!grammar) return;
+    const element = code.current;
+    let current = true;
+    import('@utils/prismLanguages').then(({ highlightCode }) => {
+      if (current && element) highlightCode(element);
+    });
+    return () => { current = false; };
+  }, [grammar, block.text]);
   const reset = useRef(null);
   useEffect(() => () => clearTimeout(reset.current), []);
 
@@ -201,23 +205,9 @@ function CodeBlockItem({ block }) {
       {block.title && <h3>{block.title}</h3>}
       <pre>
         {language && <span className="plugin-ui-view__code-language">{language}</span>}
-        <code>
-          {Array.isArray(block.tokens) && block.tokens.length
-            ? block.tokens.map((tok, index) => {
-                const dyeColor = tok.dye ? normalizeTextColor(tok.dye, true) : null;
-                return dyeColor ? (
-                  <span
-                    key={index}
-                    className="moki-text-color"
-                    data-moki-color={dyeColor}
-                    {...layout.variable('--moki-color', dyeColor)}
-                  >
-                    {tok.text}
-                  </span>
-                ) : (
-                  <span key={index}>{tok.text}</span>
-                );
-              })
+        <code key={grammar} ref={code} className={grammar ? 'language-' + grammar : undefined}>
+          {marked
+            ? block.tokens.map((tok, index) => <DyeText key={index} text={tok.text} color={tok.dye} />)
             : block.text}
         </code>
         {block.copyable !== false && (
@@ -448,7 +438,7 @@ function ImageGalleryBlock({ block, documentPath, onAction }) {
 function PluginDyeLegend({ legend }) {
   const { t } = useTranslation();
   const valid = (Array.isArray(legend) ? legend : []).filter(
-    (item) => item && normalizeTextColor(item.color, true) && item.label,
+    (item) => item && normalizeTextColor(item.color, true) && typeof item.label === 'string' && item.label,
   );
   if (!valid.length) return null;
 
@@ -487,6 +477,10 @@ function renderBlock(block, index, context) {
         {Array.isArray(block.children) && block.children.map((child, i) => renderBlock(child, i, context))}
       </PluginComponent>
     );
+  }
+
+  if (block.type === 'markdown') {
+    return <Suspense key={key} fallback={null}><PluginMarkdown block={block} documentPath={documentPath} onAction={onAction} /></Suspense>;
   }
 
   if (block.type === 'alert') {
@@ -585,7 +579,7 @@ function renderBlock(block, index, context) {
           <span
             key={idx}
             className="plugin-ui-view__tag-pill"
-            {...layout.variable('--plugin-tag-color', item.color || undefined)}
+            {...layout.variable('--plugin-tag-color', normalizeTextColor(item.color, true) || undefined)}
           >
             #{item.label}
           </span>

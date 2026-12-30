@@ -71,3 +71,20 @@ describe('plugin custom language support', () => {
     expect(compiled.tokenizer.metadata.length).toBeGreaterThan(0);
   });
 });
+
+it('resolves SDK roles against the active host palette and keeps legacy colors as fallback', () => {
+  usePluginContributions.getState().registerLanguage('test.paint', {
+    id: 'paint',
+    extensions: ['paint'],
+    signature: 'v1',
+    tokenRules: [
+      { token: 'paint.key', role: 'teal', foreground: 'aaaaaa' },
+      { token: 'paint.value', role: 'unknown', foreground: '112233' },
+    ],
+  });
+  expect(pluginTokenRules(false)).toEqual([
+    { token: 'paint.key', foreground: '0F766E' },
+    { token: 'paint.value', foreground: '112233' },
+  ]);
+  expect(pluginTokenRules(true)[0].foreground).toBe('2DD4BF');
+});

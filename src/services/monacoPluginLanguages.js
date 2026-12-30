@@ -1,3 +1,4 @@
+import { syntaxForeground } from '@utils/syntaxPalette';
 import usePluginContributions from '@store/usePluginContributions';
 
 const registeredDisposables = new Map();
@@ -31,7 +32,7 @@ export function pluginTokenRules(dark) {
   for (const language of languages) {
     for (const rule of language.tokenRules || []) {
       if (!rule || typeof rule.token !== 'string') continue;
-      const foreground = normalizeHexColor(
+      const foreground = syntaxForeground(rule.role, dark) ?? normalizeHexColor(
         dark ? (rule.darkForeground ?? rule.foreground) : (rule.lightForeground ?? rule.foreground),
       );
       const entry = { token: rule.token };

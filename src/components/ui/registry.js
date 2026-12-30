@@ -16,6 +16,7 @@ import ImageCopyIcon from './ImageCopyIcon';
 import ManualCompareIcon from './ManualCompareIcon';
 import MarkdownIcon from './MarkdownIcon';
 import NoteMarkColor from './NoteMarkColor';
+import { ScrollArea, DyeText } from './PluginDrawing';
 import PluginBadge from './PluginBadge';
 import SearchHighlight from './SearchHighlight';
 import SegmentedSwitch from './SegmentedSwitch';
@@ -45,6 +46,8 @@ export const components = Object.freeze({
   FloatingSurface,
   NoteMarkColor,
   PluginBadge,
+  ScrollArea,
+  DyeText,
   SearchHighlight,
   SegmentedSwitch,
   StepSlider,

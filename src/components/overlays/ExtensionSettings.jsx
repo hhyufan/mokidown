@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { ApiOutlined, FolderOpenOutlined, SaveOutlined } from '@components/ui/icons';
 import { Tooltip, Button, Input, InputNumber, Select, Space, Switch } from '@components/ui';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
+import { normalizeTextColor } from '@utils/color';
 import ColoredOptionDropdown from '@components/ui/ColoredOptionDropdown';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +13,7 @@ import './service-extensions.scss';
 
 /** 检查选项是否包含颜色。 */
 function hasOptionColor(option) {
-  return typeof option?.color === 'string' && /^#[\da-f]{6}$/i.test(option.color);
+  return typeof option?.color === 'string' && !!normalizeTextColor(option.color);
 }
 
 /**

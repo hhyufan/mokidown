@@ -4,6 +4,7 @@ import useExtensionStore from '@store/useExtensionStore';
 import usePluginContributions from '@store/usePluginContributions';
 import { useEditorBufferContent } from '@hooks/useEditorBufferContent';
 import usePreviewFrame from '@hooks/usePreviewFrame';
+import { hostThemeTokens } from '@/services/hostThemeTokens';
 import { sendToPlugin } from '@utils/pluginBus';
 import { registerCustomEditorView } from '@utils/pluginCustomEditorBus';
 import { publicPluginConfiguration } from '../../../shared/plugin-api.mjs';
@@ -21,7 +22,7 @@ const CSP = [
   "connect-src 'none'",
 ].join('; ');
 
-const BRIDGE_SCRIPT = `<script>(function(){const l=new Set();window.addEventListener('message',function(e){if(e.source!==parent||!e.data||typeof e.data!=='object')return;if(e.data.type==='mokidown:view-theme')document.documentElement.dataset.theme=e.data.theme||'light';if(e.data.type==='mokidown:view-init'&&e.data.theme)document.documentElement.dataset.theme=e.data.theme;l.forEach(function(fn){try{fn(e.data)}catch(err){console.error(err)}});});window.mokidownView={postMessage:function(payload){parent.postMessage({type:'mokidown:view-message',payload:payload},'*');},onMessage:function(fn){l.add(fn);return function(){l.delete(fn);};}};var notify=function(){parent.postMessage({type:'mokidown:view-ready'},'*');};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',notify,{once:true});else notify();})();</script>`;
+const BRIDGE_SCRIPT = `<script>(function(){const l=new Set();window.addEventListener('message',function(e){if(e.source!==parent||!e.data||typeof e.data!=='object')return;if((e.data.type==='mokidown:view-init'||e.data.type==='mokidown:view-theme')&&e.data.tokens)for(const [name,value] of Object.entries(e.data.tokens))document.documentElement.style.setProperty(name,value);if(e.data.type==='mokidown:view-theme')document.documentElement.dataset.theme=e.data.theme||'light';if(e.data.type==='mokidown:view-init'&&e.data.theme)document.documentElement.dataset.theme=e.data.theme;l.forEach(function(fn){try{fn(e.data)}catch(err){console.error(err)}});});window.mokidownView={postMessage:function(payload){parent.postMessage({type:'mokidown:view-message',payload:payload},'*');},onMessage:function(fn){l.add(fn);return function(){l.delete(fn);};}};var notify=function(){parent.postMessage({type:'mokidown:view-ready'},'*');};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',notify,{once:true});else notify();})();</script>`;
 
 /** 构造发往插件的文档快照。 */
 function buildViewDocument(html, theme) {
@@ -153,6 +154,7 @@ function HtmlFrameCustomEditor({ tab, customEditor, className = '', onReady }) {
               checksum,
             },
             theme: latestRef.current.theme,
+            tokens: hostThemeTokens(),
             config: latestRef.current.config,
           },
           '*',
@@ -205,7 +207,7 @@ function HtmlFrameCustomEditor({ tab, customEditor, className = '', onReady }) {
 
   useEffect(() => {
     if (!readyRef.current) return;
-    frameRef.current?.contentWindow?.postMessage({ type: 'mokidown:view-theme', theme }, '*');
+    frameRef.current?.contentWindow?.postMessage({ type: 'mokidown:view-theme', theme, tokens: hostThemeTokens() }, '*');
     syncFrameTheme();
   }, [syncFrameTheme, theme]);
 
