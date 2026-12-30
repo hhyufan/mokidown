@@ -1,14 +1,21 @@
 import { useEffect, useRef } from 'react';
-import { EditorView, lineNumbers } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { keymap } from '@codemirror/view';
+import {
+  EditorView,
+  lineNumbers,
+  keymap,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+} from '@codemirror/view';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { jsonLanguage } from '@codemirror/lang-json';
 import { javascript } from '@codemirror/lang-javascript';
-import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
+import { syntaxHighlighting, bracketMatching, indentOnInput } from '@codemirror/language';
+import { classHighlighter } from '@lezer/highlight';
 import { Modal } from '../../src/components/ui/Popups';
 import { Button } from '../../src/components/ui/Controls';
 
 // 组件参考只需要演示消息回传，无需启动桌面 Monaco 服务或原图写入流程。
+/** 在浏览器示例中编辑代码并回传内容。 */
 export function CodeInput({ value, onChange, tsx = false, onRun }) {
   const root = useRef(null);
   const callback = useRef();
@@ -20,18 +27,24 @@ export function CodeInput({ value, onChange, tsx = false, onRun }) {
       extensions: [
         lineNumbers(),
         tsx ? javascript({ jsx: true, typescript: true }) : jsonLanguage,
-        syntaxHighlighting(defaultHighlightStyle),
+        syntaxHighlighting(classHighlighter),
+        highlightActiveLine(),
+        highlightActiveLineGutter(),
+        bracketMatching(),
+        indentOnInput(),
         history(),
         EditorView.lineWrapping,
         keymap.of([
           {
             key: 'Mod-Enter',
+            /** 触发示例代码的执行操作。 */
             run() {
               if (!callback.current.onRun) return false;
               callback.current.onRun();
               return true;
             },
           },
+          indentWithTab,
           ...defaultKeymap,
           ...historyKeymap,
         ]),
@@ -43,9 +56,15 @@ export function CodeInput({ value, onChange, tsx = false, onRun }) {
     });
     return () => view.destroy();
   }, []);
-  return <div className={tsx ? 'tsx-sample' : 'json-sample'} ref={root} />;
+  return (
+    <div
+      className={`example-syntax example-editor ${tsx ? 'tsx-sample' : 'json-sample'}`}
+      ref={root}
+    />
+  );
 }
 export const JsonCodeEditor = CodeInput;
+/** 展示当前图片并提供图集切换。 */
 export function ImageViewer({ item, current = 0, count = 1, onClose, onChange }) {
   return (
     <Modal open centered onCancel={onClose} title={item.alt} footer={null}>

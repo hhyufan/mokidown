@@ -101,13 +101,6 @@
   border: 1px solid var(--border);
   font-size: 14px;
 }
-.component-canvas .cm-gutters {
-  background: var(--panel);
-  border-color: var(--border);
-}
-.component-canvas .cm-content {
-  caret-color: var(--accent);
-}
 .component-canvas .search-highlight {
   background: #ffcb595c;
   color: inherit;
@@ -226,23 +219,60 @@
   color: var(--text-sec);
 }
 
-.tsx-sample .cm-editor {
-  font: 13px/1.75 var(--mono);
-  background: var(--code-bg);
-  color: var(--text);
-  max-height: 360px;
-}
-.tsx-sample .cm-editor.cm-focused {
-  outline: 1px solid var(--accent);
-}
-.tsx-sample .cm-gutters {
-  border: 0;
-  color: var(--text-sec);
-  background: var(--panel);
-}
-.tsx-sample .cm-content {
-  caret-color: var(--accent);
-}
-.tsx-sample .cm-scroller {
-  overflow: auto;
+.example-editor {
+  border-radius: 7px;
+  overflow: hidden;
+  &.tsx-sample {
+    border-radius: 0 0 9px 9px;
+  }
+  .cm-editor {
+    background: var(--code-bg);
+    color: var(--code-ink);
+    max-height: 350px;
+    &.cm-focused {
+      outline: none;
+    }
+  }
+  .cm-editor .cm-scroller {
+    font: 13px/1.8 var(--mono);
+    overflow: auto;
+  }
+  .cm-editor .cm-content {
+    padding: 14px 0;
+    caret-color: var(--accent);
+  }
+  .cm-editor .cm-line {
+    padding: 0 16px;
+  }
+  .cm-editor .cm-gutters {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    color: var(--text-sec);
+  }
+  .cm-lineNumbers .cm-gutterElement {
+    min-width: 44px;
+    padding: 0 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  .cm-editor .cm-activeLine,
+  .cm-editor .cm-activeLineGutter {
+    background: transparent;
+  }
+  .cm-focused .cm-activeLine {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+  .cm-focused .cm-activeLineGutter {
+    background: var(--accent-bg);
+    color: var(--accent);
+    box-shadow: inset 2px 0 var(--accent);
+  }
+  .cm-content ::selection,
+  .cm-content::selection {
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
+  }
+  .cm-editor .cm-matchingBracket {
+    color: var(--accent);
+    background: var(--accent-bg);
+    outline: 1px solid var(--accent);
+  }
 }

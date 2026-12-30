@@ -37,10 +37,19 @@ export async function publishGallery({ root, source, publish, runner }) {
     plugins: [
       {
         name: 'plugin-docs-browser',
+        /** 为示例打包器注册样式与图片加载器。 */
         setup(builder) {
           builder.onLoad({ filter: /\.scss$/ }, ({ path }) => ({
             loader: 'css',
-            contents: compile(path, { style: 'expanded', logger: { warn() {}, debug() {} } }).css,
+            contents: compile(path, {
+              style: 'expanded',
+              logger: {
+                /** 静默处理示例样式编译警告。 */
+                warn() {},
+                /** 忽略样式编译器的调试输出。 */
+                debug() {},
+              },
+            }).css,
           }));
           builder.onLoad({ filter: /\.(png|webp)$/ }, ({ path }) => ({
             contents:

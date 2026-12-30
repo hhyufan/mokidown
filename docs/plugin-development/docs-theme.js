@@ -3,17 +3,20 @@
   const root = document.documentElement;
   const frame = window.frameElement;
   const params = new URLSearchParams(location.search);
+  /** 应用宿主传入的主题与背景偏好。 */
   function applyHost(theme, transparent) {
     if (theme !== 'dark' && theme !== 'light') return;
     root.dataset.mokiPreviewTheme = root.dataset.theme = theme;
     root.toggleAttribute('data-embedded', transparent);
   }
   if (frame?.hasAttribute('data-moki-docs')) {
+    /** 从宿主重新读取显示偏好。 */
     const sync = () => applyHost(frame.dataset.mokiDocs, frame.hasAttribute('data-wallpaper'));
     sync();
     window.addEventListener('pageshow', sync);
   } else {
     const preference = matchMedia('(prefers-color-scheme: dark)');
+    /** 按当前显示偏好同步页面主题。 */
     function sync() {
       if (root.dataset.mokiPreviewTheme) return;
       let selected = new URLSearchParams(location.search).get('theme');

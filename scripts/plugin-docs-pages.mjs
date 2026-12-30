@@ -35,6 +35,7 @@ const icons = {
   folder: 'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18',
   ...codeIcons,
 };
+/** 按标识生成文档矢量图标。 */
 function icon(name) {
   return (
     '<svg aria-hidden="true" class="glyph glyph-' +
@@ -90,8 +91,10 @@ const groups = [
 const guidePages = groups.flatMap(([group, , items]) =>
   items.map(([slug, title]) => ({ slug, title, group })),
 );
+/** 生成站内页面链接。 */
 const htmlLink = (slug, title, active) =>
   '<a href="./' + slug + '.html"' + (active ? ' aria-current="page"' : '') + '>' + title + '</a>';
+/** 为开发指南组织侧栏章节。 */
 function guideNav(current) {
   return (
     '<nav class="side-nav">' +
@@ -109,6 +112,7 @@ function guideNav(current) {
   );
 }
 // 仅在这里编排 API 导航顺序。标题、锚点和成员数直接取自 SDK 生成的正文。
+/** 为接口参考单独生成导航。 */
 function apiNav(article, escape) {
   const categories = [
     [
@@ -184,6 +188,7 @@ function apiNav(article, escape) {
     '</nav><p id="api-nav-empty" hidden>没有匹配的接口。<a class="text-link" href="#api-filter">修改筛选条件</a></p>'
   );
 }
+/** 按分组列出组件入口。 */
 function componentNav(current) {
   return (
     '<label class="search-box">' +
@@ -205,6 +210,7 @@ function componentNav(current) {
     '</nav><p id="no-controls" hidden>没有匹配的组件</p>'
   );
 }
+/** 生成相邻章节的翻页链接。 */
 function pager(slug) {
   const index = guidePages.findIndex((p) => p.slug === slug);
   if (index < 0) return '';
@@ -230,6 +236,7 @@ function pager(slug) {
     '</nav>'
   );
 }
+/** 将代码转为带语法配色的标记。 */
 function highlight(document) {
   for (const member of document.querySelectorAll('.api-member')) {
     for (const code of member.querySelectorAll('summary code, .api-signature code'))
@@ -304,6 +311,7 @@ function highlight(document) {
 
 /** 为每章和每个宿主组件生成独立静态文档及共享的搜索索引。 */
 export async function publishPages({ source, publish, rendered, escape }) {
+  /** 确定当前章节的输出文件名。 */
   const file = (path) => readFile(resolve(source, path), 'utf8');
   const template = await file('index.template.html');
   const snippets = { ...rendered, ILLUSTRATION: await file('plugin-art.svg'), SDK_VERSION };
@@ -435,6 +443,7 @@ export async function publishPages({ source, publish, rendered, escape }) {
     'plugin-docs.js',
     script.replace("JSON.parse('__SEARCH_INDEX__')", () => JSON.stringify(search)),
   );
+  /** 组装页面并交给发布步骤。 */
   async function emit({ slug, group, title, description, component, article, sidebar, outline }) {
     const section =
       component || slug === 'components' ? 'components' : slug === 'api' ? 'api' : 'index';

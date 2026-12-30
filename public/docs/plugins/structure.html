@@ -8,9 +8,9 @@
 <link rel="icon" href="./app-icon.png">
 <!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
 <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
-<script src="./docs-theme.js?v=39f903e204d7"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=84efcb7d7abb">
-<script src="./plugin-docs.js?v=dc8ff2f3d3dc" defer></script>
+<script src="./docs-theme.js?v=3073f038874b"></script>
+<link rel="stylesheet" href="./plugin-docs.css?v=34f15e8f72c3">
+<script src="./plugin-docs.js?v=8281a4641a57" defer></script>
 
 </head>
 <body data-page="structure">
@@ -80,7 +80,9 @@
 
 <span class="token comment">// 每次启用插件时创建一个实例，状态栏与预览使用同一套统计规则。</span>
 <span class="token keyword">export</span> <span class="token keyword">const</span> stats <span class="token operator">=</span> <span class="token function">service</span><span class="token punctuation">(</span><span class="token string">'stats'</span><span class="token punctuation">,</span> <span class="token punctuation">(</span><span class="token punctuation">{</span> api <span class="token punctuation">}</span><span class="token punctuation">)</span> <span class="token operator">=&gt;</span> <span class="token punctuation">(</span><span class="token punctuation">{</span>
+  <span class="token comment">/** 统计当前文档的字符数。 */</span>
   <span class="token function-variable function">count</span><span class="token operator">:</span> <span class="token punctuation">(</span>source<span class="token operator">:</span> <span class="token builtin">string</span><span class="token punctuation">)</span> <span class="token operator">=&gt;</span> <span class="token builtin">Array</span><span class="token punctuation">.</span><span class="token function">from</span><span class="token punctuation">(</span>source<span class="token punctuation">.</span><span class="token function">replace</span><span class="token punctuation">(</span><span class="token regex"><span class="token regex-delimiter">/</span><span class="token regex-source language-regex">\s</span><span class="token regex-delimiter">/</span><span class="token regex-flags">g</span></span><span class="token punctuation">,</span> <span class="token string">''</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">.</span>length<span class="token punctuation">,</span>
+  <span class="token comment">/** 将文档统计结果复制到剪贴板。 */</span>
   <span class="token function-variable function">copy</span><span class="token operator">:</span> <span class="token punctuation">(</span>value<span class="token operator">:</span> <span class="token builtin">number</span><span class="token punctuation">)</span> <span class="token operator">=&gt;</span> api<span class="token punctuation">.</span>clipboard<span class="token punctuation">.</span><span class="token function">writeText</span><span class="token punctuation">(</span><span class="token function">String</span><span class="token punctuation">(</span>value<span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
 <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">;</span></code></pre></div>
 <p><code>service</code> 在每次启用插件时创建一个实例。其他模块导入的是同一个服务定义，用 <code>get(stats)</code> 访问实例。服务中保存的内存状态会随停用而丢失，需要跨会话保留的数据可以用<a href="./api.html#cap-storage.manage">插件存储</a>。</p>

@@ -63,6 +63,7 @@ const stringFields = [
   'ColorPickerPanel',
   'NoteMarkColor',
 ];
+/** 根据组件和字段名解释属性类型。 */
 function property(name, key) {
   if (key === 'value') {
     if (numberFields.includes(name))
@@ -78,9 +79,11 @@ function property(name, key) {
   return describe[key];
 }
 
+/** 展示示例并在编辑后重新运行。 */
 function Example({ name, live }) {
   const [model, setModel] = useState(() => ({ blocks: [sample(name)] }));
-  const [last, setLast] = useState('');
+  const [lastAction, setLastAction] = useState(null);
+  const [output, setOutput] = useState(null);
   const runtime = useRef(null);
   useEffect(() => {
     if (!live) return;
@@ -96,6 +99,7 @@ function Example({ name, live }) {
       if (entry.kind === 'view') {
         try {
           let budget = 100;
+          /** 限制节点深度和总量，拒绝无效组件树。 */
           function check(block, depth) {
             if (!block || --budget < 0 || depth > 10 || !Object.hasOwn(guides, block.component))
               throw Error('请使用组件目录内的控件，嵌套最多 10 层、总数最多 100。');
@@ -105,18 +109,19 @@ function Example({ name, live }) {
           if (JSON.stringify(entry.model).length > 100000) throw Error('示例过大，请减少数据。');
           entry.model.blocks.forEach((node) => check(node, 0));
           setModel({ ...entry.model, viewId: entry.viewId });
-          setLast('已运行');
+          setOutput(null);
         } catch (error) {
-          setLast('错误 · ' + error.message);
+          setOutput({ kind: 'error', value: error.message });
         }
       } else if (['notification', 'log', 'error'].includes(entry.kind)) {
-        setLast((entry.kind === 'error' ? '错误 · ' : '') + String(entry.value).slice(0, 1500));
-      } else if (entry.kind === 'ready') setLast('已激活，等待视图');
+        setOutput({ kind: entry.kind, value: String(entry.value).slice(0, 1500) });
+      }
     });
     runtime.current = worker;
     return () => worker.stop();
   }, [name, live]);
-  function action(message) {
+  /** 回显组件触发的交互事件。 */
+  function action(message, component) {
     const { actionId, value } = message;
     const controlled = [
       'SegmentedSwitch',
@@ -134,18 +139,19 @@ function Example({ name, live }) {
           : block,
       ),
     }));
+    setLastAction(component === 'Password' ? { ...message, value: '••••' } : message);
+    setOutput(null);
     if (live) {
       runtime.current?.send({ type: 'action', id: actionId, value, viewId: model.viewId });
-      return;
     }
-    setLast(JSON.stringify(name === 'Password' ? { ...message, value: '••••' } : message));
   }
+  /** 将示例节点交给共享插件组件渲染。 */
   function render(node, index) {
     return (
       <PluginComponent
         key={index}
         block={node}
-        onAction={action}
+        onAction={(message) => action(message, node.component)}
         renderImage={(src, alt) =>
           ['./app-icon.png', './brand.webp'].includes(src) ? (
             <Image src={src} alt={alt} width={src === './app-icon.png' ? 76 : 148} />
@@ -163,21 +169,41 @@ function Example({ name, live }) {
       <div className="component-canvas" data-name={name}>
         {(!live || model.viewId) && model.blocks.map(render)}
       </div>
-      {(live || guides[name].event || guides[name].children?.some((child) => child.id)) && (
+      {(model.viewId || guides[name].event || guides[name].children?.some((child) => child.id)) && (
         <div className="component-log" role="status">
-          <span>{live ? '输出' : 'uiAction'}</span>
-          {last && (!live || last.startsWith('{') || last.startsWith('[')) ? (
-            <Code code={last} json />
+          <span>uiAction</span>
+          {lastAction ? (
+            <Code code={JSON.stringify(lastAction)} json />
           ) : (
-            <code>{last || (live ? '正在运行…' : '操作上方组件，查看回传数据')}</code>
+            <code>
+              {live && !model.viewId
+                ? output?.kind === 'error'
+                  ? '运行失败'
+                  : '正在运行…'
+                : '操作上方组件，查看回传数据'}
+            </code>
           )}
         </div>
       )}
+      {output &&
+        !(
+          output.kind === 'notification' &&
+          lastAction &&
+          output.value === String(lastAction.value)
+        ) && (
+          <div className="component-log component-output" role="status">
+            <span>
+              {output.kind === 'error' ? '错误' : output.kind === 'log' ? '日志' : '通知'}
+            </span>
+            <code>{output.value}</code>
+          </div>
+        )}
     </>
   );
 }
 
 const parser = javascript({ typescript: true, jsx: true }).language.parser;
+/** 显示带语法配色的示例源码。 */
 function Code({ code, json = false }) {
   const result = [];
   let last = 0;
@@ -208,6 +234,7 @@ const RunIcon = createIcon(
   '0 0 24 24',
 );
 
+/** 按示例操作选择工具栏图标。 */
 function CodeIcon({ name }) {
   return (
     <svg
@@ -225,6 +252,7 @@ function CodeIcon({ name }) {
   );
 }
 
+/** 为示例按钮提供图标和悬停说明。 */
 function ExampleAction({ label, icon: Icon, onClick }) {
   return (
     <Tooltip title={label} trigger={['hover', 'focus']} destroyOnHidden>
@@ -235,6 +263,7 @@ function ExampleAction({ label, icon: Icon, onClick }) {
   );
 }
 
+/** 将组件说明、示例和源码操作组合为参考页。 */
 function Reference({ name }) {
   const { title, description, fields, event } = guides[name];
   const [copied, setCopied] = useState(false);
@@ -249,16 +278,19 @@ function Reference({ name }) {
   const [editing, edit] = useState(false);
   const [live, setLive] = useState(null);
   const [runId, bump] = useState(0);
+  /** 用当前草稿重新挂载示例。 */
   function run() {
     setLive({ source: draft.current });
     bump((n) => n + 1);
   }
+  /** 将编辑区恢复为初始示例。 */
   function restore() {
     draft.current = code;
     setLive(null);
     bump((n) => n + 1);
     edit(false);
   }
+  /** 将完整示例写入剪贴板。 */
   async function copy() {
     try {
       await navigator.clipboard.writeText(draft.current);

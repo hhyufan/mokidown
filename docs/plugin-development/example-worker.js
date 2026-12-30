@@ -20,11 +20,16 @@ const info = {
   relativePath: 'demo.mnote',
   active: true,
 };
+/** 返回附带当前修订号的文档快照。 */
 const snapshot = () => ({ ...info, content, checksum: 'rev-' + revision });
+/** 通过宿主端口投递模拟事件。 */
 const event = (name, payload) => host.postMessage({ type: 'event', name, payload });
+/** 将消息绑定到指定视图和演示文档。 */
 const ui = (viewId, payload) =>
   event('customEditorMessage', { viewId, documentId: info.id, payload });
+/** 向已注册的视图重新发送正文。 */
 const refresh = () => views.forEach((id) => ui(id, { type: 'viewReady', content }));
+/** 校验正文类型和长度后推进修订号。 */
 function change(value) {
   if (typeof value !== 'string' || value.length > 50000) throw Error('示例文档限 50,000 个码元');
   content = value;
@@ -32,6 +37,7 @@ function change(value) {
   event('documentContentChanged', { documentIds: [info.id] });
   refresh();
 }
+/** 核对文档和校验值后批量应用编辑。 */
 function apply({ documentId, expectedChecksum, edits }) {
   if (documentId !== info.id || expectedChecksum !== snapshot().checksum)
     throw Error('DOCUMENT_CHANGED · 请重新获取文档快照');
@@ -113,9 +119,12 @@ const methods = {
     ({ viewId, viewModel }) => send({ kind: 'view', viewId, model: viewModel }),
   ],
 };
+/** 将日志参数转换成可展示的文本。 */
 const format = (value) =>
   typeof value === 'string' ? value : (JSON.stringify(value) ?? 'undefined');
+/** 向演示页面报告运行错误。 */
 const report = (error) => send({ kind: 'error', value: String(error?.message || error) });
+/** 分派示例插件发给模拟宿主的请求。 */
 host.onmessage = ({ data }) => {
   const { type, method, id, args } = data;
   if (type === 'command-result') {
@@ -135,9 +144,11 @@ host.onmessage = ({ data }) => {
     host.postMessage({ id, error: error.message });
   }
 };
+/** 模拟用户触发指定命令。 */
 function invoke(id) {
   host.postMessage({ type: 'command', id, args: {}, requestId: id });
 }
+/** 用初始正文和清单启动隔离的示例。 */
 async function start({ source, manifest, input, save }) {
   content = input;
   const config = JSON.parse(manifest);
@@ -151,6 +162,7 @@ async function start({ source, manifest, input, save }) {
     filePath: 'src/index.tsx',
   });
   const output = {};
+  /** 仅解析演示环境提供的模块。 */
   const load = (name) => {
     if (name === '@mokidown/sdk') return sdk;
     if (name === '@mokidown/sdk/jsx-runtime') return jsx;
@@ -166,14 +178,20 @@ async function start({ source, manifest, input, save }) {
   if (commands.size) invoke(commands.keys().next().value);
   if (save) event('didSave', info);
 }
+/** 接收运行端口并接管示例日志。 */
 self.onmessage = ({ data, ports }) => {
   const port = ports[0];
+  /** 向本次运行的专用端口发送结果。 */
   send = (message) => port.postMessage(message);
   for (const level of ['log', 'warn', 'info', 'error'])
+    /** 按日志级别转发示例输出。 */
     console[level] = (...args) =>
       send({ kind: level === 'error' ? 'error' : 'log', value: args.map(format).join(' ') });
+  /** 将未处理的异步异常转给示例面板。 */
   self.onunhandledrejection = (ev) => report(ev.reason);
+  /** 报告工作线程内的同步错误。 */
   self.onerror = (message) => report(message);
+  /** 接收演示页面下发的交互消息。 */
   port.onmessage = ({ data }) => {
     try {
       switch (data.type) {

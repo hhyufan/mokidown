@@ -16,6 +16,7 @@ function createCustomEditors({ rpc, registrations, on: on2, signal }) {
     const pending = /* @__PURE__ */ new Map();
     const view2 = {
       onAction,
+      /** 仅回写同一文档最后一次渲染结果。 */
       async refresh(documentId, content) {
         const token = {};
         pending.set(documentId, token);
@@ -33,16 +34,21 @@ function createCustomEditors({ rpc, registrations, on: on2, signal }) {
   }
   return {
     registerView,
+    /** 按文档触发视图重绘。 */
     async refreshView(viewId, documentId) {
       return registrations.view(viewId)?.refresh(documentId) ?? false;
     },
+    /** 向宿主注册自定义编辑器。 */
     register: (definition) => registrations.register("customEditor", definition),
+    /** 按视图标识注销编辑器。 */
     remove: (id) => registrations.remove("customEditor", id),
     setViewModel,
+    /** 将消息发送给指定编辑器。 */
     postMessage: (viewId, documentId, payload) => {
       const args = viewId && typeof viewId === "object" ? viewId : { viewId, documentId, payload };
       return rpc("customEditor.postMessage", args);
     },
+    /** 订阅编辑器返回的交互消息。 */
     onDidReceiveMessage: (callback) => on2("customEditorMessage", callback)
   };
 }
@@ -111,6 +117,7 @@ function createRegistrations(rpc, signal) {
     return task;
   }
   return {
+    /** 登记资源并提供撤销操作。 */
     async register(type, definition, callback) {
       if (signal.aborted) throw stopped();
       if ((type === "command" || type === "filePresentation") && typeof callback !== "function") {
@@ -130,10 +137,13 @@ function createRegistrations(rpc, signal) {
         });
       };
     },
+    /** 移除指定类型的注册项。 */
     remove: (type, id) => change(type, id),
+    /** 查找当前生效的自定义视图。 */
     view(id) {
       return owners.get("customEditor:" + id)?.callback;
     },
+    /** 查找当前生效的命令。 */
     command(id) {
       const key = id.startsWith("filePresentation:") ? id : "command:" + id;
       return owners.get(key)?.callback;
@@ -253,6 +263,7 @@ function connect(port, timeoutMs) {
 function plugin(...features) {
   return {
     kind: "mokidown.plugin",
+    /** 在激活时为扩展建立独立作用域。 */
     async activate(api) {
       const services = /* @__PURE__ */ new Map();
       const cleanups = [];
@@ -275,10 +286,12 @@ function plugin(...features) {
       const scope = {
         api,
         signal,
+        /** 从当前作用域读取依赖。 */
         get(token) {
           if (!services.has(token)) throw new Error("Service not ready: " + token.name);
           return services.get(token);
         },
+        /** 登记随作用域销毁的清理操作。 */
         onDispose(fn) {
           if (typeof fn !== "function") throw new TypeError("Expected a cleanup function");
           if (stopped2) cleanup(fn);
@@ -313,7 +326,12 @@ function service(name, create) {
   return Object.freeze({ kind: "service", name, create });
 }
 function command(id, title, run) {
-  return (scope) => scope.api.commands.register({ id, title, run: (args) => run(scope, args) });
+  return (scope) => scope.api.commands.register({
+    id,
+    title,
+    /** 将命令参数传给当前作用域的处理函数。 */
+    run: (args) => run(scope, args)
+  });
 }
 function on(event, handler) {
   return (scope) => scope.api.on(event, (payload) => handler(scope, payload));
@@ -321,11 +339,13 @@ function on(event, handler) {
 function view({ render, actions = {}, ...definition }) {
   return (scope) => scope.api.customEditors.registerView({
     ...definition,
+    /** 等待视图结果并交给宿主显示。 */
     async render(input) {
       const result = await render(scope, input);
       if (result == null || Array.isArray(result.blocks)) return result;
       return { blocks: Array.isArray(result) ? result : [result] };
     },
+    /** 仅分派已登记的视图操作。 */
     onAction(action) {
       if (Object.hasOwn(actions, action.actionId)) return actions[action.actionId](scope, action);
     }
@@ -375,6 +395,7 @@ var ui = Object.freeze({
     "Tooltip",
     "Tree"
   ]),
+  /** 校验组件名并构建宿主可渲染节点。 */
   component(component, props = {}, children) {
     if (!ui.components.includes(component))
       throw new TypeError("Unknown UI component: " + component);
@@ -404,34 +425,57 @@ function createPluginClient(port, { timeoutMs = 35e3 } = {}) {
     on: on2,
     onDispose,
     dispose,
+    /** 请求当前插件的宿主上下文。 */
     context: () => rpc("context"),
     capabilities: {
       get: capabilities,
+      /** 判断宿主是否提供指定能力。 */
       has: async (name) => (await capabilities()).includes(name)
     },
     configuration: {
+      /** 读取当前插件配置。 */
       get: () => rpc("configuration.get"),
+      /** 将局部配置变更提交给宿主。 */
       update: (patch) => rpc("configuration.update", { patch }),
+      /** 订阅配置更新。 */
       onDidChange: (callback) => on2("configurationChanged", callback)
     },
-    theme: { get: () => rpc("theme.get"), onDidChange: (callback) => on2("themeChanged", callback) },
+    theme: {
+      /** 获取宿主明暗主题。 */
+      get: () => rpc("theme.get"),
+      /** 订阅主题切换事件。 */
+      onDidChange: (callback) => on2("themeChanged", callback)
+    },
     notifications: {
+      /** 在宿主显示带选项的消息。 */
       show: (message, options = {}) => rpc("notifications.show", { ...options, message })
     },
     storage: {
+      /** 按键读取插件存储值。 */
       get: (key) => rpc("storage.get", { key }),
+      /** 保存当前插件的键值。 */
       set: (key, value) => rpc("storage.set", { key, value }),
+      /** 列出当前插件的存储键。 */
       keys: () => rpc("storage.keys"),
+      /** 删除指定的存储项。 */
       delete: (key) => rpc("storage.delete", { key })
     },
     workspace: {
+      /** 列出授权目录下的文件。 */
       list: (path = "") => rpc("fs.list", { path }),
+      /** 读取工作区文件。 */
       read: (path) => rpc("fs.read", { path }),
+      /** 带上预期文件摘要提交写入。 */
       write: (path, content, expectedHash = null) => rpc("fs.write", { path, content, expectedHash }),
+      /** 按预期摘要删除工作区文件。 */
       delete: (path, expectedHash) => rpc("fs.delete", { path, expectedHash })
     },
-    net: { request: (path, options = {}) => rpc("net.request", { path, ...options }) },
+    net: {
+      /** 通过宿主发起授权服务请求。 */
+      request: (path, options = {}) => rpc("net.request", { path, ...options })
+    },
     commands: {
+      /** 统一命令描述与回调的注册入口。 */
       register(id, title, callback) {
         if (id && typeof id === "object") {
           const { id: commandId, title: label, run } = id;
@@ -441,41 +485,65 @@ function createPluginClient(port, { timeoutMs = 35e3 } = {}) {
       }
     },
     statusBar: {
+      /** 添加或替换状态栏项目。 */
       set: (id, item) => rpc("statusBar.addItem", { id, ...item }),
+      /** 按标识撤下状态栏项目。 */
       remove: (id) => rpc("statusBar.remove", { id })
     },
     fileIcons: {
+      /** 登记文件类型图标。 */
       set: (id, item) => rpc("fileIcon.add", { id, ...item }),
+      /** 移除指定图标映射。 */
       remove: (id) => rpc("fileIcon.remove", { id })
     },
     fileBadges: {
+      /** 登记文件徽标。 */
       set: (id, item) => rpc("fileBadge.add", { id, ...item }),
+      /** 按标识移除文件徽标。 */
       remove: (id) => rpc("fileBadge.remove", { id })
     },
     filePresentation: {
+      /** 为指定扩展名注册文件展示回调。 */
       register: ({ id, extensions }, callback) => registrations.register("filePresentation", { id, extensions }, callback),
+      /** 请求宿主刷新文件展示。 */
       refresh: (id) => rpc("filePresentation.refresh", { id })
     },
     tasks: {
+      /** 向任务列表提交进度。 */
       set: (id, task) => rpc("task.add", { id, ...task }),
+      /** 移除已登记的任务。 */
       remove: (id) => rpc("task.remove", { id })
     },
     versions: {
+      /** 为文件提供可浏览的版本来源。 */
       set: (source) => rpc("versions.set", source),
+      /** 按文件路径移除版本来源。 */
       remove: (path) => rpc("versions.remove", { path }),
+      /** 订阅版本选择事件。 */
       onDidSelect: (callback) => on2("versionSelected", callback),
+      /** 响应宿主的版本刷新请求。 */
       onDidRequestRefresh: (callback) => on2("versionRefresh", callback)
     },
     editor: {
+      /** 读取当前活动文档快照。 */
       getActiveDocument: () => rpc("editor.getActiveDocument"),
+      /** 按标签标识读取文档快照。 */
       getDocument: (documentId) => rpc("editor.getDocument", { documentId }),
+      /** 列出已打开的文档。 */
       listDocuments: () => rpc("editor.listDocuments"),
+      /** 激活指定的文档标签。 */
       focusDocument: (documentId) => rpc("editor.focusDocument", { documentId }),
+      /** 读取编辑器当前选区。 */
       getSelection: (documentId) => rpc("editor.getSelection", { documentId }),
+      /** 请求编辑器定位到指定选区。 */
       setSelection: (documentId, expectedChecksum, from, to = from) => rpc("editor.setSelection", { documentId, expectedChecksum, from, to }),
+      /** 在对比标签中展示差异。 */
       showDiff: (options) => rpc("editor.showDiff", options),
+      /** 打开文件的版本记录。 */
       showVersions: (options) => rpc("editor.showVersions", options),
+      /** 从磁盘重新加载文档。 */
       reloadDocument: (documentId) => rpc("editor.reloadDocument", { documentId }),
+      /** 基于最新快照构建编辑并提交。 */
       async editDocument(documentId, buildEdits) {
         const doc = await rpc("editor.getDocument", { documentId });
         if (!doc) return null;
@@ -485,21 +553,34 @@ function createPluginClient(port, { timeoutMs = 35e3 } = {}) {
         if (!Array.isArray(edits)) throw new TypeError("Expected an array of text edits");
         return rpc("editor.applyEdits", { documentId, expectedChecksum, edits });
       },
+      /** 携带原始校验值批量应用编辑。 */
       applyEdits: (documentId, expectedChecksum, edits) => rpc("editor.applyEdits", { documentId, expectedChecksum, edits }),
+      /** 按文档位置解析并读取图片。 */
       readImageAsset: (documentId, src) => rpc("editor.readImageAsset", { documentId, src }),
+      /** 调用宿主的图片选择器。 */
       pickImages: (options = {}) => rpc("editor.pickImages", options),
+      /** 订阅文档保存完成事件。 */
       onDidSave: (callback) => on2("didSave", callback),
+      /** 订阅打开文档列表的变化。 */
       onDidChangeDocuments: (callback) => on2("documentsChanged", callback),
+      /** 订阅正文变更事件。 */
       onDidChangeContent: (callback) => on2("documentContentChanged", callback)
     },
     languages: {
+      /** 序列化并注册语言定义。 */
       register: async (definition) => registrations.register("language", serializeLanguagePayload(definition)),
+      /** 按标识注销语言。 */
       remove: (id) => registrations.remove("language", id)
     },
     customEditors: createCustomEditors({ rpc, registrations, on: on2, signal }),
-    clipboard: { writeText: (text) => rpc("clipboard.writeText", { text }) },
+    clipboard: {
+      /** 将文本交给宿主写入剪贴板。 */
+      writeText: (text) => rpc("clipboard.writeText", { text })
+    },
     styles: {
+      /** 向 Markdown 渲染区添加样式。 */
       setMarkdown: (id, css) => rpc("styles.set", { id, target: "markdown", css }),
+      /** 移除已登记的样式。 */
       remove: (id) => rpc("styles.remove", { id })
     }
   };

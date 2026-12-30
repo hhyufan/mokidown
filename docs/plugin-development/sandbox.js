@@ -1,22 +1,28 @@
 /* global __PRACTICE_WORKER__ */
 // iframe 有独立的不透明源。宿主只传递一个端口，源码从未写入页面或 srcdoc。
+/** 在隔离框架内等待父页面发送通信端口。 */
 function bootstrap() {
-  window.addEventListener('message', function connect(event) {
-    if (event.source !== parent || !event.ports[0]) return;
-    window.removeEventListener('message', connect);
-    const port = event.ports[0];
-    try {
-      const url = URL.createObjectURL(new Blob([event.data.runner], { type: 'text/javascript' }));
-      const worker = new Worker(url);
-      URL.revokeObjectURL(url);
-      worker.postMessage(event.data.options, [port]);
-      window.addEventListener('pagehide', () => worker.terminate(), { once: true });
-    } catch (error) {
-      port.postMessage({ kind: 'error', value: error.message });
-    }
-  });
+  window.addEventListener(
+    'message',
+    /** 验证消息来源后建立示例通信。 */
+    function connect(event) {
+      if (event.source !== parent || !event.ports[0]) return;
+      window.removeEventListener('message', connect);
+      const port = event.ports[0];
+      try {
+        const url = URL.createObjectURL(new Blob([event.data.runner], { type: 'text/javascript' }));
+        const worker = new Worker(url);
+        URL.revokeObjectURL(url);
+        worker.postMessage(event.data.options, [port]);
+        window.addEventListener('pagehide', () => worker.terminate(), { once: true });
+      } catch (error) {
+        port.postMessage({ kind: 'error', value: error.message });
+      }
+    },
+  );
 }
 
+/** 创建隔离框架并启动一次示例会话。 */
 export function launch(options, receive) {
   const frame = document.createElement('iframe');
   frame.hidden = true;
@@ -27,11 +33,13 @@ export function launch(options, receive) {
   let last = Date.now(),
     ready = false,
     count = 0;
+  /** 停止轮询，关闭端口并移除框架。 */
   function stop() {
     clearInterval(watch);
     port1.close();
     frame.remove();
   }
+  /** 将会话异常交给调用方处理。 */
   function fail(value) {
     stop();
     receive({ kind: 'error', value });
@@ -48,6 +56,7 @@ export function launch(options, receive) {
     count = 0;
     if (ready) port1.postMessage({ type: 'ping' });
   }, 750);
+  /** 转交当前示例的运行结果。 */
   port1.onmessage = ({ data }) => {
     if (++count > 200) return fail('输出过多，已停止练习。');
     if (data.kind === 'ready') ready = true;
@@ -66,5 +75,9 @@ export function launch(options, receive) {
     { once: true },
   );
   document.body.append(frame);
-  return { stop, send: (message) => port1.postMessage(message) };
+  return {
+    stop,
+    /** 向示例所在框架发送控制消息。 */
+    send: (message) => port1.postMessage(message),
+  };
 }

@@ -10,11 +10,15 @@ const sizes = [
   { label: '中', value: 16 },
   { label: '大', value: 20 },
 ];
+/** 将组件名和属性包装为示例节点。 */
 const child = (name, props) => ui.component(name, props);
+/** 为示例构建文本子节点。 */
 const text = (text) => child('Text', { text });
+/** 使用站点自带图片构建预览。 */
 const picture = () => child('Image', { src: './brand.webp', label: 'MokiDown 标识' });
 
 // 每个示例只定义一次。组件预览、属性表、可复制 TSX 与在线练习都从这里生成。
+/** 组合组件说明、字段和交互示例。 */
 function item(title, description, fields, props = {}, event = '', children) {
   return { title, description, fields: fields ? fields.split(' ') : [], props, event, children };
 }
@@ -333,10 +337,12 @@ export const categories = {
   },
 };
 export const guides = Object.assign({}, ...Object.values(categories));
+/** 按组件名选择可操作的示例数据。 */
 export function sample(name) {
   const d = guides[name];
   return ui.component(name, { ...d.props, ...(d.event ? { id: 'demo' } : {}) }, d.children);
 }
+/** 递归生成带缩进的组件标记。 */
 export function markup(node, indent = '') {
   const tag = node.component[0].toLowerCase() + node.component.slice(1);
   const fields = Object.entries({ ...(node.id ? { id: node.id } : {}), ...node.props }).map(
@@ -364,6 +370,7 @@ export function markup(node, indent = '') {
   );
 }
 
+/** 拼装可复制的完整插件示例。 */
 export function exampleCode(name) {
   const { title, event } = guides[name];
   const node = sample(name);

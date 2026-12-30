@@ -278,7 +278,17 @@ test('组件目录的示例可操作、改写和运行，重置后移除隔离�
   await expect(page.locator('.moki-ui-tooltip-inner:visible')).toHaveText('编辑示例');
   await edit.click();
   await expect(toolbar.getByRole('button', { name: '运行' })).toBeVisible();
-  await page.locator('.tsx-sample .cm-content').focus();
+  const editor = page.locator('.tsx-sample');
+  const content = editor.locator('.cm-content');
+  await content.focus();
+  await expect(content).toHaveCSS('font-family', /JetBrains Mono/);
+  await expect(editor.locator('.cm-gutters')).toHaveCSS('font-family', /JetBrains Mono/);
+  await expect(editor.locator('.cm-activeLine')).not.toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
+  await expect(editor.locator('.tok-propertyName').first()).toHaveCSS('color', keyColor);
+  await expect(editor.locator('.tok-keyword').first()).not.toHaveCSS('color', keyColor);
   await page.keyboard.press('Control+a');
   await page.keyboard.insertText(
     source.replace('保存草稿', '立即保存').replace('value="draft"', 'value="updated"'),
@@ -286,7 +296,11 @@ test('组件目录的示例可操作、改写和运行，重置后移除隔离�
   await page.keyboard.press('Control+Enter');
   await expect(preview.getByRole('button')).toHaveText('立即保存');
   await preview.getByRole('button').click();
-  await expect(logs).toContainText('updated');
+  await expect(logs.locator('> span')).toHaveText('uiAction');
+  await expect(logs.locator('.tok-string')).toHaveText(['"uiAction"', '"demo"', '"updated"']);
+  await expect(logs.locator('code')).toHaveText(
+    '{"type":"uiAction","actionId":"demo","value":"updated"}',
+  );
   await toolbar.getByRole('button', { name: '重置' }).click();
   await expect(preview.getByRole('button')).toHaveText('保存草稿');
   await expect(page.locator('iframe')).toHaveCount(0);
@@ -316,6 +330,12 @@ test('组件复制图标复用指南路径，交互日志保留类型和密码�
   await page.locator('.component-canvas input').fill('test-123');
   await expect(log.locator('.tok-string').last()).toHaveText('"••••"');
   await expect(log).not.toContainText('test-123');
+  await page.getByRole('button', { name: '编辑示例' }).click();
+  await page.getByRole('button', { name: '运行', exact: true }).click();
+  await page.locator('.component-canvas input').fill('live-123');
+  await expect(page.locator('.component-output')).toContainText('输入已更新');
+  await expect(page.locator('.component-log .tok-string').last()).toHaveText('"••••"');
+  await expect(page.locator('.component-example')).not.toContainText('live-123');
 });
 
 test('插件开发抽屉支持回车连接、重载失败反馈和断开，窄窗不溢出', async ({ page }) => {

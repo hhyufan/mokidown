@@ -340,7 +340,7 @@ html[data-theme=dark] .moki-ui-tooltip .moki-ui-tooltip-inner {
   font-display: swap;
 }
 @font-face {
-  font-family: JetBrains;
+  font-family: 'JetBrains Mono';
   src: url('./JetBrainsMono-VariableFont_wght.woff2') format('woff2');
   font-display: swap;
 }
@@ -398,7 +398,7 @@ html[data-theme=dark] .moki-ui-tooltip .moki-ui-tooltip-inner {
   --syntax-string: #087763;
   --syntax-number: #b55523;
   --font-app: Poppins, SourceHan, 'Microsoft YaHei', system-ui, sans-serif;
-  --mono: JetBrains, Consolas, monospace;
+  --mono: 'JetBrains Mono', Consolas, SourceHan, monospace;
   color-scheme: light;
 }
 html[data-theme='dark'] {

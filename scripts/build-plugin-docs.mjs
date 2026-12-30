@@ -15,6 +15,7 @@ if (clientVersion !== SDK_VERSION) throw new Error('宿主与 SDK 版本不一�
 const root = resolve(import.meta.dirname, '..');
 const source = resolve(root, 'docs/plugin-development');
 const out = resolve(root, 'public/docs/plugins');
+/** 转义写入文档页面的特殊字符。 */
 const escape = (text) =>
   String(text)
     .replaceAll('&', '&amp;')
@@ -26,6 +27,7 @@ const reference = collectApiReference(
   await readFile(resolve(root, 'plugins/sdk/index.d.ts'), 'utf8'),
 );
 const overloads = new Map();
+/** 渲染单个接口成员的签名与说明。 */
 function renderMember({ path, label, signature, doc }) {
   const count = (overloads.get(path) ?? 0) + 1;
   overloads.set(path, count);
@@ -36,6 +38,7 @@ function renderMember({ path, label, signature, doc }) {
 </details>`;
 }
 // 每张卡片内的同一命名空间共用一段说明。sdk 直属成员没有父级说明。
+/** 按分组输出方法参考。 */
 function renderMethods(members) {
   const namespaces = Map.groupBy(members, (member) => member.namespace);
   return Array.from(namespaces, ([name, rows]) => {
@@ -70,8 +73,10 @@ const example = await readFile(resolve(root, 'plugins/sdk/examples/summary.tsx')
 const check = process.argv.includes('--check');
 const stale = [];
 const versions = new Map();
+/** 统一生成内容的文本格式。 */
 const normalized = (value) => String(value).replaceAll('\r\n', '\n');
 if (!check) await mkdir(out, { recursive: true });
+/** 将文档写入发布目录。 */
 async function publish(name, content) {
   if (/\.(js|css)$/.test(name))
     versions.set(name, createHash('sha256').update(normalized(content)).digest('hex').slice(0, 12));
@@ -128,6 +133,7 @@ const pages = new Map();
 await publishPages({
   root,
   source,
+  /** 按构建模式核对或写入产物。 */
   publish: (name, data) => (name.endsWith('.html') ? pages.set(name, data) : publish(name, data)),
   escape,
   rendered: {
