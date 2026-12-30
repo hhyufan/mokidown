@@ -354,6 +354,8 @@
 }
 
 .moki-ui-tooltip {
+  // 靠近窗口右侧时仍按内容测量，由浮层定位逻辑决定是否向左移动。
+  width: max-content;
   max-width: min(250px, calc(100vw - 16px));
 }
 

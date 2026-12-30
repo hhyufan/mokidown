@@ -1,5 +1,28 @@
 import { expect, test } from '@playwright/test';
 
+test('靠近窗口右边缘的撤销更改提示保持一行并留在视口内', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.goto('/');
+  await page.locator('.editor-content__welcome').waitFor();
+  await page.evaluate(async () => {
+    const { default: history } = await import('/src/store/useHistoryStore.js');
+    await (await import('/src/i18n/index.js')).default.changeLanguage('zh');
+    history.getState().setDiff({
+      tabId: null, timestamp: 2, content: 'left',
+      external: { modified: 'right', originalName: 'before.md', modifiedName: 'after.md' },
+    });
+  });
+  await page.getByRole('button', { name: '撤销更改', exact: true }).hover();
+  const tip = page.locator('.moki-ui-tooltip-inner').filter({ hasText: '撤销更改' });
+  await expect(tip).toBeVisible();
+  await expect.poll(() => tip.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return { lines: range.getClientRects().length, inside: rect.left >= 0 && rect.right <= innerWidth };
+  })).toEqual({lines: 1, inside: true});
+});
+
 async function localHistory(page, path, current, previous, language) {
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });

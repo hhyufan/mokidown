@@ -85,6 +85,9 @@ const Hint = forwardRef(function Hint(
     }
   }
   const target = cloneElement(child, forwarded);
+  // 默认的 64px 锚点余量会把边缘按钮的提示重新推到窗口外。横向允许完全移回视口。
+  const fitTooltip =
+    kind === 'tooltip' && /^(top|bottom)/.test(placement) && autoAdjustOverflow !== false;
   // 编辑中提示消失时仍保留同一个触发元素，避免重新挂载导致焦点或指针捕获丢失。
   const empty = !content && !title && title !== 0;
   const overlay =
@@ -101,6 +104,7 @@ const Hint = forwardRef(function Hint(
       id={id}
       prefixCls={'moki-ui-' + kind}
       placement={placement}
+      align={fitTooltip ? { overflow: { shiftX: true, adjustY: 1 } } : undefined}
       trigger={trigger}
       getTooltipContainer={getPopupContainer}
       overlayClassName={cn(overlayClassName, classNames?.root)}
