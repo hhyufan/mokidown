@@ -17,7 +17,9 @@ export function errorMessage(reason) {
   }
 }
 
+/** 构建插件已停止的错误。 */
 const stopped = () => new PluginError('Plugin stopped', 'PLUGIN_STOPPED');
+/** 将插件异常写入带来源的日志。 */
 const report = (error) => console.error('[MokiDown plugin]', error);
 
 /**
@@ -36,12 +38,15 @@ function createRegistrations(rpc, signal) {
     { once: true },
   );
 
+  /** 按登记项是否存在选择注册或移除请求。 */
   function submit(type, id, entry) {
     return entry ? rpc(type + '.register', entry.definition) : rpc(type + '.unregister', { id });
   }
 
+  /** 按类型和标识串行更新注册项。 */
   function change(type, id, next, token) {
     const key = type + ':' + id;
+    /** 检查会话状态后提交本次变更。 */
     const run = async () => {
       if (signal.aborted) throw stopped();
       const previous = owners.get(key);
@@ -69,6 +74,7 @@ function createRegistrations(rpc, signal) {
     const pending = changes.get(key);
     const task = pending ? pending.then(run, run) : run();
     changes.set(key, task);
+    /** 释放当前注册项的所有权。 */
     const release = () => {
       if (changes.get(key) === task) changes.delete(key);
     };
@@ -77,6 +83,7 @@ function createRegistrations(rpc, signal) {
   }
 
   return {
+    /** 登记资源并提供撤销操作。 */
     async register(type, definition, callback) {
       if (signal.aborted) throw stopped();
       if ((type === 'command' || type === 'filePresentation') && typeof callback !== 'function') {
@@ -98,10 +105,13 @@ function createRegistrations(rpc, signal) {
         });
       };
     },
+    /** 移除指定类型的注册项。 */
     remove: (type, id) => change(type, id),
+    /** 查找当前生效的自定义视图。 */
     view(id) {
       return owners.get('customEditor:' + id)?.callback;
     },
+    /** 查找当前生效的命令。 */
     command(id) {
       const key = id.startsWith('filePresentation:') ? id : 'command:' + id;
       return owners.get(key)?.callback;
@@ -122,6 +132,7 @@ export function connect(port, timeoutMs) {
   const cleanup = [];
   const registrations = createRegistrations(rpc, signal);
 
+  /** 发送带请求标识的调用并等待响应。 */
   function rpc(method, args = {}) {
     if (signal.aborted) return Promise.reject(stopped());
     return new Promise((resolve, reject) => {
@@ -141,6 +152,7 @@ export function connect(port, timeoutMs) {
     });
   }
 
+  /** 执行宿主请求的命令回调。 */
   async function runCommand({ id, args, requestId }) {
     const callback = typeof id === 'string' && registrations.command(id);
     try {
@@ -157,6 +169,7 @@ export function connect(port, timeoutMs) {
     }
   }
 
+  /** 分派端口收到的响应和事件。 */
   function handle({ data }) {
     if (signal.aborted || !data) return;
     if (data.type === 'command') {
@@ -183,6 +196,7 @@ export function connect(port, timeoutMs) {
     } else request.resolve(data.value);
   }
 
+  /** 订阅事件并返回取消函数。 */
   function on(name, callback) {
     if (signal.aborted) return () => {};
     if (!listeners.has(name)) listeners.set(name, new Map());
@@ -197,6 +211,7 @@ export function connect(port, timeoutMs) {
     };
   }
 
+  /** 执行清理回调并隔离异常。 */
   function runCleanup(callback) {
     try {
       Promise.resolve(callback()).catch(report);
@@ -205,6 +220,7 @@ export function connect(port, timeoutMs) {
     }
   }
 
+  /** 将回调绑定到会话结束时机。 */
   function onDispose(callback) {
     // 激活函数可能在页面关闭后才返回清理函数。
     if (signal.aborted) runCleanup(callback);
@@ -212,6 +228,7 @@ export function connect(port, timeoutMs) {
     return callback;
   }
 
+  /** 终止会话并清理等待中的调用。 */
   function dispose() {
     if (signal.aborted) return;
     controller.abort();

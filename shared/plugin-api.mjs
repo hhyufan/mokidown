@@ -105,6 +105,7 @@ export function pluginCapabilities(permissions = []) {
 
 // 已安装的旧包可能把连接参数声明成普通文本。按保留键和字段类型同时判断，
 // 避免密钥或工作区路径进入 SDK、设置变更事件和自定义编辑器的公开配置。
+/** 判断配置字段能否对外公开。 */
 function publicField(field) {
   return (
     typeof field?.key === 'string' &&

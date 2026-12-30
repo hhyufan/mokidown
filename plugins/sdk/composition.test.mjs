@@ -12,16 +12,21 @@ test('each activation owns its service instances, commands and events', async ()
     }),
   ];
   const entry = plugin(counter, [tools]);
+  /** 启动组合插件并记录启动过程。 */
   async function start() {
     const controller = new AbortController();
     const actions = new Map();
+    /** 注册第一组组合能力以验证清理顺序。 */
     const register = (id, run) => {
       actions.set(id, run);
       return () => actions.delete(id);
     };
     const stop = await entry.activate({
       signal: controller.signal,
-      commands: { register: async ({ id, run }) => register(id, run) },
+      commands: {
+        /** 注册后续能力以核对多个模块的生命周期。 */
+        register: async ({ id, run }) => register(id, run),
+      },
       on: register,
     });
     return { actions, stop, controller };

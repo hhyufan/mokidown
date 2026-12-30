@@ -20,6 +20,7 @@ export const PACKAGE_DIGEST_MODE = 'canonical-json-v1';
 
 /** 生成 v2 插件包的规范 JSON，排除顶层 integrity，递归排列对象键并保留数组顺序。 */
 export function canonicalPackage(pkg) {
+  /** 递归按固定顺序序列化插件包数据。 */
   const canonical = (value) => {
     if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
     if (value && typeof value === 'object')

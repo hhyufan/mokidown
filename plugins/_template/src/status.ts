@@ -1,6 +1,7 @@
 import { command, on, type PluginScope } from '@mokidown/sdk';
 import { stats } from './stats.js';
 
+/** 根据当前文档刷新状态栏统计。 */
 async function update({ api, get }: PluginScope) {
   const doc = await api.editor.getActiveDocument();
   if (!doc?.name.endsWith('.mnote')) {

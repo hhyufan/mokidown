@@ -1,5 +1,6 @@
 import { command, on, plugin } from '@mokidown/sdk';
 
+/** 根据阅读内容刷新插件状态。 */
 async function update({ api }) {
   const doc = await api.editor.getActiveDocument();
   if (!doc) return api.statusBar.remove('reading.count');
@@ -11,6 +12,7 @@ async function update({ api }) {
   });
 }
 
+/** 为阅读视图选择样式。 */
 function style({ api }, config) {
   return api.styles.setMarkdown(
     'font-size',

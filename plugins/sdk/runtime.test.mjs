@@ -7,26 +7,33 @@ import { createPluginClient, definePlugin, PluginError, SDK_VERSION, ui } from '
 import { SDK_VERSION as hostVersion } from '../../shared/plugin-api.mjs';
 
 // 显式控制每条消息抵达的时机，并像原生端口一样拒绝不可克隆的值。
+/** 构造可收发消息的内存端口和出站记录。 */
 function testPort() {
   const sent = [];
   return Object.assign(new EventTarget(), {
     sent,
+    /** 接受 SDK 启用端口的请求。 */
     start() {},
+    /** 记录端口关闭状态以核对资源回收。 */
     close() {
       this.closed = true;
     },
+    /** 模拟消息通道发送，供用例检查发出的数据。 */
     postMessage(data) {
       sent.push(structuredClone(data));
     },
+    /** 模拟宿主向 SDK 发送消息。 */
     receive(data) {
       this.dispatchEvent(new MessageEvent('message', { data }));
     },
+    /** 为指定请求构造关联的宿主回执。 */
     reply(request, value = true) {
       this.receive({ id: request.id, value });
     },
   });
 }
 
+/** 建立已连接的 SDK 实例与测试端口。 */
 function setup(t, options) {
   const port = testPort();
   const sdk = createPluginClient(port, options);
@@ -34,6 +41,7 @@ function setup(t, options) {
   return { sdk, port, sent: port.sent };
 }
 
+/** 判断异步调用是否以指定错误码拒绝。 */
 const hasCode = (code) => (error) => error instanceof PluginError && error.code === code;
 
 test('并发请求按编号返回，忽略重复或迟到的响应，并保留新旧宿主的错误码', async (t) => {
@@ -61,7 +69,13 @@ test('并发请求按编号返回，忽略重复或迟到的响应，并保留�
 
 test('超时或结构化克隆失败后仍可继续请求', async (t) => {
   const { sdk, port, sent } = setup(t, { timeoutMs: 10 });
-  await assert.rejects(sdk.rpc('bad', { fn() {} }), { name: 'DataCloneError' });
+  await assert.rejects(
+    sdk.rpc('bad', {
+      /** 引入无法结构化克隆的函数以触发消息异常。 */
+      fn() {},
+    }),
+    { name: 'DataCloneError' },
+  );
   await assert.rejects(sdk.context(), hasCode('RPC_TIMEOUT'));
   const next = sdk.context();
   port.reply(sent[0], 'stale');
@@ -117,6 +131,7 @@ test('替换或注销超时时恢复上一次注册的快照，忽略调用方�
 test('恢复注册的请求也超时时只记录错误，保留原回调且不重复补发', async (t) => {
   const { sdk, port, sent } = setup(t, { timeoutMs: 10 });
   const log = t.mock.method(console, 'error', () => {});
+  /** 用不同名称重复注册同一命令标识。 */
   const register = (label) => sdk.commands.register('task.run', label, () => label);
   const first = register('first');
   port.reply(sent[0]);
@@ -137,7 +152,9 @@ test('恢复注册的请求也超时时只记录错误，保留原回调且不�
 test('重复订阅同一回调时，旧取消函数与旧通知不会影响新订阅', async (t) => {
   const { sdk, port } = setup(t);
   const seen = [];
+  /** 记录收到的主题值以核对事件投递次数。 */
   const callback = (theme) => seen.push(theme);
+  /** 将主题事件送入模拟消息端口。 */
   const notify = (payload) => port.receive({ type: 'event', name: 'themeChanged', payload });
   const stale = sdk.theme.onDidChange(callback);
   notify('dark');
@@ -200,6 +217,7 @@ test('缺少回调的注册不替换现有命令，宿主拒绝注销后可重�
 
 test('同一命令的连续注册失败后回退到上一次成功注册，其他 ID 仍可并发', async (t) => {
   const { sdk, port, sent } = setup(t);
+  /** 给重复的命令注册分配可区分的返回值。 */
   const register = (text) => sdk.commands.register('task.run', text, () => text);
   const first = register('first');
   port.reply(sent[0]);
@@ -226,6 +244,7 @@ test('同一命令的连续注册失败后回退到上一次成功注册，其�
 test('重用同一回调不会让过期的清理函数移除新命令、语言、视图或文件展示提供者', async (t) => {
   const { sdk, port, sent } = setup(t);
   const definition = { id: 'sample', extensions: ['abc'] };
+  /** 提供返回空列表的扩展处理器以检查注册生命周期。 */
   const callback = () => [];
   for (const [type, register] of [
     ['command', () => sdk.commands.register('sample', 'Run', callback)],
@@ -273,6 +292,7 @@ test('文件展示首批回调可早于注册响应，命令异常和不可克�
   await nextTurn();
   port.reply(sent[0]);
   await provider;
+  /** 按请求编号查找 SDK 发送的回执。 */
   const result = (id) => sent.find((msg) => msg.requestId === id);
   assert.deepEqual(result(0).value, [{ hidden: true }]);
   assert.equal(result(1).error, 'empty');
@@ -352,6 +372,7 @@ test('分词规则保留正则信息，视图模型与两种消息形式均遵�
   await Promise.all(calls);
 });
 
+/** 模拟插件所在窗口及其消息通道。 */
 function pluginWindow(t) {
   const host = { postMessage: t.mock.fn() };
   const frame = Object.assign(new EventTarget(), { parent: host });
@@ -359,6 +380,7 @@ function pluginWindow(t) {
   t.after(() => {
     delete globalThis.window;
   });
+  /** 向插件运行时注入模拟宿主连接。 */
   const attach = (source, ...ports) =>
     frame.dispatchEvent(
       Object.assign(new Event('message'), {
@@ -416,14 +438,17 @@ test('对象入口和命令只发送可克隆的数据，停用时按顺序释�
   const port = testPort();
   const actions = [];
   definePlugin({
+    /** 激活测试插件并登记生命周期事件。 */
     async activate(sdk) {
       sdk.onDispose(() => actions.push('cleanup'));
       return sdk.commands.register({
         id: 'test.run',
         title: 'Test',
+        /** 执行用例注册的插件命令。 */
         run: (arg) => actions.push(arg),
       });
     },
+    /** 记录插件停止时的清理行为。 */
     deactivate: () => actions.push('stop'),
   });
   attach(host, port);
@@ -443,12 +468,14 @@ test('原生视图接收首帧，异步渲染只提交各文档最新结果，�
   const register = sdk.customEditors.registerView({
     id: 'test.view',
     extensions: ['abc'],
+    /** 构造测试视图的渲染结果。 */
     async render({ content }) {
       if (content === 'old') await slow.promise;
       return { blocks: [{ type: 'quote', text: content ?? 'refresh' }] };
     },
     onAction: action,
   });
+  /** 向插件窗口注入宿主消息以核对响应。 */
   const message = (documentId, payload) =>
     port.receive({
       type: 'event',

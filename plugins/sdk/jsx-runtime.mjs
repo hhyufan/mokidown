@@ -9,7 +9,9 @@ export function jsx(tag, props = {}) {
   const nodes = [children]
     .flat(Infinity)
     .filter((item) => item != null && typeof item !== 'boolean');
+  /** 判断子节点能否作为文本展示。 */
   const isText = (item) => typeof item === 'string' || typeof item === 'number';
+  /** 将 JSX 子项规范化为插件节点。 */
   const toNode = (item) => (isText(item) ? ui.component('Text', { text: String(item) }) : item);
   if (tag === Fragment) return nodes.map(toNode);
   const name = tag[0].toUpperCase() + tag.slice(1);

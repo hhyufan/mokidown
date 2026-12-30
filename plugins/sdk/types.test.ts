@@ -37,6 +37,7 @@ definePlugin(async (sdk) => {
   });
 });
 
+/** 让编译器校验 SDK 客户端的参数和返回类型。 */
 export function verifyClient(port: MessagePort) {
   const sdk: PluginApi = createPluginClient(port, { timeoutMs: 500 });
   const doc = sdk.editor.getDocument('one');
@@ -46,8 +47,12 @@ export function verifyClient(port: MessagePort) {
   });
   // @ts-expect-error 控件名称必须存在于 SDK 目录。
   ui.component('Unknown');
+  const browserHandlers = {
+    /** 模拟误传给沙箱组件的原生点击处理器。 */
+    onClick() {},
+  };
   // @ts-expect-error 仅接受数据，不能跨沙箱传递浏览器事件处理函数。
-  ui.component('Button', { onClick() {} });
+  ui.component('Button', browserHandlers);
   // @ts-expect-error 写入前需要明确提供校验和。
   void sdk.editor.applyEdits('one', []);
   sdk.dispose();
