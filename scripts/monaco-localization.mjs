@@ -7,6 +7,7 @@ const require = createRequire(import.meta.url);
 const dictionaryId = 'virtual:moki-monaco-zh';
 const runtime = fileURLToPath(new URL('../src/utils/monacoNls.js', import.meta.url));
 
+/** 创建 Vite 插件，将 Monaco 的本地化入口指向应用运行时，按需生成并复用中文词典。 */
 export function monacoLocalization() {
   let dictionary;
   return {
@@ -14,8 +15,11 @@ export function monacoLocalization() {
     enforce: 'pre',
     resolveId(source, importer) {
       if (source === dictionaryId) return `\0${source}`;
-      if (importer?.replaceAll('\\', '/').includes('/monaco-editor/esm/vs/') &&
-        /(?:^|\/)nls\.js$/.test(source)) return runtime;
+      if (
+        importer?.replaceAll('\\', '/').includes('/monaco-editor/esm/vs/') &&
+        /(?:^|\/)nls\.js$/.test(source)
+      )
+        return runtime;
       return null;
     },
     load(id) {
@@ -25,10 +29,14 @@ export function monacoLocalization() {
         // debug distribution pairs those defaults with the official NLS indices.
         const root = dirname(require.resolve('monaco-editor/package.json'));
         const locale = readFileSync(join(root, 'dev/vs/nls.messages.zh-cn.js'), 'utf8');
-        const messages = JSON.parse(locale.match(/globalThis\._VSCODE_NLS_MESSAGES\s*=\s*(\[[^\r\n]*\]);/)?.[1] ?? 'null');
-        if (!Array.isArray(messages)) this.error('Unable to read the Monaco Chinese message table.');
+        const messages = JSON.parse(
+          locale.match(/globalThis\._VSCODE_NLS_MESSAGES\s*=\s*(\[[^\r\n]*\]);/)?.[1] ?? 'null',
+        );
+        if (!Array.isArray(messages))
+          this.error('Unable to read the Monaco Chinese message table.');
         const editor = readFileSync(join(root, 'dev/vs/editor/editor.main.js'), 'utf8');
-        const calls = /\blocalize2?\)?\(\s*(\d+)\s*,\s*("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')/g;
+        const calls =
+          /\blocalize2?\)?\(\s*(\d+)\s*,\s*("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')/g;
         const lookup = new Map();
         for (const [, index, literal] of editor.matchAll(calls)) {
           const translation = messages[Number(index)];

@@ -1,7 +1,10 @@
 import { defineConfig } from 'vitest/config';
 import { resolve } from 'node:path';
+import { materialIconIndex } from './scripts/material-icon-index.mjs';
 
 export default defineConfig({
+  plugins: [materialIconIndex()],
+  esbuild: { jsx: 'automatic' },
   resolve: {
     alias: [
       {
@@ -20,7 +23,9 @@ export default defineConfig({
     ],
   },
   test: {
-    include: ['src/**/*.{test,spec}.{js,jsx}'],
+    include: ['src/**/*.{test,spec}.{js,jsx}', 'notes-viewer/src/**/*.{test,spec}.{js,jsx}'],
+    // 每个工作进程都有自己的 jsdom、编辑器模块图和语法表，避免在多核机器上同时载入几十份。
+    maxWorkers: 4,
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.js'],
     coverage: { reporter: ['text', 'html'] },

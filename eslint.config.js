@@ -28,7 +28,6 @@ export default [
       'miaogu-notepad/**',
       // 独立设计工具与站点截图脚本，各自在 Node/浏览器里跑，不属于应用源码。
       'design/**',
-      'notes-viewer/**',
       'site-shots/**',
       // 本地构建/缓存产物（未纳入仓库），避免本地 `npm run ci` 把缓存算进来。
       'artifacts/**',
@@ -41,10 +40,11 @@ export default [
       // 属于开发期临时产物；git 已经忽略它，eslint 的忽略列表也要跟上，
       // 否则 `eslint .` 会把临时脚本算进项目并报出一堆 no-undef。
       '.cache/**',
+      '.dsh-tmp/**',
       '.codex-mde-server-editor/**',
     ],
   },
-  // Browser regression tests run in Node and evaluate browser callbacks.
+  // 浏览器回归由 Node 启动，同时会在页面内执行回调。
   {
     files: ['tests/**/*.mjs'],
     languageOptions: {
@@ -53,7 +53,7 @@ export default [
       globals: { ...globals.node, ...globals.browser },
     },
   },
-  // Browser scaffolds are modules that only ever run inside the page.
+  // 页面夹具只在浏览器环境中运行。
   {
     files: ['tests/**/*.js'],
     languageOptions: {
@@ -72,7 +72,7 @@ export default [
     files: ['plugins/**/client/*.mjs', 'plugins/**/src/*.mjs', 'plugins/sdk/*.mjs', 'shared/*.mjs'],
     languageOptions: { globals: globals.browser },
   },
-  // Static startup scripts are served directly from public, outside Vite.
+  // 静态启动脚本由 public 直接提供，不经过 Vite。
   {
     files: ['public/**/*.js', 'docs/plugin-development/*.js'],
     languageOptions: { globals: globals.browser },
@@ -82,6 +82,8 @@ export default [
       'src/**/*.{js,jsx}',
       'installer/src/**/*.{js,jsx}',
       'installer/*.mjs',
+      'notes-viewer/src/**/*.{js,jsx}',
+      'notes-viewer/*.mjs',
       'vite.config.js',
       'scripts/**/*.mjs',
     ],
@@ -92,10 +94,18 @@ export default [
       globals: { ...globals.browser, ...globals.node, __MOKI_WEB_DEMO__: 'readonly' },
     },
     plugins: { react, 'react-hooks': reactHooks, 'react-refresh': reactRefresh },
+    settings: { react: { version: 'detect' } },
     rules: {
       'react/jsx-uses-vars': 'error',
+      'react/jsx-key': 'error',
+      'react/jsx-no-duplicate-props': 'error',
+      'react/jsx-no-undef': 'error',
+      'react/no-unknown-property': 'error',
+      'react/no-children-prop': 'error',
+      'react/no-danger-with-children': 'error',
+      'react/no-direct-mutation-state': 'error',
       'react-hooks/rules-of-hooks': 'error',
-      'react-hooks/exhaustive-deps': 'warn',
+      'react-hooks/exhaustive-deps': 'error',
       'no-unused-vars': [
         'error',
         {
@@ -104,9 +114,61 @@ export default [
           caughtErrorsIgnorePattern: '^_',
         },
       ],
-      'no-useless-escape': 'off',
-      'no-regex-spaces': 'off',
-      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+      'no-unreachable-loop': 'error',
+      'react-refresh/only-export-components': ['error', { allowConstantExport: true }],
+    },
+  },
+  {
+    files: ['src/**/*.{js,jsx}', 'installer/src/**/*.{js,jsx}', 'notes-viewer/src/**/*.{js,jsx}'],
+    rules: {
+      'array-callback-return': 'error',
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
+      'no-constructor-return': 'error',
+      'no-eval': 'error',
+      'no-extend-native': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
+      'no-new-wrappers': 'error',
+      'no-promise-executor-return': 'error',
+      'no-proto': 'error',
+      'no-return-assign': ['error', 'always'],
+      'no-self-compare': 'error',
+      'no-sequences': 'error',
+      'no-throw-literal': 'error',
+      'no-unused-expressions': 'error',
+      'no-var': 'error',
+      'prefer-const': 'error',
+      'prefer-promise-reject-errors': 'error',
+      'react/button-has-type': 'error',
+      'react/jsx-no-comment-textnodes': 'error',
+      'react/jsx-no-constructed-context-values': 'error',
+      'react/no-find-dom-node': 'error',
+      'react/no-invalid-html-attribute': 'error',
+      'react/void-dom-elements-no-children': 'error',
+    },
+  },
+  {
+    files: ['src/**/*.{js,jsx}'],
+    ignores: ['**/*.{test,spec}.{js,jsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['antd', 'antd/**', '@ant-design/**', 'rc-image', 'rc-segmented'],
+              message: '请复用 @components/ui 中的共享控件，让宿主和插件保持相同的外观与交互。',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXAttribute[name.name=/^(style|styles)$/]',
+          message: '静态样式放到组件样式表。动态尺寸或位置通过共享布局组件传递。',
+        },
+      ],
     },
   },
 ];

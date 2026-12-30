@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { test } from 'node:test';
+import { unified } from 'unified';
+import remarkParse from 'remark-parse';
+import remarkGfm from 'remark-gfm';
+
+const root = resolve(import.meta.dirname, '..');
+const parser = unified().use(remarkParse).use(remarkGfm);
+
+// 遍历 Markdown 语法树，跳过教程代码块里的演示链接，同时检查文末的引用式定义。
+function* links(node) {
+  if (['link', 'image', 'definition'].includes(node.type)) yield node;
+  for (const child of node.children ?? []) yield* links(child);
+}
+
+test('项目说明、功能文档和插件 SDK 的本地链接指向仓库内现有的文件或目录', () => {
+  const pages = ['README.md', 'README_EN.md', 'plugins/SDK.md', 'plugins/sdk/README.md'];
+  const docs = resolve(root, 'docs');
+  for (const name of readdirSync(docs, { recursive: true })) {
+    if (name.endsWith('.md')) pages.push(resolve(docs, name));
+  }
+
+  const broken = [];
+  for (const name of pages) {
+    const file = resolve(root, name);
+    const tree = parser.parse(readFileSync(file, 'utf8'));
+    for (const node of links(tree)) {
+      const path = node.url.split(/[?#]/, 1)[0];
+      if (!path || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(path)) continue;
+      const folder = path.startsWith('/') ? root : dirname(file);
+      const target = resolve(folder, decodeURIComponent(path.replace(/^\//, '')));
+      const local = relative(root, target);
+      if (
+        isAbsolute(local) ||
+        local === '..' ||
+        local.startsWith('..' + sep) ||
+        !existsSync(target)
+      ) {
+        broken.push(relative(root, file) + ':' + node.position.start.line + ' → ' + node.url);
+      }
+    }
+  }
+  assert.deepEqual(broken, []);
+});

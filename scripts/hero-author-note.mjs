@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 
-// Author through the application's normal UI. Do not preload or replace the
-// document: the recording must show the same input rules a user experiences.
+// 全程通过真实界面录入，不提前填充或替换正文，以便展示用户实际触发的输入规则。
 export async function authorHeroNote(page, { click, doubleClick, typeText, hold, chapter, snapshot }) {
   await chapter('新建灵感笔记');
   await click(page.locator('.moki-action--primary'));
@@ -22,6 +21,8 @@ export async function authorHeroNote(page, { click, doubleClick, typeText, hold,
   const prefix = text => page.keyboard.type(text, { delay: 65 });
   const enter = () => page.keyboard.press('Enter');
   const heading = async text => { await prefix('## '); await typeText(text); await enter(); };
+  // 前两次星号在光标两侧补出斜体标记，第三次升级为加粗，再跨过右侧的两个星号。
+  const bold = async text => { await prefix('***'); await typeText(text); await prefix('**'); };
   const codeBlock = async lines => {
     await prefix('```javascript ');
     const input = editor.locator('.cm-content').last();
@@ -36,7 +37,7 @@ export async function authorHeroNote(page, { click, doubleClick, typeText, hold,
 
   await chapter('从零书写 · 标题、强调与引用');
   await prefix('# '); await typeText('灵感笔记'); await enter();
-  await typeText('让 '); await prefix('**'); await typeText('灵感'); await prefix('** ');
+  await typeText('让 '); await bold('灵感'); await prefix(' ');
   await typeText('自然成形。'); await enter();
   await prefix('> '); await typeText('写文档，跑代码，连接知识。');
   await enter(); await enter();
@@ -48,10 +49,12 @@ export async function authorHeroNote(page, { click, doubleClick, typeText, hold,
   if (await next.getAttribute('data-item-type') !== 'task') await prefix('[ ] ');
   await typeText('验证想法'); await enter(); await enter();
   assert.equal(await editor.locator('li[data-item-type="task"]').count(), 2);
-  await click(editor.locator('li[data-item-type="task"]').first(), { position: { x: 9, y: 12 } });
-  assert.equal(await editor.locator('li[data-item-type="task"]').first().getAttribute('data-checked'), 'true');
-  // Resume at the trailing paragraph after the task checkbox gained focus.
-  await click(editor.locator(':scope > p').last());
+  // 复选框位于正文左侧的缩进区，列表项自身的坐标只覆盖正文。
+  const firstTask = editor.locator('li[data-item-type="task"]').first();
+  await click(firstTask.getByRole('checkbox'));
+  assert.equal(await firstTask.getAttribute('data-checked'), 'true');
+  // 列表末尾的空段落没有可用的文本点击位置，用文末快捷键继续输入。
+  await page.keyboard.press('Control+End');
   await hold(500); await snapshot('01-tasks');
 
   await chapter('Markdown 基础 · 代码块');
@@ -80,7 +83,7 @@ export async function authorHeroNote(page, { click, doubleClick, typeText, hold,
 
   await heading('连接自己的知识');
   await codeBlock(['const notebook = "我的知识工作台";', 'console.log(notebook);']);
-  await prefix('**'); await typeText('本地优先'); await prefix('**');
+  await bold('本地优先');
   await typeText('，每一页笔记都属于你。');
   await hold(700); await snapshot('04-authored-note');
   assert.equal(await editor.locator('.milkdown-code-block').count(), 2);

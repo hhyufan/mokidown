@@ -17,18 +17,20 @@ jobs:
       - run: npm ci --legacy-peer-deps
       - run: npm run test
       - run: npm run lint
+      - run: npm run check:sdk
+      - run: npm run check:plugin-docs
+      - run: npm run check:extensions
+      - run: npm run check:i18n
       - run: npm run check:chinese
+      - run: npm run check:api-docs
       - run: npm run format:check
       - run: npm run version:sync
       - run: git diff --exit-code -- package.json package-lock.json src-tauri/Cargo.toml
       - run: npm run build
       - run: npm run check:bundle
-      # 安装器的宣传页直接渲染应用的真实组件（installer/src/FeatureScenes.jsx 引
-      # src/components/ui/FileTypeIcon、src/utils/mgtree 等），所以应用侧挪文件或改
-      # 导出名会把安装器构建弄坏。这里构建一次，让它在 CI 就红，而不是等发版那次
-      # Windows 构建跑到一半才炸。
+      # 安装器引用主应用的 MaterialFileTypeIcon 等组件，移动文件或修改导出时同步检查。
       - run: npm run installer:build
-      # 引真组件的代价是安装器包变大（主 chunk 172 kB → ~510 kB）。代价合理，但要有门看着。
+      # 分别限制安装器入口大小和全部脚本的总大小。
       - run: npm run check:installer-bundle
 
   rust:
@@ -42,6 +44,8 @@ jobs:
         with:
           workspaces: src-tauri
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       - run: npm run test:rust
       - run: cargo check --manifest-path src-tauri/Cargo.toml --locked
+      - run: npm run check:installer-rust
+      - run: npm run test:installer-rust

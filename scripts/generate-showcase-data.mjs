@@ -279,7 +279,7 @@ function getSearchTerms(symbol, explanation, filePath) {
 
   pushTerm(symbol);
   symbol
-    .split(/[\/,]/)
+    .split(/[/,]/)
     .map((item) => stripCodeTicks(item))
     .forEach(pushTerm);
 
