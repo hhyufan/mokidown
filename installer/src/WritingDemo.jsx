@@ -46,7 +46,10 @@ const demoCaret = $prose(
     }),
 );
 
-// Run real Milkdown input rules, just as typed text triggers the app's editor.
+/**
+ * 在只读的 Milkdown 实例中逐字触发编辑器输入规则。每轮结束后通知父级，
+ * 初始化失败时展示静态文字并同样发出完成通知，让轮播可以继续。
+ */
 export default function WritingDemo({ onComplete }) {
   const root = useRef(null);
   const [failed, setFailed] = useState(false);

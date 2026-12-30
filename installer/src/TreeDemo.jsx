@@ -1,8 +1,8 @@
+import { layout } from '../../src/components/ui/layout';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Prism from 'prismjs';
 import { useTranslation } from 'react-i18next';
-import { ConfigProvider } from 'antd';
-import FileIcon from '../../src/components/ui/FileTypeIcon';
+import FileIcon from '../../src/components/ui/MaterialFileTypeIcon';
 import KnowledgeTree from '../../src/components/editor/KnowledgeTree';
 import { InlineTreeTitle } from '../../src/components/editor/TreeView';
 import useDemoClock from './useDemoClock';
@@ -19,13 +19,17 @@ function CodeSample({ source }) {
   return <pre className="language-javascript"><code className="language-javascript">{render(tokens)}</code></pre>;
 }
 
+/**
+ * 通过知识树依次定位示例代码，loop 控制是否重复播放。
+ * 用户操作导航树、调整栏宽或用滚轮浏览正文后，停止自动跳转和后续完成通知。
+ */
 export default function TreeDemo({ onComplete, loop = false }) {
   const { t } = useTranslation();
   const elapsed = useDemoClock(loop ? 14000 : 0);
   const [paused, setPaused] = useState(false);
   const [target, setTarget] = useState({ index: 0, revision: 0 });
   const [navWidth, setNavWidth] = useState(310);
-  const layout = useRef(null);
+  const layoutRef = useRef(null);
   const navigation = useRef(null);
   const tabs = useRef(null);
   const preview = useRef(null);
@@ -84,8 +88,7 @@ export default function TreeDemo({ onComplete, loop = false }) {
     { title: t('installer.tree.output'), description: t('installer.tree.outputHint'), code: 'console.log(message);\nconsole.log(notes.length);', result: 'Hello Moki\n0' },
     { title: t('installer.tree.notes'), description: t('installer.tree.notesHint'), code: 'notes.push({\n  title: message,\n  done: true\n});', result: '[{ title: "Hello Moki", done: true }]' },
   ];
-  return <ConfigProvider theme={{ token: { fontFamily: 'var(--font-app)', colorPrimary: '#4091ff', fontSize: 12,
-    colorBgElevated: '#fff', colorText: '#2c2c2e', borderRadius: 6 } }}>
+  return <>
     <div className="scene-tree-demo scene-surface scene-knowledge-workspace" data-step={step} data-complete={elapsed >= 11000}>
       <div className="tabbar scene-tabbar">
         <div className="tabbar__tab tabbar__tab--active"><FileIcon extension="md" size={16} />
@@ -93,7 +96,7 @@ export default function TreeDemo({ onComplete, loop = false }) {
         </div>
         <span className="scene-knowledge-phase">{t('installer.tree.phase.navigate')}</span>
       </div>
-      <div className="scene-knowledge-layout" ref={layout} style={{ '--scene-nav-width': navWidth + 'px' }}>
+      <div className="scene-knowledge-layout" ref={layoutRef} {...layout.variable('--scene-nav-width', navWidth + 'px')}>
         <aside className="scene-knowledge-nav" ref={navigation} onPointerDownCapture={pause} onKeyDownCapture={pause}>
           <div className="sidebar__tabs" ref={tabs}>
             <div className="sidebar__tab-slider" aria-hidden="true" />
@@ -110,8 +113,8 @@ export default function TreeDemo({ onComplete, loop = false }) {
           onPointerDown={(event) => { pause(); event.currentTarget.setPointerCapture(event.pointerId); }}
           onPointerMove={(event) => {
             if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-            const box = layout.current.getBoundingClientRect();
-            setNavWidth(Math.max(240, Math.min(380, (event.clientX - box.left) * layout.current.clientWidth / box.width)));
+            const box = layoutRef.current.getBoundingClientRect();
+            setNavWidth(Math.max(240, Math.min(380, (event.clientX - box.left) * layoutRef.current.clientWidth / box.width)));
           }}
           onDoubleClick={() => { pause(); setNavWidth(310); }}
           onPointerUp={(event) => event.currentTarget.releasePointerCapture(event.pointerId)}
@@ -135,5 +138,5 @@ export default function TreeDemo({ onComplete, loop = false }) {
       </div>
       <div className="scene-editor-footer scene-knowledge-footer">{t('installer.tree.footer')}</div>
     </div>
-  </ConfigProvider>;
+  </>;
 }

@@ -408,7 +408,7 @@
 .scene-completion-row.is-selected {
   background: #dceafe;
 }
-.scene-completion-row .anticon {
+.scene-completion-row .moki-ui-icon {
   color: #519aba;
 }
 .scene-completion-row b {

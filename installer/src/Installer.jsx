@@ -1,4 +1,6 @@
-import { Tooltip } from 'antd';
+import { PercentWidth } from '../../src/components/ui/Primitives';
+import { Tooltip } from '../../src/components/ui/Popups';
+import '../../src/components/ui/components.scss';
 import i18n from '../../src/i18n';
 import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -109,6 +111,10 @@ const getStages = () => ({
   error: i18n.t('installer.error'),
 });
 
+/**
+ * 展示功能轮播和安装进度。桌面端首次安装由用户启动，更新时沿用原目录自动安装，
+ * 两者成功后都会启动应用。浏览器预览仅模拟进度。
+ */
 export default function Installer() {
   useTranslation();
   const scenes = getScenes();
@@ -263,10 +269,10 @@ export default function Installer() {
           <span>{i18n.t('installer.label')}</span>
         </div>
         <div className="window-actions">
-          <Tooltip title={i18n.t('installer.minimize')} mouseEnterDelay={0.3}><button  aria-label={i18n.t('installer.minimize')} onClick={() => native && getCurrentWindow().minimize()}>
+          <Tooltip title={i18n.t('installer.minimize')} mouseEnterDelay={0.3}><button type="button" aria-label={i18n.t('installer.minimize')} onClick={() => native && getCurrentWindow().minimize()}>
             −
           </button></Tooltip>
-          <Tooltip title={i18n.t('installer.close')} mouseEnterDelay={0.3}><button  aria-label={i18n.t('installer.close')} onClick={close}>
+          <Tooltip title={i18n.t('installer.close')} mouseEnterDelay={0.3}><button type="button" aria-label={i18n.t('installer.close')} onClick={close}>
             ×
           </button></Tooltip>
         </div>
@@ -331,7 +337,7 @@ export default function Installer() {
         </div>
         <nav className="dots" aria-label={i18n.t('installer.switchFeature')}>
           {scenes.map((scene, index) => (
-            <Tooltip key={scene.label} title={i18n.t('installer.featureSlide', { number: index + 1 })} mouseEnterDelay={0.3}><button
+            <Tooltip key={scene.label} title={i18n.t('installer.featureSlide', { number: index + 1 })} mouseEnterDelay={0.3}><button type="button"
 
               aria-label={i18n.t('installer.featureSlide', { number: index + 1 })}
 
@@ -371,10 +377,10 @@ export default function Installer() {
           aria-valuemax={100}
           aria-valuenow={status.percent}
         >
-          <div className="progress-fill" style={{ width: `${status.percent}%` }}>
+          <PercentWidth className="progress-fill" percent={status.percent}>
             <i className="progress-shimmer" />
             {status.percent > 0 && <i className="progress-tip" />}
-          </div>
+          </PercentWidth>
         </div>
         {/* 路径行只在还没开始安装时出现。安装中/完成后的进度由上面的状态行与进度条
             表达，不再额外摆一条「准备/安装/配置/完成」——完成页上它是纯噪音。 */}
@@ -400,7 +406,7 @@ export default function Installer() {
             />
             {/* 更新时目录来自注册表里上次的安装位置，不让改——改了会装出第二份 */}
             {update ? null : (
-              <button className="text-button" onClick={chooseDirectory}>
+              <button type="button" className="text-button" onClick={chooseDirectory}>
                 <span>{i18n.t('installer.change')}</span>
                 <svg
                   viewBox="0 0 20 20"
@@ -439,13 +445,13 @@ export default function Installer() {
             </p>
           )}
           {error ? (
-            <button className="primary" onClick={done ? launch : install}>
+            <button type="button" className="primary" onClick={done ? launch : install}>
               {i18n.t('installer.retry')}
             </button>
           ) : (
             !update &&
             !done && (
-              <button className="primary" disabled={busy || !directory} onClick={install}>
+              <button type="button" className="primary" disabled={busy || !directory} onClick={install}>
                 {busy ? (
                   <>
                     <i className="button-spinner" />
@@ -468,7 +474,7 @@ export default function Installer() {
                 ? i18n.t('installer.wait')
                 : i18n.t('installer.previewHelp')}
             </p>
-            <button
+            <button type="button"
               className="primary"
               onClick={() => {
                 setConfirmClose(false);

@@ -2,7 +2,7 @@
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 
-// Notes viewer bundle: the same antd Tree and Markdown renderer the editor
+// Notes viewer bundle: the same MokiDown UI Tree and Markdown renderer the editor
 // uses, emitted as one IIFE so a plain page can mount it.
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),

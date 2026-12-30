@@ -2,7 +2,7 @@
  * 安装器的入口体积门。
  *
  * 为什么需要：安装器的宣传页现在直接渲染应用的真实组件（FeatureScenes 引
- * src/components/ui/FileTypeIcon、src/utils/mgtree 等），于是 antd、ReactMarkdown、
+ * src/components/ui/FileTypeIcon、src/utils/mgtree 等），于是 MokiDown UI、ReactMarkdown、
  * 甚至 Milkdown 都进了安装器的包（主 chunk 从 172 kB 涨到 ~1 MB）。
  *
  * 这个代价本身是合理的（换掉了手绘假图，宣传页永远不会和产品不一致），但必须有人
@@ -17,7 +17,7 @@ import { readFile, stat, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
-// 安装器宣传页直接渲染真实组件（antd / react-markdown / 部分 Milkdown），入口
+// 安装器宣传页直接渲染真实组件（MokiDown UI / react-markdown / 部分 Milkdown），入口
 // 随组件增长从 ~510 KiB 涨到 1123.5 KiB；这里按当前实际值设门禁，留约 76 KiB
 // 的 UI 微调余量，再引入重型真实组件会被拦下。若要压回旧预算，把 FeatureScenes
 // 里静态引入的 demo 全部改成 lazy。

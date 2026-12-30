@@ -1,115 +1,45 @@
-﻿import React, { useEffect, useState } from 'react';
-import { createRoot } from 'react-dom/client';
-import { useRef } from 'react';
-import MilkdownTooltips from '@components/editor/MilkdownTooltips';
-import rehypeTooltipTitles from '@utils/rehypeTooltipTitles';
+﻿import { createRoot } from 'react-dom/client';
 import '@/i18n';
-import { Tree, Tooltip } from 'antd';
-import { CodeOutlined } from '@ant-design/icons';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import rehypeRaw from 'rehype-raw';
-import rehypeKatex from 'rehype-katex';
-import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
-import Prism from 'prismjs';
-import 'prismjs/components/prism-markup';
-import 'prismjs/components/prism-clike';
-import 'prismjs/components/prism-javascript';
-import 'prismjs/components/prism-typescript';
-import 'prismjs/components/prism-json';
-import 'prismjs/components/prism-bash';
-import 'prismjs/components/prism-markdown';
-import 'prismjs/components/prism-csharp';
-import 'prismjs/components/prism-sql';
-import 'prismjs/components/prism-css';
-import 'katex/dist/katex.min.css';
-import TreeView, { InlineTreeTitle, TreeNodeRow } from '@components/editor/TreeView';
-import '@components/editor/tree-editor.scss';
+import MarkdownContent from './MarkdownContent';
+import NoteTree from './NoteTree';
 
-function InlineTitle({ title }) {
-  return title.split(/(`[^`]+`)/g).map((part, index) => (part.startsWith('`') && part.endsWith('`')
-    ? <code key={index}>{part.slice(1, -1)}</code> : part));
-}
-
-function NoteTree({ nodes, initialKeys, onExpand, onSelect }) {
-  const [expandedKeys, setExpandedKeys] = useState(initialKeys);
-  const [jumpingKey, setJumpingKey] = useState(null);
-  useEffect(() => {
-    if (!jumpingKey) return undefined;
-    const timer = setTimeout(() => setJumpingKey(null), 4000);
-    return () => clearTimeout(timer);
-  }, [jumpingKey]);
-  const converted = (items) => items.map((node) => ({
-    key: node.key,
-    title: node.title,
-    jumpLanguage: node.jump ? node.jump.language : null,
-    jumpIndex: node.jump ? node.jump.index : null,
-    originalText: node.title,
-    children: converted(node.children || []),
-  }));
-  const renderTitle = (node) => (
-    <TreeNodeRow node={node} highlighted={jumpingKey === node.key}>
-      <span className="moki-tree__title"><InlineTreeTitle title={node.title} /></span>
-    </TreeNodeRow>
-  );
-  return <TreeView nodes={converted(nodes)} expandedKeys={expandedKeys}
-    onExpand={(keys) => { setExpandedKeys(keys); onExpand(keys); }}
-    renderTitle={renderTitle}
-    onSelect={(_, info) => {
-      const target = info && info.node && info.node.treeNode;
-      if (!target) return;
-      setJumpingKey(target.key);
-      onSelect(target);
-    }} />;
-}
-
+/** 只收集默认展开的前两层，不继续遍历更深的子树。 */
 function autoKeys(nodes) {
   const keys = [];
   const walk = (items, depth) => {
+    if (depth >= 2) return;
     for (const node of items) {
-      if (depth < 2 && node.children && node.children.length) keys.push(node.key);
-      if (node.children && node.children.length) walk(node.children, depth + 1);
+      if (!node.children?.length) continue;
+      keys.push(node.key);
+      walk(node.children, depth + 1);
     }
   };
   walk(nodes, 0);
   return keys;
 }
 
+/**
+ * 在独立容器中挂载笔记树。未提供展开键或列表为空时，默认展开前两层的分支节点。
+ * onExpand 接收展开键列表，onSelect 接收带跳转信息的节点。复用容器前应调用返回的 unmount。
+ */
 export function mountTree(el, nodes, expandedKeys, handlers) {
   const root = createRoot(el);
   const initial = expandedKeys && expandedKeys.length ? expandedKeys : autoKeys(nodes);
-  root.render(<NoteTree nodes={nodes} initialKeys={initial} onExpand={(keys) => handlers.onExpand(keys)} onSelect={handlers.onSelect} />);
+  root.render(
+    <NoteTree
+      nodes={nodes}
+      initialKeys={initial}
+      onExpand={(keys) => handlers.onExpand(keys)}
+      onSelect={handlers.onSelect}
+    />,
+  );
   return { unmount: () => root.unmount() };
 }
 
-const sanitizeSchema = { ...defaultSchema, attributes: { ...defaultSchema.attributes, code: [...(defaultSchema.attributes?.code || []), 'className'] } };
-
-function Code({ className, children, inline }) {
-  const lang = (className || '').match(/language-([\w-]+)/)?.[1];
-  const text = String(children).replace(/\n$/, '');
-  if (!inline && lang && Prism.languages[lang]) {
-    return <code className={`language-${lang}`} dangerouslySetInnerHTML={{ __html: Prism.highlight(text, Prism.languages[lang], lang) }} />;
-  }
-  return <code className={className}>{children}</code>;
-}
-
-function MarkdownContent({ markdown }) {
-  const rootRef = useRef(null);
-  return (
-    <div className="md-preview" ref={rootRef}>
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeRaw, rehypeKatex, [rehypeSanitize, sanitizeSchema], rehypeTooltipTitles]}
-        components={{ code: Code }}
-      >
-        {markdown}
-      </ReactMarkdown>
-      <MilkdownTooltips rootRef={rootRef} readOnly />
-    </div>,
-  );
-}
-
+/**
+ * 将 Markdown 字符串挂载为只读笔记，支持公式和已加载语言的代码高亮。
+ * 每次挂载都会创建独立的 React 根，替换内容前应先调用返回的 unmount。
+ */
 export function mountMarkdown(el, markdown) {
   const root = createRoot(el);
   root.render(<MarkdownContent markdown={markdown} />);

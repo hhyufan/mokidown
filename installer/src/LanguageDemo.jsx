@@ -1,9 +1,12 @@
 import i18n from '../../src/i18n';
 import { useEffect, useState } from 'react';
-import { FileTextOutlined, CheckCircleOutlined } from '@ant-design/icons';
+import { FileTextOutlined, CheckCircleOutlined } from '../../src/components/ui/icons';
 import useDemoComplete from './useDemoComplete';
 
-// A local language-service demonstration; no server or document access in setup.
+/**
+ * 用固定示例演示 Markdown 链接检查与路径补全，不连接服务器或读取用户文档。
+ * 每轮补全后通知父级，启用减少动态效果时直接显示补全结果。
+ */
 export default function LanguageDemo({ onComplete }) {
   const [step, setStep] = useState(0);
   useEffect(() => {

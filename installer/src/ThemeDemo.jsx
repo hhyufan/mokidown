@@ -1,5 +1,5 @@
 import i18n from '../../src/i18n';
-import { MoonOutlined, SunOutlined } from '@ant-design/icons';
+import { MoonOutlined, SunOutlined } from '../../src/components/ui/icons';
 import { useEffect, useState } from 'react';
 import useDemoComplete from './useDemoComplete';
 
@@ -18,6 +18,10 @@ function ThemeFrame({ dark, children }) {
   );
 }
 
+/**
+ * 在演示区域内交替展示同一内容的明暗主题。首次切回浅色的动画结束后通知父级，
+ * 启用减少动态效果时跳过动画并直接标记完成。
+ */
 export default function ThemeDemo({ children, onComplete }) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const [dark, setDark] = useState(false);

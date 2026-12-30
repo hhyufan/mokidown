@@ -6,7 +6,8 @@ import SplitDemo from './SplitDemo';
 import ThemeDemo from './ThemeDemo';
 
 import remarkGfm from 'remark-gfm';
-import FileIcon from '../../src/components/ui/FileTypeIcon';
+// 这里仅展示固定扩展名，复用编辑器的同一套图标，跳过文件系统和插件映射表。
+import FileIcon from '../../src/components/ui/MaterialFileTypeIcon';
 import '../../src/components/editor/markdown-preview.scss';
 import '../../src/components/layout/sidebar/explorer/file-tree.scss';
 import '../../src/components/layout/tab-bar/tabbar.scss';
@@ -54,6 +55,10 @@ function PanelHeader({ name, extension = 'md' }) {
   );
 }
 
+/**
+ * 按从零开始的页码渲染安装器的功能演示。退场时短暂保留画面，
+ * 只有当前页能通过 onComplete 回报页码。loop 仅控制知识树演示的循环。
+ */
 export default function FeatureScenes({ slide, active, onComplete, loop = false }) {
   const [retained, setRetained] = useState(active);
   const activeRef = useRef(active);
