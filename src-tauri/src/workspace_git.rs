@@ -329,10 +329,16 @@ pub(crate) async fn git_image_blob(
     reference: Option<String>,
 ) -> Result<Option<String>, String> {
     background(move || {
-        read_reference(&directory, &git_path, &path, reference, |exe, root, spec| {
-            Ok(blob_bytes(exe, root, spec, 32 * 1024 * 1024)?
-                .map(|bytes| general_purpose::STANDARD.encode(bytes)))
-        })
+        read_reference(
+            &directory,
+            &git_path,
+            &path,
+            reference,
+            |exe, root, spec| {
+                Ok(blob_bytes(exe, root, spec, 32 * 1024 * 1024)?
+                    .map(|bytes| general_purpose::STANDARD.encode(bytes)))
+            },
+        )
     })
     .await
 }
@@ -346,9 +352,13 @@ pub(crate) async fn git_reference_text(
     reference: Option<String>,
 ) -> Result<Option<String>, String> {
     background(move || {
-        read_reference(&directory, &git_path, &path, reference, |exe, root, spec| {
-            Ok(blob_text(exe, root, spec)?.map(|doc| doc.content))
-        })
+        read_reference(
+            &directory,
+            &git_path,
+            &path,
+            reference,
+            |exe, root, spec| Ok(blob_text(exe, root, spec)?.map(|doc| doc.content)),
+        )
     })
     .await
 }

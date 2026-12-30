@@ -2542,7 +2542,8 @@ mod tests {
         let target = root.path().join("原图.png");
         fs::write(&target, b"original").unwrap();
         let path = target.to_string_lossy().into_owned();
-        let write = |content| tauri::async_runtime::block_on(write_binary_file(path.clone(), content));
+        let write =
+            |content| tauri::async_runtime::block_on(write_binary_file(path.clone(), content));
         assert!(write("invalid!".into()).is_err());
         assert_eq!(fs::read(&target).unwrap(), b"original");
         let image = b"\x89PNG\r\n\x1a\n\x00\xff";
