@@ -266,6 +266,9 @@ it('opens only declared slots, rejects unsafe controls atomically and releases c
   expect((await bridge(['ui.slots']).request('slots.set', entry)).code).toBe('PERMISSION_DENIED');
   const f = bridge(['ui.slots', 'commands']);
   useEditorStore.setState({ tabs: [{ id: 'doc' }], activeTabId: 'doc' });
+  expect((await f.request('slots.set', entry)).error).toContain('SDK_UI_UNDEFINED');
+  expect(usePluginContributions.getState().slots).toEqual([]);
+  delete button.props.style;
   expect((await f.request('slots.set', { ...entry, documentId: 'doc' })).value).toBe(true);
   expect((await f.request('slots.set', { ...entry, position: 'arbitrary' })).error).toBeTruthy();
   expect(

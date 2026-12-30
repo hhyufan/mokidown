@@ -19,7 +19,7 @@ const existing = {
 
 /** 生成带版本信息的市场插件包。 */
 function catalogPackage(version, pluginId = id) {
-  const body = JSON.stringify({ ...existing, id: pluginId, version, script: 'new' });
+  const body = JSON.stringify({ ...existing, id: pluginId, version, script: 'updated' });
   const entry = {
     id: pluginId,
     name: existing.name,

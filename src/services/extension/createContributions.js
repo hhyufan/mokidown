@@ -1,3 +1,4 @@
+import { checkUiNodes } from '../../../shared/plugin-ui-policy.mjs';
 import { validateSlot } from '../pluginSlots';
 import useEditorStore from '@store/useEditorStore';
 import i18n from '@/i18n';
@@ -34,6 +35,7 @@ export function createContributions({ pkg, permit }) {
       }
       const slot = validateSlot(args);
       if (slot.items.some((node) => node.id)) permit('commands');
+      checkUiNodes(pkg, args.items);
       if (
         slot.documentId &&
         !useEditorStore.getState().tabs.some((tab) => tab.id === slot.documentId)
@@ -89,7 +91,12 @@ export function createContributions({ pkg, permit }) {
           throw new Error('File presentation must match declared file extensions');
         // ExtensionHost 以首次成功登记为启动完成信号。校验通过前不能写入占位项，
         // 否则无效的提供者也会让宿主提前结束启动超时检查。
-        contributions.registerFilePresentation(pkg.id, { id, extensions });
+        contributions.registerFilePresentation(pkg.id, {
+          id,
+          extensions,
+          /** 文件行的异步回执也必须遵守注册插件自己的 SDK 约束。 */
+          checkTrailing: (nodes) => checkUiNodes(pkg, nodes),
+        });
         return true;
       }
       if (method === 'filePresentation.refresh') {

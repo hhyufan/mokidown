@@ -67,7 +67,7 @@ it('retains the running package when a rebuild adds permissions or returns inval
   const original = useExtensionStore.getState().installed[0];
   vi.mocked(invoke).mockResolvedValue({
     status: 200,
-    body: pkg('new', ['editor.read', 'workspace.write']),
+    body: pkg('updated', ['editor.read', 'workspace.write']),
   });
   await useExtensionStore.getState().refreshDevelopment(original.package.id);
   expect(useExtensionStore.getState().installed[0]).toBe(original);
@@ -89,7 +89,7 @@ it('never applies a late development reply after the plugin was stopped', async 
   );
   const pending = useExtensionStore.getState().refreshDevelopment('example.development');
   useExtensionStore.getState().disconnectDevelopment('example.development');
-  reply({ status: 200, body: pkg('too late') });
+  reply({ status: 200, body: pkg('tooLate') });
   await pending;
   expect(useExtensionStore.getState().installed[0]).toMatchObject({
     enabled: false,
@@ -109,7 +109,7 @@ it('正式安装成功会移除同名开发源，重启插件后旧轮询和断�
   const poll = get().refreshDevelopment(id);
   await get().installPackage(pkg('release'));
   get().toggle(id, true);
-  pending.resolve({ status: 200, body: pkg('late dev') });
+  pending.resolve({ status: 200, body: pkg('lateDev') });
   await poll;
   expect(get().developmentSources).toHaveLength(0);
   await get().refreshDevelopment(id);
@@ -146,7 +146,7 @@ it('首次开发连接未完成时导入正式包，迟到的连接不能接管�
   invoke.mockReturnValueOnce(pending.promise);
   const connecting = get().connectDevelopment(url);
   await get().installPackage(pkg('release'));
-  pending.resolve({ status: 200, body: pkg('late dev') });
+  pending.resolve({ status: 200, body: pkg('lateDev') });
   await connecting;
   expect(get().developmentSources).toHaveLength(0);
   expect(get().installed[0]).toMatchObject({ enabled: false, package: { script: 'release' } });
@@ -156,14 +156,14 @@ it('同一地址重复连接时只接受最新请求，较慢的旧连接不能�
   const pending = Promise.withResolvers();
   invoke
     .mockReturnValueOnce(pending.promise)
-    .mockResolvedValueOnce({ status: 200, body: pkg('new') });
+    .mockResolvedValueOnce({ status: 200, body: pkg('updated') });
   const old = get().connectDevelopment(url);
   await get().connectDevelopment(url);
   const session = get().developmentSources[0].token;
   pending.resolve({ status: 200, body: pkg('old') });
   await old;
   expect(get().developmentSources.map((source) => source.token)).toEqual([session]);
-  expect(get().installed[0].package.script).toBe('new');
+  expect(get().installed[0].package.script).toBe('updated');
 });
 
 it('重复连接期间旧请求先返回也不会提前启用，两次连接只启动最新版本', async () => {
@@ -209,3 +209,16 @@ it.each([url, 'http://localhost:4141/package'])(
     expect(get().installed[0].package.permissions).toContain('workspace.write');
   },
 );
+
+it('拒绝安装未知界面组件，热更新遇到同类错误保留当前插件', async () => {
+  const get = useExtensionStore.getState;
+  const text = pkg('const block = {type:"component",component:"ForeignChart"}');
+  await expect(get().installPackage(text)).rejects.toThrow(/SDK_UI_UNDEFINED.*ForeignChart/);
+  expect(get().installed).toEqual([]);
+  await get().connectDevelopment('http://localhost:3141/package');
+  const previous = get().installed[0];
+  vi.mocked(invoke).mockResolvedValue({ status: 200, body: text });
+  await get().refreshDevelopment(previous.package.id);
+  expect(get().installed[0]).toBe(previous);
+  expect(get().developmentSources[0].error).toContain('ForeignChart');
+});

@@ -1,3 +1,5 @@
+import { checkPackageUi } from './plugin-ui-policy.mjs';
+
 export const PLUGIN_API_VERSION = 1;
 export const PLUGIN_PERMISSIONS = [
   'workspace.read',
@@ -101,7 +103,7 @@ export function validatePluginConfiguration(configuration) {
 }
 
 /** 校验 v1 和 v2 清单、资源及权限，返回带统一脚本和样式入口的副本。包完整性另由 verifyPluginPackage 检查。 */
-export function validatePluginPackage(pkg) {
+export function validatePluginPackage(pkg, schema) {
   const modern = pkg?.format === 'mokidown-extension-v2';
   const script = modern ? pkg.assets?.script : pkg?.script;
   if (
@@ -137,7 +139,9 @@ export function validatePluginPackage(pkg) {
   if (styles.length && !pkg.permissions.includes('styles.markdown'))
     throw new Error('Bundled styles require styles.markdown permission');
   if (modern) validatePluginConfiguration(pkg.configuration);
-  return { ...pkg, script, bundledStyles: styles };
+  const normalized = { ...pkg, script, bundledStyles: styles };
+  checkPackageUi(normalized, schema);
+  return normalized;
 }
 
 /** 解析安装包并核对摘要及目录中指定的身份和版本。v1 使用原文，v2 使用规范 JSON。任一检查失败时拒绝返回安装结果。 */

@@ -1,5 +1,6 @@
 /** @file 每个启用的插件使用独立沙箱。宿主负责握手、启动超时、停用和开发会话的更新检查。 */
 
+import { checkPackageUi } from '../../../shared/plugin-ui-policy.mjs';
 import i18n from '@/i18n';
 import { useEffect, useRef } from 'react';
 import useExtensionStore from '@store/useExtensionStore';
@@ -24,6 +25,8 @@ const DEVELOPMENT_POLL_MS = 1500;
 function startSession(entry, frame) {
   const { id, bundledStyles = [], permissions, script } = entry.package;
   try {
+    // 持久化的旧包在本版本首次启用前也要按当前 SDK 复查。
+    checkPackageUi(entry.package);
     for (const style of bundledStyles) setPluginStyle(id, style.id, style.target, style.css);
     useExtensionStore.getState().setRuntimeError(id, '');
   } catch (error) {

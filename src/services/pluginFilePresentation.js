@@ -107,7 +107,14 @@ export async function presentPluginFiles(files, providers, isCurrent = () => tru
         if (decision?.hidden === true) results[index] = null;
         else {
           const badge = normalizePluginBadge(decision?.badge);
-          const trailing = fileTrailing(decision?.trailing);
+          // 文件仍可访问，校验失败只丢弃本行的自定义控件。
+          let trailing = [];
+          try {
+            provider.checkTrailing?.(decision?.trailing);
+            trailing = fileTrailing(decision?.trailing);
+          } catch (error) {
+            console.warn('[filePresentation]', provider.pluginId, error.message);
+          }
           if (trailing.length) results[index] = { ...file, pluginTrailing: trailing };
           else if (badge) results[index] = { ...file, pluginBadge: badge };
         }

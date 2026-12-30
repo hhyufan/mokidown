@@ -1,3 +1,4 @@
+import { checkUiNodes, checkHtmlUi } from '../../../shared/plugin-ui-policy.mjs';
 import useEditorStore from '@store/useEditorStore';
 import usePluginContributions from '@store/usePluginContributions';
 import { sendToCustomEditorViews } from '@utils/pluginCustomEditorBus';
@@ -78,6 +79,7 @@ export function createViewApi({ pkg, permit }) {
         (typeof args.html !== 'string' || !args.html.trim() || args.html.length > 2 * 1024 * 1024)
       )
         throw new Error('Invalid custom editor HTML template');
+      if (kind === 'html') checkHtmlUi(pkg, args);
       // 同名 UI 视图更新时沿用各文档的模型，切到 HTML 时注册表会释放它们。
       // 先校验新模板，失败时保留旧视图及其模型。
       usePluginContributions.getState().registerCustomEditor(pkg.id, {
@@ -113,6 +115,7 @@ export function createViewApi({ pkg, permit }) {
       );
       if (!registered || !useEditorStore.getState().tabs.some((tab) => tab.id === args.documentId))
         return false;
+      checkUiNodes(pkg, args.viewModel.blocks);
       contributions.setCustomEditorModel(pkg.id, viewId, args.documentId, args.viewModel);
       return true;
     }

@@ -1,3 +1,4 @@
+import schema from './ui-schema.json' with { type: 'json' };
 import { dye, empty, highlight, mask, palette } from './drawing.mjs';
 import { createCustomEditors } from './views.mjs';
 import { connect, errorMessage } from './runtime.mjs';
@@ -5,7 +6,7 @@ import { connect, errorMessage } from './runtime.mjs';
 export { PluginError } from './runtime.mjs';
 export { plugin, service, command, on, view } from './composition.mjs';
 
-export const SDK_VERSION = '2.1.0';
+export const SDK_VERSION = '2.2.0';
 
 /** 只生成可通过消息端口传递的视图描述。具体控件和交互由宿主负责。 */
 export const ui = Object.freeze({
@@ -20,48 +21,7 @@ export const ui = Object.freeze({
     text,
     linkActionId: options.linkActionId,
   }),
-  components: Object.freeze([
-    'Alert',
-    'AppMark',
-    'AutoComplete',
-    'Button',
-    'Checkbox',
-    'ColorPicker',
-    'ColorPickerPanel',
-    'ColoredOptionDropdown',
-    'Compact',
-    'Dropdown',
-    'DyeText',
-    'Empty',
-    'FloatingSurface',
-    'Image',
-    'Input',
-    'InputNumber',
-    'JsonCodeEditor',
-    'Modal',
-    'NoteMarkColor',
-    'Paragraph',
-    'Password',
-    'PluginBadge',
-    'Popover',
-    'PreviewGroup',
-    'ScrollArea',
-    'SearchHighlight',
-    'Segmented',
-    'SegmentedSwitch',
-    'Select',
-    'Slider',
-    'Space',
-    'StepSlider',
-    'Switch',
-    'Tag',
-    'TaskRing',
-    'TaskStatusIndicator',
-    'Text',
-    'TextArea',
-    'Tooltip',
-    'Tree',
-  ]),
+  components: Object.freeze(schema.components),
   /** 校验组件名并构建宿主可渲染节点。 */
   component(component, props = {}, children) {
     if (!ui.components.includes(component))
