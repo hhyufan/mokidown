@@ -45,7 +45,7 @@ it('位置本来就在可视区内时保持不动', async () => {
 
   // 给它几帧时间：这个用例要证明的是「没有被多此一举地改写」
   await waitFor(() => expect(document.querySelector('.ft')).toBeTruthy());
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await new Promise((resolve) => { setTimeout(resolve, 60); });
   expect(JSON.parse(localStorage.getItem(POSITION_KEY))).toEqual({ x: 100, y: 100 });
 });
 
@@ -91,6 +91,6 @@ it('单击直接染色，双击才打开调色盘', async () => {
   onInsert.mockClear();
   fireEvent.doubleClick(button);
   await waitFor(() => expect(document.querySelector('.ft__color-panel')).toBeTruthy());
-  await new Promise((resolve) => setTimeout(resolve, 260));
+  await new Promise((resolve) => { setTimeout(resolve, 260); });
   expect(onInsert).not.toHaveBeenCalled();
 });

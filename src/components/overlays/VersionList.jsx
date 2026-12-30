@@ -1,15 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import { Modal } from 'antd';
-import { HistoryOutlined } from '@ant-design/icons';
+import { Modal } from '@components/ui';
+import { HistoryOutlined } from '@components/ui/icons';
 import { formatHistoryTime, formatHistoryBytes } from '@utils/historyFormat';
 import useVersionListStore from '@store/useVersionListStore';
 import useHistoryStore from '@store/useHistoryStore';
 import { sendToPlugin } from '@utils/pluginBus';
 
 /**
- * Renders the version list a plugin asked for. Clicking an entry with content
- * opens the same diff view the editor uses for history; the plugin also gets
- * a `versionSelected` event so it can react on its own.
+ * 展示插件提供的版本列表。选中版本后向插件发送 versionSelected 事件，
+ * 若版本包含正文且已绑定标签页，同时打开编辑器的历史对比视图。
  */
 export default function VersionList() {
   const { t } = useTranslation();
@@ -24,6 +23,9 @@ export default function VersionList() {
     if (item.content != null && state.tabId) {
       useHistoryStore.getState().setDiff({
         tabId: state.tabId,
+        // 关闭通知和插件停用清理都依赖归属。版本回退仍走宿主历史记录的保存流程。
+        pluginId: state.pluginId,
+        fromVersionList: true,
         timestamp: Date.now(),
         content: item.content,
         label: item.label || state.title,

@@ -1,5 +1,5 @@
-// CodeMirror mounts this outside the editor to escape clipped code blocks.
-// Keep all colors on the popup itself, including the documentation surface.
+// CodeMirror 将补全浮层挂载到编辑器外，避免被代码块裁剪。
+// 包括文档面板在内的所有配色都直接设在浮层上。
 .cm-tooltip.cm-tooltip-autocomplete.moki-mermaid-completions {
   z-index: 1050;
   box-sizing: border-box;

@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import { deleteIconPath } from '@utils/deleteIconPath';
 
+/** 按文件或目录显示相应的删除入口，滚动期间可省去悬停提示，同时保留无障碍名称。 */
 export default function ExplorerDeleteButton({ file, onClick, defer }) {
   const { t } = useTranslation();
   const label = t(file.is_dir ? 'sidebar.explorer.deleteFolder' : 'sidebar.explorer.deleteFile');

@@ -6,8 +6,8 @@
  */
 import { useRef, useCallback, useMemo, useState, useLayoutEffect, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
-import { SettingOutlined } from '@ant-design/icons';
+import { Tooltip } from '@components/ui';
+import { SettingOutlined } from '@components/ui/icons';
 import useEditorStore, { RECOVERY_TAB_PREFIX, useEditorViewMode } from '@store/useEditorStore';
 import { isMarkdownTab } from '@utils/editorRendererBoot';
 import useConfigStore from '@store/useConfigStore';
@@ -466,7 +466,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
                 <span className="tabbar__tab-label">
                   <span
                     className="tabbar__tab-name"
-                    style={isRenaming ? { visibility: 'hidden' } : undefined}
+                    data-renaming={isRenaming || undefined}
                     onDoubleClick={(e) => startRename(tab, e)}
                   >
                     {tab.builtin === 'settings' ? t('settings.title') : tab.name}
@@ -500,13 +500,13 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
                 {tab.modified && !autoSave && (
                   <span
                     className="tabbar__tab-dot"
-                    style={isRenaming ? { visibility: 'hidden' } : undefined}
+                    data-renaming={isRenaming || undefined}
                   />
                 )}
                 {
                   <span
                     className="tabbar__tab-close"
-                    style={isRenaming ? { visibility: 'hidden' } : undefined}
+                    data-renaming={isRenaming || undefined}
                     onClick={(e) => {
                       e.stopPropagation();
                       onRequestCloseTab?.(tab.id);

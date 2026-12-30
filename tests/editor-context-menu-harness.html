@@ -15,11 +15,10 @@
       import { EditorView as CodeMirrorView } from '@codemirror/view';
       import { useBackgroundSurfaces } from '/src/hooks/useBackgroundSurfaces.js';
       import { disableNativeContextMenu } from '/src/utils/nativeContextMenu.js';
-      import ThemedConfigProvider from '/src/antd/ThemedConfigProvider.jsx';
+      import ThemeProvider from '/src/components/ui/ThemeProvider.jsx';
       import '/src/assets/styles/index.scss';
       import '/src/assets/styles/App.scss';
       import '/src/assets/styles/prism-theme.scss';
-      import '/src/assets/styles/antd-overrides.scss';
 
       await i18n.changeLanguage('en');
       disableNativeContextMenu();
@@ -39,7 +38,7 @@
         const [theme, setTheme] = React.useState('dark');
         applyTheme = setTheme;
         useBackgroundSurfaces({ enabled: true, imageUrl, opacity: theme === 'dark' ? 0.5 : 0.25 });
-        return React.createElement(ThemedConfigProvider, null,
+        return React.createElement(ThemeProvider, null,
           React.createElement('div', { className: 'app app--background', style: { display: 'flex' } },
             React.createElement(Renderer, mode === 'tree' ? {} : { ref: rendererRef })));
       }

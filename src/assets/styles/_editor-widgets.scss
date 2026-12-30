@@ -1,6 +1,6 @@
 @use './monaco-find';
 
-// Shared by CodeMirror and Monaco, including widgets portaled outside the editor.
+// CodeMirror 和 Monaco 共用这些样式变量，挂载在编辑器外的浮层也能使用。
 :root {
   --moki-widget-bg: color-mix(in srgb, var(--surface) 94%, var(--accent));
   --moki-widget-edge: color-mix(in srgb, var(--border) 75%, var(--accent));
@@ -10,16 +10,15 @@
   --moki-widget-radius: 9px;
 }
 
-// The transparent sash keeps the resize cursor and hit area without drawing
-// a vertical accent on find, hover, suggestion and other floating tools.
+// 将调节尺寸的手柄设为透明，保留拖动区域和光标，避免查找、悬停提示和补全等浮层出现竖线。
 :root :is(.monaco-editor, .moki-monaco-surface, .monaco-hover) .monaco-sash {
   --vscode-sash-hoverBorder: transparent;
   --vscode-editorWidget-resizeBorder: transparent;
   background-color: transparent;
 }
 
-// Set the tokens on each surface. Monaco writes its own theme on editor
-// roots, and portals for actions and quick input have no editor ancestor.
+// Monaco 会在编辑器根节点写入主题，而操作菜单和快速输入框可能挂载在编辑器外。
+// 因此直接在每个浮层上设置主题变量。
 :root :is(.moki-monaco-surface, .monaco-editor .editor-widget, .monaco-hover,
     .monaco-editor .rename-box, .quick-input-widget, .suggest-details, .action-widget) {
   --vscode-editorWidget-background: var(--moki-widget-bg);
@@ -60,7 +59,7 @@
   --vscode-inputOption-activeForeground: var(--moki-widget-ink);
 }
 
-// Do not change measured widget dimensions, resize handles or list offsets.
+// 保持 Monaco 测得的控件尺寸、拖动手柄位置和列表偏移量不变。
 :root body :is(.moki-monaco-surface, .monaco-editor .suggest-widget,
     .suggest-details-container .suggest-details, .monaco-hover, .quick-input-widget,
     .monaco-editor .find-widget, .monaco-editor .parameter-hints-widget, .monaco-editor.rename-box,
@@ -70,7 +69,7 @@
   border-color: var(--moki-widget-edge);
   box-shadow: var(--shadow);
   color: var(--text);
-  // Monaco writes the active editor theme directly onto some popup roots.
+  // Monaco 会将当前编辑器的主题直接写入部分浮层的根节点。
   background-color: var(--moki-panel-base, var(--moki-widget-bg)) !important;
 }
 

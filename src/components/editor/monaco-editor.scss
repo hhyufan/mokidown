@@ -104,8 +104,7 @@
     transform: rotate(-90deg);
   }
 
-  // Monaco replaces line nodes when a fold changes, so a transition on
-  // the previous glyph cannot run. Animate only the lines it marks.
+  // 折叠状态变化时 Monaco 会替换行节点，旧图标的过渡无法继续。只给已标记的行播放动画。
   @media (prefers-reduced-motion: no-preference) {
     .fold-unchanged.moki-diff-rotating::before,
     .moki-base64-toggle.moki-base64-rotating::before,
@@ -127,7 +126,7 @@
     color: var(--text-sec);
   }
 
-  // Monaco draws the normal caret itself and lets the textarea draw it during IME.
+  // 普通光标由 Monaco 绘制，输入法（IME）组词期间由 textarea 显示光标。
   .cursors-layer > .cursor {
     border-color: var(--code-caret) !important;
     color: var(--surface);
@@ -265,7 +264,7 @@
   background-color: var(--editor-bg, transparent) !important;
 }
 
-// The global scrollbar skin covers the editor, embedded widgets and portals.
+// 编辑器、嵌入控件和 Portal 浮层共用全局滚动条样式。
 .monaco-editor {
   .decorationsOverviewRuler {
     display: none !important;

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import useEditorStore from '@store/useEditorStore';
 import useScriptStore, { isScriptRunning } from '@store/useScriptStore';
 import { getScriptLanguage, scriptRunner } from '@/services/scriptRunner';
@@ -7,6 +7,7 @@ import { useResponsiveLayout } from '@/hooks/useResponsiveLayout';
 import { useHotkeys } from '@hooks/useHotkeys';
 import { formatKeybinding } from '@utils/keybinding';
 
+/** 为可运行的脚本标签页显示运行或停止按钮及当前快捷键，在 Android 上隐藏。 */
 export default function FloatingRunButton() {
   const { t } = useTranslation();
   const { keybindingOf } = useHotkeys();

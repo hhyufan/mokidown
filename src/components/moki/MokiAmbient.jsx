@@ -1,6 +1,6 @@
-// Small, deterministic ornaments stay around the illustration rather than over it.
-// 动画常驻：是否真正播放交给系统偏好（见 moki.scss 的 prefers-reduced-motion 分支）。
-// 应用内不再提供开关——它只在欢迎页生效，不值得让用户单独关一次。
+import { layout } from '@components/ui/layout';
+
+// 固定符号的位置和运动幅度，让它们环绕插画边缘。
 const symbols = [
   ['#', '8%', '16%', '15s', '-2s', '-14px', '-36px', '-12deg'],
   ['</>', '84%', '20%', '18s', '-9s', '12px', '-30px', '10deg'],
@@ -11,6 +11,7 @@ const symbols = [
   ['✦', '50%', '4%', '21s', '-7s', '8px', '-22px', '18deg'],
   ['>_', '80%', '44%', '22s', '-16s', '14px', '-30px', '8deg'],
 ];
+/** 为欢迎页插画添加装饰符号，动画是否播放由系统的减少动态效果偏好决定。 */
 export default function MokiAmbient() {
   return (
     <div className="moki-ambient moki-ambient--animated" aria-hidden="true">
@@ -18,15 +19,7 @@ export default function MokiAmbient() {
         <span
           key={text}
           className="moki-ambient__symbol"
-          style={{
-            left: x,
-            top: y,
-            '--duration': duration,
-            '--delay': delay,
-            '--dx': dx,
-            '--dy': dy,
-            '--tilt': tilt,
-          }}
+          {...layout.particle(x, y, duration, delay, dx, dy, tilt)}
         >
           {text}
         </span>

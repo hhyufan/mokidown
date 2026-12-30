@@ -1,10 +1,12 @@
+import NoteLabel from '@components/ui/NoteLabel';
+import { ColorMark } from '@components/ui/Primitives';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useConfigStore from '@store/useConfigStore';
 import useEditorStore, { useEditorViewMode } from '@store/useEditorStore';
 import NoteMarkColor from '@components/ui/NoteMarkColor';
 import { hsvToRgb, parseColor } from '@utils/color';
-import { noteLabelWidth, noteMarkBrush, normalizeNoteMarks } from '@utils/noteMarks';
+import { noteMarkBrush, normalizeNoteMarks } from '@utils/noteMarks';
 import {
   noteMarkOverrideKey,
   readNoteMarkOverride,
@@ -175,8 +177,8 @@ function sampleWallpaperBase(legend, box, baseColor, opacity, imageUrl, cacheRef
 }
 
 /**
- * Content-area wash legend. Labels are intentionally local state: each open
- * document gets its own temporary wording and loses it when the tab changes.
+ * 展示当前文档的笔记标记图例，按级别合并文件专属设置和全局默认值。
+ * 拖动调色时同步预览图例与正文，提交后再保存该文件的颜色和标签。
  */
 export default function NoteLegendBar({ open = true }) {
   const { t } = useTranslation();
@@ -206,15 +208,13 @@ export default function NoteLegendBar({ open = true }) {
   };
   const [marks, setMarks] = useState(loadMarks);
 
-  // A restored tab can receive its path after the first paint. Re-read the
-  // file override when the key changes so the temporary file settings win.
+  // 恢复标签页后，文件路径可能晚于首帧到达。标识变化时重新读取该文件的设置。
   useEffect(() => {
     if (overrideKey) setMarks(loadMarks());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overrideKey]);
 
-  // Global defaults stay live for levels this file has not overridden. A
-  // per-file override always wins.
+  // 只有本文件未指定的颜色和标签才继续跟随全局设置。
   useEffect(() => {
     const base = normalizeNoteMarks(savedMarks);
     setMarks((current) =>
@@ -252,8 +252,7 @@ export default function NoteLegendBar({ open = true }) {
     );
   }, [paintPreview]);
 
-  // React may repaint the legend while the document and highlight are being
-  // updated. Keep the dragged colour authoritative until commit/cancel.
+  // 正文或高亮更新可能引发图例重绘。提交或取消之前，始终显示当前拖选的颜色。
   useLayoutEffect(() => {
     for (const [index, color] of Object.entries(previewRef.current)) {
       paintPreview(Number(index), color);
@@ -433,13 +432,13 @@ export default function NoteLegendBar({ open = true }) {
     >
       <div className="note-legend__marks">
         {marks.map((mark, index) => (
-          <label
+          <ColorMark as="label"
             key={index}
             ref={(element) => {
               itemRefs.current[index] = element;
             }}
             className="note-legend__item"
-            style={{ '--note-mark-color': mark.color }}
+            color={mark.color}
           >
             <NoteMarkColor
               small
@@ -448,18 +447,13 @@ export default function NoteLegendBar({ open = true }) {
               onPreview={(nextColor) => applyPreview(index, nextColor, mark.color)}
               onChange={(nextColor) => update(index, { color: nextColor })}
             />
-            <input
+            <NoteLabel
               className="note-legend__label"
-              value={mark.label}
-              maxLength={12}
-              style={{
-                '--note-label-width': `${noteLabelWidth(mark.label)}em`,
-                background: noteMarkBrush(mark.color),
-              }}
+              mark={mark}
               aria-label={t('noteLegend.editLabel', { index: index + 1 })}
-              onChange={(event) => update(index, { label: event.target.value })}
+              onChange={(label) => update(index, { label })}
             />
-          </label>
+          </ColorMark>
         ))}
       </div>
     </aside>

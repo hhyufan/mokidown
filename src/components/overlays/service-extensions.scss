@@ -24,7 +24,7 @@
   width: max-content;
   max-width: calc(100vw - 24px);
 
-  .ant-select-item-option-content {
+  .moki-ui-select-item-option-content {
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -45,7 +45,7 @@
 .service-extensions__development-source { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; small { display: block; overflow-wrap: anywhere; } }
 .service-extensions__advanced { margin-top: 16px; summary { cursor: pointer; color: var(--text-secondary); } }
 
-/* Controlled drawer: grid-template-rows animates 0fr → 1fr. */
+/* 受控抽屉通过 grid-template-rows 从 0fr 到 1fr 的过渡展开。 */
 .service-extensions__developer {
   padding: 12px 16px;
   margin: 12px 0;

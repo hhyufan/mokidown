@@ -1,3 +1,5 @@
+import { Positioned } from '@components/ui/Primitives';
+import { layout } from '@components/ui/layout';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke } from '@utils/tauriInvoke';
@@ -12,6 +14,10 @@ import { htmlPreviewSizingScript } from './htmlPreviewSizing';
 import PreviewAddressButton from './PreviewAddressButton';
 import './html-preview.scss';
 
+/**
+ * 管理单个 HTML 预览会话。桌面端通过本地服务加载资源，浏览器环境或服务异常时用内嵌源码预览。
+ * 更新进行中时合并后续请求，关闭会话后忽略迟到的响应。
+ */
 export default function HtmlPreview({
   source,
   filePath,
@@ -32,7 +38,7 @@ export default function HtmlPreview({
     Boolean(window.__TAURI_INTERNALS__) && !window.AndroidBridge && !isAndroidRuntime();
   const hideBar = desktop && !liveReload;
   const root = useFileStore((state) => state.currentDir);
-  // Desktop uses the same loopback origin in both modes so scripts and linked assets work.
+  // 桌面端无论是否开启热更新都使用同一本地服务来源，以便运行脚本并加载关联资源。
   const native = desktop;
   const [frame, setFrame] = useState(null);
   const [error, setError] = useState('');
@@ -66,7 +72,7 @@ export default function HtmlPreview({
       script.onload = () => URL.revokeObjectURL(url);
       doc.head.append(script);
     } catch {
-      /* Cross-origin documents already get the script from the backend. */
+      // 跨域文档已由后端注入尺寸测量脚本。
     }
   };
   const scaleRef = useRef(1);
@@ -326,11 +332,7 @@ export default function HtmlPreview({
               injectSizing(iframeRef.current);
               onReady?.();
             }}
-            style={{
-              width: Math.max(1, width),
-              height: Math.max(1, dimensions.height / scale),
-              transform: `scale(${scale})`,
-            }}
+            {...layout.scaledFrame(width, dimensions.height, scale)}
             sandbox={
               url
                 ? 'allow-scripts allow-forms allow-same-origin allow-downloads'
@@ -343,10 +345,10 @@ export default function HtmlPreview({
         )}
       </div>
       {menu && (
-        <div
-          className="monaco-context-menu editor-context-menu html-preview__menu"
+        <Positioned
+          className="monaco-context-menu editor-context-menu html-preview__menu moki-ui-fixed"
           role="menu"
-          style={{ position: 'fixed', left: menu.x, top: menu.y }}
+          x={menu.x} y={menu.y}
           onContextMenu={(event) => event.preventDefault()}
         >
           <button
@@ -376,7 +378,7 @@ export default function HtmlPreview({
           >
             <span className="monaco-context-menu__label">{t('htmlPreview.refresh')}</span>
           </button>
-        </div>
+        </Positioned>
       )}
     </section>
   );

@@ -24,12 +24,12 @@
     display: flex;
     gap: 6px;
   }
-  &__search .ant-input-affix-wrapper {
+  &__search .moki-ui-input-affix-wrapper {
     flex: 1;
     min-width: 0;
   }
   // 已配置加速前缀时把按钮点亮，省得点开才知道有没有设。
-  &__search .ant-btn.is-active {
+  &__search .moki-ui-btn.is-active {
     color: var(--accent);
     border-color: var(--accent);
   }
@@ -212,12 +212,12 @@
     padding: 40px 12px;
     color: var(--text-sec);
   }
-  &__empty > .anticon {
+  &__empty > .moki-ui-icon {
     font-size: 24px;
     margin-bottom: 12px;
     opacity: 0.5;
   }
-  &__detail > .ant-btn {
+  &__detail > .moki-ui-btn {
     margin-left: -7px;
   }
   &__detail-heading {
@@ -273,7 +273,7 @@
     gap: 12px;
     margin: 12px 0;
   }
-  &__provider .ant-select {
+  &__provider .moki-ui-select {
     flex: 1;
   }
   &__log {
@@ -301,7 +301,7 @@
   }
   &__notice[data-severity],
   &__log[data-severity] {
-    // Keep the tint legible even when the settings surface is translucent.
+    // 设置面板使用半透明背景时也要保持提示色清晰可辨。
     border: 1px solid color-mix(in srgb, var(--plugin-feedback) 45%, transparent);
     background: color-mix(
       in srgb, var(--plugin-feedback) 13%,
@@ -333,7 +333,7 @@
   }
 }
 
-/* Directory picker row: folder icon + path + choose button. */
+/* 目录选择行依次放置文件夹图标、路径和选择按钮。 */
 .extension-settings__directory {
   display: flex;
   align-items: center;
@@ -360,7 +360,7 @@
   color: var(--text-sec);
 }
 
-/* Plugin-provided styled HTML (sandboxed, scripts disabled). */
+/* 插件提供的带样式 HTML 在禁用脚本的沙箱中显示。 */
 .extension-settings__html {
   width: 100%;
   height: 140px;
@@ -370,7 +370,7 @@
   color: inherit;
 }
 
-/* Connection test feedback: same block for success (green) and failure (red). */
+/* 连接测试结果共用一个提示区，成功用绿色，失败用红色。 */
 .extension-settings__diagnostic {
   margin: 0;
   padding: 6px 10px;

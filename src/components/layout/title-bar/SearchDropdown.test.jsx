@@ -14,7 +14,7 @@ vi.mock('@hooks/useFileManager', () => ({ useFileManager: () => ({ openFileFromP
 vi.mock('@utils/tauriApi', () => ({ searchFiles: vi.fn(async () => ({ results: [] })), cancelSearch: vi.fn(async () => true) }));
 function Harness() {
   const [open, setOpen] = useState(false);
-  return <><SearchDropdown open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} /><button>outside</button></>;
+  return <><SearchDropdown open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} /><button type="button">outside</button></>;
 }
 beforeEach(() => {
   i18n.changeLanguage('zh');

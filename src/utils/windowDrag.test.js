@@ -16,8 +16,8 @@ describe('window drag exclusions', () => {
     'note-mark-color-panel',
     'monaco-color-popover',
     'ft__color-panel',
-    'ant-image-preview-root',
-    'ant-image-preview-wrap',
+    'moki-ui-image-preview-root',
+    'moki-ui-image-preview-wrap',
     'editor-image-preview-host',
     'folder-file-defaults-popup',
   ])('does not start a window drag from .%s', (className) => {

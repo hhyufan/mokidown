@@ -1,3 +1,4 @@
+import { layout } from '@components/ui/layout';
 import useThemeStore from '@store/useThemeStore';
 import bustAtlas from '@/assets/characters/moki-day-night-bust.png';
 import themeAtlas from '@/assets/characters/moki-themes.png';
@@ -46,6 +47,7 @@ const ATLASES = {
   },
 };
 
+/** 按图集和主题叠放明暗两帧，让样式控制主题切换时的交叉淡入淡出。 */
 export default function MokiSprite({ theme: explicitTheme, art = 'bust' }) {
   const theme = useThemeStore((state) => state.theme);
   const mode = (explicitTheme || theme) === 'dark' ? 'dark' : 'light';
@@ -62,13 +64,7 @@ export default function MokiSprite({ theme: explicitTheme, art = 'bust' }) {
           <span
             key={frame}
             className={`moki-sprite__art moki-sprite__art--${frame}`}
-            style={{
-              backgroundImage: `url(${atlas.single ? atlas.src[frame] : atlas.src})`,
-              // 双格图集靠定位取半格；独立素材直接从头铺满。
-              backgroundPosition: atlas.single ? '0% 0%' : `${frame === 'dark' ? 100 : 0}% 0%`,
-              left: offset.left,
-              top: offset.top,
-            }}
+            {...layout.sprite(atlas, frame, offset)}
           />
         );
       })}

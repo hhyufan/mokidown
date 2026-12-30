@@ -89,11 +89,27 @@
   }
 }
 
+.plugin-ui-view__metadata {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  max-width: 100%;
+  margin-inline-end: auto;
+  overflow-wrap: anywhere;
+}
+
 .plugin-ui-view__controls {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.plugin-ui-view__filters {
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
 }
 
 .plugin-ui-view__select-wrap {
@@ -128,6 +144,19 @@
 
   pre {
     padding-inline-end: 46px;
+  }
+
+  .plugin-ui-view__code-language {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    margin-block-end: 0.5em;
+    overflow: hidden;
+    color: var(--text-sec);
+    font-size: 0.85em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: none;
   }
 
   .plugin-ui-view__copy-btn {
@@ -185,7 +214,7 @@
   border: 1px solid color-mix(in srgb, var(--plugin-tag-color, var(--accent)) 28%, transparent);
 }
 
-// Form rows from the images' preferred widths, then share spare space in proportion to their ratios.
+// 先按图片的首选宽度分行，再以每张图的宽高比为权重分配行内剩余空间。
 .plugin-ui-view__table-grid {
   display: flex;
   flex-wrap: wrap;
@@ -243,6 +272,24 @@
   font-weight: 600;
 }
 
+.plugin-ui-view__gallery-tags {
+  justify-content: center;
+  max-width: 100%;
+  margin-top: 8px;
+
+  .moki-ui-tag {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    border-radius: var(--md-radius-sm);
+  }
+
+  .moki-ui-compact {
+    width: min(100%, 12em);
+  }
+}
+
 .plugin-ui-view__delete-x {
   display: inline-grid;
   place-items: center;
@@ -266,21 +313,21 @@
 .plugin-ui-view__table-media {
   width: 100%;
 
-  .ant-image,
+  .moki-ui-image,
   .plugin-ui-view__pending-media,
   .plugin-ui-view__redacted-media {
     width: min(100%, var(--gallery-image-max-width));
     margin-inline: auto;
   }
 
-  .ant-image { display: block; }
+  .moki-ui-image { display: block; }
 
   .plugin-ui-view__pending-media {
     aspect-ratio: var(--gallery-image-ratio);
     border-radius: var(--md-radius);
   }
 
-  .ant-image-img {
+  .moki-ui-image-img {
     display: block;
     width: 100%;
     height: auto;

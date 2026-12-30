@@ -1,6 +1,6 @@
 import AppDialog from './AppDialog';
 import { useEffect, useState } from 'react';
-import { Alert, Button, Space, Typography } from 'antd';
+import { Alert, Button, Space, Typography } from '@components/ui';
 import useEditorStore from '@store/useEditorStore';
 import useThemeStore from '@store/useThemeStore';
 import useConfigStore from '@store/useConfigStore';
@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 
 const { Paragraph, Text } = Typography;
 
+/** 对比标签页与磁盘内容。用户可以保留本地修改、重新载入磁盘版本或另存为副本。 */
 function ExternalFileConflictModal({ conflict, onKeep, onUseDisk, onSaveAs, onClose }) {
   useTranslation();
   const tab = useEditorStore((state) => state.tabs.find((item) => item.id === conflict?.tabId));
@@ -65,7 +66,7 @@ function ExternalFileConflictModal({ conflict, onKeep, onUseDisk, onSaveAs, onCl
           : conflict.kind === 'removed' ? i18n.t('sync.conflict.removedMessage') : i18n.t('sync.conflict.changedMessage')}
         description={i18n.t('sync.conflict.changedHint')}
       />
-      <Paragraph ellipsis={{ rows: 2 }} style={{ marginTop: 16 }}>
+      <Paragraph ellipsis={{ rows: 2 }} className="moki-ui-space-before">
         <Text type="secondary">{conflict.path}</Text>
       </Paragraph>
       {!unavailable && (

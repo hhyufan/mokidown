@@ -4,6 +4,7 @@
  * 该文件负责在 Monaco、Markdown 所见即所得和只读预览之间切换，并集中
  * 处理排版缩放、分栏拖拽与自动保存触发等工作区级交互。
  */
+import { layout } from '@components/ui/layout';
 import {
   Component,
   lazy,
@@ -17,7 +18,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import useEditorStore, { getEditorViewMode, useEditorViewMode } from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 import useHistoryStore from '@store/useHistoryStore';
@@ -85,7 +86,7 @@ function PluginDocsPage({ title }) {
  *
  * @returns {JSX.Element} 占据预览区尺寸的空白占位元素。
  */
-const PreviewFallback = () => <div style={{ flex: 1, minHeight: 0 }} />;
+const PreviewFallback = () => <div className="moki-ui-grow" />;
 
 function RendererReady({ tabId, onReady }) {
   useLayoutEffect(() => {
@@ -958,7 +959,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
         className={`editor-content__workspace${isSplit ? ' editor-content__workspace--split' : ''}`}
         ref={containerRef}
         hidden={!showWorkspace}
-        style={isSplit ? { '--split-ratio': `${splitRatio * 100}%` } : undefined}
+        {...layout.variable('--split-ratio', isSplit ? splitRatio * 100 + '%' : undefined)}
       >
         {Array.from(mountedWebTabs, (id) => webTabs.get(id))
           .filter(Boolean)

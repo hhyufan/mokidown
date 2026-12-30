@@ -52,7 +52,7 @@
     gap: 3px;
     min-width: 0;
   }
-  form > .ant-btn {
+  form > .moki-ui-btn {
     min-width: 0;
     padding-inline: 8px;
     background: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -64,18 +64,18 @@
       color: var(--accent);
     }
   }
-  .ant-input-number {
+  .moki-ui-input-number {
     width: 100%;
     min-width: 0;
     background: transparent;
     border-color: var(--border);
     color: var(--text);
     &:hover,
-    &.ant-input-number-focused {
+    &.moki-ui-input-number-focused {
       background: transparent;
       border-color: var(--accent);
     }
-    .ant-input-number-input {
+    .moki-ui-input-number-input {
       background: transparent;
       color: var(--text);
       -webkit-text-fill-color: var(--text);
@@ -85,14 +85,14 @@
         -webkit-text-fill-color: var(--text-dim);
       }
     }
-    .ant-input-number-handler-wrap {
+    .moki-ui-input-number-handler-wrap {
       background: var(--surface);
     }
-    .ant-input-number-handler {
+    .moki-ui-input-number-handler {
       color: var(--text-sec);
     }
-    .ant-input-number-handler-up-inner,
-    .ant-input-number-handler-down-inner {
+    .moki-ui-input-number-handler-up-inner,
+    .moki-ui-input-number-handler-down-inner {
       color: inherit;
     }
   }

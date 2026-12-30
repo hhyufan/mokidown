@@ -1,6 +1,7 @@
+import { IndicatorRail } from '@components/ui/Primitives';
 import { useEffect, useRef } from 'react';
-import { Input, Tooltip } from 'antd';
-import { CloseOutlined, SearchOutlined } from '@ant-design/icons';
+import { Input, Tooltip } from '@components/ui';
+import { CloseOutlined, SearchOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import { ExplorerIcon } from '@components/layout/sidebar/explorer/ExplorerNavigation';
 import SearchHighlight from '@components/ui/SearchHighlight';
@@ -46,9 +47,9 @@ export default function SettingsNavigation({
       data-searching={searching}
       aria-label={t('settings.navigation')}
     >
-      <div
+      <IndicatorRail
         className="settings-nav__buttons"
-        style={{ '--settings-nav-slot-count': items.length + 1, '--settings-nav-slot-index': indicator }}
+        group={'settings-nav-slot'} count={items.length + 1} index={indicator}
         inert={searching ? '' : undefined}
         aria-hidden={searching || undefined}
       >
@@ -80,7 +81,7 @@ export default function SettingsNavigation({
             </button>
           </Tooltip>
         ))}
-      </div>
+      </IndicatorRail>
       <div
         className="settings-nav__search"
         inert={searching ? undefined : ''}

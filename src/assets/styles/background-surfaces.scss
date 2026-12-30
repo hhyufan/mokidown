@@ -47,7 +47,7 @@ body.moki-has-background,
   .moki-tree {
     background: transparent;
   }
-  .moki-tree .ant-tree .ant-tree-node-content-wrapper:hover {
+  .moki-tree .moki-ui-tree .moki-ui-tree-node-content-wrapper:hover {
     background: var(--moki-glass-hover);
   }
   // 两种 Markdown 渲染器及可运行代码块共用底色；嵌套容器只绘制一层。
@@ -118,7 +118,7 @@ html[data-theme='dark'] body .md-preview blockquote {
 }
 
 html[data-theme='dark'] body :is(.md-preview, .mermaid-settings) {
-  // Change the shared surface token, keeping nested pre/code transparent.
+  // 只调整共用的底色变量，嵌套的 pre/code 保持透明。
   --md-code-bg: color-mix(in srgb, var(--md-tint, var(--accent)) 16%, var(--moki-glass-code));
 }
 
@@ -134,9 +134,9 @@ html[data-theme='dark'] body :is(.md-preview, .mermaid-settings) {
   box-shadow: var(--shadow);
 }
 
-// Ant 的高优先级哈希类会将 Popover 底色设为透明，仅提高浮层自身的优先级。
+// 只提高浮层自身的优先级，避免覆盖内部控件的配色。
 html:root body :is([data-moki-popup-surface], [data-moki-surface]),
-:root body .ant-popover-inner[data-moki-popup-surface] {
+:root body .moki-ui-popover-inner[data-moki-popup-surface] {
   @include background-popup.surface;
 }
 
@@ -149,9 +149,9 @@ body.moki-has-background [data-moki-popup-surface] {
   // 在这里把它们重绑一次，所有控件（卡片、输入框、下拉、分段、开关、按钮）一起跟随，
   // 不必逐个补规则。用 --moki-background-base 而非自身，避免自定义属性自引用成环。
   .moki-settings-modal-root .settings-modal,
-  .moki-dialog-root .ant-modal-header,
-  .moki-dialog-root .ant-modal-body,
-  .moki-dialog-root .ant-modal-footer {
+  .moki-dialog-root .moki-ui-modal-header,
+  .moki-dialog-root .moki-ui-modal-body,
+  .moki-dialog-root .moki-ui-modal-footer {
     --bg: color-mix(in srgb, var(--moki-background-base) 38%, transparent);
     --surface: color-mix(in srgb, var(--moki-background-base) 38%, transparent);
     --hover: var(--moki-glass-hover);
@@ -162,13 +162,12 @@ body.moki-has-background [data-moki-popup-surface] {
   .monaco-context-menu {
     animation: none;
   }
-  // Scaling the popup during entry also scales its wallpaper and exposes the
-  // editor during the opacity fade. Show image-backed popups at final geometry.
-  .ant-dropdown,
-  .ant-select-dropdown,
-  .ant-picker-dropdown,
-  .ant-tooltip,
-  .ant-popover,
+  // 带壁纸的浮层直接按最终尺寸显示，避免入场缩放带动壁纸、淡入时透出编辑器正文。
+  .moki-ui-dropdown,
+  .moki-ui-select-dropdown,
+  .moki-ui-picker-dropdown,
+  .moki-ui-tooltip,
+  .moki-ui-popover,
   .moki-tree-jump-popup,
   .workspace-compare-popup {
     &[class*='-enter'],
@@ -202,8 +201,8 @@ body.moki-has-background [data-moki-popup-surface] {
     }
   }
 
-  [data-moki-popup-surface]:is(.editor-content__run, .notif, .ant-notification-notice,
-    .ant-message-notice-content) {
+  [data-moki-popup-surface]:is(.editor-content__run, .notif, .moki-ui-notification-notice,
+    .moki-ui-message-notice-content) {
     @include background-popup.surface($tint: var(--moki-glass-surface));
   }
 
@@ -215,9 +214,9 @@ body.moki-has-background [data-moki-popup-surface] {
   // 那一帧就会错开。
 
   // 轮廓沿用轻边框与阴影。
-  .ant-select-dropdown,
-  .ant-dropdown .ant-dropdown-menu,
-  .ant-picker-dropdown .ant-picker-panel-container,
+  .moki-ui-select-dropdown,
+  .moki-ui-dropdown .moki-ui-dropdown-menu,
+  .moki-ui-picker-dropdown .moki-ui-picker-panel-container,
   .language-picker .list-wrapper,
   .footer__dropdown,
   .sort-dropdown {
@@ -225,12 +224,12 @@ body.moki-has-background [data-moki-popup-surface] {
     box-shadow: 0 8px 32px color-mix(in srgb, #000 22%, transparent);
   }
 
-  .ant-select-dropdown .ant-select-item-option-active:not(.ant-select-item-option-disabled),
-  .ant-dropdown .ant-dropdown-menu-item:hover {
+  .moki-ui-select-dropdown .moki-ui-select-item-option-active:not(.moki-ui-select-item-option-disabled),
+  .moki-ui-dropdown .moki-ui-dropdown-menu-item:hover {
     background: var(--moki-glass-hover);
   }
 
-  .ant-select-dropdown .ant-select-item-option-selected:not(.ant-select-item-option-disabled) {
+  .moki-ui-select-dropdown .moki-ui-select-item-option-selected:not(.moki-ui-select-item-option-disabled) {
     background: var(--moki-glass-selected);
   }
 }
@@ -243,25 +242,25 @@ html[data-theme='dark'] body {
 // 这样只透出"背景"，不会把下层组件的内容透进来；backdrop-filter 做不到这点，
 // 它会把下面的文字一起采样。权重与按主题写死的那两条相同，故用 html 抬高一档。
 html:root body {
-  :is(.ant-tooltip, .moki-math-preview--inline) {
+  :is(.moki-ui-tooltip, .moki-math-preview--inline) {
     --moki-tooltip-border-color: color-mix(in srgb, var(--border) 55%, transparent);
   }
 
-  .ant-tooltip.ant-tooltip .ant-tooltip-arrow::before {
+  .moki-ui-tooltip.moki-ui-tooltip .moki-ui-tooltip-arrow::before {
     @include background-popup.surface;
-    // The native arrow stays rotated. Its wallpaper is painted in viewport orientation.
+    // 保留原生箭头的旋转角度，内部壁纸仍按视口方向绘制。
     transform: rotate(var(--moki-tooltip-arrow-counter-rotation, 0deg));
   }
 
-  .ant-tooltip[class*='ant-tooltip-placement-top'] {
+  .moki-ui-tooltip[class*='moki-ui-tooltip-placement-top'] {
     --moki-tooltip-arrow-counter-rotation: -180deg;
   }
 
-  .ant-tooltip[class*='ant-tooltip-placement-left'] {
+  .moki-ui-tooltip[class*='moki-ui-tooltip-placement-left'] {
     --moki-tooltip-arrow-counter-rotation: -90deg;
   }
 
-  .ant-tooltip[class*='ant-tooltip-placement-right'] {
+  .moki-ui-tooltip[class*='moki-ui-tooltip-placement-right'] {
     --moki-tooltip-arrow-counter-rotation: 90deg;
   }
   .moki-math-preview--inline.moki-math-preview--inline,

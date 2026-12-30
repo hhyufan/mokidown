@@ -15,7 +15,6 @@ import '/src/i18n/index.js';
 import '/src/assets/styles/index.scss';
 import '/src/assets/styles/prism-theme.scss';
 import '/src/assets/styles/App.scss';
-import '/src/assets/styles/antd-overrides.scss';
 const params = new URLSearchParams(location.search);
 const content = params.get('content') ?? '# 标题\n\n正文\n';
 setBuffer('flow.md', content);
@@ -56,6 +55,7 @@ window.trial = {
   saves: () => saves,
   dirty: () => editorStore.getState().tabRenderList[0]?.modified,
   close: () => root.render(null),
+  refocus: () => view().focus(),
   state: () => ({ doc: view().state.doc.toJSON(), selection: view().state.selection.toJSON(), parent: view().state.selection.$from.parent.type.name }),
   dispatch(edit) {
     const editor = view();

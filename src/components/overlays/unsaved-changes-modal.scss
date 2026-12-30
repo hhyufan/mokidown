@@ -1,6 +1,6 @@
 /**
  * @file unsaved-changes-modal.scss
- * @description 定义未保存更改弹窗在 antd Modal 容器中的内容区、文件列表与操作按钮样式。
+ * @description 定义未保存更改弹窗在 MokiDown UI Modal 容器中的内容区、文件列表与操作按钮样式。
  */
 
 .moki-unsaved-modal-root {
@@ -36,18 +36,18 @@
       background: var(--hover);
     }
 
-    .ant-checkbox-wrapper {
+    .moki-ui-checkbox-wrapper {
       width: 100%;
       display: flex;
       align-items: center;
       color: var(--text);
     }
 
-    .ant-checkbox {
+    .moki-ui-checkbox {
       top: 0;
     }
 
-    .ant-checkbox + span {
+    .moki-ui-checkbox + span {
       flex: 1;
       min-width: 0;
       overflow: hidden;
@@ -63,9 +63,6 @@
   }
 
   .unsaved-modal__discard {
-    color: var(--warning);
-    border-color: var(--warning);
-
     &:hover:not(:disabled) {
       color: #fff !important;
       background: var(--warning) !important;
@@ -74,9 +71,6 @@
   }
 
   .unsaved-modal__save {
-    color: var(--success);
-    border-color: var(--success);
-
     &:hover:not(:disabled) {
       color: #fff !important;
       background: var(--success) !important;

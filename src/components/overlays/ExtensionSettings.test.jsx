@@ -40,7 +40,7 @@ it('groups a colored select setting, quotes its help, and persists selections im
     expect(select.querySelector('.moki-colored-option-label__dot')).toBeInTheDocument();
     fireEvent.click(select);
     const option = await screen.findByRole('menuitem', { name: density.options.find(({ value }) => value === 'comfortable').label });
-    expect(option.closest('.ant-dropdown')).toHaveClass('moki-colored-option-dropdown');
+    expect(option.closest('.moki-ui-dropdown')).toHaveClass('moki-colored-option-dropdown');
     fireEvent.click(option);
 
     await waitFor(() => expect(useExtensionStore.getState().installed[0].settings).toEqual({ density: 'comfortable' }));

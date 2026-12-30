@@ -1,7 +1,7 @@
 @use 'sass:list';
 
-// Match the One Light / One Dark code palette used by Milkdown and Shiki.
-// Scope colors to code spans so theme switches need no tokenization pass.
+// 沿用 Milkdown 和 Shiki 的 One Light / One Dark 代码配色。
+// 只为代码片段设置颜色，切换主题时无需重新分词。
 $mermaid-colors: (
   keyword: (#a626a4, #c678dd),
   operator: (#0184bc, #56b6c2),

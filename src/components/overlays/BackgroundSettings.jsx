@@ -1,6 +1,7 @@
+import { layout } from '@components/ui/layout';
 import { useRef, useState } from 'react';
-import { Button, Slider, Space, Switch } from 'antd';
-import { DeleteOutlined, PictureOutlined } from '@ant-design/icons';
+import { Button, Slider, Space, Switch } from '@components/ui';
+import { DeleteOutlined, PictureOutlined } from '@components/ui/icons';
 import { open } from '@tauri-apps/plugin-dialog';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { useTranslation } from 'react-i18next';
@@ -27,6 +28,7 @@ const IMAGE_TYPES = {
   svg: 'image/svg+xml',
 };
 
+/** 管理内置和自选背景。更换图片时先校验并保存新资源，写入设置成功后才清理旧图片。 */
 export default function BackgroundSettings({ SettingGroup, SettingRow }) {
   const { t } = useTranslation();
   const config = useConfigStore();
@@ -197,9 +199,7 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
           <img
             src={url}
             alt={t('settings.background.preview')}
-            style={{
-              opacity: (100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100,
-            }}
+            {...layout.opacity((100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100)}
           />
           <span>{t('settings.background.preview')}</span>
         </div>

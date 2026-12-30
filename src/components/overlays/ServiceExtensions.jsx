@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ImportOutlined, ReloadOutlined, SettingOutlined } from '@ant-design/icons';
-import { Button, Input, Space } from 'antd';
+import { ImportOutlined, ReloadOutlined, SettingOutlined } from '@components/ui/icons';
+import { Button, Input, Space } from '@components/ui';
 import { open } from '@tauri-apps/plugin-dialog';
 import { readTextFile } from '@tauri-apps/plugin-fs';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,7 @@ import PluginActions from './PluginActions';
 import useExtensionStore, { OFFICIAL_EXTENSIONS } from '@store/useExtensionStore';
 
 
+/** 合并官方目录和已安装的第三方服务扩展，提供配置、启停和安装入口，只有第三方扩展提供卸载操作。 */
 export default function ServiceExtensions() {
   const { t, i18n } = useTranslation();
   const state = useExtensionStore();
@@ -59,7 +60,7 @@ export default function ServiceExtensions() {
       <summary>{t('extensions.thirdParty')}</summary>
       <p>{t('extensions.thirdPartyDescription')}</p>
       <Input aria-label={t('extensions.catalog')} placeholder={t('extensions.catalog')} value={state.catalogUrl} onChange={(event) => state.setCatalogUrl(event.target.value)} />
-      <Space wrap style={{ margin: '12px 0' }}>
+      <Space wrap className="moki-ui-space-block">
         <Button size="small" icon={<ReloadOutlined aria-hidden="true" />} disabled={!desktop || !state.catalogUrl.trim()} onClick={() => act(state.refreshCatalog)}>{t('extensions.refresh')}</Button>
         <Button size="small" icon={<ImportOutlined aria-hidden="true" />} disabled={!desktop} onClick={() => act(async () => {
           const path = await open({ multiple: false, filters: [{ name: 'MokiDown plugin', extensions: ['json'] }] });

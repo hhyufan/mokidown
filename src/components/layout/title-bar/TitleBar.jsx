@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import { appWindow } from '@utils/tauriApi';
 import { beginWindowDrag, isWindowDragExcluded } from '@utils/windowDrag';
 import useEditorStore from '@store/useEditorStore';
@@ -58,7 +58,7 @@ function TitleBar({ searchOpen, onOpenSearch, onCloseSearch, onRequestClose }) {
     refresh();
     const unlisten = appWindow.onResized(() => {
       if (!active) return;
-      // Live resizing does not need to query the native window on every size event.
+      // 合并连续的尺寸变更，避免拖拽期间反复查询原生窗口状态。
       clearTimeout(timer);
       timer = setTimeout(refresh, 80);
     });
@@ -92,8 +92,8 @@ function TitleBar({ searchOpen, onOpenSearch, onCloseSearch, onRequestClose }) {
       .catch(() => setIsPinned(false));
   };
 
-  // A native CSS drag region handles right-clicks before the WebView can cancel
-  // its system menu. Start only left-button drags through Tauri instead.
+  // 原生 CSS 拖拽区会先于 WebView 处理右键，导致页面无法阻止系统菜单。
+  // 只用 Tauri 启动左键拖拽，让页面继续处理右键。
   const handleHeaderMouseDown = (event) => {
     if (!isDesktopWindow || isWindowDragExcluded(event.target)) return;
     beginWindowDrag(event, { maximized: isMaximized });

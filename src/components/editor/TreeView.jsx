@@ -1,15 +1,17 @@
-import { Tree, Tooltip } from 'antd';
-import { CodeOutlined, EditOutlined } from '@ant-design/icons';
+import { Tree, Tooltip } from '@components/ui';
+import { CodeOutlined, EditOutlined } from '@components/ui/icons';
 import TreeExpansionIcon from '@components/ui/TreeExpansionIcon';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import { useTranslation } from 'react-i18next';
 import './tree-editor.scss';
 
+/** 仅将成对反引号内的标题片段渲染为行内代码，其余文字原样显示。 */
 export function InlineTreeTitle({ title }) {
   return title.split(/(`[^`]+`)/g).map((part, index) => part.startsWith('`') && part.endsWith('`')
     ? <code key={index}>{part.slice(1, -1)}</code> : part);
 }
 
+/** 组合节点标题、代码引用和操作入口。传入 reference 可替换默认的语言与序号标签。 */
 export function TreeNodeRow({ node, children, actions, onContextMenu, showReference = true, highlighted = false, reference }) {
   const { t } = useTranslation();
   return <div className={`moki-tree__node ${node.jumpLanguage ? 'moki-tree__node--linked' : ''} ${highlighted ? 'moki-tree__node--jumping' : ''}`} onContextMenu={onContextMenu}>
@@ -22,6 +24,7 @@ export function TreeNodeRow({ node, children, actions, onContextMenu, showRefere
   </div>;
 }
 
+/** 提供整树展开和收起操作。仅在传入 onOpen 时显示编辑入口。 */
 export function TreeControls({ onExpandAll, onCollapseAll, onOpen }) {
   const { t } = useTranslation();
   const action = (label, icon, onClick) => <Tooltip title={label} placement="bottom" mouseEnterDelay={0.3}>
@@ -34,6 +37,7 @@ export function TreeControls({ onExpandAll, onCollapseAll, onOpen }) {
   </div>;
 }
 
+/** 将知识树转换为受控的树形视图。调用方管理展开状态和标题渲染，选择回调可从 treeNode 取回原节点。 */
 export default function TreeView({ nodes, expandedKeys, onExpand, renderTitle, onSelect }) {
   const renderNode = (node, index, siblings, depth = 0) => ({
     key: node.key,
@@ -48,6 +52,6 @@ export default function TreeView({ nodes, expandedKeys, onExpand, renderTitle, o
   });
   return <Tree treeData={nodes.map(renderNode)} expandedKeys={expandedKeys} onExpand={onExpand} onSelect={onSelect}
     selectedKeys={[]}
-    switcherIcon={({ expanded }) => <ChevronIcon className="ant-tree-switcher-line-icon" expanded={expanded} />}
+    switcherIcon={({ expanded }) => <ChevronIcon className="moki-ui-tree-switcher-line-icon" expanded={expanded} />}
     blockNode showIcon={false} showLine={{ showLeafIcon: false }} />;
 }

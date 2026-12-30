@@ -19,7 +19,7 @@
 .titlebar__drag {
   flex: 1;
   height: 100%;
-  // Keep right-clicks in the WebView; left-button dragging is handled by Tauri.
+  // 右键交给 WebView 处理，左键拖拽由 Tauri 启动。
   -webkit-app-region: no-drag;
 }
 

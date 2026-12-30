@@ -1,4 +1,4 @@
-// Shared by Markdown links and actions that jump to a source location.
+// Markdown 链接和跳转到源码位置的操作共用此样式。
 @mixin link {
   position: relative;
   color: var(--accent);
@@ -222,12 +222,11 @@
     --moki-dye-alpha: 28%;
 
     display: inline;
-    // Keep the brush flush with the text so selection crosses adjacent marks cleanly.
+    // 让高亮紧贴文字，选区跨越相邻标记时保持连贯。
     border-radius: 2px;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
-    // Override inline fallback gradient inside MokiDown so theme switches stay
-    // aligned between dyed text runs and inline-code dye bridges.
+    // 在 MokiDown 内覆盖行内样式的备用渐变，切换主题时让正文高亮和行内代码两端的衔接色保持一致。
     background: linear-gradient(
       to bottom,
       transparent 0% 44%,
@@ -271,7 +270,7 @@
     }
   }
 
-  // Keep inline code capsules intact while aligning inner dye runs with surrounding text.
+  // 保留行内代码的胶囊外形，让内部高亮与相邻正文对齐。
   :not(pre) > code {
     > :is(.moki-text-color, span[data-moki-color]) {
       padding-block: 0.16em 0.08em;

@@ -1,14 +1,14 @@
 /**
  * tooltipHygiene 的测试。
  *
- * 关键点：antd 的 Tooltip 是非受控的，光靠 CSS 压一帧它会立刻弹回来，
+ * 关键点：MokiDown UI 的 Tooltip 是非受控的，光靠 CSS 压一帧它会立刻弹回来，
  * 所以必须确认「派发 mouseout 真的能让它关闭」这件事成立——基线用例先证明
  * 「打开/关闭」的判断是有效的，再验证我们的清理能关掉它。
  */
 import * as React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import { dismissStaleTooltips, installTooltipHygiene } from './tooltipHygiene';
 
 globalThis.React = React;
@@ -19,9 +19,9 @@ vi.mock('react-i18next', () => ({
 afterEach(cleanup);
 
 const popupHidden = () => {
-  const el = document.querySelector('.ant-tooltip');
+  const el = document.querySelector('.moki-ui-tooltip');
   if (!el) return true;
-  if (el.classList.contains('ant-tooltip-hidden')) return true;
+  if (el.classList.contains('moki-ui-tooltip-hidden')) return true;
   return getComputedStyle(el).display === 'none' || getComputedStyle(el).opacity === '0';
 };
 
@@ -81,6 +81,6 @@ it('卸载之后这些事件不再有副作用', async () => {
   await waitFor(() => expect(popupHidden()).toBe(false));
 
   fireEvent.pointerDown(document.body);
-  await new Promise((resolve) => setTimeout(resolve, 60));
+  await new Promise((resolve) => { setTimeout(resolve, 60); });
   expect(popupHidden()).toBe(false);
 });

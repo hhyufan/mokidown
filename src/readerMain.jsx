@@ -1,5 +1,5 @@
+import { layout } from '@components/ui/layout';
 import {
-  createElement,
   lazy,
   Suspense,
   useCallback,
@@ -8,8 +8,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import ReactDOM from 'react-dom/client';
-import { StyleProvider } from '@ant-design/cssinjs';
 import { useTranslation } from 'react-i18next';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
@@ -30,7 +28,7 @@ import ReaderFooter from '@components/layout/footer/ReaderFooter';
 import { createDragPreviewElement } from '@/services/dragPreviewElement';
 import { expandReader } from '@/services/readerOpening';
 import { subscribeReaderDocuments } from '@/services/readerDocumentSession';
-import ThemedConfigProvider from '@/antd/ThemedConfigProvider';
+import ThemeProvider from '@components/ui/ThemeProvider';
 import RuntimeLogHost from '@components/overlays/RuntimeLogDialog';
 import RuntimeErrorBoundary from '@components/overlays/RuntimeErrorBoundary';
 import { installRuntimeLogging } from '@/services/runtimeLogs';
@@ -41,7 +39,6 @@ import TaskList from '@components/overlays/TaskList';
 import './i18n';
 import './assets/styles/index.scss';
 import './reader.scss';
-import './assets/styles/antd-overrides.scss';
 
 installTauriEventCleanupGuard();
 const stopRuntimeLogging = installRuntimeLogging();
@@ -97,6 +94,7 @@ function ReaderBackground({ enabled, imageUrl, opacity }) {
   return null;
 }
 
+/** 渲染独立阅读窗口的文档、导航和窗口控制，管理文档切换期间的过渡与返回编辑器操作。 */
 export function ReaderWindow({
   document: documentInfo,
   onNavigate,
@@ -144,7 +142,7 @@ export function ReaderWindow({
   useEffect(() => {
     if (!native || !documentInfo.prerender) return undefined;
     let cancelled = false;
-    // Register before bootstrap/ready so dropping during warm-up cannot lose activation.
+    // 在初始化和就绪通知前注册，确保预热期间拖入的文档也能激活。
     const subscription = listen('reader:activate', async () => {
       activationRevision.current += 1;
       try {
@@ -230,7 +228,7 @@ export function ReaderWindow({
     };
     if (documentInfo.content == null) void reload();
     if (native && documentInfo.path && !documentInfo.modified) {
-      // Shared native watchers remain owned by the process, not a reader closing on another monitor.
+      // 文件监听由进程共用，关闭某个显示器上的阅读窗口时仍需供其他窗口使用。
       subscriptions.push(
         listen('file-changed', (event) => {
           const path = typeof event.payload === 'string' ? event.payload : event.payload?.path;
@@ -274,7 +272,7 @@ export function ReaderWindow({
       if (activationRevision.current !== revision) return;
       setLayoutPrepared(true);
       if (geometry && documentInfo.opening) {
-        // Keep the reader hidden while React mounts content at the final viewport size.
+        // React 按最终视口尺寸挂载正文期间保持窗口隐藏。
         setPrepared(geometry);
         if (geometry.activated) setActivated(true);
         return;
@@ -337,7 +335,7 @@ export function ReaderWindow({
   useEffect(() => {
     if (!activated || !prepared || loading || !covered || !contentReady) return undefined;
     const controller = new AbortController();
-    // Reveal the already-rendered document directly, with no full-size blank cover.
+    // 直接显示已完成渲染的文档，避免整窗闪白。
     void expandReader(
       rootRef.current,
       documentInfo.opening.preview,
@@ -438,25 +436,7 @@ export function ReaderWindow({
       ref={rootRef}
       aria-hidden={staged || undefined}
       className={`reader${staged ? ' reader--staged' : ''}${maximized ? ' reader--maximized' : ''}${hasBackground ? ' reader--background' : ''}${opening ? ' reader--opening' : ''}${covered ? ' reader--covered' : ''}${loading || (!contentReady && !error) ? ' reader--pending' : ''}`}
-      style={{
-        ...(hasBackground
-          ? {
-              '--moki-background-image': `url(${JSON.stringify(backgroundUrl)})`,
-              '--moki-background-opacity':
-                (100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100,
-            }
-          : {}),
-        ...(preview
-          ? {
-              '--reader-title-font': preview.appearance.fontFamily,
-              '--reader-title-size': preview.appearance.fontSize,
-              '--reader-title-gap': preview.appearance.gap,
-              '--reader-title-padding': preview.appearance.paddingLeft,
-              '--reader-opening-header': `${preview.height}px`,
-              '--reader-opening-background': preview.background,
-            }
-          : {}),
-      }}
+      {...layout.reader(hasBackground && backgroundUrl, (100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100, preview)}
     >
       {!backgroundManaged && !staged && (
         <ReaderBackground
@@ -575,6 +555,7 @@ export function ReaderWindow({
   );
 }
 
+/** 协调阅读窗口中当前文档与待打开文档，共享主题和壁纸。用导航版本区分请求，避免迟到的读取结果覆盖新文档。 */
 export function ReaderHost({ document: initialDocument }) {
   const { t } = useTranslation();
   const config = useConfigStore();
@@ -640,7 +621,7 @@ export function ReaderHost({ document: initialDocument }) {
             old.opening?.preview.token === document.opening?.preview.token
           )
             return previous;
-          // Reset per-document effects and readiness without reloading the WebView.
+          // 仅重置文档相关的副作用和就绪状态，保留当前 WebView。
           navigation.current += 1;
           setPending(null);
           return { document, version: ++version.current };
@@ -674,14 +655,15 @@ export function ReaderHost({ document: initialDocument }) {
   );
 }
 
-export function mountReader(document) {
-  ReactDOM.createRoot(window.document.getElementById('root')).render(
-    <StyleProvider hashPriority="high">
-      <ThemedConfigProvider>
-        <RuntimeLogHost />
-        <TaskList />
-        <RuntimeErrorBoundary root>{createElement(ReaderHost, { document })}</RuntimeErrorBoundary>
-      </ThemedConfigProvider>
-    </StyleProvider>,
+/** 阅读窗口的顶层视图，由启动模块负责创建根节点，热更新时保留阅读状态。 */
+export function ReaderApp({ document }) {
+  return (
+    <ThemeProvider>
+      <RuntimeLogHost />
+      <TaskList />
+      <RuntimeErrorBoundary root>
+        <ReaderHost document={document} />
+      </RuntimeErrorBoundary>
+    </ThemeProvider>
   );
 }

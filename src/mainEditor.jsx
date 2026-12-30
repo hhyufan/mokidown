@@ -1,7 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { StyleProvider } from '@ant-design/cssinjs';
-import ThemedConfigProvider from '@/antd/ThemedConfigProvider';
+import ThemeProvider from '@components/ui/ThemeProvider';
 import { announceMainWindowReady, waitForVisibleAssets } from '@utils/startupHandover';
 import { installTooltipHygiene } from '@utils/tooltipHygiene';
 import { installWebThemeBridge } from '@utils/webThemeBridge';
@@ -18,7 +17,6 @@ import useUpdateStore from '@store/useUpdateStore';
 import { preloadMonacoEditor } from '@utils/monacoRuntimeBoot';
 import { prepareReaderDragPreview } from '@/services/readerWindows';
 import '@styles/prism-theme.scss';
-import '@styles/antd-overrides.scss';
 
 installTauriEventCleanupGuard();
 installWebThemeBridge();
@@ -57,18 +55,16 @@ export async function mountEditor() {
   };
   ReactDOM.createRoot(document.getElementById('root')).render(
     <Root>
-      <StyleProvider hashPriority="high">
-        <ThemedConfigProvider>
-          <NativeTitleTooltips />
-          <RuntimeLogHost />
-          <RuntimeErrorBoundary root onFailure={() => onStartupReady()}>
-            <App
-              skipCliArgs={new URLSearchParams(location.search).has('editor')}
-              onStartupReady={onStartupReady}
-            />
-          </RuntimeErrorBoundary>
-        </ThemedConfigProvider>
-      </StyleProvider>
+      <ThemeProvider>
+        <NativeTitleTooltips />
+        <RuntimeLogHost />
+        <RuntimeErrorBoundary root onFailure={() => onStartupReady()}>
+          <App
+            skipCliArgs={new URLSearchParams(location.search).has('editor')}
+            onStartupReady={onStartupReady}
+          />
+        </RuntimeErrorBoundary>
+      </ThemeProvider>
     </Root>,
   );
 }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useHorizontalDragScroll } from '@hooks/useHorizontalDragScroll';
 import { useTranslation } from 'react-i18next';
-import { Dropdown, Tooltip } from 'antd';
+import { Dropdown, Tooltip } from '@components/ui';
 import useEditorStore, { useEditorViewMode } from '@store/useEditorStore';
 import { isMarkdownTab } from '@utils/editorRendererBoot';
 import useHistoryStore, { comparisonForTab, isMarkdownComparison } from '@store/useHistoryStore';
@@ -64,7 +64,7 @@ function ChevronIcon() {
       xmlns="http://www.w3.org/2000/svg"
       width="12"
       height="12"
-      style={{ flexShrink: 0, color: 'var(--accent)', opacity: 0.7, transform: 'translateY(1px)' }}
+      className="moki-ui-trail-next"
     >
       <path
         d="M704 514.368a52.864 52.864 0 0 1-15.808 37.888L415.872 819.2a55.296 55.296 0 0 1-73.984-2.752 52.608 52.608 0 0 1-2.816-72.512l233.6-228.928-233.6-228.992a52.736 52.736 0 0 1-17.536-53.056 53.952 53.952 0 0 1 40.192-39.424c19.904-4.672 40.832 1.92 54.144 17.216l272.32 266.88c9.92 9.792 15.616 23.04 15.808 36.8z"
@@ -482,16 +482,13 @@ function Footer() {
               key={`${item.pluginId}:${item.id}`}
               item={item}
               onActivate={(action) => {
-                const command = action?.command || item.command;
-                if (
-                  command &&
-                  usePluginContributions.getState().commands[`${item.pluginId}:${command}`]
-                )
-                  sendToPlugin(item.pluginId, {
-                    type: 'command',
-                    id: command,
-                    args: action?.args ?? item.args,
-                  });
+                // 菜单展开后，原文档、状态项和命令都可能已被替换或移除。
+                const { commands, statusBar } = usePluginContributions.getState();
+                if (!statusBar.includes(item) || action?.disabled) return;
+                if (item.documentId && item.documentId !== useEditorStore.getState().activeTabId) return;
+                const { command, args } = action ?? item;
+                if (typeof command !== 'string' || !commands[`${item.pluginId}:${command}`]) return;
+                sendToPlugin(item.pluginId, { type: 'command', id: command, args });
               }}
             />
           ))}

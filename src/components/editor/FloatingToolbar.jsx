@@ -4,9 +4,11 @@
  * 本文件实现一个可拖拽、可持久化位置的 Markdown 操作工具栏，负责把用户点击
  * 的格式化动作转换为统一的插入指令，并在桌面与移动端共享同一套交互入口。
  */
+import { Positioned } from '@components/ui/Primitives';
+import { layout } from '@components/ui/layout';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import useEditorStore from '@store/useEditorStore';
 import { cn } from '@utils/classNames';
 import TablePicker from './TablePicker';
@@ -421,7 +423,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
         try {
           localStorage.setItem(TOOLBAR_POSITION_KEY, JSON.stringify(clamped));
         } catch {
-          // Ignore storage quota or private-mode failures.
+          // 存储配额不足或隐私模式禁止写入时，仍在当前页面更新工具栏位置。
         }
         return clamped;
       });
@@ -431,10 +433,10 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
 
   return (
     <>
-      <div
+      <Positioned
         ref={toolbarRef}
         className={cn('ft', position && 'ft--custom-position', visible && 'ft--show')}
-        style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
+        x={position?.x} y={position?.y}
       >
         <Tooltip title={t('toolbar.drag')} placement="top" mouseEnterDelay={0.3}>
           <div
@@ -479,7 +481,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
           >
             <span
               className="ft__color-btn-a"
-              style={{ '--moki-dye': displayColor }}
+              {...layout.variable('--moki-dye', displayColor)}
               aria-hidden="true"
             >
               W
@@ -526,7 +528,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
           {headingOpen && (
             <div className="ft__heading-panel">
               {HEADING_OPTIONS.map((h) => (
-                <button
+                <button type="button"
                   key={h.label}
                   className="ft__heading-opt"
                   onMouseDown={(event) => event.preventDefault()}
@@ -717,7 +719,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
             <line x1="3" y1="21" x2="10" y2="14" />
           </svg>
         </FtBtn>
-      </div>
+      </Positioned>
     </>
   );
 }

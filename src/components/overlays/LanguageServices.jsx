@@ -1,5 +1,6 @@
+import { layout } from '@components/ui/layout';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Input, Select, Switch, Tooltip } from 'antd';
+import { Button, Input, Select, Switch, Tooltip } from '@components/ui';
 import useNotificationStore from '@store/useNotificationStore';
 import {
   ArrowLeftOutlined,
@@ -10,7 +11,7 @@ import {
   FileTextOutlined,
   ImportOutlined,
   LinkOutlined,
-} from '@ant-design/icons';
+} from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import useLspStore, { availablePlugins, selectLanguagePlugin } from '@store/useLspStore';
 import useExtensionStore, { OFFICIAL_EXTENSIONS } from '@store/useExtensionStore';
@@ -76,8 +77,7 @@ const TS_JS = 'TS_JS';
 function feedbackLevel(status, message) {
   if (status === 'warning' || status === 'busy') return 'warning';
   if (status !== 'error') return undefined;
-  // The native operation lock currently reports a plain string, without an
-  // error code. Only interpret that response on a failed operation or launch.
+  // 原生操作锁目前只返回消息文本。仅在操作或启动失败时将特定的忙碌提示降为警告。
   return message?.trim() === 'Plugin is busy' ? 'warning' : 'error';
 }
 
@@ -115,6 +115,7 @@ function iconName(plugin) {
   return mapped ? LANGUAGE_ICONS[mapped] : null;
 }
 
+/** 合并可用的语言服务和扩展列表，按查询筛选并展示安装、启停和连接状态，向外层转交文档与配置请求。 */
 export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
   const { t, i18n } = useTranslation();
   const state = useLspStore();
@@ -265,7 +266,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
     return (
       <span
         className={cls}
-        style={{ '--plugin-color': plugin.color || 'var(--accent)' }}
+        {...layout.variable('--plugin-color', plugin.color || 'var(--accent)')}
         aria-hidden="true"
       >
         {plugin.icon || plugin.name.slice(0, 2)}
@@ -345,8 +346,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
           </div>
           <p className="language-services__detail-description">
             {(() => {
-              // Description comes from the installed plugin package first; the
-              // catalog entry is only a fallback for the pre-install view.
+              // 优先读取已安装插件包的描述，安装前再使用目录条目中的说明。
               const pkg = selectedExt.entry?.package || selectedExt.descriptor;
               return i18n.language.startsWith('zh')
                 ? pkg.descriptionZh || pkg.description

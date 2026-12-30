@@ -32,14 +32,14 @@ describe('shape dump', () => {
     const { container } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'tree.expandAll' }));
     // rc-tree also renders a hidden measurement row without a node title.
-    const rows = [...container.querySelectorAll('.ant-tree-treenode')]
-      .filter((row) => row.querySelector('.ant-tree-title'));
+    const rows = [...container.querySelectorAll('.moki-ui-tree-treenode')]
+      .filter((row) => row.querySelector('.moki-ui-tree-title'));
     const dump = rows.map((row) => ({
-      label: row.querySelector('.ant-tree-title')?.textContent,
-      indentUnits: row.querySelectorAll('.ant-tree-indent-unit').length,
-      hasIndentSpan: row.querySelector('.ant-tree-indent') !== null,
-      directSwitcher: row.querySelector(':scope > .ant-tree-switcher') !== null,
-      switcherClass: row.querySelector(':scope > .ant-tree-switcher')?.className,
+      label: row.querySelector('.moki-ui-tree-title')?.textContent,
+      indentUnits: row.querySelectorAll('.moki-ui-tree-indent-unit').length,
+      hasIndentSpan: row.querySelector('.moki-ui-tree-indent') !== null,
+      directSwitcher: row.querySelector(':scope > .moki-ui-tree-switcher') !== null,
+      switcherClass: row.querySelector(':scope > .moki-ui-tree-switcher')?.className,
       children: [...row.children].map((c) => c.className),
     }));
     console.log('SHAPE_DUMP=' + JSON.stringify(dump, null, 1));

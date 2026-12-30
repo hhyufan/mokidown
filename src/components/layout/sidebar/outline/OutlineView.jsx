@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import { useMarkdownAnalysis } from '@hooks/useMarkdownAnalysis';
 import { useMarkdownJumpFeedback } from '@hooks/useMarkdownJumpFeedback';
 import { outlineRows } from '@utils/markdownOutline';

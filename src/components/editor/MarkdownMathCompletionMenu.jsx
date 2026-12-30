@@ -64,6 +64,7 @@ export default function MarkdownMathCompletionMenu({ request, onClose }) {
     if (!visible) return undefined;
     const keyDown = (event) => {
       if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      if (request.isCurrent && !request.isCurrent()) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -101,7 +102,7 @@ export default function MarkdownMathCompletionMenu({ request, onClose }) {
   }, [active, choose, items, onClose, request, visible]);
   if (!visible) return null;
   return createPortal(
-    <div ref={anchorRef} className="moki-math-completion-anchor" style={{ position: 'fixed', zIndex: 1050, visibility: 'hidden' }}>
+    <div ref={anchorRef} className="moki-math-completion-anchor moki-ui-menu-anchor" >
       <FloatingSurface className="moki-math-completion" role="listbox" aria-label={t('editor.mathCompletionMenu')} ref={listRef}>
         {items.map(([symbol, snippet], index) => (
           <div

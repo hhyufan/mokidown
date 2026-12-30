@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Button, InputNumber, Tooltip } from 'antd';
+import { Button, InputNumber, Tooltip } from '@components/ui';
 import { MAX_TABLE_ROWS, MAX_TABLE_COLUMNS, tableDimensions } from './tableDimensions';
 import {
   clearEditorPopupRoom,
@@ -12,6 +12,7 @@ import {
 } from './editorPopupPlacement';
 import './table-picker.scss';
 
+/** 通过网格和数字输入选择表格尺寸。可独立嵌入，也可锚定到编辑器控件旁，提交前校验行列范围。 */
 export default function TablePicker({
   onInsert, onClose, onDismiss = onClose, initialRows = 3, initialColumns = 3,
   resize = false, anchor, scroller, getBounds,
@@ -81,13 +82,13 @@ export default function TablePicker({
     const panel = panelRef.current;
     let axis = '', accumulated = 0, lastTime = 0;
     const wheel = (event) => {
-      const control = event.target.closest?.('.ant-input-number');
+      const control = event.target.closest?.('.moki-ui-input-number');
       if (!control?.contains(document.activeElement) || !event.deltaY || event.ctrlKey || event.metaKey || event.altKey) return;
       const nextAxis = control.closest('[data-table-axis]')?.dataset.tableAxis;
       if (!nextAxis) return;
       event.preventDefault();
       event.stopPropagation();
-      // A wheel notch changes once; small trackpad events accumulate into a step.
+      // 滚轮每格调整一次，触控板的小幅位移累积到阈值后再调整。
       if (axis !== nextAxis || event.timeStamp - lastTime > 180 || Math.sign(accumulated) !== Math.sign(event.deltaY)) accumulated = 0;
       axis = nextAxis; lastTime = event.timeStamp;
       const delta = event.deltaMode ? event.deltaY * 40 : event.deltaY;
@@ -102,7 +103,7 @@ export default function TablePicker({
     return () => panel.removeEventListener('wheel', wheel);
   }, []);
   const insert = (r, c) => { if (tableDimensions(r, c)) onInsert(r, c); };
-  // 网格滑过时行列数也会跟着变；antd 的 InputNumber 清空时给到 null，回落到 1 免得空值。
+  // 网格滑过时行列数也会跟着变；MokiDown UI 的 InputNumber 清空时给到 null，回落到 1 免得空值。
   const clamp = (value, max) => Math.min(max, Math.max(1, value ?? 1));
   const panel = <div ref={panelRef} className={anchor ? 'ft__table-panel ft__table-panel--anchored' : 'ft__table-panel'} role="dialog" aria-label={t(resize ? 'table.resize' : 'table.insert')}
     onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose(); } }}>

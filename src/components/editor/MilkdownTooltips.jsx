@@ -1,13 +1,13 @@
+import { Bounds } from '@components/ui/Primitives';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import { useTranslation } from 'react-i18next';
 
 const selectors =
   '[data-moki-tooltip], [title]:not(iframe), .milkdown-code-block .copy-button, .milkdown-code-block .language-button, .milkdown-code-block .preview-toggle-button, [data-type="math_block"]';
 
-// Milkdown owns these node views (including Vue controls). Delegate events and
-// anchor Antd to a portal rather than wrapping or replacing ProseMirror DOM.
+/** 通过事件委托为 Milkdown 管理的节点视图和 Vue 控件显示提示。提示挂在编辑区外，保持正文 DOM 不变。 */
 export default function MilkdownTooltips({
   rootRef,
   readOnly,
@@ -154,11 +154,11 @@ export default function MilkdownTooltips({
       autoAdjustOverflow
       trigger={[]}
       destroyOnHidden
-      styles={{ root: { pointerEvents: 'none' } }}
+      overlayClassName="moki-ui-passive"
     >
-      <span
+      <Bounds as="span"
         aria-hidden="true"
-        style={{ position: 'fixed', ...tip.rect, pointerEvents: 'none', zIndex: -1 }}
+        className="moki-ui-hint-anchor" rect={tip.rect}
       />
     </Tooltip>,
     document.body,

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Input } from 'antd';
+import { Button, Input } from '@components/ui';
 import { useTranslation } from 'react-i18next';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
 import AppDialog from './AppDialog';
 import './file-drop-conflict.scss';
 
+/** 拖入同名文件时生成保留扩展名的新名称。确认后向 resolve 传入校验过的文件名，跳过时传入 null。 */
 export default function FileDropConflict({ source, path, resolve }) {
   const { t } = useTranslation();
   const [name, setName] = useState(() => {
@@ -19,9 +20,13 @@ export default function FileDropConflict({ source, path, resolve }) {
   const valid = name.trim() && !/[\\/:*?"<>|]/.test(name) && !/[. ]$/.test(name)
     && Array.from(name).every((character) => character.charCodeAt(0) >= 32);
   const submit = () => { if (valid) resolve(name.trim()); };
-  return <AppDialog open title={t('drag.conflictTitle')} okText={t('drag.keepBoth')} cancelText={t('drag.skip')}
-    width={420} rootClassName="file-drop-conflict"
-    onOk={submit} onCancel={() => resolve(null)} okButtonProps={{ disabled: !valid }}>
+  const skip = () => resolve(null);
+  return <AppDialog open title={t('drag.conflictTitle')} width={420}
+    rootClassName="file-drop-conflict" onCancel={skip}
+    footer={[
+      <Button key="skip" onClick={skip}>{t('drag.skip')}</Button>,
+      <Button key="keep" type="primary" onClick={submit} disabled={!valid}>{t('drag.keepBoth')}</Button>,
+    ]}>
     <p className="file-drop-conflict__hint">{t('drag.conflictDetails')}</p>
     <div className="file-drop-conflict__row">
       <FileTypeIcon fileName={iconName} extension={extension} size={18} />

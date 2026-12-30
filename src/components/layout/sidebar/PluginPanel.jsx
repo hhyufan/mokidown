@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import { useState } from 'react';
-import { HistoryOutlined, ReloadOutlined } from '@ant-design/icons';
+import { HistoryOutlined, ReloadOutlined } from '@components/ui/icons';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import useEditorStore from '@store/useEditorStore';
 import usePluginContributions from '@store/usePluginContributions';
@@ -11,9 +11,7 @@ import HistoryTimeline from '@components/history/HistoryTimeline';
 
 const normalize = (value) => String(value || '').replace(/\\/g, '/');
 
-/**
- * Collapsible sidebar timeline with a plugin-provided title and entries.
- */
+/** 按活动文档路径匹配插件提供的版本源，在侧栏展示可折叠的时间线。无匹配时隐藏面板。 */
 export default function PluginPanel() {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);

@@ -461,7 +461,7 @@
   }
 }
 
-/* Sync status labels are all four characters, so icons align across states. */
+/* 同步状态标签预留四个字宽，切换状态时图标保持对齐。 */
 .plugin-status__label {
   display: inline-block;
   min-width: 4em;
@@ -469,8 +469,8 @@
   line-height: 1;
 }
 
-/* Final sync pill metrics: 12px icon box and a 12px label line keep the check
-   centred against the four-character label, with symmetric padding. */
+/* 图标框和标签行高均为 12px，配合对称内边距，
+   让对勾与四字标签在垂直方向居中对齐。 */
 .plugin-status {
   display: inline-flex;
   align-items: center;
@@ -499,4 +499,16 @@
   min-width: 4em;
   line-height: 12px;
   text-align: left;
+}
+
+// 插件最多可提供 256 个动作，菜单在窗口内滚动，长分组名可换行。
+.plugin-status-menu .moki-ui-dropdown-menu {
+  max-height: min(60vh, 420px);
+  max-width: min(90vw, 420px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  .plugin-status__group {
+    cursor: default;
+    font-weight: 600;
+  }
 }

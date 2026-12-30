@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import useProblemsStore, { selectFileProblems } from '@store/useProblemsStore';
 import useEditorStore from '@store/useEditorStore';
 import { useFileManager } from '@hooks/useFileManager';
 import { jumpToProblem } from '@/services/problemNavigation';
 
+/** 按诊断级别显示错误、警告、信息或提示图标，语义文字由外层控件提供。 */
 export function ProblemIcon({ severity = 1 }) {
   return <svg className={`problems__severity problems__severity--${severity}`} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
     {severity === 1 ? <><circle cx="10" cy="10" r="7" /><path d="m7.5 7.5 5 5m0-5-5 5" /></> : severity === 2 ?
@@ -14,6 +15,7 @@ export function ProblemIcon({ severity = 1 }) {
   </svg>;
 }
 
+/** 按当前文件、严重性和查询词筛选诊断。选中问题时定位到源码，跳转失败时保留列表并提示。 */
 export default function ProblemsPanel() {
   const { t } = useTranslation();
   const state = useProblemsStore();

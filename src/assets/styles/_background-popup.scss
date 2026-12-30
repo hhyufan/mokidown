@@ -4,7 +4,7 @@
     var(--moki-background-image, none);
 }
 
-// Paint the workspace behind a floating panel without sampling the editor content.
+// 在浮层内重绘工作区背景，避免采样到下方的编辑器正文。
 @mixin surface($scale: null, $tint: null) {
   background-color: var(--moki-panel-base, var(--moki-workspace-surface));
   background-clip: border-box;

@@ -1,13 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Select, Tooltip } from 'antd';
+import { Select, Tooltip } from '@components/ui';
 import {
   SearchOutlined,
   CloseOutlined,
   LoadingOutlined,
   FontSizeOutlined,
   EnterOutlined,
-} from '@ant-design/icons';
+} from '@components/ui/icons';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
 import PluginBadge from '@components/ui/PluginBadge';
@@ -36,6 +36,7 @@ function Highlight({ text = '', query, caseSensitive }) {
   );
 }
 
+/** 在标题栏提供文件和正文搜索。文件结果优先复用已有标签页，正文结果将行列号转换为编辑器范围后跳转。 */
 export default function SearchDropdown({ open, onOpen, onClose }) {
   const { t } = useTranslation();
   const { matchAction, keybindingOf } = useHotkeys();
@@ -71,10 +72,10 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
     inputRef.current?.select();
     const outside = (event) => {
       if (rootRef.current?.contains(event.target)) return;
-      // antd 弹层 portal 到 body：点击其中的选项属于面板内交互，不应关闭搜索。
+      // MokiDown UI 弹层 portal 到 body：点击其中的选项属于面板内交互，不应关闭搜索。
       if (
         event.target instanceof Element &&
-        event.target.closest('.ant-select-dropdown, .ant-dropdown, .ant-picker-dropdown')
+        event.target.closest('.moki-ui-select-dropdown, .moki-ui-dropdown, .moki-ui-picker-dropdown')
       )
         return;
       onClose();

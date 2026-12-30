@@ -17,7 +17,7 @@ vi.mock('react-i18next', () => ({
   // （测试 → useEditorStore → untitledFileName → @/i18n）就会整体报错。
   initReactI18next: { type: '3rdParty', init: () => {} },
 }));
-vi.mock('antd', () => ({ Tooltip: ({ children, title }) => <span data-tooltip={title}>{children}</span> }));
+vi.mock('@components/ui', () => ({ Tooltip: ({ children, title }) => <span data-tooltip={title}>{children}</span> }));
 
 beforeEach(() => {
   vi.stubGlobal('React', React);

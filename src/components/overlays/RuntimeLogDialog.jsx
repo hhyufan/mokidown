@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Select } from 'antd';
+import { Button, Select } from '@components/ui';
 import { useTranslation } from 'react-i18next';
 import useNotificationStore from '@store/useNotificationStore';
 import { exportRuntimeLogs, startNativeLogPolling, startRuntimeLogSync, useRuntimeLogStore } from '@/services/runtimeLogs';
@@ -71,6 +71,7 @@ function RuntimeLogDialog({ onClose }) {
   );
 }
 
+/** 维持运行日志同步和原生日志轮询，按需显示日志对话框。关闭对话框后仍接收日志。 */
 export default function RuntimeLogHost() {
   const open = useRuntimeLogStore((state) => state.open);
   const hide = useRuntimeLogStore((state) => state.hide);

@@ -1,3 +1,4 @@
+import { Positioned } from '@components/ui/Primitives';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import FloatingSurface from '../ui/FloatingSurface';
 import { useTranslation } from 'react-i18next';
@@ -6,6 +7,7 @@ import { matchesMenuShortcut } from '@utils/contextMenuShortcuts';
 import { matchesKeybinding } from '@utils/keybinding';
 import './monaco-context-menu.scss';
 
+/** 在视口内定位编辑器右键菜单，协调菜单快捷键和键盘导航。按 Escape 关闭时恢复原焦点。 */
 export default function EditorContextMenu({ menu, onClose }) {
   const ref = useRef(null);
   const { t } = useTranslation();
@@ -53,9 +55,9 @@ export default function EditorContextMenu({ menu, onClose }) {
     };
   }, [menu, onClose, activate]);
   if (!menu) return null;
-  return <FloatingSurface portal ref={ref} className="monaco-context-menu editor-context-menu" role="menu"
+  return <Positioned as={FloatingSurface} portal ref={ref} className="monaco-context-menu editor-context-menu" role="menu"
     aria-label={t(`editor.menu.${menu.variant}`)} data-menu-variant={menu.variant}
-    style={{ left: menu.x, top: menu.y }} onContextMenu={(event) => event.preventDefault()}>
+    x={menu.x} y={menu.y} onContextMenu={(event) => event.preventDefault()}>
     {menu.items.map((item) => item.separator
       ? <div key={item.key} className="monaco-context-menu__sep" role="separator" />
       : <button key={item.key} role="menuitem" type="button" disabled={item.disabled}
@@ -74,5 +76,5 @@ export default function EditorContextMenu({ menu, onClose }) {
         <span className="monaco-context-menu__label">{item.label}</span>
         {item.shortcut && <span className="monaco-context-menu__shortcut">{item.shortcut}</span>}
       </button>)}
-  </FloatingSurface>;
+  </Positioned>;
 }

@@ -4,6 +4,7 @@
  * 本文件模拟 Android 原生文本选择手柄，在触屏环境下为 Monaco 提供可拖拽的
  * 选区端点，让用户能在长按选词后继续细调选区范围。
  */
+import { Positioned } from '@components/ui/Primitives';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './monaco-selection-handles.scss';
@@ -210,19 +211,19 @@ export default function MonacoSelectionHandles({ editor, enabled = true }) {
 
   return createPortal(
     <>
-      <span
+      <Positioned as="span"
         ref={startHandleRef}
         className="monaco-selection-handle monaco-selection-handle--start"
-        style={{ left: `${clampX(positions.startX)}px`, top: `${positions.startY}px` }}
+        x={clampX(positions.startX)} y={positions.startY}
         onPointerDown={handlePointerDown('start')}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
       />
-      <span
+      <Positioned as="span"
         ref={endHandleRef}
         className="monaco-selection-handle monaco-selection-handle--end"
-        style={{ left: `${clampX(positions.endX)}px`, top: `${positions.endY}px` }}
+        x={clampX(positions.endX)} y={positions.endY}
         onPointerDown={handlePointerDown('end')}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}

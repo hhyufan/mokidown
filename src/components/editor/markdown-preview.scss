@@ -6,7 +6,7 @@
 @use '../../assets/styles/markdown-block-style' as markdown;
 @use '../../assets/styles/tooltip-arrow';
 
-// Resolve the gutter against the preview font size before headings inherit it.
+// 先按预览区字号计算折叠栏宽度，避免标题继承后再按自身字号放大。
 @property --md-fold-gutter {
   syntax: '<length>';
   inherits: true;
@@ -513,8 +513,7 @@
   padding-bottom: calc(var(--milkdown-caret-bottom-gap) + var(--editor-popup-space, 0px));
 }
 
-// Explicit anchoring covers several simultaneous diagram resizes and prevents
-// Chromium from independently compensating a second time.
+// 多张图表同时改变尺寸时由预览区统一校正滚动位置，避免 Chromium 重复补偿。
 .md-preview:has(.md-preview__mermaid) { overflow-anchor: none; }
 
 .milkdown-code-block[data-fold-language='mermaid' i] {
@@ -605,7 +604,7 @@
   }
 
   .milkdown-editor:not(.milkdown-editor--readonly) {
-    // Keep a real hit area below the final block, including short documents.
+    // 即使文档很短，末块下方也要留出可点击的编辑区。
     padding-bottom: 3em;
     h1::before,
     h2::before {
@@ -1065,7 +1064,7 @@
     padding: 4px 16px;
     display: block;
     width: max-content;
-    // Measure the full formula before positioning and scaling the bubble as a unit.
+    // 先测量完整公式，再整体定位和缩放气泡。
     .moki-math-preview__content {
       display: block;
       width: max-content;
@@ -1345,8 +1344,7 @@
     }
 
     .cm-line.moki-indented-code-line {
-      // Reserve space for wrapped rows. The negative first-line indent leaves
-      // the document's actual spaces and tabs in their original position.
+      // 为自动折行的续行预留缩进，首行用负缩进抵消内边距，保留原有空格和制表符的位置。
       --moki-wrap-indent: min(var(--moki-code-indent), 50cqi);
       padding-inline-start: var(--moki-wrap-indent);
       text-indent: calc(-1 * var(--moki-wrap-indent));
@@ -1837,17 +1835,4 @@ html[data-theme='dark'] .md-preview {
 .moki-math-completion__code {
   color: var(--text-dim);
   font-variant-ligatures: none;
-}
-.markdown-image-open-tab {
-  display: inline-grid;
-  place-items: center;
-  min-width: 32px;
-  min-height: 32px;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-
-  &:hover { background: rgb(255 255 255 / 12%); }
 }

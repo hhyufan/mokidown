@@ -37,6 +37,7 @@ export function registerSnapshotSource(kind, getter) {
   };
 }
 
+/** 从 Monaco 读取完整源文，选区非空时仅取选区并保留原始行号。未挂载模型时返回 null。 */
 export function readMonacoSnapshot(editor, tab) {
   const model = editor?.getModel();
   if (!model) return null;
@@ -77,7 +78,7 @@ export function trimCommonIndent(text, tabSize = 2) {
       const shiftedStart = Math.max(0, column - minIndent);
       const shiftedEnd = Math.max(0, endColumn - minIndent);
       if (shiftedEnd > shiftedStart) {
-        // A tab can stay a tab only if its shifted stop is still in the same place.
+        // 只有平移后的制表位仍能对齐时才能保留原制表符。
         shiftedPrefix += nextColumn(character, shiftedStart) === shiftedEnd
           ? character
           : ' '.repeat(shiftedEnd - shiftedStart);
@@ -151,8 +152,7 @@ function trimEmptySelectionEdge(container, edge) {
 
 function prepareRenderedBlocks(container) {
   const document = container.ownerDocument;
-  // Editor shells carry ProseMirror's white-space: break-spaces. Keeping the
-  // shell would make source newlines split otherwise inline HTML in the card.
+  // 移除带有 break-spaces 的编辑器外壳，避免源文换行把本应并排的 HTML 元素拆开。
   for (const editor of container.querySelectorAll('.ProseMirror, .milkdown-editor, .milkdown')) {
     editor.replaceWith(...editor.childNodes);
   }
@@ -180,6 +180,7 @@ function prepareRenderedBlocks(container) {
   }
 }
 
+/** 克隆当前选区并保留列表及布局祖先。选区完全落在同一代码块内时改用代码截图载荷。 */
 export function captureRenderedSelection(root, tab, range = selectedRange(root)) {
   if (!range) return null;
   const start = selectionElement(range.startContainer);
@@ -191,7 +192,7 @@ export function captureRenderedSelection(root, tab, range = selectedRange(root))
   const context = selectionElement(range.commonAncestorContainer);
   const editor = context?.closest('.ProseMirror');
   const contentRoot = editor && root.contains(editor) ? editor : root;
-  // Retain formatting ancestors of a clipped range, including lists and HTML layouts.
+  // 补回选区被裁掉的格式祖先，例如有序列表与自定义 HTML 布局。
   for (let node = context; node && node !== contentRoot; node = node.parentElement) {
     const wrapper = node.cloneNode(false);
     wrapper.append(fragment);
@@ -221,6 +222,7 @@ export function captureRenderedSelection(root, tab, range = selectedRange(root))
   return { ...markdownPayload(tab, content, true), selectionHtml: container.innerHTML };
 }
 
+/** 优先截取预览中的选区，其次取触发点所在代码块，最后使用调用方提供的完整 Markdown。 */
 export function capturePreviewSelection(root, fallbackContent, tab, target) {
   const selected = captureRenderedSelection(root, tab);
   if (selected) return selected;
@@ -316,6 +318,7 @@ export function openSnapshotPayload(payload) {
   return true;
 }
 
+/** 提取当前编辑器内容并打开截图工作台，用户可在导出前调整样式。 */
 export function captureActiveEditorSnapshot() {
   const payload = extractActiveEditorSnapshotPayload();
   return openSnapshotPayload(payload);
@@ -398,11 +401,11 @@ async function renderOffscreenMarkdownCanvas(payload, commonOptions, fallbackTok
       }),
     ));
 
-    // Wait two animation frames for ReactMarkdown + Prism + KaTeX layout to settle.
+    // 等待两帧，让 Markdown 渲染、代码高亮和公式排版完成。
     await new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      { requestAnimationFrame(() => requestAnimationFrame(resolve)); },
     );
-    // Allow async image resolution a brief moment if markdown embeds local/remote images.
+    // 为正文中的本地和远程图片留出异步解析时间。
     const imgs = [...(contentRef.current?.querySelectorAll('img') || [])];
     if (imgs.length) {
       await Promise.race([
@@ -416,7 +419,7 @@ async function renderOffscreenMarkdownCanvas(payload, commonOptions, fallbackTok
                 }),
           ),
         ),
-        new Promise((res) => setTimeout(res, 1500)),
+        new Promise((res) => { setTimeout(res, 1500); }),
       ]);
     }
 
@@ -516,6 +519,7 @@ export async function runQuickSnapshot(payload) {
   }
 }
 
+/** 直接使用当前快速截图配置处理编辑器内容，返回异步导出结果。 */
 export function captureActiveQuickSnapshot() {
   const payload = extractActiveEditorSnapshotPayload();
   return runQuickSnapshot(payload);

@@ -1,11 +1,12 @@
 import * as React from 'react';
 import { lazy, Suspense, useState } from 'react';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
 
 const ExternalFileConflictModal = lazy(() => import('./ExternalFileConflictModal'));
 
+/** 显示外部文件变更、删除或访问受阻的提示，用户选择查看时再加载冲突处理对话框。 */
 export default function ExternalFileConflictNotice({ conflict, onKeep, onUseDisk, onSaveAs }) {
   useTranslation();
   const [reviewOpen, setReviewOpen] = useState(false);

@@ -1,8 +1,8 @@
 /**
- * Normalize the application's supported language set.
+ * 将平台语言代码归一为应用支持的中文或英文。
  *
- * @param {unknown} value Raw locale value.
- * @param {'zh' | 'en'} [fallback='en'] Language used when no value is present.
+ * @param {unknown} value 原始区域语言值。
+ * @param {'zh' | 'en'} [fallback='en'] 未提供语言时使用的默认值。
  * @returns {'zh' | 'en'}
  */
 export function normalizeLanguage(value, fallback = 'en') {
@@ -11,9 +11,8 @@ export function normalizeLanguage(value, fallback = 'en') {
 }
 
 /**
- * Resolve one startup language for React, the config store and Monaco.
- * The app setting is authoritative; i18next's cache is only a compatibility
- * fallback for profiles created before language lived in mokidown-config.
+ * 让 React、配置存储和 Monaco 使用相同的启动语言。
+ * 优先读取应用设置，再尝试兼容旧版 i18next 缓存，最后读取平台语言。
  *
  * @param {object} [options]
  * @param {Storage | null} [options.storage]
@@ -34,14 +33,14 @@ export function readInitialLanguage(options = {}) {
         ?.state?.language;
       if (configLanguage) return normalizeLanguage(configLanguage);
     } catch {
-      // A damaged app config must not prevent the compatibility fallbacks.
+      // 配置损坏时仍可尝试读取旧版本缓存。
     }
 
     try {
       const cachedLanguage = storage.getItem('i18nextLng');
       if (cachedLanguage) return normalizeLanguage(cachedLanguage);
     } catch {
-      // Ignore unavailable storage and fall back to the platform locale.
+      // 无法使用本地存储时回退到系统语言。
     }
   }
 

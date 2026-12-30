@@ -1,5 +1,4 @@
-// A handle owns its layout track. Never enlarge the pointer target with negative
-// offsets or pseudo-elements over a neighbouring pane's scrollbar.
+// 拖动手柄独占一条布局轨道。避免用负偏移或伪元素扩大操作区域，以免遮挡相邻面板的滚动条。
 $track-size: 3px;
 
 @mixin surface {

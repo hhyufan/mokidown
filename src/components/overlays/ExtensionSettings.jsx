@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
-import { ApiOutlined, FolderOpenOutlined, SaveOutlined } from '@ant-design/icons';
-import { Tooltip, Button, Input, InputNumber, Select, Space, Switch } from 'antd';
+import { ApiOutlined, FolderOpenOutlined, SaveOutlined } from '@components/ui/icons';
+import { Tooltip, Button, Input, InputNumber, Select, Space, Switch } from '@components/ui';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import ColoredOptionDropdown from '@components/ui/ColoredOptionDropdown';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -15,12 +15,8 @@ function hasOptionColor(option) {
 }
 
 /**
- * Plugin settings form.
- *
- * The fields, help text and button labels come from the plugin's own
- * `configuration` declaration (manifest / catalog entry). The editor only
- * renders generic field types — url, secret, directory — and never hardcodes
- * what a specific plugin asks for.
+ * 根据插件声明的 configuration 渲染通用设置表单，字段、帮助和操作名称均由插件提供。
+ * 提交时将凭据与普通设置分开传递，保存成功后清空凭据输入框。
  */
 export default function ExtensionSettings({ entry, act }) {
   const { t } = useTranslation();
@@ -60,17 +56,16 @@ export default function ExtensionSettings({ entry, act }) {
     setDiagnostic(t('extensions.configurationSaved'));
   };
 
-  // No configuration declared by the plugin: nothing to render here.
+  // 插件未声明合法的字段列表时仅显示提示。
   if (!config) return <p>{t('extensions.noConfiguration')}</p>;
 
   return (
-    <Space direction="vertical" style={{ width: '100%' }}>
+    <Space direction="vertical" className="moki-ui-fill">
       {typeof config.groupLabel === 'string' && config.groupLabel.trim() && (
         <SettingGroup label={config.groupLabel} />
       )}
       {typeof config.html === 'string' && config.html.trim() && (
-        // Plugins may embed their own styled HTML. It runs inside a sandboxed
-        // frame without scripts, so it can style/describe but not touch the app.
+        // 插件可附带自定义样式和说明，在禁用脚本的沙箱框架中展示。
         <iframe
           className="extension-settings__html"
           sandbox=""

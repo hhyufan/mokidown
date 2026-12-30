@@ -1,3 +1,4 @@
+import { Positioned } from '@components/ui/Primitives';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -7,7 +8,7 @@ import { colorPresentationText } from './monacoColorDecorations';
 import './monaco-color-decorations.scss';
 
 /**
- * Anchored custom colour picker for a Monaco colour swatch.
+ * 在 Monaco 颜色标记旁打开取色面板，保留原始文本区间，并随编辑器滚动更新位置。
  */
 export default function MonacoColorPopover({ info, onClose }) {
   const { t } = useTranslation();
@@ -36,8 +37,7 @@ export default function MonacoColorPopover({ info, onClose }) {
     editor.executeEdits('moki-color-decorations', [
       { range, text, forceMoveMarkers: true },
     ]);
-    // Recompute the inline decoration before the next paint, but do not mutate
-    // the decoration DOM synchronously inside the slider's pointer handler.
+    // 在下一次绘制前更新行内色块，避免在滑块的指针事件中同步修改装饰节点的 DOM。
     queueMicrotask(() => info.refresh?.());
     rangeRef.current = {
       startLineNumber: range.startLineNumber,
@@ -151,10 +151,10 @@ export default function MonacoColorPopover({ info, onClose }) {
   }, [onClose]);
 
   return createPortal(
-    <div
+    <Positioned
       ref={panelRef}
       className="monaco-color-popover"
-      style={{ left: `${position.left}px`, top: `${position.top}px` }}
+      x={position.left} y={position.top}
       role="dialog"
       aria-label={t('colorPicker.openPalette')}
       onMouseDown={(event) => event.stopPropagation()}
@@ -168,7 +168,7 @@ export default function MonacoColorPopover({ info, onClose }) {
         previewOnPick
         onChange={applyLive}
       />
-    </div>,
+    </Positioned>,
     document.body,
   );
 }

@@ -1,6 +1,6 @@
 import ImageCopyIcon from '@components/ui/ImageCopyIcon';
+import { ImageHoverMask } from '@components/ui/ImagePreviewMask';
 import {
-  cloneElement,
   forwardRef,
   useCallback,
   useEffect,
@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Image, Input, Tooltip } from 'antd';
+import { Image, Input, Tooltip } from '@components/ui';
 import {
   CheckOutlined,
   DeleteOutlined,
@@ -18,7 +18,7 @@ import {
   LinkOutlined,
   ExportOutlined,
   PictureOutlined,
-} from '@ant-design/icons';
+} from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import { closeHistory } from '@milkdown/kit/prose/history';
@@ -39,8 +39,8 @@ import {
   mediaEditorKey,
 } from './milkdownMedia';
 import './milkdown-media.scss';
-import EditorImagePreviewHost from './EditorImagePreviewHost';
 
+/** 将链接编辑、图片菜单和预览绑定到当前文档。预览的拖动范围默认使用编辑器根节点。 */
 const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
   { rootRef, previewBoundsRef = rootRef, documentPath, getView, ready, readOnly },
   ref,
@@ -54,7 +54,6 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
   const [preview, setPreview] = useState(null);
   const [resolvedPreview, setResolvedPreview] = useState(null);
   const [previewEdit, setPreviewEdit] = useState(null);
-  const [previewHost, setPreviewHost] = useState(null);
   const previewSource = preview?.source;
   const previewSrc =
     resolvedPreview?.source === previewSource ? resolvedPreview?.src : previewSource?.rendered;
@@ -83,7 +82,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
       return;
     let closed = false;
     let previewUrl;
-    // Own a separate blob URL for local previews so an editor re-render cannot revoke it.
+    // 本地预览使用独立的 blob URL，避免编辑器重新渲染时将其释放。
     loadMarkdownImageSrc(previewSource.address, documentPath)
       .then(({ src, objectUrl }) => {
         if (closed) {
@@ -95,7 +94,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
           setResolvedPreview({ source: previewSource, src });
       })
       .catch(() => {
-        // Keep the browser-rendered source if a local address could not be resolved.
+        // 无法解析本地地址时，沿用浏览器已显示的图片地址。
       });
     return () => {
       closed = true;
@@ -316,7 +315,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
           show(kind, target, true, element);
         }
       } catch {
-        /* Input rules may replace the DOM during pointer movement. */
+        /* 指针移动期间，输入规则可能已替换目标 DOM 节点。 */
       }
     };
     const click = (event) => {
@@ -606,30 +605,23 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
           surface.dom,
         )}
       <EditorContextMenu menu={imageMenu} onClose={closeImageMenu} />
-      {preview && <EditorImagePreviewHost boundsRef={previewBoundsRef} onHost={setPreviewHost} />}
-      {preview && previewHost && (
+      <ImageHoverMask rootRef={rootRef} ready={ready} disabled={!!(preview || imageMenu || surface)} />
+      {preview && (
         <Image
-          style={{ display: 'none' }}
+          previewOnly
           src={previewSrc}
           alt={preview.alt}
           preview={{
             visible: true,
-            getContainer: () => previewHost,
+            boundsRef: previewBoundsRef,
             onVisibleChange: (visible) => {
               if (!visible) {
                 setPreview(null);
                 setPreviewEdit(null);
               }
             },
-            toolbarRender: (original) =>
-              cloneElement(
-                original,
-                { className: `${original.props.className} milkdown-media-preview-toolbar` },
-                original.props.children,
-                <div
-                  className="milkdown-media-preview-tools"
-                  onMouseDown={(event) => event.stopPropagation()}
-                >
+            toolbarExtra: (
+                <>
                   <Tooltip title={t('media.openImageTab')}>
                     <button type="button" aria-label={t('media.openImageTab')}
                       onClick={async () => {
@@ -722,8 +714,8 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
                       {previewEdit.error && <span role="alert">{previewEdit.error}</span>}
                     </div>
                   )}
-                </div>,
-              ),
+                </>
+            ),
           }}
         />
       )}

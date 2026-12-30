@@ -26,7 +26,7 @@
     margin: 0 3px;
     opacity: 0.7;
   }
-  .ant-input {
+  .moki-ui-input {
     min-width: 0;
     padding: 3px 5px;
     font: inherit;
@@ -34,10 +34,10 @@
     text-overflow: ellipsis;
     border-radius: 4px;
   }
-  .ant-input:hover {
+  .moki-ui-input:hover {
     background: var(--hover);
   }
-  .ant-input:focus {
+  .moki-ui-input:focus {
     background: var(--hover);
     box-shadow: inset 0 0 0 1px var(--accent, #729bea);
   }
@@ -95,35 +95,6 @@
   font: 13px var(--font-app);
   cursor: pointer;
 }
-.milkdown-media-preview-toolbar {
-  position: relative;
-}
-.milkdown-media-preview-tools {
-  display: flex;
-  align-items: center;
-  margin-left: 4px;
-  padding-left: 4px;
-  border-left: 1px solid rgb(255 255 255 / 20%);
-  button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    margin: 0 8px;
-    flex-shrink: 0;
-    border: 0;
-    border-radius: 5px;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-    font-size: 20px;
-  }
-  button:hover {
-    background: rgb(255 255 255 / 15%);
-  }
-}
 .milkdown-media-preview-editor {
   position: absolute;
   bottom: calc(100% + 12px);
@@ -140,6 +111,11 @@
   color: var(--text);
   pointer-events: auto;
   button {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    cursor: pointer;
     width: 30px;
     height: 30px;
     margin: 0;
@@ -148,7 +124,7 @@
   button:hover {
     background: var(--hover);
   }
-  .ant-input {
+  .moki-ui-input {
     width: min(320px, 50vw);
   }
   [role='alert'] {

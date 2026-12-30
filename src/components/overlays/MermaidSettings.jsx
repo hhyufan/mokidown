@@ -1,6 +1,7 @@
+import { PercentWidth } from '@components/ui/Primitives';
 import { useId, useRef, useState } from 'react';
-import { Button, Segmented, Select, Tooltip } from 'antd';
-import { CompressOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons';
+import { Button, Segmented, Select, Tooltip } from '@components/ui';
+import { CompressOutlined, ZoomInOutlined, ZoomOutOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import MermaidRenderer from '@components/editor/MermaidRenderer';
 import useConfigStore from '@store/useConfigStore';
@@ -119,6 +120,7 @@ function BackdropPatternPicker({ label, options, value, onChange }) {
   );
 }
 
+/** 设置 Mermaid 的风格、配色和背景。调整回退主题时切换到官方引擎预览，修改风格或配色时恢复自动选择。 */
 export default function MermaidSettings() {
   const { t } = useTranslation();
   const preferences = useConfigStore((state) => state.mermaid);
@@ -233,10 +235,10 @@ export default function MermaidSettings() {
         </div>
         <div className="mermaid-settings__stage" ref={surfaceRef}>
           <div className="snapshot-modal__canvas-scroll" tabIndex={0} role="region" aria-labelledby={previewLabel}>
-            <div className="mermaid-settings__paper" style={{ width: `${zoom}%` }}>
+            <PercentWidth className="mermaid-settings__paper" percent={zoom}>
               <MermaidRenderer code={t('settings.notes.mermaid.sample')} engine={engine}
                 eager settingsPreview surfaceRef={surfaceRef} />
-            </div>
+            </PercentWidth>
           </div>
         </div>
       </figure>

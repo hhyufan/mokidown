@@ -1,7 +1,8 @@
+import { layout } from '@components/ui/layout';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
-import { ExpandOutlined, ZoomInOutlined, ZoomOutOutlined } from '@ant-design/icons';
+import { Tooltip } from '@components/ui';
+import { ExpandOutlined, ZoomInOutlined, ZoomOutOutlined } from '@components/ui/icons';
 import { useEditorBufferContent } from '@hooks/useEditorBufferContent';
 import { rasterImageType } from '@utils/imageFileTypes';
 import { readImageFile } from '@utils/tauriApi';
@@ -23,6 +24,7 @@ function svgImage(source) {
   return new Blob([markup], { type: 'image/svg+xml' });
 }
 
+/** 预览图片并支持按原始尺寸缩放。SVG 跟随编辑缓冲区，资源切换时释放对象地址并忽略过期结果。 */
 export default function MediaFilePreview({ tab, onReady }) {
   const { t } = useTranslation();
   const svg = !tab.image;
@@ -124,7 +126,7 @@ export default function MediaFilePreview({ tab, onReady }) {
               key={image.url}
               src={image.url}
               alt={tab.name}
-              style={imageSize}
+              {...layout.size(imageSize?.width, imageSize?.height)}
               onLoad={({ currentTarget }) => setLoaded({
                 url: image.url, width: currentTarget.naturalWidth, height: currentTarget.naturalHeight,
               })}

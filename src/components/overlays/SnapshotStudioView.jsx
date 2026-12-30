@@ -1,6 +1,7 @@
+import { layout } from '@components/ui/layout';
 import { useMemo, useRef, useState } from 'react';
-import { Button, Segmented, Slider, Switch, Tooltip } from 'antd';
-import { CameraOutlined, CloseOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons';
+import { Button, Segmented, Slider, Switch, Tooltip } from '@components/ui';
+import { CameraOutlined, CloseOutlined, ReloadOutlined, StopOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import { getBackgroundTransparency } from '@utils/backgroundImage';
 import { useStageMaxCardWidth } from '@hooks/useStageMaxCardWidth';
@@ -18,6 +19,7 @@ import SnapshotMarkdownBody from './SnapshotMarkdownBody';
 import ColorPicker from '@components/ui/ColorPicker';
 import { TEXT_COLOR_PRESETS } from '@utils/color';
 
+/** 按当前偏好预览代码或 Markdown 截图，拖动卡片调整宽度时受舞台可用空间限制。 */
 export function SnapshotStagePreview({
   prefs,
   onPrefChange,
@@ -91,21 +93,7 @@ export function SnapshotStagePreview({
     indentRainbowStyle, codeFontFamily, palette.text, palette.muted, t,
   ]);
 
-  const cardSurfaceStyle = useMemo(() => {
-    if (!activeAppBackground) return {};
-    const mode = dark ? 'dark' : 'light';
-    const transparency = getBackgroundTransparency(appBackgroundTransparency, mode);
-    const washColor = dark
-      ? `rgba(24, 24, 24, ${transparency / 100})`
-      : `rgba(255, 255, 255, ${transparency / 100})`;
-    return {
-      backgroundColor: dark ? '#181818' : '#ffffff',
-      backgroundImage: `linear-gradient(${washColor}, ${washColor}), url(${JSON.stringify(appBackgroundUrl)})`,
-      backgroundSize: 'auto, cover',
-      backgroundPosition: 'center, center',
-      backgroundRepeat: 'no-repeat, no-repeat',
-    };
-  }, [activeAppBackground, dark, appBackgroundTransparency, appBackgroundUrl]);
+  const transparency = getBackgroundTransparency(appBackgroundTransparency, dark ? 'dark' : 'light');
 
   const startCardResize = (event) => {
     if (event.button !== 0) return;
@@ -144,23 +132,14 @@ export function SnapshotStagePreview({
       <div className="snapshot-modal__canvas-scroll" ref={scrollRef}>
         <div
           className={`snapshot-frame${stagePad === 0 ? ' snapshot-frame--bare' : backdrop === 'transparent' ? ' snapshot-frame--transparent' : ''}`}
-          style={{
-            padding: `${stagePad}px`,
-            '--snapshot-card-radius': `${radius}px`,
-            backgroundImage: stageBackground !== 'none' ? stageBackground : undefined,
-          }}
+          {...layout.snapshotStage(stagePad, radius, stageBackground)}
         >
           <div
             className={`snapshot-card${dark ? ' snapshot-card--dark' : ' snapshot-card--light'}${shadow && stagePad ? ' snapshot-card--shadow' : ''}`}
-            style={{
-              width: `${effectiveCardWidth}px`,
-              maxWidth: '100%',
-              borderRadius: `${radius}px`,
-              ...snapshotMarkdownVariables(palette),
-            }}
+            {...layout.snapshotCard(effectiveCardWidth, radius, snapshotMarkdownVariables(palette))}
           >
             {activeAppBackground && (
-              <div className="snapshot-card__wallpaper" style={cardSurfaceStyle} aria-hidden="true" />
+              <div className="snapshot-card__wallpaper" {...layout.snapshotSurface(dark, transparency, activeAppBackground && appBackgroundUrl)} aria-hidden="true" />
             )}
             {windowStyle !== 'none' && (
               <div className={`snapshot-card__header snapshot-card__header--${windowStyle}`}>
@@ -238,6 +217,7 @@ export function SnapshotStagePreview({
   );
 }
 
+/** 编辑截图卡片和导出选项。关闭背景时同步清零边距，重新选择背景时恢复必要的留白。 */
 export function SnapshotControlsPanel({
   prefs,
   onPrefChange,
@@ -315,7 +295,7 @@ export function SnapshotControlsPanel({
                     aria-checked={active}
                     aria-label={t(item.labelKey)}
                     className={`snapshot-swatch snapshot-swatch--${item.id}${active ? ' is-active' : ''}`}
-                    style={bg !== 'none' ? { backgroundImage: bg } : undefined}
+                    {...layout.background(bg)}
                     onClick={() => selectBackdrop(item.id)}
                   >
                     {item.id === 'none' && <StopOutlined aria-hidden="true" />}
@@ -393,6 +373,7 @@ export function SnapshotControlsPanel({
             <span className="snapshot-control__value">{effectiveCardWidth}px</span>
           </div>
           <Slider
+            ariaLabelForHandle={t('snapshot.width')}
             min={minCardWidth}
             max={maxCardWidth}
             step={10}
@@ -520,6 +501,7 @@ export function SnapshotControlsPanel({
   );
 }
 
+/** 组合截图标题栏、预览区和设置面板。优先使用外部提供的滚动容器引用和卡片宽度上限。 */
 export default function SnapshotStudioView({
   prefs,
   onPrefChange,

@@ -1,5 +1,6 @@
+import { PercentWidth } from '@components/ui/Primitives';
 import { useEffect } from 'react';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import { useTranslation } from 'react-i18next';
 import useUpdateStore from '@store/useUpdateStore';
 import useLspStore from '@store/useLspStore';
@@ -20,7 +21,7 @@ function closeTask(task) {
   else if (task.close === 'reset') void useUpdateStore.getState().reset();
 }
 
-// Non-modal Task List, following UI/md-editor.html's task-panel component.
+/** 从状态栏打开非模态任务面板，汇总安装、更新与运行日志。最后一条任务移除后自动收起。 */
 export default function TaskList() {
   const { t } = useTranslation();
   const update = useUpdateStore();
@@ -36,7 +37,7 @@ export default function TaskList() {
     if (open && tasks.length === 0 && !logCount && useExtensionStore.getState().pendingUpdates.length === 0) dismiss();
   }, [open, tasks.length, logCount, dismiss]);
 
-  // 面板的展开只由用户点击状态栏触发（showTasks），没有任何"自动弹出来"的路径。
+  // 点击状态栏或插件显式设置 reveal 时会调用 showTasks，普通进度更新不改变面板开关。
   if (!update.open) return null;
 
   return (
@@ -127,7 +128,10 @@ export default function TaskList() {
                   </Tooltip>
                 )}
               </div>
-            <p className="task-status" role="status">
+            <p
+              className={task.tone === 'error' || task.tone === 'warning' ? `task-status task-${task.tone}` : 'task-status'}
+              role={task.tone === 'error' ? 'alert' : 'status'}
+            >
               {task.status}
             </p>
             {task.showBar && (
@@ -139,7 +143,7 @@ export default function TaskList() {
                 aria-valuemax={100}
                 aria-valuenow={task.percent}
               >
-                <div className="fill" style={{ width: `${task.percent ?? 35}%` }} />
+                <PercentWidth className="fill" percent={task.percent ?? 35} />
               </div>
             )}
             {(metaLeft || task.percent !== undefined) && (

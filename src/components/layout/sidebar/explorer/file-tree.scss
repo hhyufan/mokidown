@@ -334,11 +334,11 @@
 .file-tree__ext-select {
   width: 100%;
   // 撑满输入框高度：AutoComplete 默认按 size 定高（small 只有 24px），
-  // 比输入框矮一截，点击热区也会跟着变小。antd 的 .ant-select-sm 特异性更高，
+  // 比输入框矮一截，点击热区也会跟着变小。MokiDown UI 的 .moki-ui-select-sm 特异性更高，
   // 普通声明压不住，这里必须用 !important。
   height: 100% !important;
 
-  .ant-select-selector {
+  .moki-ui-select-selector {
     border: 0 !important;
     box-shadow: none !important;
     background: transparent !important;
@@ -346,8 +346,8 @@
     height: 100% !important;
   }
 
-  .ant-select-selection-item,
-  .ant-select-selection-placeholder {
+  .moki-ui-select-selection-item,
+  .moki-ui-select-selection-placeholder {
     line-height: normal !important;
     padding-inline-end: 0 !important;
     font-size: 12px;
@@ -355,7 +355,7 @@
     color: var(--text-sec);
   }
 
-  .ant-select-selection-search-input {
+  .moki-ui-select-selection-search-input {
     font-size: 12px;
     font-family: var(--font-app);
   }
@@ -406,8 +406,8 @@
   > .file-tree__item-del:focus-visible { pointer-events: auto; }
 }
 
-/* Fast-scroll rows use a plain <img> with the resolved icon URL instead of the
-   stateful FileTypeIcon, so deferred rows keep their real icons. */
+/* 快速滚动时，延迟渲染的行用 <img> 直接显示已解析的图标地址，
+   无需挂载带有内部状态的 FileTypeIcon 也能保留文件图标。 */
 .file-tree__deferred-icon {
   display: block;
   width: 16px;

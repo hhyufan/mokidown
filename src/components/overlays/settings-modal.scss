@@ -274,7 +274,7 @@
       clip-path 250ms cubic-bezier(0.2, 0.75, 0.25, 1),
       visibility 0s linear 250ms;
 
-    .ant-input {
+    .moki-ui-input {
       min-width: 0;
       padding-inline-start: calc(100% / var(--settings-nav-slots) / 2 + 16px);
       box-shadow: none;
@@ -483,14 +483,14 @@
     border-top: 1px solid var(--border-light);
   }
 
-  .ant-checkbox-wrapper {
+  .moki-ui-checkbox-wrapper {
     display: flex;
     align-items: flex-start;
     width: 100%;
     margin-inline-start: 0;
     padding: 7px 0;
 
-    &:not(.ant-checkbox-wrapper-disabled) {
+    &:not(.moki-ui-checkbox-wrapper-disabled) {
       color: var(--text);
     }
   }
@@ -521,7 +521,7 @@
   align-items: center;
   gap: 8px;
   width: 180px;
-  .ant-slider {
+  .moki-ui-slider {
     flex: 1;
     min-width: 0;
   }
@@ -1049,7 +1049,7 @@ html[data-theme='dark'] .settings-about__portrait > .moki-sprite {
 }
 
 // 设置弹窗全屏模式（Android 竖屏）。
-// 对话框本体已在 antd-overrides.scss 中铺满全屏；
+// 对话框本体已在 MokiDown UI-overrides.scss 中铺满全屏；
 // 这里将每一行改为纵向堆叠，让控件显示在标签下方，
 // 避免它们在窄屏手机上仍贴在右侧并发生溢出。
 .settings-modal--fullscreen {
@@ -1081,13 +1081,13 @@ html[data-theme='dark'] .settings-about__portrait > .moki-sprite {
       flex-wrap: wrap;
       gap: 8px;
 
-      // 让 antd 表单控件占满可用行宽，
+      // 让 MokiDown UI 表单控件占满可用行宽，
       // 避免在手机上紧贴标签时显得过小。
-      > .ant-input,
-      > .ant-input-affix-wrapper,
-      > .ant-input-number,
+      > .moki-ui-input,
+      > .moki-ui-input-affix-wrapper,
+      > .moki-ui-input-number,
       > .setting-font-size-input,
-      > .ant-select:not(.settings-auto-width-select) {
+      > .moki-ui-select:not(.settings-auto-width-select) {
         width: 100% !important;
         min-width: 0;
       }
@@ -1107,7 +1107,7 @@ html[data-theme='dark'] .settings-about__portrait > .moki-sprite {
   }
 }
 
-/* 只给容器加底色，滑块和动画仍然走 antd 默认实现。 */
+/* 只给容器加底色，滑块和动画仍然走 MokiDown UI 默认实现。 */
 /* 与侧栏导航的分段控件保持一致：hover 底、surface 滑块、6px 圆角。 */
 /* 设置导航 */
 .settings-nav {
@@ -1229,8 +1229,8 @@ html[data-theme='dark'] .settings-about__portrait > .moki-sprite {
   }
 }
 
-.settings-nav__search .ant-input,
-.settings-nav__search .ant-input-affix-wrapper {
+.settings-nav__search .moki-ui-input,
+.settings-nav__search .moki-ui-input-affix-wrapper {
   flex: 1;
   min-width: 0;
   padding-inline: 0;
@@ -1239,7 +1239,7 @@ html[data-theme='dark'] .settings-about__portrait > .moki-sprite {
   box-shadow: none !important;
 }
 
-.settings-nav__search > .ant-input {
+.settings-nav__search > .moki-ui-input {
   padding-inline-start: 4px;
 }
 
@@ -1340,12 +1340,12 @@ html[data-theme='dark'] .settings-about__portrait > .moki-sprite {
   /* :where 降低这条通用规则的优先级，让下面的内层 input 透明规则能够生效。 */
   :where(
     :is(
-      .ant-btn:not(.ant-btn-text):not(.ant-btn-link):not(.ant-btn-primary),
-      .ant-input,
-      .ant-input-affix-wrapper,
-      .ant-input-number,
-      .ant-select .ant-select-selector,
-      .ant-picker
+      .moki-ui-btn:not(.moki-ui-btn-text):not(.moki-ui-btn-link):not(.moki-ui-btn-primary),
+      .moki-ui-input,
+      .moki-ui-input-affix-wrapper,
+      .moki-ui-input-number,
+      .moki-ui-select .moki-ui-select-selector,
+      .moki-ui-picker
     )
   ) {
     background: var(
@@ -1354,7 +1354,7 @@ html[data-theme='dark'] .settings-about__portrait > .moki-sprite {
     ) !important;
   }
 
-  :where(:is(.ant-btn:not(.ant-btn-text):not(.ant-btn-link):not(.ant-btn-primary))):hover {
+  :where(:is(.moki-ui-btn:not(.moki-ui-btn-text):not(.moki-ui-btn-link):not(.moki-ui-btn-primary))):hover {
     background: var(
       --moki-control-selected,
       color-mix(in srgb, var(--surface) 82%, transparent)
@@ -1363,8 +1363,8 @@ html[data-theme='dark'] .settings-about__portrait > .moki-sprite {
 }
 
 /* 带前后缀的输入框只保留外层玻璃底，内层 input 透明，避免大圈套小圈。 */
-.settings-page .ant-input-affix-wrapper .ant-input,
-.settings-page .ant-input-affix-wrapper input {
+.settings-page .moki-ui-input-affix-wrapper .moki-ui-input,
+.settings-page .moki-ui-input-affix-wrapper input {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
@@ -1378,9 +1378,13 @@ html[data-theme='dark'] .settings-about__portrait > .moki-sprite {
   min-width: 240px;
   max-width: min(100%, 460px);
   field-sizing: content;
+  &.moki-ui-input-affix-wrapper {
+    padding-inline: 10px 4px;
+    font-size: 13px;
+  }
 }
 
-.settings-path-input .ant-input {
+.settings-path-input .moki-ui-input {
   max-width: 100%;
   field-sizing: content;
 }

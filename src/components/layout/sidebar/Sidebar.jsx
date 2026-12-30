@@ -1,3 +1,4 @@
+import { layout } from '@components/ui/layout';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 /**
  * @file 主侧边栏模块。
@@ -7,7 +8,7 @@ import FolderOpenIcon from '@components/ui/FolderOpenIcon';
  */
 import { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Dropdown, Tooltip, Button, Tag } from 'antd';
+import { Dropdown, Tooltip, Button, Tag } from '@components/ui';
 import useEditorStore from '@store/useEditorStore';
 
 import useThemeStore from '@store/useThemeStore';
@@ -44,7 +45,7 @@ import useUpdateStore from '@store/useUpdateStore';
 import { getVersion } from '@tauri-apps/api/app';
 import { REPO_URL } from '@/configs/repository';
 import { cn } from '@utils/classNames';
-import { BranchesOutlined } from '@ant-design/icons';
+import { BranchesOutlined } from '@components/ui/icons';
 import { invoke } from '@tauri-apps/api/core';
 import { isAndroidRuntime } from '@utils/platform';
 import useConfigStore from '@store/useConfigStore';
@@ -81,7 +82,7 @@ function ToolbarButton({ title, onClick, children, disabled = false }) {
 /**
  * Explorer 排序菜单内容生成器。
  *
- * 用工厂函数而不是内联 JSX，是为了让 antd `popupRender` 在每次打开时
+ * 用工厂函数而不是内联 JSX，是为了让 MokiDown UI `popupRender` 在每次打开时
  * 都拿到最新排序状态，同时保持主组件结构可读。
  *
  * @param {object} options 排序菜单所需的状态与动作。
@@ -230,7 +231,7 @@ function ExplorerToolbar() {
           </button>
         </Tooltip>
       </span>
-      <div style={{ position: 'relative' }}>
+      <div className="moki-ui-relative">
         <Dropdown
           open={sortOpen}
           onOpenChange={setSortOpen}
@@ -596,10 +597,7 @@ function Sidebar({ onOpenSettings }) {
       className={cn('sidebar', !sidebarVisible && 'sidebar--hidden')}
       inert={!sidebarVisible ? '' : undefined}
       data-startup-pending={sidebarVisible && (pending || gitPending || !versionReady) ? '' : undefined}
-      style={{
-        '--sidebar-width': `${sidebarWidth}px`,
-        '--sidebar-min-width': `${sidebarMinWidth}px`,
-      }}
+      {...layout.sidebar(sidebarWidth, sidebarMinWidth)}
     >
       <SidebarResizer />
       <div className="sidebar__header">
@@ -671,7 +669,7 @@ function Sidebar({ onOpenSettings }) {
         <Tag className="sidebar__version" bordered={false}>
           {appVersion ? `v${appVersion}` : ''}
         </Tag>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 2, alignItems: 'center' }}>
+        <div className="moki-ui-trailing-actions">
           <Tooltip title={t('sidebar.footer.themeSwitch')} placement="top" mouseEnterDelay={0.3}>
             <Button
               ref={themeButtonRef}

@@ -153,7 +153,7 @@ export default function LiveEditor() {
         ? items
             .map(
               (item) =>
-                `<button class="outline-item" type="button" data-outline-line="${item.line}" style="padding-left:${12 + (item.level - 1) * 12}px"><span class="outline-toggle"></span><span class="outline-item__badge">H${item.level}</span><span class="outline-item__text">${escapeHtml(item.label)}</span></button>`,
+                `<button class="outline-item" type="button" data-outline-line="${item.line}" data-outline-level="${item.level}"><span class="outline-toggle"></span><span class="outline-item__badge">H${item.level}</span><span class="outline-item__text">${escapeHtml(item.label)}</span></button>`,
             )
             .join('')
         : '<div class="outline-empty">未找到标题。</div>';

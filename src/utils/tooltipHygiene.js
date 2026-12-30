@@ -1,7 +1,7 @@
 /**
  * 收起「光标已经不在触发元素上」却还开着的 tooltip。
  *
- * antd 的 Tooltip 只监听触发元素自己的 mouseleave。以下情况都不会触发它，
+ * MokiDown UI 的 Tooltip 只监听触发元素自己的 mouseleave。以下情况都不会触发它，
  * 于是提示就赖在屏幕上：
  *   - 触发元素被拖走，或布局变化让它自己离开了光标
  *   - 弹出模态框等浮层盖上来
@@ -9,8 +9,8 @@
  *
  * 处理办法：在这些时刻，向「光标下最内层的元素」派发一次 mouseout
  * （relatedTarget 指向 body）。React 的 onMouseLeave 是基于 mouseout 加公共祖先
- * 判定的，所以在最内层元素上派发一次，它的所有祖先——包括 antd 的触发元素——
- * 都会收到 mouseleave，antd 就会正常收起提示。
+ * 判定的，所以在最内层元素上派发一次，它的所有祖先——包括 MokiDown UI 的触发元素——
+ * 都会收到 mouseleave，MokiDown UI 就会正常收起提示。
  * 这个做法有测试覆盖（tooltipHygiene.test.jsx）。
  */
 
@@ -39,7 +39,7 @@ function hoveredChain(doc) {
  */
 export function dismissStaleTooltips({ doc = document, hovered } = {}) {
   // 没有提示开着时直接返回：这个函数会挂在 scroll / wheel 这类高频事件上。
-  if (!doc?.querySelector?.('.ant-tooltip')) return 0;
+  if (!doc?.querySelector?.('.moki-ui-tooltip')) return 0;
   const targets = hovered ?? (hoveredElement ? [hoveredElement] : hoveredChain(doc));
   let dispatched = 0;
   for (const element of targets) {

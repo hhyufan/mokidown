@@ -35,12 +35,11 @@ const LISTED_STAGES = new Set([
 ]);
 
 /**
- * 全局任务清单：更新与语言服务安装/卸载统一成同一形状。
+ * 汇总应用更新、语言服务、扩展更新、插件任务和运行日志。
  *
  * 状态栏指示器与任务列表面板共用这里的结果，避免两处各自推导而慢慢漂移。
- * 形状：{ kind, id, name, status, stage, percent?, showBar, meta, error, version? }
- *  - stage 用于状态栏判断"进行中"以及回退文案；
- *  - percent 有确定值才画确定进度，否则是不确定进度（圆环转圈 / 条纹滑动）。
+ * stage 决定活动状态和回退文案，percent 有值时才展示确定进度。
+ * 只有当前插件已注册相应命令时，任务才带可执行的 command 和原始 args。
  *
  * @returns {{ tasks: object[], active: object|null }} active 是状态栏该显示的那一条
  */
@@ -55,6 +54,11 @@ export default function useTasks() {
   const extensionUpdate = useExtensionStore((s) => s.updateState);
   const pendingExtensionUpdates = useExtensionStore((s) => s.pendingUpdates);
   const pluginTasks = usePluginContributions((s) => s.pluginTasks);
+  const commands = usePluginContributions((s) => s.commands);
+  const pluginTasksById = useMemo(
+    () => new Map(pluginTasks.map((task) => [`${task.pluginId}:${task.id}`, task])),
+    [pluginTasks],
+  );
   const logCount = useRuntimeLogStore((s) => s.entries.length);
 
   const rawTasks = useMemo(() => {
@@ -89,17 +93,16 @@ export default function useTasks() {
       });
     }
 
-    for (const task of pluginTasks) {
+    for (const [id, task] of pluginTasksById) {
       list.push({
         kind: 'plugin-task',
-        id: `${task.pluginId}:${task.id}`,
+        id,
         stage: 'pending',
         name: task.title,
         status: task.status,
+        tone: task.tone,
         percent: task.progress,
         showBar: task.progress != null,
-        action: 'plugin-command',
-        command: task.command,
         pluginId: task.pluginId,
         close: null,
       });
@@ -181,8 +184,15 @@ export default function useTasks() {
     }
 
     return list;
-  }, [stage, version, downloaded, total, updateError, operations, extensionUpdate, pendingExtensionUpdates, pluginTasks, logCount, t]);
-  const tasks = useTaskPresence(rawTasks);
+  }, [stage, version, downloaded, total, updateError, operations, extensionUpdate, pendingExtensionUpdates, pluginTasksById, logCount, t]);
+  // 退场动画会序列化展示数据。命令参数可能含循环引用或 BigInt，在动画处理后再关联当前任务。
+  // 已移除的任务即使仍在退场，也不能再次执行。
+  const tasks = useTaskPresence(rawTasks).map((row) => {
+    if (row.kind !== 'plugin-task') return row;
+    const task = pluginTasksById.get(row.id);
+    if (typeof task?.command !== 'string' || !commands[`${task.pluginId}:${task.command}`]) return row;
+    return { ...row, action: 'plugin-command', command: task.command, args: task.args };
+  });
 
   const active = useMemo(() => {
     // 优先"正在进行"的：更新在前（它可能已经跑到下载/安装），其次是语言服务；

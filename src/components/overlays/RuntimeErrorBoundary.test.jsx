@@ -6,9 +6,18 @@ import RuntimeErrorBoundary from './RuntimeErrorBoundary';
 
 globalThis.React = React;
 
-it('keeps the surrounding UI available and exposes the React error in the log', () => {
-  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const Broken = () => { throw new Error('render fixture failed'); };
+it('子树渲染失败时保留外围界面，允许打开日志查看出错组件', () => {
+  const failure = new Error('render fixture failed');
+  const Broken = () => { throw failure; };
+  // jsdom 也会收到 React 在开发模式中刻意重放的异常。仅拦截这一份测试错误。
+  const expectedError = (event) => {
+    if (event.error === failure) event.preventDefault();
+  };
+  window.addEventListener('error', expectedError);
+  const originalError = console.error;
+  const consoleError = vi.spyOn(console, 'error').mockImplementation((...args) => {
+    if (!String(args[0]).includes('The above error occurred in the <Broken> component')) originalError(...args);
+  });
   try {
     render(<>
       <span>Outside the boundary</span>
@@ -22,6 +31,7 @@ it('keeps the surrounding UI available and exposes the React error in the log', 
     fireEvent.click(screen.getByRole('button', { name: /View error log|查看错误日志/ }));
     expect(useRuntimeLogStore.getState().open).toBe(true);
   } finally {
+    window.removeEventListener('error', expectedError);
     consoleError.mockRestore();
     useRuntimeLogStore.setState({ entries: [], open: false });
   }

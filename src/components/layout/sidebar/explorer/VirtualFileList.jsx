@@ -1,3 +1,4 @@
+import { layout } from '@components/ui/layout';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { FAST_FILE_SCROLL_SPEED, FILE_ROW_HEIGHT, FILE_SCROLL_IDLE_MS, fileWindow } from '@utils/virtualFileWindow';
@@ -5,6 +6,10 @@ import SidebarFileTooltips from '../SidebarFileTooltips';
 import './virtual-file-list.scss';
 import CurrentFileIndicator from './CurrentFileIndicator';
 
+/**
+ * 定高文件列表。逻辑行号与浏览器实际滚动范围分开计算，支持超长目录、方向预读和重命名行固定。
+ * 请求范围采用左闭右开区间。渲染回调只收到驻留行，异步读盘完成后由 dataVersion 通知刷新。
+ */
 export default function VirtualFileList({ count: nextCount, retainRows = false, onReady, renderRow, onRangeChange, isRowReady, pinnedIndex = -1, dataVersion, role = 'list', ariaLabel, scrollTarget, resetKey, footer = null, revealFooter = false, currentFilePath = '' }) {
   const element = useRef(null);
   const viewportLayer = useRef(null);
@@ -52,7 +57,7 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
     if (next === logicalOffset.current && !immediate) return;
     logicalOffset.current = next;
     if (immediate) {
-      // Commit the destination rows and scrollbar before paint for explicit reveals.
+      // 主动定位时，在绘制前同步目标行与滚动条。
       if (frame.current != null) cancelAnimationFrame(frame.current);
       frame.current = null;
       clearTimeout(idleTimer.current);
@@ -61,8 +66,7 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
         ? previous : { offset: next, velocity: 0 });
       return;
     }
-    // Move resident rows immediately and let the next frame fill the rest;
-    // no loading surface (skeleton) is shown for jumps or fast wheel input.
+    // 先平移已挂载的行，下一帧再填充新行，快速滚动和跳转期间避免闪出骨架屏。
     const painted = resident.current?.geometry || current;
     const covered = next >= painted.start * FILE_ROW_HEIGHT && next + current.viewport <= painted.end * FILE_ROW_HEIGHT;
     if (rowLayer.current) rowLayer.current.style.transform = covered ? `translateY(${painted.logicalOffset - next}px)` : '';
@@ -72,8 +76,7 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
       if (element.current) element.current.scrollTop = physical;
     }
     clearTimeout(idleTimer.current);
-    // Keep raw input in a ref, so wheel deltas accumulate without a React render
-    // for every event. One frame publishes the newest logical position.
+    // 滚轮增量先累加到引用，每帧只向 React 发布一次最新的逻辑位置。
     if (frame.current == null) {
       frame.current = requestAnimationFrame((time) => {
         frame.current = null;
@@ -81,8 +84,7 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
         logicalOffset.current = offset;
         const velocity = (offset - lastPaint.current.offset) / Math.max(8, Math.min(64, time - lastPaint.current.time));
         lastPaint.current = { offset, time };
-        // This is the bounded, lightweight window, not the full file list.
-        // Commit it before paint instead of allowing React to defer the handoff.
+        // 同步提交的范围仅限当前窗口，在下次绘制前完成视口切换。
         flushSync(() => setMotion({ offset, velocity }));
         idleTimer.current = setTimeout(() => {
           lastPaint.current = { offset: logicalOffset.current, time: performance.now() };
@@ -111,8 +113,7 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
     const previous = widthScope.current;
     const canShrink = previous.count !== count || previous.resetKey !== resetKey
       || previous.viewportWidth !== node.clientWidth || (role === 'list' && previous.dataVersion !== dataVersion);
-    // Remove the inherited content minimum for measurement, otherwise the old
-    // spacer width measures itself forever after its wide children collapse.
+    // 测量前清除继承的最小宽度，否则宽行折叠后占位元素仍会把自身的旧宽度当作内容宽度。
     const entries = [...rowLayer.current.children].map((wrapper) => wrapper.firstElementChild)
       .filter((row) => row && !row.hasAttribute('data-fit-viewport') && !row.querySelector('input, textarea'));
     const styles = entries.map((row) => ({ row, minimum: row.style.minWidth, width: row.style.width }));
@@ -169,8 +170,7 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
   }, []);
 
   useLayoutEffect(() => {
-    // A page-cache update may render while an input frame is pending. Never
-    // snap the scrollbar back to that render's older logical offset.
+    // 滚动输入等待绘制时，分页回填也可能引发渲染。不能让较早的位置覆盖最新滚动值。
     const physical = frame.current == null ? windowState.physicalOffset
       : windowState.logicalMax ? logicalOffset.current / windowState.logicalMax * windowState.physicalMax : 0;
     expectedScroll.current = physical;
@@ -206,7 +206,7 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
 
   const rows = [];
   for (let index = windowState.start; index < windowState.end; index += 1) rows.push(index);
-  // Keep an active rename input mounted (and visible) while the user scrolls.
+  // 保持重命名输入框挂载，避免滚动时失去焦点。
   if (pinnedIndex >= 0 && pinnedIndex < count && !rows.includes(pinnedIndex)) rows.push(pinnedIndex);
   let ready = !retainRows;
   if (ready && isRowReady) {
@@ -217,13 +217,12 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
   useLayoutEffect(() => {
     if (ready) onReady?.();
   }, [ready, onReady]);
-  // Keep the resident viewport while a new page is in flight. Never substitute
-  // skeletons, stale clickable targets or an empty viewport during a wheel burst.
+  // 等新页就绪再切换视口，快速滚动时不展示空白页，也不能让旧目标继续响应点击。
   const renderedRows = ready || !resident.current ? rows.map((index) => {
     const outside = index < windowState.start || index >= windowState.end;
     const top = outside ? 0 : index * FILE_ROW_HEIGHT - windowState.logicalOffset;
     return <div key={index} className="file-tree__virtual-row" data-pinned={index === pinnedIndex ? 'true' : undefined}>
-      {renderRow(index, { position: 'absolute', top, left: 0, minWidth: '100%', width: 'max-content', boxSizing: 'border-box', height: FILE_ROW_HEIGHT }, {
+      {renderRow(index, layout.rowMetrics(top, FILE_ROW_HEIGHT), {
         deferDetails: index !== pinnedIndex && Math.abs(motion.velocity) >= FAST_FILE_SCROLL_SPEED,
       })}
     </div>;
@@ -264,15 +263,15 @@ export default function VirtualFileList({ count: nextCount, retainRows = false, 
         }
       }}
     >
-      <div style={{ height: windowState.physicalHeight, position: 'relative', minWidth: contentWidth || '100%' }}>
-        <div className="file-tree__viewport" ref={viewportLayer} style={{ height: Math.min(viewport, windowState.physicalHeight) }}>
-          <div className="file-tree__rows" ref={rowLayer} inert={!ready ? '' : undefined} style={{ pointerEvents: ready ? undefined : 'none' }}>
+      <div className="moki-ui-relative" {...layout.virtualCanvas(windowState.physicalHeight, contentWidth)}>
+        <div className="file-tree__viewport" ref={viewportLayer} {...layout.height(Math.min(viewport, windowState.physicalHeight))}>
+          <div className="file-tree__rows" ref={rowLayer} inert={!ready ? '' : undefined} data-pending={!ready || undefined}>
             {renderedRows}
             <CurrentFileIndicator currentPath={currentFilePath} layerRef={rowLayer} />
           </div>
         </div>
         {footer && (
-          <div className="file-tree__footer" style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: FILE_ROW_HEIGHT }}>
+          <div className="file-tree__footer moki-ui-footer-row" {...layout.pinnedFooter(FILE_ROW_HEIGHT)}>
             {footer}
           </div>
         )}

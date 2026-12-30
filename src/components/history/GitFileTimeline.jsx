@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Tooltip } from 'antd';
-import { GithubOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Tooltip } from '@components/ui';
+import { GithubOutlined, ReloadOutlined } from '@components/ui/icons';
 import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from 'react-i18next';
 import ChevronIcon from '@components/ui/ChevronIcon';
@@ -15,6 +15,7 @@ import { openEditorLink } from '@utils/editorLinks';
 import { isMarkdownPath, prepareComparisonRenderer } from '@utils/editorRendererBoot';
 import HistoryTimeline from './HistoryTimeline';
 
+/** 分页加载当前本地文件的 Git 历史。选中提交后并行读取该版本和工作区文件，切换标签页后丢弃过期对比。 */
 export default function GitFileTimeline() {
   const { t } = useTranslation();
   const gitPath = useConfigStore((state) => state.gitExecutablePath);

@@ -1,9 +1,10 @@
 import AppDialog from './AppDialog';
-import { Button, Tooltip } from 'antd';
+import { Button, Tooltip } from '@components/ui';
 import { useTranslation } from 'react-i18next';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
 import './delete-file-modal.scss';
 
+/** 确认文件或目录的删除操作，默认聚焦取消按钮。删除进行中禁用取消和关闭入口。 */
 export default function DeleteFileModal({ file, loading = false, onConfirm, onCancel }) {
   const { t } = useTranslation();
   return <AppDialog

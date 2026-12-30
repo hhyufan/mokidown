@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Dropdown } from 'antd';
+import { Dropdown } from '@components/ui';
 import { useTranslation } from 'react-i18next';
 import { markdownFenceLanguages } from '@utils/markdownCodeFence';
 import {
@@ -11,6 +11,7 @@ import {
   placeEditorPopup,
 } from './editorPopupPlacement';
 
+/** 按语言名或别名前缀过滤代码围栏候选，跟随输入位置显示。组词期间放行按键，撤销时交回原编辑器处理。 */
 export default function MarkdownCodeLanguageMenu({ request, onClose }) {
   const { t } = useTranslation();
   const anchorRef = useRef(null);
@@ -36,7 +37,7 @@ export default function MarkdownCodeLanguageMenu({ request, onClose }) {
         anchor.style.visibility = 'hidden';
         return;
       }
-      const menuHeight = anchor.querySelector('.ant-dropdown-menu')?.scrollHeight || estimatedHeight;
+      const menuHeight = anchor.querySelector('.moki-ui-dropdown-menu')?.scrollHeight || estimatedHeight;
       const targetHeight = Math.min(300, (bounds.bottom - bounds.top) * 0.55, menuHeight);
       const needed = targetHeight - editorPopupRoomBelow(bounds, point);
       if (reveal && needed > 1 && scroller) {
@@ -89,7 +90,7 @@ export default function MarkdownCodeLanguageMenu({ request, onClose }) {
       if (event.key === 'ArrowDown' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey
         && !event.target.closest?.('.moki-code-language-dropdown')) {
         const first = anchorRef.current?.style.visibility === 'visible'
-          && anchorRef.current.querySelector('.moki-code-language-dropdown:not(.ant-dropdown-hidden) [role="menuitem"]');
+          && anchorRef.current.querySelector('.moki-code-language-dropdown:not(.moki-ui-dropdown-hidden) [role="menuitem"]');
         if (first) {
           event.preventDefault();
           event.stopPropagation();
@@ -117,7 +118,7 @@ export default function MarkdownCodeLanguageMenu({ request, onClose }) {
   }, [request, onClose, visible]);
   if (!visible) return null;
   return createPortal(
-    <div ref={anchorRef} style={{ position: 'fixed', zIndex: 1050, visibility: 'hidden' }}>
+    <div ref={anchorRef} className="moki-ui-menu-anchor">
       <Dropdown
         open trigger={[]} placement={placement} autoAdjustOverflow={false}
         getPopupContainer={(trigger) => trigger.parentElement}
@@ -129,7 +130,6 @@ export default function MarkdownCodeLanguageMenu({ request, onClose }) {
             ...(!query ? [{ key: 'plain', label: t('editor.codeLanguagePlainText') }] : []),
             ...languages.map(([key, label]) => ({ key, label })),
           ],
-          style: { width: 'var(--code-language-width)', maxHeight: 'var(--code-language-height)', overflowY: 'auto' },
           onClick: ({ key, domEvent }) => {
             if (domEvent.type === 'keydown') {
               domEvent.preventDefault();
@@ -141,7 +141,7 @@ export default function MarkdownCodeLanguageMenu({ request, onClose }) {
           },
         }}
       >
-        <span aria-hidden="true" style={{ display: 'block', width: 1, height: 1, pointerEvents: 'none' }} />
+        <span aria-hidden="true" className="moki-ui-trigger-point" />
       </Dropdown>
     </div>,
     document.body,

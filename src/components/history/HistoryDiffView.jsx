@@ -1,8 +1,9 @@
+import { layout } from '@components/ui/layout';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Tooltip } from 'antd';
+import { Button, Tooltip } from '@components/ui';
 import { invoke } from '@tauri-apps/api/core';
-import { CheckOutlined, CloseOutlined, HistoryOutlined } from '@ant-design/icons';
+import { CheckOutlined, CloseOutlined, HistoryOutlined } from '@components/ui/icons';
 import ScrollEdgeShadows from '@components/editor/ScrollEdgeShadows';
 import useHistoryStore, { isMarkdownComparison } from '@store/useHistoryStore';
 import useEditorStore from '@store/useEditorStore';
@@ -471,8 +472,8 @@ function MonacoHistoryDiff({
           expandInitial = false;
           diff.showAllUnchangedRegions();
         }
-        // The diff transaction applies Monaco's folds before the next paint.
-        // Serialized folds are for saving state. A pane can show more lines.
+        // 等 Monaco 在下一次绘制前应用差异折叠。序列化的折叠记录只用于保存状态，
+        // 窗格实际显示的行数可能更多。
         revealFrame = requestAnimationFrame(() => {
           if (cancelled) return;
           try {
@@ -760,7 +761,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
       if (comparablePath(payload?.path) === path) read();
     }).catch(() => {});
     window.addEventListener('focus', read);
-    // A comparison can reference a file that has no open editor or native watcher.
+    // 参与对比的文件可能未在编辑器中打开，也没有原生监听器，因此定期检查磁盘内容。
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') read();
     }, 2500);
@@ -995,8 +996,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
           useNotificationStore.getState().notify('warning', t('history.title'), t(messageKey));
         },
       );
-      // Generic notification: the plugin that opened the comparison decides
-      // what to do with the applied content.
+      // 广播差异应用结果，由打开对比的插件决定如何处理已保存的内容。
       broadcastToPlugins({ type: 'event', name: 'diffApplied', payload: { path, content: saved } });
       return { previous: result.previousContent ?? current, content: saved };
     } catch (error) {
@@ -1099,7 +1099,8 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
 
   const applyRevert = async (content) => {
     if (busy || content === modified) return;
-    if (draftRef.current?.comparison === diff || diff.pluginId) {
+    // showDiff 的改动留给插件或用户确认。版本列表沿用历史回退，已有编辑稿时仍先更新草稿。
+    if (draftRef.current?.comparison === diff || (diff.pluginId && !diff.fromVersionList)) {
       updateDraft(content);
     } else {
       const saved = await saveHunkRef.current(content);
@@ -1286,7 +1287,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
         className={
           rendered ? 'history-diff__files history-diff__files--preview' : 'history-diff__files'
         }
-        style={{ '--history-split': rendered || splitOffset == null ? '50%' : `${splitOffset}px` }}
+        {...layout.variable('--history-split', rendered || splitOffset == null ? '50%' : splitOffset + 'px')}
       >
         <div className="history-diff__file" role="group" aria-label={t('history.title')}>
           <Tooltip title={external?.originalPath} placement="top">

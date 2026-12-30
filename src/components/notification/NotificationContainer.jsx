@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import useNotificationStore from '@store/useNotificationStore';
 import { cn } from '@utils/classNames';
 import './notification.scss';
@@ -69,7 +69,7 @@ function NotificationItem({ notification }) {
         &times;
       </button>
       </Tooltip>
-      <div className="notif__progress" ref={progressRef} style={{ width: '100%' }} />
+      <div className="notif__progress moki-ui-fill" ref={progressRef}  />
     </div>
   );
 }

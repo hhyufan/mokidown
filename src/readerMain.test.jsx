@@ -29,7 +29,7 @@ vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => nativeWindow 
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 vi.mock('@utils/startupHandover', () => ({ announceMainWindowReady: vi.fn() }));
 vi.mock('@store/useConfigStore', () => ({
-  default: () => ({ fontSize: 14, lineHeight: 24, backgroundEnabled: backgroundEnabled }),
+  default: () => ({ fontSize: 14, lineHeight: 24, backgroundEnabled }),
 }));
 vi.mock('@store/useThemeStore', () => ({ default: () => 'light' }));
 vi.mock('@hooks/useBackgroundImage', () => ({ useBackgroundImage: () => ({ url: backgroundEnabled ? 'blob:background' : null }) }));
@@ -44,7 +44,7 @@ vi.mock('@components/editor/ReadOnlyMarkdown', () => ({ default: markdown }));
 vi.mock('@components/editor/ReaderSourceEditor', () => ({ default: function SourceStub({ content, onReady, onPositionChange }) {
   React.useEffect(() => { finishSource = onReady; }, [onReady]);
   return React.createElement('div', { 'data-testid': 'source' },
-    content, React.createElement('button', { onClick: () => onPositionChange({ lineNumber: 5, column: 2 }) }, 'Move cursor'));
+    content, React.createElement('button', { type: 'button', onClick: () => onPositionChange({ lineNumber: 5, column: 2 }) }, 'Move cursor'));
 } }));
 vi.mock('@components/ui/FileTypeIcon', () => ({ default: () => null }));
 vi.mock('@components/overlays/RuntimeLogDialog', () => ({ default: () => null }));

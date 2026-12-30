@@ -1,4 +1,4 @@
-// Select the runtime before importing any editor, session or extension modules.
+// 先确定窗口用途，再加载编辑器、会话或扩展模块。
 import '@utils/prismGlobal';
 import '@utils/storageMigration';
 import { invoke } from '@utils/tauriInvoke';
@@ -33,13 +33,16 @@ async function boot() {
       console.warn('[startup] Could not restore the reader window. Opening the editor.', error);
     }
   } else if (params.has('reader')) {
-    // Browser QA uses real content supplied through the URL, never a restored workspace.
+    // 浏览器测试从地址栏读取指定正文，跳过工作区恢复。
     document = { id: 'reader-preview', name: params.get('name') || 'Markdown.md',
       path: '', content: params.get('content') || '', modified: false };
   }
   if (document) {
-    const { mountReader } = await import('./readerMain');
-    mountReader(document);
+    const [{ createRoot }, { ReaderApp }] = await Promise.all([
+      import('react-dom/client'),
+      import('./readerMain'),
+    ]);
+    createRoot(window.document.getElementById('root')).render(<ReaderApp document={document} />);
   } else {
     if (
       window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label === 'main' &&

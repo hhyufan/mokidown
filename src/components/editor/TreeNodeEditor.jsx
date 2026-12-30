@@ -1,3 +1,4 @@
+import { layout } from '@components/ui/layout';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Schema } from '@milkdown/kit/prose/model';
@@ -18,7 +19,7 @@ const schema = new Schema({
   marks: { code: { code: true, parseDOM: [{ tag: 'code' }], toDOM: () => ['code', 0] } },
 });
 
-// Match Milkdown's inline-code command: only toggle a nonempty selection.
+// 与 Milkdown 的行内代码命令一致，只切换非空选区。
 const toggleInlineCode = (state, dispatch) => {
   if (state.selection.empty) return false;
   const { from, to } = state.selection;
@@ -44,6 +45,7 @@ function titleSource(doc) {
   return source;
 }
 
+/** 以独立的单行编辑器修改节点标题，保留行内代码和局部撤销。组词中失焦时，等待输入法提交后再保存。 */
 export default function TreeNodeEditor({ source, size, onSave, onCancel }) {
   const { t } = useTranslation();
   const host = useRef(null);
@@ -105,8 +107,7 @@ export default function TreeNodeEditor({ source, size, onSave, onCancel }) {
       },
       handleDOMEvents: {
         keydown: (editor, event) => {
-          // Safari suppresses its first post-composition keydown before custom
-          // keymaps run. Escape must still cancel this node's editing session.
+          // Safari 在自定义快捷键执行前可能忽略组词结束后的首个按键，提前处理 Escape 以允许取消编辑。
           if (!matchesHotkey(event, 'treeCancel') || editor.composing || isImeComposing(event)) return false;
           event.preventDefault(); event.stopPropagation(); finish(true); return true;
         },
@@ -127,8 +128,7 @@ export default function TreeNodeEditor({ source, size, onSave, onCancel }) {
         mousedown: (_, event) => { event.stopPropagation(); return false; },
       },
     });
-    // Keep the rendered spans and place the caret at the end without selecting
-    // the whole title or exposing Markdown delimiters and jump expressions.
+    // 保留行内代码的显示样式，仅将光标放到标题末尾，避免选中整段或显示源码标记及跳转表达式。
     view.focus();
     const selection = TextSelection.atEnd(view.state.doc);
     view.dispatch(view.state.tr.setSelection(selection));
@@ -136,5 +136,5 @@ export default function TreeNodeEditor({ source, size, onSave, onCancel }) {
   }, [source, label, hint]);
 
   return <span ref={host} className="moki-tree__edit-field"
-    style={size ? { '--tree-edit-width': `${size.width}px`, '--tree-edit-height': `${size.height}px` } : undefined} />;
+    {...layout.editing(size)} />;
 }

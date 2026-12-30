@@ -1,3 +1,4 @@
+import { layout } from '@components/ui/layout';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as monaco from 'monaco-editor';
 import '@/monaco-worker';
@@ -76,8 +77,8 @@ export default function MonacoConflictDiff({
     if (!containerRef.current) return undefined;
     let disposed = false;
     let revealFrame = 0;
-    // StrictMode replays mount effects. Do not start worker diffs for that
-    // immediately disposed instance, whose models would vanish mid-request.
+    // StrictMode 会重新执行挂载副作用。跳过已经销毁的实例，
+    // 避免 Worker 计算差异时对应的文档模型已被释放。
     const prepare = async () => {
       await prepareMonacoRuntime(latestRef.current.language);
       if (disposed || !containerRef.current) return;
@@ -212,8 +213,8 @@ export default function MonacoConflictDiff({
       if (!root) return;
       const leftPane = root.querySelector('.editor.original');
       const rightPane = root.querySelector('.editor.modified');
-      // Use layout pixels, including Monaco's center gutter. Viewport rects
-      // are scaled while the modal opens and would misalign the header.
+      // 用布局像素计算两栏宽度，计入 Monaco 的中间分隔区。
+      // 弹窗展开时视口坐标受缩放影响，直接使用会导致标题错位。
       const nextLeft = rightPane?.offsetLeft || 0;
       const nextRight = root.clientWidth - nextLeft;
       if (!leftPane?.offsetWidth || !rightPane?.offsetWidth || !nextLeft || !nextRight) return;
@@ -275,14 +276,10 @@ export default function MonacoConflictDiff({
     if (editorReady) monaco.editor.setTheme(getMonacoThemeName(theme === 'dark'));
   }, [editorReady, theme]);
 
-  const labelStyle =
-    paneWidths.left && paneWidths.right
-      ? { gridTemplateColumns: `${paneWidths.left}px ${paneWidths.right}px` }
-      : undefined;
 
   return (
     <div ref={wrapperRef} className="conflict-dialog__diff-shell">
-      <div className="conflict-dialog__pane-labels" style={labelStyle} aria-hidden="true">
+      <div className="conflict-dialog__pane-labels" {...layout.columns(paneWidths)} aria-hidden="true">
         <div className="conflict-dialog__pane-label conflict-dialog__pane-label--local">
           {localLabel}
         </div>

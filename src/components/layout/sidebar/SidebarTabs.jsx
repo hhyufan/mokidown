@@ -1,8 +1,9 @@
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import { useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@utils/classNames';
 
+/** 按可见标签的文字宽度计算侧栏最小宽度，并在活动项变化时移动选中指示条。 */
 export default function SidebarTabs({
   items,
   activeId,
@@ -118,7 +119,7 @@ export default function SidebarTabs({
   return (
     <>
       <div className="sidebar__tabs">
-        {/* Keep slider animations outside the scrollable tab strip. */}
+        {/* 滑块动画放在可滚动的标签栏外，避免被裁切。 */}
         <div ref={sliderRef} className="sidebar__tab-slider" aria-hidden="true" />
         <div
           ref={listRef}

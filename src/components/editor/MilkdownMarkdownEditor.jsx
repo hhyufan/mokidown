@@ -5,6 +5,7 @@
  * 代码块语言与预览面板、任务列表交互、图片资源补全，以及编辑器与外部缓冲区/
  * 自动保存链路之间的同步桥接逻辑，对上层暴露单一的 React 组件入口。
  */
+import { MarkdownViewport } from '@components/ui/Primitives';
 import {
   Component,
   forwardRef,
@@ -2596,7 +2597,7 @@ function MilkdownInner(
   );
 
   return (
-    <div
+    <MarkdownViewport
       ref={wrapperRef}
       onClick={(event) => handleFootnoteClick(event, footnoteOrigins.current)}
       onMouseDownCapture={(event) => {
@@ -2687,12 +2688,7 @@ function MilkdownInner(
       }}
       className={`md-preview md-preview--milkdown ${!readOnly && !isComparison ? 'md-preview--milkdown-stable-scroll' : ''} ${editorInfo.loading ? 'md-preview--stale' : ''} ${className || ''}`}
       data-milkdown-starting={!isComparison && !viewportReady ? '' : undefined}
-      style={{
-        fontSize: `${fontSize || 14}px`,
-        '--mermaid-zoom': (fontSize || 14) / 14,
-        lineHeight: (lineHeight || 24) / (fontSize || 14),
-        '--moki-first-line-placeholder': JSON.stringify(t('editor.firstLinePlaceholder')),
-      }}
+      fontSize={fontSize} lineHeight={lineHeight} firstLinePlaceholder={t('editor.firstLinePlaceholder')}
     >
       <Milkdown />
       {isComparison && !editorInfo.loading && editorRef.current?.status !== 'Created' && (
@@ -2732,7 +2728,7 @@ function MilkdownInner(
         request={active ? mathCompletion : null}
         onClose={closeMathCompletion}
       />
-    </div>
+    </MarkdownViewport>
   );
 }
 

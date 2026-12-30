@@ -102,15 +102,15 @@ describe('visual tree editing', () => {
   it('gives only top-level rows a switcher outside every indent unit', () => {
     const { container } = setup(undefined);
     fireEvent.click(screen.getByRole('button', { name: 'tree.expandAll' }));
-    const rows = [...container.querySelectorAll('.ant-tree-treenode:not([aria-hidden])')];
+    const rows = [...container.querySelectorAll('.moki-ui-tree-treenode:not([aria-hidden])')];
     // tree-editor.scss drops the incoming vertical line for rows with no
-    // `.ant-tree-indent-unit` descendant, i.e. root rows; the switcher itself
+    // `.moki-ui-tree-indent-unit` descendant, i.e. root rows; the switcher itself
     // must stay a direct child of every row so that rule can reach it.
     const structure = rows.map((row) => [
-      row.querySelectorAll('.ant-tree-indent-unit').length,
-      row.querySelector(':scope > .ant-tree-switcher') !== null,
+      row.querySelectorAll('.moki-ui-tree-indent-unit').length,
+      row.querySelector(':scope > .moki-ui-tree-switcher') !== null,
     ]);
-    const labels = rows.map((row) => row.querySelector('.ant-tree-title')?.textContent);
+    const labels = rows.map((row) => row.querySelector('.moki-ui-tree-title')?.textContent);
     expect(structure).toEqual([[0, true], [1, true], [0, true]]);
     expect(labels.map((label, index) => label?.startsWith(['Root', 'Child', 'Other'][index]))).toEqual([true, true, true]);
   });

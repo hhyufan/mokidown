@@ -1,4 +1,4 @@
-// Shared by Markdown/Milkdown and rendered tree titles, including editing.
+// Markdown、Milkdown 和树节点标题共用行内代码样式，编辑标题时也沿用此样式。
 @mixin inline-code {
   --moki-inline-code-margin-x: 4px;
   --moki-inline-code-padding-x: 4px;

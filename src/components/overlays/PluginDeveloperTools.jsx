@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { FileTextOutlined, ImportOutlined, LinkOutlined, StopOutlined } from '@ant-design/icons';
-import { Button, Input, Space } from 'antd';
+import { FileTextOutlined, ImportOutlined, LinkOutlined, StopOutlined } from '@components/ui/icons';
+import { Button, Input, Space } from '@components/ui';
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import { readTextFile } from '@tauri-apps/plugin-fs';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import useEditorStore from '@store/useEditorStore';
 import useNotificationStore from '@store/useNotificationStore';
 import './service-extensions.scss';
 
+/** 管理插件开发源连接、本地插件包导入和文档入口。连接与导入仅在桌面环境开放。 */
 export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
   const { t } = useTranslation();
   const sources = useExtensionStore((state) => state.developmentSources);
@@ -53,7 +54,7 @@ export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
       <div className="service-extensions__developer-body" inert={open ? undefined : ''}>
         <div className="service-extensions__developer-inner">
           <p>{t('extensions.developerHint')}</p>
-          <Space.Compact size="small" style={{ width: '100%' }}>
+          <Space.Compact size="small" className="moki-ui-fill">
             <Input aria-label={t('extensions.developmentUrl')} value={url} onChange={(event) => setUrl(event.target.value)} />
             <Button icon={<LinkOutlined aria-hidden="true" />} disabled={!desktop} loading={busy} onClick={async () => {
               setBusy(true); setError('');
@@ -67,7 +68,7 @@ export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
             <span><strong>{source.id}</strong><small>{source.url}</small>{source.error && <small role="alert">{source.error}</small>}</span>
             <Button size="small" icon={<StopOutlined aria-hidden="true" />} onClick={() => useExtensionStore.getState().disconnectDevelopment(source.id)}>{t('extensions.disconnectDevelopment')}</Button>
           </div>)}
-          <Space wrap style={{ marginTop: 8 }}>
+          <Space wrap className="moki-ui-space-before-sm">
             <Button size="small" icon={<ImportOutlined aria-hidden="true" />} disabled={!desktop} loading={importing} onClick={importLocalPackage}>{t('extensions.import')}</Button>
             <Button size="small" icon={<FileTextOutlined aria-hidden="true" />} onClick={() => {
               useEditorStore.getState().openPluginDocs(t('extensions.developerDocs'));

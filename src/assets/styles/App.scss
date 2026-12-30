@@ -29,8 +29,7 @@
   display: none;
 }
 
-// Paint the wallpaper with its opaque base in one background so resizing the
-// workspace does not also resize a separate, transformed wallpaper surface.
+// 壁纸和不透明底色画在同一层，调整工作区大小时就无需单独缩放壁纸图层。
 .app--background {
   isolation: isolate;
   background:
@@ -79,7 +78,7 @@
   background: var(--accent-bg);
 }
 
-// The cursor preview belongs above the drop target tint for files and tabs.
+// 拖动文件或标签页时，跟随指针的预览应盖在放置区域的高亮层之上。
 .moki-drag-ghost {
   z-index: 10000;
 }

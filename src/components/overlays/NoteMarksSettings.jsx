@@ -1,15 +1,13 @@
+import NoteLabel from '@components/ui/NoteLabel';
+import { ColorMark } from '@components/ui/Primitives';
 import { useTranslation } from 'react-i18next';
 import useConfigStore from '@store/useConfigStore';
 import NoteMarkColor from '@components/ui/NoteMarkColor';
-import {
-  DEFAULT_NOTE_MARKS,
-  normalizeNoteMarks,
-  noteLabelWidth,
-  noteMarkBrush,
-} from '@utils/noteMarks';
+import { DEFAULT_NOTE_MARKS, normalizeNoteMarks } from '@utils/noteMarks';
 import ShortcutInput from './ShortcutInput';
 import './note-marks-settings.scss';
 
+/** 按级别配置笔记标记的标签、颜色和快捷键。调色预览通过事件广播，确认时再写入设置。 */
 export default function NoteMarksSettings({ SettingGroup, SettingRow }) {
   const { t } = useTranslation();
   const storedMarks = useConfigStore((state) => state.noteMarks);
@@ -32,7 +30,7 @@ export default function NoteMarksSettings({ SettingGroup, SettingRow }) {
           label={t('settings.notes.mark', { index: index + 1 })}
           desc={t('settings.notes.markDesc')}
         >
-          <div className="note-mark-setting" style={{ '--note-mark-color': mark.color }}>
+          <ColorMark as="div" className="note-mark-setting" color={mark.color}>
             <NoteMarkColor
               value={mark.color}
               label={t('settings.notes.color')}
@@ -45,17 +43,11 @@ export default function NoteMarksSettings({ SettingGroup, SettingRow }) {
               }
               onChange={(color) => update(index, { color })}
             />
-            <input
+            <NoteLabel
               className="note-mark-setting__label"
-              type="text"
-              value={mark.label}
-              maxLength={12}
-              style={{
-                '--note-label-width': `${noteLabelWidth(mark.label)}em`,
-                background: noteMarkBrush(mark.color),
-              }}
+              mark={mark}
               aria-label={t('settings.notes.label')}
-              onChange={(event) => update(index, { label: event.target.value })}
+              onChange={(label) => update(index, { label })}
             />
             <ShortcutInput
               value={mark.shortcut}
@@ -63,7 +55,7 @@ export default function NoteMarksSettings({ SettingGroup, SettingRow }) {
               onChange={(shortcut) => update(index, { shortcut })}
               onReset={() => update(index, { shortcut: DEFAULT_NOTE_MARKS[index].shortcut })}
             />
-          </div>
+          </ColorMark>
         </SettingRow>
       ))}
     </div>

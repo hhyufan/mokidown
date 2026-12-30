@@ -17,7 +17,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Empty, Input } from 'antd';
+import { Button, Empty, Input } from '@components/ui';
 import useConfigStore from '@store/useConfigStore';
 import {
   HOTKEY_ACTIONS,

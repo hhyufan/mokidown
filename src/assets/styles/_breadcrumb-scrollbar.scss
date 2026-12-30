@@ -1,5 +1,4 @@
-// The native scrollbar is hidden under these paths. Its draggable replacement
-// shares the global skin, including the touch and reduced-motion behavior.
+// 面包屑导航用可拖动的自绘滚动条替代原生滚动条，外观、触屏操作和减弱动画行为与全局一致。
 @mixin track($owner) {
   position: absolute;
   height: var(--moki-scrollbar-size);

@@ -4,9 +4,10 @@
  * 该文件负责展示当前目录的文件树、面包屑导航与行内新建文件流程，并承接
  * Explorer 视图中的目录切换、删除与快速打开等交互。
  */
+import { VirtualRow } from '@components/ui/Primitives';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import DeleteFileModal from '@components/overlays/DeleteFileModal';
 import useFileStore from '@store/useFileStore';
 import useEditorStore from '@store/useEditorStore';
@@ -23,7 +24,8 @@ import FileTypeIcon from '@components/ui/FileTypeIcon';
 import usePluginContributions from '@store/usePluginContributions';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import { isSafUri, safDisplayName } from '@utils/tauriApi';
-import FileNameField, { splitFileName } from './FileNameField';
+import FileNameField from './FileNameField';
+import { splitFileName } from '@utils/pathUtils';
 import { DEFAULT_FILE_EXTENSION } from '@utils/newFileDefaults';
 import VirtualFileList from './VirtualFileList';
 import { sortDirectoryContents } from '@utils/directoryContents';
@@ -56,8 +58,8 @@ function buildBreadcrumbPath(currentDir, index) {
     if (index <= 0) return `${parts[0]}\\`;
     return `${parts[0]}\\${parts.slice(1, index + 1).join('\\')}`;
   }
-  // The browser demo mounts its picked directory as web://<folder>/<sub>.
-  // Rebuild those paths without the leading slash that normal absolute paths use.
+  // 网页版将选中的目录挂载为 web://<folder>/<sub>。
+  // 还原路径时保留这个前缀，避免额外添加绝对路径的起始斜杠。
   if (parts[0] === 'web:') {
     if (index <= 0) return 'web:';
     return `web://${parts.slice(1, index + 1).join('/')}`;
@@ -373,8 +375,8 @@ function FileTree({ active = true, onReady }) {
     : [];
   const shouldCollapse = breadcrumbParts.length > 3 && !breadcrumbExpanded;
 
-  // New-file input row: rendered as the virtual list footer so it follows the
-  // last file instead of floating at the bottom of the panel.
+  // 将新建文件输入行放在虚拟列表的页脚，
+  // 让它紧跟最后一个文件，随列表滚动。
   const creatingRow = isCreatingFile ? (
     <div className="file-tree__item file-tree__item--creating">
       <span className="file-tree__item-icon">
@@ -443,7 +445,7 @@ function FileTree({ active = true, onReady }) {
                   </span>
                 </span>
                 <span className="file-tree__breadcrumb-item">
-                  <ChevronIcon className="file-tree__breadcrumb-chevron" style={{ color: 'var(--accent)', opacity: 0.7 }} />
+                  <ChevronIcon className="file-tree__breadcrumb-chevron moki-ui-trail"  />
                   <Tooltip title={t('sidebar.explorer.expandBreadcrumb')} placement="bottom" mouseEnterDelay={0.3}>
                     <span
                       className="file-tree__breadcrumb-ellipsis"
@@ -454,7 +456,7 @@ function FileTree({ active = true, onReady }) {
                   </Tooltip>
                 </span>
                 <span className="file-tree__breadcrumb-item">
-                  <ChevronIcon className="file-tree__breadcrumb-chevron" style={{ color: 'var(--accent)', opacity: 0.7 }} />
+                  <ChevronIcon className="file-tree__breadcrumb-chevron moki-ui-trail"  />
                   <span
                     className="file-tree__breadcrumb-part"
                     onClick={() => loadDirectory(currentDir)}
@@ -469,7 +471,7 @@ function FileTree({ active = true, onReady }) {
               breadcrumbParts.map((part, i) => (
                 <span key={i} className="file-tree__breadcrumb-item">
                   {i > 0 && (
-                    <ChevronIcon className="file-tree__breadcrumb-chevron" style={{ color: 'var(--accent)', opacity: 0.7 }} />
+                    <ChevronIcon className="file-tree__breadcrumb-chevron moki-ui-trail"  />
                   )}
                   <span
                     className="file-tree__breadcrumb-part"
@@ -501,7 +503,7 @@ function FileTree({ active = true, onReady }) {
               onClick={() => setBreadcrumbExpanded(false)}
               type="button"
             >
-              <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="10" height="10" style={{ transform: 'rotate(-90deg)', color: 'var(--accent)', opacity: 0.7 }}>
+              <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="10" height="10" className="moki-ui-trail-up">
                 <path d="M704 514.368a52.864 52.864 0 0 1-15.808 37.888L415.872 819.2a55.296 55.296 0 0 1-73.984-2.752 52.608 52.608 0 0 1-2.816-72.512l233.6-228.928-233.6-228.992a52.736 52.736 0 0 1-17.536-53.056 53.952 53.952 0 0 1 40.192-39.424c19.904-4.672 40.832 1.92 54.144 17.216l272.32 266.88c9.92 9.792 15.616 23.04 15.808 36.8z" fill="currentColor" />
               </svg>
             </button>
@@ -512,7 +514,7 @@ function FileTree({ active = true, onReady }) {
       <DeleteFileModal {...deletion.dialog} />
       <EditorContextMenu menu={pathMenu.menu} onClose={pathMenu.closeMenu} />
       {directoryError && <div className="file-tree__status" role="alert">{directoryError}</div>}
-      {/* Only visible rows exist in the DOM; native directories retain a bounded page cache. */}
+      {/* 仅将可见行挂载到 DOM，原生目录的分页缓存有数量上限。 */}
       <VirtualFileList
         footer={creatingRow}
         scrollTarget={scrollTarget?.directory && scrollTarget.directory !== currentDir ? null : scrollTarget}
@@ -534,9 +536,9 @@ function FileTree({ active = true, onReady }) {
           const isActive = !isCreatingFile && selectedPath === file.path;
 
           return (
-            <div
+            <VirtualRow
               key={file.path}
-              style={renamingPath === file.path ? { ...style, width: '100%' } : style}
+              metrics={style} full={renamingPath === file.path}
               role="listitem"
               tabIndex={0}
               data-path={file.path}
@@ -601,7 +603,7 @@ function FileTree({ active = true, onReady }) {
 
               {renamingPath !== file.path && <PluginBadge badge={file.pluginBadge} variant="status" />}
               {renamingPath !== file.path && <ExplorerDeleteButton file={file} defer={deferDetails} onClick={(event) => deletion.request(file, event)} />}
-            </div>
+            </VirtualRow>
           );
         }}
       />

@@ -69,7 +69,7 @@ function prepare() {
 for (const action of actions)
   it(`waits for plugin acknowledgement before closing ${action.title}`, async () => {
     let finish;
-    mock.execute.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+    mock.execute.mockImplementation(() => new Promise((resolve) => { (finish = resolve); }));
     prepare();
     expect(
       screen

@@ -29,9 +29,9 @@
     background: transparent;
   }
   &__tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-  &__tools .ant-btn { width: 28px; height: 28px; color: var(--text-sec); border-radius: var(--radius-sm); }
-  &__tools .ant-btn:not(:disabled):hover { background: var(--accent-bg); color: var(--accent); }
-  &__tools .ant-btn:disabled { opacity: 0.35; }
+  &__tools .moki-ui-btn { width: 28px; height: 28px; color: var(--text-sec); border-radius: var(--radius-sm); }
+  &__tools .moki-ui-btn:not(:disabled):hover { background: var(--accent-bg); color: var(--accent); }
+  &__tools .moki-ui-btn:disabled { opacity: 0.35; }
   &__tools .moki-tree__add { color: var(--accent); background: var(--accent-bg); margin-right: 4px; }
   &__separator { height: 16px; width: 1px; background: var(--border); margin: 0 6px; }
   &__zoom { font-size: 11px; color: var(--text-sec); min-width: 36px; font-variant-numeric: tabular-nums; margin-left: 4px; }
@@ -71,7 +71,7 @@
   }
   &__node:hover &__reference--empty, &__node:focus-within &__reference--empty { opacity: 1; }
   &__node:hover &__actions, &__node:focus-within &__actions { opacity: 1; }
-  &__actions .ant-btn { height: 24px; width: 24px; font-size: 12px; }
+  &__actions .moki-ui-btn { height: 24px; width: 24px; font-size: 12px; }
   &__edit-field {
     display: inline-block;
     min-width: min(var(--tree-edit-width, 12ch), 100%); min-height: var(--tree-edit-height, 0px);
@@ -89,7 +89,7 @@
     &::selection, *::selection { background: var(--selection-bg); }
   }
   &__empty { min-height: 280px; height: 100%; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; padding: 32px; text-align: center;
-    > .anticon { color: var(--accent); font-size: 36px; padding: 20px; background: var(--accent-bg); border-radius: 20px; }
+    > .moki-ui-icon { color: var(--accent); font-size: 36px; padding: 20px; background: var(--accent-bg); border-radius: 20px; }
     strong { font-size: 14px; font-weight: 500; }
     p { font-size: 12px; color: var(--text-sec); margin: 0 0 8px; }
   }
@@ -107,24 +107,22 @@
   }
   &__toolbar > &__corner-controls { padding: 0; margin-left: auto; }
 
-  .ant-tree { font: var(--tree-font-size) var(--font-app); color: var(--text); background: transparent; }
-  // Rows meet edge to edge. Spacing belongs inside the title, so ancestor
-  // guides remain continuous through expanded branches and wrapped titles.
-  .ant-tree .ant-tree-treenode { padding-bottom: 0; margin-bottom: 0; }
-  .ant-tree .ant-tree-node-content-wrapper { border-radius: var(--radius-sm); min-width: 0; transition: background 120ms; }
-  .ant-tree .ant-tree-node-content-wrapper:hover { background: var(--hover); }
-  .ant-tree .ant-tree-node-content-wrapper.ant-tree-node-selected { background: var(--accent-bg); }
-  // Every level uses one coordinate system. Native leaf guides are disabled
-  // so branch/leaf rows cannot disagree about row height or indentation.
-  .ant-tree .ant-tree-indent { display: flex; align-self: stretch; }
-  .ant-tree .ant-tree-indent-unit { position: relative; flex: 0 0 var(--tree-step); width: var(--tree-step); height: auto; align-self: stretch; }
-  .ant-tree .ant-tree-indent-unit::before {
+  .moki-ui-tree { font: var(--tree-font-size) var(--font-app); color: var(--text); background: transparent; }
+  // 将行间距留在标题内部，避免展开分支或标题换行时断开祖先节点的引导线。
+  .moki-ui-tree .moki-ui-tree-treenode { padding-bottom: 0; margin-bottom: 0; }
+  .moki-ui-tree .moki-ui-tree-node-content-wrapper { border-radius: var(--radius-sm); min-width: 0; transition: background 120ms; }
+  .moki-ui-tree .moki-ui-tree-node-content-wrapper:hover { background: var(--hover); }
+  .moki-ui-tree .moki-ui-tree-node-content-wrapper.moki-ui-tree-node-selected { background: var(--accent-bg); }
+  // 各层级共用定位基准，禁用自带的叶节点引导线，让分支与叶节点的行高和缩进保持一致。
+  .moki-ui-tree .moki-ui-tree-indent { display: flex; align-self: stretch; }
+  .moki-ui-tree .moki-ui-tree-indent-unit { position: relative; flex: 0 0 var(--tree-step); width: var(--tree-step); height: auto; align-self: stretch; }
+  .moki-ui-tree .moki-ui-tree-indent-unit::before {
     content: ''; position: absolute; inset: auto;
     inset-inline-start: calc(var(--tree-center) - 0.5px);
     top: 0; bottom: 0; width: 1px; border: 0; background: var(--border);
   }
-  .ant-tree .ant-tree-indent-unit-end::before { display: none; }
-  .ant-tree .ant-tree-switcher {
+  .moki-ui-tree .moki-ui-tree-indent-unit-end::before { display: none; }
+  .moki-ui-tree .moki-ui-tree-switcher {
     width: var(--tree-step); min-height: var(--tree-row-height);
     line-height: var(--tree-row-height); margin-inline-end: 0;
     color: var(--text-sec); background-color: transparent;
@@ -139,31 +137,31 @@
       top: calc(var(--tree-mid) - 0.5px); border-top: 1px solid var(--border); pointer-events: none;
     }
   }
-  .ant-tree .ant-tree-switcher-line-icon {
+  .moki-ui-tree .moki-ui-tree-switcher-line-icon {
     position: absolute; top: calc(var(--tree-mid) - var(--tree-toggle-half));
     inset-inline-start: calc(var(--tree-center) - var(--tree-toggle-half));
     width: var(--tree-toggle-size); height: var(--tree-toggle-size); line-height: var(--tree-toggle-size);
     background: transparent; font-size: var(--tree-toggle-size); vertical-align: 0;
   }
-  .ant-tree .ant-tree-switcher-leaf-line { display: none; }
-  .ant-tree .ant-tree-switcher-noop {
+  .moki-ui-tree .moki-ui-tree-switcher-leaf-line { display: none; }
+  .moki-ui-tree .moki-ui-tree-switcher-noop {
     background-size: 1px 100%, 0 0;
     &::after { inset-inline-start: var(--tree-center); }
   }
-  .ant-tree .moki-tree__last > .ant-tree-switcher { background-size: 1px calc(var(--tree-mid) - var(--tree-toggle-half)), 0 0; }
-  .ant-tree .moki-tree__last > .ant-tree-switcher-noop { background-size: 1px var(--tree-mid), 0 0; }
-  .ant-tree .moki-tree__root--first > .ant-tree-switcher {
+  .moki-ui-tree .moki-tree__last > .moki-ui-tree-switcher { background-size: 1px calc(var(--tree-mid) - var(--tree-toggle-half)), 0 0; }
+  .moki-ui-tree .moki-tree__last > .moki-ui-tree-switcher-noop { background-size: 1px var(--tree-mid), 0 0; }
+  .moki-ui-tree .moki-tree__root--first > .moki-ui-tree-switcher {
     background-size: 0 0, 1px calc(100% - var(--tree-mid) - var(--tree-toggle-half));
   }
-  .ant-tree .moki-tree__root--first > .ant-tree-switcher-noop { background-size: 0 0, 1px calc(100% - var(--tree-mid)); }
-  .ant-tree .moki-tree__root--first.moki-tree__root--last > .ant-tree-switcher { background-size: 0 0, 0 0; }
+  .moki-ui-tree .moki-tree__root--first > .moki-ui-tree-switcher-noop { background-size: 0 0, 1px calc(100% - var(--tree-mid)); }
+  .moki-ui-tree .moki-tree__root--first.moki-tree__root--last > .moki-ui-tree-switcher { background-size: 0 0, 0 0; }
 
 }
 
 .moki-tree__jump-form {
   display: flex; flex-direction: column; gap: 12px; width: 290px; max-width: calc(100vw - 64px);
   label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-sec); }
-  .ant-select, .ant-input-number { width: 100%; }
+  .moki-ui-select, .moki-ui-input-number { width: 100%; }
   .moki-tree__jump-modes {
     display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0;
     legend { padding: 0; margin-bottom: 6px; font-size: 12px; color: var(--text-sec); }
@@ -183,7 +181,7 @@
   .moki-tree__jump-remove { margin-right: auto; padding-inline: 4px; }
 }
 
-.moki-tree-jump-popup .ant-popover-inner { border: 1px solid var(--border); border-radius: 10px; }
+.moki-tree-jump-popup .moki-ui-popover-inner { border: 1px solid var(--border); border-radius: 10px; }
 .moki-tree-jump-popup[class*='-leave'] { display: none; }
 
 html[data-theme='dark'] .moki-tree {

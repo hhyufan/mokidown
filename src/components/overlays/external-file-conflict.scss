@@ -106,12 +106,12 @@
   margin: 0;
 }
 
-:root body .moki-external-file-conflict-root .ant-modal {
-  .ant-modal-footer {
+:root body .moki-external-file-conflict-root .moki-ui-modal {
+  .moki-ui-modal-footer {
     background: transparent;
   }
 
-  .ant-btn-default {
+  .moki-ui-btn-default {
     background: var(--moki-glass-surface);
   }
   .conflict-dialog__pane-labels {

@@ -1,14 +1,15 @@
+import { layout } from '@components/ui/layout';
 import { useMemo, useRef, useState } from 'react';
-import { Button, Tooltip } from 'antd';
+import { Button, Tooltip } from '@components/ui';
 import {
   ApartmentOutlined, PlusOutlined,
   ZoomInOutlined, ZoomOutOutlined, OneToOneOutlined, CloseCircleOutlined,
   VerticalAlignTopOutlined,
-} from '@ant-design/icons';
+} from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
-import { useEditorBufferContent } from '../../hooks/useEditorBufferContent';
+import { useEditorBufferSnapshot } from '../../hooks/useEditorBufferContent';
 import { useDocumentScrollState } from '@hooks/useDocumentScrollState';
 import { getBuffer, setBuffer } from '@utils/editorBuffer';
 import { editTreeSource, flattenTree, parseTreeText } from '@utils/mgtree';
@@ -29,13 +30,14 @@ function readExpanded(storageKey) {
   } catch { return []; }
 }
 
+/** 从标签页缓冲区解析知识树。按源码版本校验节点操作，避免标题、跳转或增删操作覆盖尚未同步的修改。 */
 export default function TreeEditor({ className = '', onAutoSave, onSourceChange, tabId: documentId }) {
   const { keybindingOf } = useHotkeys();
   const { t } = useTranslation();
   const tabId = useEditorStore((s) => documentId ?? s.activeTabId);
   const tab = useEditorStore((s) => s.tabs.find((item) => item.id === tabId));
   const fontSize = useConfigStore((s) => s.previewFontSize || s.fontSize || 14);
-  const source = useEditorBufferContent(tabId, tab?.content || '', 100);
+  const { content: source, refresh } = useEditorBufferSnapshot(tabId, tab?.content || '', 100);
   const nodes = useMemo(() => parseTreeText(source), [source]);
   const flat = useMemo(() => flattenTree(nodes), [nodes]);
   const storageKey = `mokidown-tree-expanded:${tab?.path || tabId}`;
@@ -53,16 +55,17 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
 
   const updateExpanded = (keys) => {
     setExpanded(keys);
-    try { localStorage.setItem(storageKey, JSON.stringify(keys)); } catch { /* Storage may be unavailable. */ }
+    try { localStorage.setItem(storageKey, JSON.stringify(keys)); } catch { /* 存储不可用时仍保留当前展开状态。 */ }
   };
 
   const commit = (operation, expectedSource = source) => {
-    // Reject stale row actions while the source pane has a pending render.
+    // 源码侧还有未同步的输入时拒绝旧行操作，避免覆盖新正文。
     const current = getBuffer(tabId, tab?.content || '');
     if (current !== expectedSource) { setEditing(null); return; }
     const next = editTreeSource(current, operation);
     if (next === current) return;
     if (!onSourceChange?.(next)) setBuffer(tabId, next);
+    refresh();
     lastWrite.current = { tabId, source: next };
     useEditorStore.getState().markTabDirty(tabId, true);
     useEditorStore.getState().setCharacterCount(next.length);
@@ -79,7 +82,7 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
   const saveEdit = (node, title) => {
     const cleanTitle = title.trim();
     if (cleanTitle) {
-      // Keep the original operator, index and spacing out of the title editor.
+      // 跳转操作符、序号和空白只归源码管理，标题编辑器只改标题。
       const suffix = node.jumpLanguage ? node.originalText.slice(node.title.length) : '';
       commit({ type: 'rename', node, value: cleanTitle + suffix });
     }
@@ -87,8 +90,7 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
   };
   const saveJump = (node, suffix) => {
     const current = getBuffer(tabId, tab?.content || '');
-    // A field losing focus saves its title before this form submits. Rebase
-    // that local write while still rejecting changes from the source editor.
+    // 提交跳转设置前，标题失焦会先保存。允许合并这次本地写入，仍需拦截外部改动。
     if (current !== source && (lastWrite.current?.tabId !== tabId || lastWrite.current.source !== current)) return false;
     const latest = flattenTree(parseTreeText(current)).find((item) => item.lineIndex === node.lineIndex);
     if (!latest) return false;
@@ -110,7 +112,9 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
         return line >= addedLine ? `line-${line + 1}` : key;
       }), ...(parent ? [parent.key] : []),
     ])]);
-    startEdit(newNode);
+    // 插入点原有的行和新行共用行号，不应拿旧节点的尺寸初始化编辑框。
+    setEditSize(null);
+    setEditing(newNode.key);
   };
 
   const deleteNode = (node) => {
@@ -183,7 +187,7 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
           );
 
   return (
-    <section className={`moki-tree ${className}`} aria-label={t('tree.title')} style={{ '--tree-font-size': `${fontSize}px` }} onContextMenu={(event) => handleContextMenu(event)}>
+    <section className={`moki-tree ${className}`} aria-label={t('tree.title')} {...layout.variable('--tree-font-size', fontSize + 'px')} onContextMenu={(event) => handleContextMenu(event)}>
       <EditorContextMenu menu={menu} onClose={closeMenu} />
       <div className="moki-tree__toolbar">
         <div className="moki-tree__tools">
@@ -200,7 +204,7 @@ export default function TreeEditor({ className = '', onAutoSave, onSourceChange,
       </div>
       <div className="moki-tree__scroll" ref={scrollRef} onScroll={(event) => setShowTop(event.currentTarget.scrollTop > 240)}>
         {nodes.length ? (
-          <div className="moki-tree__canvas" style={{ zoom }}>
+          <div className="moki-tree__canvas" {...layout.zoom(zoom)}>
             <TreeView nodes={nodes} expandedKeys={expanded} onExpand={updateExpanded}
               renderTitle={renderTitle} />
           </div>

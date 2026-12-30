@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { ConfigProvider, theme as antdTheme } from 'antd';
 import FeatureScenes from '../../installer/src/FeatureScenes';
 
 const scenes = [
@@ -86,9 +85,6 @@ function FeatureBlock({ index, scene, active }) {
 
 export default function FeatureSections() {
   const [active, setActive] = useState(() => new Set());
-  const [isDark, setIsDark] = useState(
-    () => typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark',
-  );
   const blocks = useRef([]);
   const [atDemo, setAtDemo] = useState(false);
 
@@ -102,14 +98,6 @@ export default function FeatureSections() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  useEffect(() => {
-    const root = document.documentElement;
-    const sync = () => setIsDark(root.dataset.theme === 'dark');
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-    return () => observer.disconnect();
-  }, []);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -135,7 +123,7 @@ export default function FeatureSections() {
   }, []);
 
   return (
-    <ConfigProvider theme={{ algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm }}>
+    <>
     <div className="feature-sections">
       {scenes.map((scene, index) => (
         <div
@@ -165,6 +153,6 @@ export default function FeatureSections() {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
       </button>
     ) : null}
-    </ConfigProvider>
+    </>
   );
 }

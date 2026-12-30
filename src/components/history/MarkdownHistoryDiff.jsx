@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import MarkdownComparisonEditor from './MarkdownComparisonEditor';
 import { useMarkdownComparisonAlignment } from './useMarkdownComparisonAlignment';
@@ -51,7 +51,7 @@ function foldRows(rows, foldState, previous) {
       previousRange(rows[end]) === existingRange
     )
       end++;
-    // Keep a line of context next to changes without cutting into a Markdown block.
+    // 在变化处保留一行上下文，遇到跨行的 Markdown 块则保持整块完整。
     const first =
       rows[start - 1]?.changed && lineCount(rows[start]) <= HISTORY_FOLD_CONTEXT
         ? start + 1
@@ -183,6 +183,7 @@ function DiffHunk({ side, tone, marks, start, length, tail, empty, atStart, atEn
   );
 }
 
+/** 并排显示 Markdown 原文与可编辑草稿，共用折叠行及差异操作。两侧布局对齐后通知外层。 */
 export default function MarkdownHistoryDiff({
   tabId,
   original,
@@ -237,7 +238,7 @@ export default function MarkdownHistoryDiff({
     >
       <div className="history-markdown-draft__layout">
         {visible.map((row) => {
-          // Keep the same SVG and focus when a fold becomes its first visible line.
+          // 展开时让首行沿用折叠行的键，保留按钮图标和键盘焦点。
           const fold = row.fold ? row : row.expandedFold;
           return (
             <div

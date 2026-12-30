@@ -1,22 +1,22 @@
-.settings-indent-segmented.ant-segmented {
+.settings-indent-segmented.moki-ui-segmented {
   padding: 5px;
   border-radius: 8px;
   background: var(--moki-segmented-rail);
 
-  .ant-segmented-thumb,
-  .ant-segmented-item-selected {
+  .moki-ui-segmented-thumb,
+  .moki-ui-segmented-item-selected {
     background: var(--moki-segmented-thumb);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
     border-radius: 6px;
   }
 
-  .ant-segmented-item {
+  .moki-ui-segmented-item {
     color: var(--text-sec);
     font-size: 12px;
     font-weight: 500;
   }
 
-  .ant-segmented-item-selected {
+  .moki-ui-segmented-item-selected {
     color: var(--accent);
   }
 }

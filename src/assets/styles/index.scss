@@ -8,7 +8,7 @@ svg[data-moki-expanded] {
   &[data-moki-expanded='false'] { transform: rotate(-90deg); }
 }
 
-// The native summary marker is replaced on toggle and can't transition.
+// 展开或收起时浏览器会替换 summary 的原生标记，因此用伪元素实现旋转过渡。
 details > summary:first-of-type {
   list-style: none;
   &::-webkit-details-marker { display: none; }
@@ -26,7 +26,7 @@ details > summary:first-of-type {
 
 details:not([open]) > summary:first-of-type::before { transform: rotate(-90deg); }
 
-// Keep the summary visible while the native details content opens and closes.
+// 只对 details 的正文做展开和收起动画，让 summary 始终可见。
 @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
   @media (prefers-reduced-motion: no-preference) {
     details::details-content {
@@ -101,7 +101,7 @@ details:not([open]) > summary:first-of-type::before { transform: rotate(-90deg);
   color-scheme: only light;
   --moki-notification-top: calc(var(--moki-notification-header-bottom, env(safe-area-inset-top, 0px)) + 16px);
   --moki-background-base: #fff;
-  // Dominant color in the quiet center of the bundled light wallpaper.
+  // 取内置浅色壁纸中央的主色，这一带颜色较均匀。
   --moki-default-background-tone: #fbf6f8;
   --moki-workspace-surface: color-mix(
     in srgb,
@@ -205,7 +205,7 @@ html[data-theme='dark'] {
   border-color: var(--moki-control-border);
 }
 
-// Retain the decorative frame dimensions when its color is disabled.
+// 关闭装饰边框时只隐藏颜色，保留边框占用的空间。
 html[data-hide-decorative-borders] :is(
   .settings-nav, .settings-capsule, .moki-theme-card,
   .setting-background__preview, .settings-about__hero, .snapshot-quick-settings__stage, .snapshot-card,
@@ -338,7 +338,7 @@ body {
   background: var(--selection-bg);
 }
 
-// Animate the registered color, since scrollbar-color itself is discrete.
+// scrollbar-color 只能离散切换，改用注册的颜色变量实现渐变。
 @property --moki-scrollbar-color {
   syntax: '<color>';
   inherits: true;
@@ -376,7 +376,7 @@ html[data-theme='dark'] {
 }
 
 * {
-  // Reset on every element so nested scroll containers do not inherit hover.
+  // 逐个元素重置颜色，避免嵌套的滚动容器继承外层的悬停状态。
   --moki-scrollbar-color: transparent;
   scrollbar-width: thin;
   scrollbar-color: var(--moki-scrollbar-color) var(--moki-scrollbar-track);
@@ -388,8 +388,8 @@ html[data-theme='dark'] {
   }
 }
 
-// Standard scrollbar styling takes precedence over WebKit button rules.
-// Use the custom native skin in Chromium/WebView2 so arrows can be removed.
+// 标准滚动条样式的优先级高于 WebKit 按钮规则。
+// 在 Chromium 和 WebView2 中恢复默认值，让自定义样式能隐藏滚动条箭头。
 @supports selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: auto;
@@ -429,8 +429,8 @@ html[data-theme='dark'] {
   background: transparent;
 }
 
-// Virtual lists draw their own thumbs. Limit only the cross axis so their
-// scroll offsets, drag calculations and zero-size hidden bars stay intact.
+// 虚拟列表自行绘制滑块，只限制滚动条的厚度，保留原有的滚动偏移和拖动计算。
+// 隐藏时滚动条仍可缩到零尺寸。
 :root .monaco-scrollable-element > .scrollbar,
 :root .xterm .xterm-scrollable-element > .scrollbar {
   background-color: var(--moki-scrollbar-track) !important;
@@ -449,7 +449,7 @@ html[data-theme='dark'] {
   }
 }
 
-// Ant Design's virtualized dropdowns use inline sizes and visibility.
+// 虚拟下拉列表在运行时通过行内样式设置滚动条的尺寸和可见性。
 .rc-virtual-list-scrollbar {
   --rc-virtual-list-scrollbar-bg: var(--moki-scrollbar-thumb);
   visibility: visible !important;
@@ -479,10 +479,9 @@ html[data-theme='dark'] {
   }
 }
 
-/* Theme switch: ripple + sun/moon cross-fade ---------------------------------
-   Both icons live in the button. The active one sits still; the other waits
-   below-right, tilted and scaled down. Switching lets the old icon tilt away
-   while the new one rises into place. */
+/* 主题切换时，涟漪扩散，日月图标交替淡入淡出。
+   两个图标都留在按钮里，当前图标居中显示，另一个缩小并旋转后隐藏在外侧。
+   切换时旧图标旋转退出，新图标移入中心。 */
 html::view-transition-old(root),
 html::view-transition-new(root) {
   animation-duration: 0.45s;
@@ -548,7 +547,7 @@ html[data-theme='dark'] .theme-switch-icons .theme-icon--moon {
   transform: translateY(0) rotate(0deg) scale(1);
   opacity: 1;
 }
-/* Generic version list rendered for plugins (editor.showVersions). */
+/* 插件通过 editor.showVersions 显示的通用版本列表。 */
 .version-list {
   display: flex;
   flex-direction: column;
@@ -596,7 +595,7 @@ html[data-theme='dark'] .theme-switch-icons .theme-icon--moon {
   height: 14px;
   color: var(--accent);
 
-  .anticon {
+  .moki-ui-icon {
     font-size: 14px;
   }
 }

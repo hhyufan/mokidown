@@ -1,16 +1,21 @@
+import { ColorMark, Swatch, TextViewport } from '@components/ui/Primitives';
+import { layout } from '@components/ui/layout';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Empty, Image, Input, Select, Space, Tooltip } from 'antd';
-import { CheckOutlined, DeleteOutlined, EyeInvisibleOutlined, PlusOutlined } from '@ant-design/icons';
+import { Button, Empty, Image, Input, Segmented, Select, Space, Tag, Tooltip } from '@components/ui';
+import { CheckOutlined, CloseOutlined, DeleteOutlined, EyeInvisibleOutlined, PlusOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
 import ImageCopyIcon from '@components/ui/ImageCopyIcon';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import PluginBadge from '@components/ui/PluginBadge';
+import PluginComponent from '@components/ui/PluginComponent';
 import ColoredOptionDropdown from '@components/ui/ColoredOptionDropdown';
-import EditorImagePreviewHost from './EditorImagePreviewHost';
+import { ImagePreviewBounds } from '@components/ui/imagePreviewBounds';
 import { loadMarkdownImageSrc } from '@utils/markdownAssets';
 import { normalizeTextColor } from '@utils/color';
+import { normalizePluginBadge } from '@utils/pluginBadge';
+import { isImeComposing } from '@utils/keyboard';
 import { noteMarkBrush } from '@utils/noteMarks';
 import useNotificationStore from '@store/useNotificationStore';
 import './markdown-preview.scss';
@@ -89,12 +94,12 @@ function RedactedImage({ source, label, documentPath, onDimensions }) {
         const context = canvas.getContext('2d');
         if (!context || typeof context.filter !== 'string') return;
         context.imageSmoothingQuality = 'high';
-        // Draw slightly beyond the canvas so the blur has no transparent rim.
+        // 将绘制区域延伸到画布外，避免模糊后边缘半透明。
         context.filter = 'blur(4.5px)';
         context.drawImage(image, -12, -12, canvas.width + 24, canvas.height + 24);
         setSample({ source, documentPath, preview: canvas.toDataURL() });
       } catch {
-        // Images without color sampling access use the theme colors.
+        // 图片不允许读取像素时使用主题色。
       } finally {
         image.removeAttribute('src');
         if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -121,7 +126,7 @@ function RedactedImage({ source, label, documentPath, onDimensions }) {
   const blurred = sample && sample.source === source && sample.documentPath === documentPath ? sample : null;
   return (
     <div ref={mediaRef} className="plugin-ui-view__redacted-media" data-has-preview={Boolean(blurred)}
-      style={blurred ? { '--redacted-preview': `url("${blurred.preview}")` } : undefined}>
+      {...layout.variable('--redacted-preview', blurred ? 'url(' + JSON.stringify(blurred.preview) + ')' : undefined)}>
       <span><EyeInvisibleOutlined aria-hidden="true" />{label}</span>
     </div>
   );
@@ -175,19 +180,28 @@ function DraftTextField({ block, onAction }) {
 function CodeBlockItem({ block }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const language = typeof block.language === 'string' ? block.language.trim() : '';
+  const reset = useRef(null);
+  useEffect(() => () => clearTimeout(reset.current), []);
 
-  const handleCopy = () => {
-    void navigator.clipboard?.writeText(block.text || '').then(() => {
+  const handleCopy = async () => {
+    const { notify } = useNotificationStore.getState();
+    try {
+      await navigator.clipboard.writeText(block.text || '');
+      clearTimeout(reset.current);
       setCopied(true);
-      useNotificationStore.getState().notify('success', t('preview.copiedToClipboard'), '', 2000);
-      setTimeout(() => setCopied(false), 1500);
-    });
+      notify('success', t('preview.copiedToClipboard'), '', 2000);
+      reset.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      notify('error', t('preview.copyFailed'), '', 2500);
+    }
   };
 
   return (
     <div className="plugin-ui-view__code-wrap">
       {block.title && <h3>{block.title}</h3>}
       <pre>
+        {language && <span className="plugin-ui-view__code-language">{language}</span>}
         <code>
           {Array.isArray(block.tokens) && block.tokens.length
             ? block.tokens.map((tok, index) => {
@@ -197,7 +211,7 @@ function CodeBlockItem({ block }) {
                     key={index}
                     className="moki-text-color"
                     data-moki-color={dyeColor}
-                    style={{ '--moki-color': dyeColor }}
+                    {...layout.variable('--moki-color', dyeColor)}
                   >
                     {tok.text}
                   </span>
@@ -224,7 +238,59 @@ function CodeBlockItem({ block }) {
   );
 }
 
+const hasActionId = (id) => typeof id === 'string' && id.trim().length > 0;
+
+/** 新标签只在明确提交时发送。已提交的标签由插件回传，避免本地列表和文档不一致。 */
+function GalleryTags({ tags, onAdd, onRemove }) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState('');
+  const items = Array.isArray(tags) ? tags.filter((tag) => typeof tag === 'string' && tag.trim()) : [];
+  if (!onAdd && !items.length) return null;
+  const add = () => {
+    const value = draft.trim();
+    if (!value) return;
+    onAdd(value);
+    setDraft('');
+  };
+
+  return (
+    <Space wrap className="plugin-ui-view__gallery-tags">
+      {items.map((tag, index) => (
+        <Tag key={index}>
+          {tag}
+          {onRemove && (
+            <Button
+              size="small"
+              type="text"
+              aria-label={`${t('media.remove')} ${tag}`}
+              icon={<CloseOutlined />}
+              onClick={() => onRemove(tag)}
+            />
+          )}
+        </Tag>
+      ))}
+      {onAdd && (
+        <Space.Compact size="small">
+          <Input
+            size="small"
+            aria-label={t('pluginUi.addTag')}
+            placeholder={t('pluginUi.addTag')}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onPressEnter={(event) => {
+              if (!isImeComposing(event)) add();
+            }}
+          />
+          <Button size="small" icon={<PlusOutlined />} aria-label={t('pluginUi.addTag')}
+            disabled={!draft.trim()} onClick={add} />
+        </Space.Compact>
+      )}
+    </Space>
+  );
+}
+
 function ImageGalleryCard({ item, block, documentPath, onAction }) {
+  const { t } = useTranslation();
   const source = item.redactedLabel ? item.redactedColorSource : item.src;
   const [measurement, setMeasurement] = useState(null);
   const dimensions = measurement?.source === source && measurement?.documentPath === documentPath ? measurement : null;
@@ -232,12 +298,14 @@ function ImageGalleryCard({ item, block, documentPath, onAction }) {
     if (width > 0 && height > 0) setMeasurement({ source, documentPath, width, height });
   }, [source, documentPath]);
   const options = Array.isArray(item.ratingOptions) ? item.ratingOptions : [];
+  const change = (actionId, value) => onAction?.({
+    type: 'uiAction', actionId, itemId: item.id, meta: item.meta, value,
+  });
+  const addTag = hasActionId(block.tagAddActionId);
+  const removeTag = hasActionId(block.tagRemoveActionId);
 
   return (
-    <table className="plugin-ui-view__image-table" style={dimensions ? {
-      '--gallery-image-ratio': dimensions.width / dimensions.height,
-      '--gallery-natural-width': `${dimensions.width}px`,
-    } : undefined}>
+    <table className="plugin-ui-view__image-table" {...layout.gallery(dimensions)}>
       <thead>
         <tr>
           <th>
@@ -247,18 +315,29 @@ function ImageGalleryCard({ item, block, documentPath, onAction }) {
                 value={item.rating}
                 options={options}
                 label={`rating-${item.rating}`}
-                onChange={block.ratingActionId ? (value) => onAction({
-                  type: 'uiAction',
-                  actionId: block.ratingActionId,
-                  itemId: item.id,
-                  meta: item.meta,
-                  value: String(value),
-                }) : undefined}
+                onChange={block.ratingActionId ? (value) => change(block.ratingActionId, String(value)) : undefined}
               />
 
-              <span className="plugin-ui-view__table-title">
-                {item.caption || ''}
-              </span>
+              {hasActionId(block.captionActionId) ? (
+                <Input
+                  key={item.caption}
+                  size="small"
+                  aria-label={block.captionPlaceholder || t('media.description')}
+                  placeholder={block.captionPlaceholder}
+                  defaultValue={item.caption ?? ''}
+                  onPressEnter={(event) => {
+                    // 回车和点击别处统一由失焦提交，避免插件回传前重复发送。
+                    if (!isImeComposing(event)) event.currentTarget.blur();
+                  }}
+                  onBlur={({ target }) => {
+                    if (target.value !== (item.caption ?? '')) change(block.captionActionId, target.value);
+                  }}
+                />
+              ) : (
+                <span className="plugin-ui-view__table-title">
+                  {item.caption || ''}
+                </span>
+              )}
 
               {block.deleteActionId ? (
                 <button
@@ -297,6 +376,13 @@ function ImageGalleryCard({ item, block, documentPath, onAction }) {
                 documentPath={documentPath}
               />}
             </div>
+            {(addTag || removeTag) && (
+              <GalleryTags
+                tags={item.tags}
+                onAdd={addTag ? (value) => change(block.tagAddActionId, value) : undefined}
+                onRemove={removeTag ? (value) => change(block.tagRemoveActionId, value) : undefined}
+              />
+            )}
           </td>
         </tr>
       </tbody>
@@ -304,9 +390,8 @@ function ImageGalleryCard({ item, block, documentPath, onAction }) {
   );
 }
 
-function ImageGalleryBlock({ block, documentPath, onAction, previewBoundsRef }) {
+function ImageGalleryBlock({ block, documentPath, onAction }) {
   const items = Array.isArray(block.items) ? block.items : [];
-  const [previewHost, setPreviewHost] = useState(null);
 
   const handleFiles = (fileList) => {
     if (!block.dropActionId) return;
@@ -341,8 +426,7 @@ function ImageGalleryBlock({ block, documentPath, onAction, previewBoundsRef }) 
       }}
       onPaste={(event) => handleFiles(event.clipboardData?.files)}
     >
-      {previewBoundsRef && <EditorImagePreviewHost boundsRef={previewBoundsRef} onHost={setPreviewHost} />}
-      <Image.PreviewGroup preview={previewHost ? { getContainer: () => previewHost } : undefined}>
+      <Image.PreviewGroup>
         <div className="plugin-ui-view__table-grid">
           {items.map((item) => (
             <ImageGalleryCard key={item.id} item={item} block={block} documentPath={documentPath} onAction={onAction} />
@@ -366,15 +450,15 @@ function PluginDyeLegend({ legend }) {
         {valid.map((item, index) => {
           const color = normalizeTextColor(item.color, true);
           return (
-            <span key={index} className="note-legend__item" style={{ '--note-mark-color': color }}>
-              <span className="plugin-ui-view__legend-dot" style={{ background: color }} />
-              <span
+            <ColorMark key={index} className="note-legend__item" color={color}>
+              <Swatch className="plugin-ui-view__legend-dot" color={color} />
+              <Swatch
                 className="plugin-ui-view__legend-text"
-                style={{ background: noteMarkBrush(color) }}
+                color={noteMarkBrush(color)}
               >
                 {item.label}
-              </span>
-            </span>
+              </Swatch>
+            </ColorMark>
           );
         })}
       </div>
@@ -384,8 +468,21 @@ function PluginDyeLegend({ legend }) {
 
 function renderBlock(block, index, context) {
   if (!block || typeof block !== 'object') return null;
-  const { documentPath, onAction, previewBoundsRef, emptyTitle, theme } = context;
+  const { documentPath, onAction, emptyTitle, theme } = context;
   const key = block.id || `${block.type}-${index}`;
+
+  if (block.type === 'component') {
+    return (
+      <PluginComponent key={key} block={block} onAction={onAction}
+        renderImage={(src, alt) => <ResolvedImage src={src} alt={alt} documentPath={documentPath} />}>
+        {Array.isArray(block.children) && block.children.map((child, i) => renderBlock(child, i, context))}
+      </PluginComponent>
+    );
+  }
+
+  if (block.type === 'alert') {
+    return <PluginComponent key={key} block={{ component: 'Alert', props: { tone: block.tone, text: block.message } }} />;
+  }
 
   if (block.type === 'heading') {
     const level = block.level || 1;
@@ -398,9 +495,22 @@ function renderBlock(block, index, context) {
   }
 
   if (block.type === 'header') {
+    const tags = Array.isArray(block.tags)
+      ? block.tags.filter((item) => typeof item?.text === 'string' && item.text.trim())
+      : [];
     return (
       <header key={key} className="plugin-ui-view__header">
         <h1>{block.title}</h1>
+        {tags.length > 0 && (
+          <div className="plugin-ui-view__metadata">
+            {tags.map((tag, index) => {
+              const badge = typeof tag.color === 'string' && normalizePluginBadge(tag);
+              return badge
+                ? <PluginBadge key={index} badge={badge} />
+                : <Tag key={index}>{tag.text.trim()}</Tag>;
+            })}
+          </div>
+        )}
         {Array.isArray(block.controls) && block.controls.length > 0 && (
           <div className="plugin-ui-view__controls">
             {block.controls.map((ctrl, idx) =>
@@ -415,7 +525,7 @@ function renderBlock(block, index, context) {
   if (block.type === 'quote') {
     return (
       <blockquote key={key}>
-        <p style={block.multiline ? { whiteSpace: 'pre-wrap' } : undefined}>{block.text}</p>
+        <p className={block.multiline ? 'moki-ui-multiline' : undefined}>{block.text}</p>
       </blockquote>
     );
   }
@@ -426,6 +536,9 @@ function renderBlock(block, index, context) {
         {block.title && (
           <div className="plugin-ui-view__section-head">
             <h2>{block.title}</h2>
+            {typeof block.badge === 'string' && block.badge.trim() && (
+              <Tag className="plugin-ui-view__metadata">{block.badge.trim()}</Tag>
+            )}
             {Array.isArray(block.extra) && block.extra.length > 0 && (
               <div className="plugin-ui-view__controls">
                 {block.extra.map((ctrl, idx) => renderBlock(ctrl, idx, context))}
@@ -463,12 +576,33 @@ function renderBlock(block, index, context) {
           <span
             key={idx}
             className="plugin-ui-view__tag-pill"
-            style={item.color ? { '--plugin-tag-color': item.color } : undefined}
+            {...layout.variable('--plugin-tag-color', item.color || undefined)}
           >
             #{item.label}
           </span>
         ))}
       </div>
+    );
+  }
+
+  if (block.type === 'filterBar') {
+    if (!hasActionId(block.id) || !Array.isArray(block.options)) return null;
+    const options = block.options
+      .filter((option) => typeof option?.value === 'string' && typeof option.label === 'string')
+      .map(({ value, label, count }) => ({
+        value,
+        label: Number.isFinite(count) ? `${label} (${count})` : label,
+      }));
+    if (!options.length) return null;
+    return (
+      <Segmented
+        key={key}
+        className="plugin-ui-view__filters"
+        size="small"
+        value={block.selected}
+        options={options}
+        onChange={(value) => onAction?.({ type: 'uiAction', actionId: block.id, value })}
+      />
     );
   }
 
@@ -516,7 +650,6 @@ function renderBlock(block, index, context) {
         block={block}
         documentPath={documentPath}
         onAction={onAction}
-        previewBoundsRef={previewBoundsRef}
       />
     );
   }
@@ -539,6 +672,7 @@ function renderBlock(block, index, context) {
   return null;
 }
 
+/** 按插件视图模型渲染宿主支持的界面块，解析文档关联图片，并通过 onAction 回传用户操作。 */
 export default function PluginUiBlocks({ viewModel, documentPath, onAction, previewBoundsRef }) {
   const { t } = useTranslation();
   const theme = useThemeStore((state) => state.theme);
@@ -549,16 +683,18 @@ export default function PluginUiBlocks({ viewModel, documentPath, onAction, prev
   const blocks = Array.isArray(viewModel?.blocks) ? viewModel.blocks : [];
   const empty = blocks.at(-1)?.type === 'empty' && blocks.slice(0, -1).every((block) => block?.type === 'heading');
   const lineHeight = previewLineHeight > 4 ? `${previewLineHeight}px` : previewLineHeight;
-  const context = { documentPath, onAction, previewBoundsRef, emptyTitle: t('empty.pluginPreview.title'), theme };
+  const context = { documentPath, onAction, emptyTitle: t('empty.pluginPreview.title'), theme };
 
   return (
     <>
-      <div
+      <TextViewport
         className={`plugin-ui-view md-preview${empty ? ' plugin-ui-view--empty' : ''}`}
-        style={{ fontSize: `${previewFontSize}px`, lineHeight }}
+        fontSize={previewFontSize} lineHeight={lineHeight}
       >
-        {blocks.map((block, index) => renderBlock(block, index, context))}
-      </div>
+        <ImagePreviewBounds.Provider value={previewBoundsRef}>
+          {blocks.map((block, index) => renderBlock(block, index, context))}
+        </ImagePreviewBounds.Provider>
+      </TextViewport>
       <PluginDyeLegend legend={viewModel?.legend} />
     </>
   );

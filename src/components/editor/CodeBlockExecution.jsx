@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import useCodeBlockRunStore, { EMPTY_BLOCK_RUN, isBlockRunning } from '@store/useCodeBlockRunStore';
 import { scriptRunner } from '@/services/scriptRunner';
 import { isImeComposing } from '@utils/keyboard';
 import './code-block-execution.scss';
 
+/** 按代码块展示执行状态、输出和输入框。发送输入后核对运行编号，避免迟到的响应清空下一次运行的输入。 */
 export default function CodeBlockExecution({ blockKey, language, source, filePath, fileName }) {
   const { t } = useTranslation();
   const STATUS = { preparing: t('console.status.preparing'), running: t('console.status.running'), stopping: t('console.status.stopping'), stopped: t('console.status.stopped'), success: t('console.status.success'), error: t('console.status.error') };

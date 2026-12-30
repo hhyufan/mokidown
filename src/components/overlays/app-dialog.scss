@@ -1,11 +1,11 @@
-.moki-dialog-root .ant-modal {
-  .ant-modal-content {
+.moki-dialog-root .moki-ui-modal {
+  .moki-ui-modal-content {
     padding: 0;
     overflow: hidden;
     border: 1px solid var(--border);
   }
 
-  .ant-modal-header {
+  .moki-ui-modal-header {
     margin: 0;
     padding: 14px 48px 14px 20px;
     // 比正文深一档即可，不用整块 --bg 灰底，也不要分割线。
@@ -13,11 +13,11 @@
     border-bottom: 1px solid var(--border);
   }
 
-  .ant-modal-title { font-size: 14px; line-height: 22px; font-weight: 600; }
-  .ant-modal-close { top: 10px; right: 12px; }
-  .ant-modal-body { padding: 18px 20px; max-height: 70vh; overflow: auto; }
+  .moki-ui-modal-title { font-size: 14px; line-height: 22px; font-weight: 600; }
+  .moki-ui-modal-close { top: 10px; right: 12px; }
+  .moki-ui-modal-body { padding: 18px 20px; max-height: 70vh; overflow: auto; }
 
-  .ant-modal-footer {
+  .moki-ui-modal-footer {
     margin: 0;
     padding: 12px 20px;
     background: transparent;
@@ -27,13 +27,13 @@
     justify-content: flex-end;
     gap: 8px;
 
-    > .ant-btn + .ant-btn { margin-inline-start: 0; }
-    .ant-space { flex-wrap: wrap; justify-content: flex-end; }
+    > .moki-ui-btn + .moki-ui-btn { margin-inline-start: 0; }
+    .moki-ui-space { flex-wrap: wrap; justify-content: flex-end; }
   }
 
-  .ant-alert-warning {
+  .moki-ui-alert-warning {
     background: color-mix(in srgb, var(--warning, #e7a33e) 9%, transparent);
     border-color: color-mix(in srgb, var(--warning, #e7a33e) 30%, transparent);
   }
-  .ant-alert-message, .ant-alert-description { color: var(--text); }
+  .moki-ui-alert-message, .moki-ui-alert-description { color: var(--text); }
 }

@@ -4,7 +4,7 @@
   padding: 0 12px;
   gap: 8px;
   input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; height: 100%; &::placeholder { color: var(--text-dim); } }
-  > .anticon { color: var(--text-sec); font-size: 16px; }
+  > .moki-ui-icon { color: var(--text-sec); font-size: 16px; }
   &--open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
   kbd { font: 10px var(--font-app); border: 1px solid var(--border-light); border-radius: 4px; padding: 1px 4px; color: var(--text-sec); white-space: nowrap; }
 }
@@ -14,12 +14,12 @@
   &__toolbar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border-light);
     button { display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--text-sec); cursor: pointer; height: 28px; min-width: 28px; border-radius: 5px;
       &:hover { background: var(--hover); } &[aria-pressed='true'], &[aria-selected='true'] { color: var(--accent); background: var(--accent-bg); } &:disabled { opacity: .35; cursor: default; } }
-    // 范围选择用 antd Select：原生 <select> 的弹层由系统绘制，无法跟随主题与玻璃背景。
+    // 范围选择用 MokiDown UI Select：原生 <select> 的弹层由系统绘制，无法跟随主题与玻璃背景。
     .search-dropdown__scope { margin-left: auto; min-width: 104px; max-width: 152px;
-      .ant-select-selector { border-color: var(--border-light); font: inherit; }
-      .ant-select-selection-item { font-size: 11px; color: var(--text-sec); } }
+      .moki-ui-select-selector { border-color: var(--border-light); font: inherit; }
+      .moki-ui-select-selection-item { font-size: 11px; color: var(--text-sec); } }
     // 面包屑同款箭头：字形默认朝右，选择器需要朝下。
-    .search-dropdown__scope .ant-select-arrow { color: var(--text-sec); }
+    .search-dropdown__scope .moki-ui-select-arrow { color: var(--text-sec); }
     .search-dropdown__scope-arrow { width: 10px; height: 10px; transform: rotate(90deg); }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   }
@@ -52,14 +52,14 @@
   .search-dropdown__modes { background: var(--moki-glass-hover); }
   .search-dropdown__item:hover { background: var(--moki-glass-hover); }
   .search-dropdown__item[aria-selected='true'] { background: var(--moki-glass-selected); }
-  .search-dropdown__scope .ant-select-selector,
-  .search-dropdown__scope.ant-select .ant-select-selector {
+  .search-dropdown__scope .moki-ui-select-selector,
+  .search-dropdown__scope.moki-ui-select .moki-ui-select-selector {
     background: transparent !important;
     box-shadow: none !important;
     border-color: var(--moki-control-border) !important;
   }
 
-  .search-dropdown__scope.ant-select-focused .ant-select-selector {
+  .search-dropdown__scope.moki-ui-select-focused .moki-ui-select-selector {
     border-color: var(--accent) !important;
   }
 }

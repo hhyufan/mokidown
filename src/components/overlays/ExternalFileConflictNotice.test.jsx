@@ -20,7 +20,7 @@ import { describe, expect, it, vi } from 'vitest';
 import ExternalFileConflictNotice from './ExternalFileConflictNotice';
 
 vi.mock('./ExternalFileConflictModal', () => ({
-  default: ({ onClose }) => <div role="dialog"><button onClick={onClose}>稍后处理</button></div>,
+  default: ({ onClose }) => <div role="dialog"><button type="button" onClick={onClose}>稍后处理</button></div>,
 }));
 
 describe('external file conflict notification', () => {

@@ -1,7 +1,8 @@
+import { layout } from '@components/ui/layout';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import { ColorPickerPanel } from '@components/ui/ColorPicker';
 import { cn } from '@utils/classNames';
 import { TEXT_COLOR_PRESETS, normalizeTextColor } from '@utils/color';
@@ -28,6 +29,7 @@ function ClearBrushIcon() {
   );
 }
 
+/** 调色时通过 onPreview 实时预览，选择预设、按回车或点击应用时通过 onApply 提交。 */
 export default function TextColorPicker({
   anchor,
   getBounds,
@@ -123,7 +125,7 @@ export default function TextColorPicker({
           <span
             className="moki-text-color"
             data-moki-color={color}
-            style={{ '--moki-color': color }}
+            {...layout.variable('--moki-color', color)}
           >
             {t('colorPicker.previewSample')}
           </span>
@@ -153,7 +155,7 @@ export default function TextColorPicker({
                 className={cn('ft__color-swatch', active && 'is-active')}
                 aria-label={label}
                 aria-pressed={active}
-                style={{ '--swatch-color': preset.color }}
+                {...layout.variable('--swatch-color', preset.color)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   setColor(preset.color);

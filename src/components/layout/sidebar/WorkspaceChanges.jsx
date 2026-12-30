@@ -1,14 +1,14 @@
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Dropdown, Popover, Tooltip } from 'antd';
+import { Dropdown, Popover, Tooltip } from '@components/ui';
 import {
   BranchesOutlined,
   CheckOutlined,
   CloseOutlined,
   FileTextOutlined,
   GithubOutlined,
-} from '@ant-design/icons';
+} from '@components/ui/icons';
 import { invoke } from '@tauri-apps/api/core';
 import useConfigStore from '@store/useConfigStore';
 import useEditorStore from '@store/useEditorStore';
@@ -174,6 +174,10 @@ function BranchSwitcher({ repository, onSwitch, busy }) {
   );
 }
 
+/**
+ * 按暂存区与工作区分组展示 Git 变更，选中文件时按所在分组加载差异。
+ * 按仓库目录和 Git 路径复用上次状态，后台刷新后更新列表。
+ */
 export default function WorkspaceChanges({ directory }) {
   const { t } = useTranslation();
   const gitPath = useConfigStore((state) => state.gitExecutablePath);

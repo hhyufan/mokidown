@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from 'antd';
-import { CheckOutlined, CopyOutlined, DownloadOutlined } from '@ant-design/icons';
+import { Button } from '@components/ui';
+import { CheckOutlined, CopyOutlined, DownloadOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import useSnapshotStore from '@store/useSnapshotStore';
 import useThemeStore from '@store/useThemeStore';
@@ -21,6 +21,7 @@ import {
 import SnapshotStudioView from './SnapshotStudioView';
 import './snapshot-modal.scss';
 
+/** 管理截图预览、复制和保存。按内容类型从 Markdown 预览或代码分词结果生成画布，共用卡片样式与导出倍率。 */
 export default function SnapshotModal() {
   const { t } = useTranslation();
   const open = useSnapshotStore((s) => s.open);

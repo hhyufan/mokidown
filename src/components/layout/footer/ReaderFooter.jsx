@@ -1,3 +1,4 @@
+import { layout } from '@components/ui/layout';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +11,7 @@ import useUpdateStore from '@store/useUpdateStore';
 import useTasks from '@hooks/useTasks';
 import './footer.scss';
 
-/** Single-document footer, with no dependency on the main editor's tab store. */
+/** 根据阅读器传入的单文档信息显示路径和阅读位置，独立于主编辑器的标签页状态。 */
 export default function ReaderFooter({ document: info, content, position, onOpenFile }) {
   const { t } = useTranslation();
   const logCount = useRuntimeLogStore((state) => state.entries.length);
@@ -25,7 +26,7 @@ export default function ReaderFooter({ document: info, content, position, onOpen
   const segments = useMemo(() => isSafUri(info.path)
     ? [safDisplayName(info.path)] : splitPath(info.path), [info.path]);
   const fullPath = (index) => {
-    // Keep drive/root prefixes, including Windows paths delivered with forward slashes.
+    // 重建路径时保留盘符和根目录前缀，兼容使用正斜杠的 Windows 路径。
     const built = buildFullPath(segments, index);
     if (/^[a-z]:\//i.test(info.path)) return index === 0 ? `${built.slice(1)}/` : built.slice(1);
     if (info.path.startsWith('\\\\')) return `\\\\${built.slice(1).replaceAll('/', '\\')}`;
@@ -130,8 +131,7 @@ export default function ReaderFooter({ document: info, content, position, onOpen
       </div>
     </footer>
     {menu?.items && createPortal(<div ref={popup} className="footer__dropdown reader__directory-menu" role="menu"
-      style={{ left: Math.max(8, Math.min(menu.rect.left, window.innerWidth - 288)),
-        bottom: Math.max(8, window.innerHeight - menu.rect.top + 6) }}>
+      {...layout.menuAbove(menu.rect, window)}>
       {menu.items.length === 0 ? <div className="footer__dropdown-empty">{t('footer.emptyDir')}</div>
           : menu.items.map((item) => <button key={item.path} type="button" role="menuitem"
             className="footer__dropdown-item" onClick={() => void choose(item)}>

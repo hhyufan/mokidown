@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
-import { HistoryOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Tooltip } from '@components/ui';
+import { HistoryOutlined, ReloadOutlined } from '@components/ui/icons';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import useEditorStore from '@store/useEditorStore';
@@ -52,8 +52,7 @@ export default function Timeline() {
       const next = (await historyList(tab.path)) || [];
       if (request === requestRef.current) setEntries(next);
     } catch (error) {
-      // A failed refresh should leave the last successful list available, but
-      // surface the reason in the runtime log so a broken invoke is diagnosable.
+      // 刷新失败时保留上次成功加载的列表，并记录运行时日志，便于排查 invoke 调用失败的原因。
       reportRuntimeLog({
         source: 'WebView',
         level: 'warning',

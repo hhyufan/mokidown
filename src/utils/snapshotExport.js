@@ -106,12 +106,14 @@ export const SNAPSHOT_BACKDROPS = [
   },
 ];
 
+/** 无背景时取消外边距，其余预设将背景留白限制在 0 到 80 像素。 */
 export function getSnapshotFramePadding(backdrop, padding) {
   return backdrop === 'none' ? 0 : Math.max(0, Math.min(80, Number(padding) || 0));
 }
 
 export const SNAPSHOT_MARKDOWN_INSET = 29;
 
+/** 将卡片调色板映射为 Markdown 预览和导出共用的 CSS 变量。 */
 export function snapshotMarkdownVariables(palette) {
   return {
     '--snap-surface': palette.surface,
@@ -184,6 +186,7 @@ export function computeIndentRainbowWidths(lines, tabSize = 2) {
   return result;
 }
 
+/** 按标识查找背景预设，旧配置中的未知标识退回第一项。 */
 export function getBackdropPreset(id) {
   return SNAPSHOT_BACKDROPS.find((item) => item.id === id) || SNAPSHOT_BACKDROPS[0];
 }
@@ -204,6 +207,7 @@ function customBackdropStops(customColor, dark) {
   ];
 }
 
+/** 根据明暗主题和预设色标生成 CSS 渐变。自定义颜色单独计算，无色标则返回 none。 */
 export function backdropCssGradient(id, dark, customColor) {
   if (id === 'custom') {
     const stops = customBackdropStops(customColor, dark);
@@ -219,6 +223,7 @@ export function backdropCssGradient(id, dark, customColor) {
     .join(', ')})`;
 }
 
+/** 根据明暗主题和是否显示应用壁纸选取卡片背景、文字与边线颜色。 */
 export function getCardPalette(dark, hasAppBackground = false) {
   if (dark) {
     return {
@@ -319,11 +324,13 @@ const LANGUAGE_LABELS = {
   plaintext: 'Plain Text',
 };
 
+/** 将代码语言转成小写的统一标识，支持常见别名，缺省用 plaintext。 */
 export function normalizeSnapshotLanguage(raw) {
   const key = String(raw || '').trim().toLowerCase();
   return LANGUAGE_ALIASES[key] || key || 'plaintext';
 }
 
+/** 把语言标识转换成卡片标题，优先采用语言的惯用大小写。 */
 export function formatLanguageLabel(raw) {
   const key = normalizeSnapshotLanguage(raw);
   return LANGUAGE_LABELS[key] || (key ? key.charAt(0).toUpperCase() + key.slice(1) : 'Text');
@@ -344,8 +351,11 @@ export async function tokenizeSnapshotCode(code, language, dark) {
   if (lang === 'plaintext' || lang === 'text') return plain();
 
   try {
-    const { highlighter } = await prepareMonacoHighlighting();
-    if (!highlighter.getLoadedLanguages().includes(lang)) return plain();
+    const { highlighter, loaded, providers, loadLanguage, loadMarkdownFences } = await prepareMonacoHighlighting(lang);
+    if (!providers.has(lang)) return plain();
+    await loadLanguage(lang);
+    if (lang === 'markdown') await loadMarkdownFences(normalized);
+    if (!loaded.has(lang)) return plain();
     const theme = dark ? DARK_THEME_NAME : LIGHT_THEME_NAME;
     const { tokens } = highlighter.codeToTokens(normalized, { lang, theme });
     return tokens.map((line) =>
@@ -398,7 +408,7 @@ function drawBackdrop(ctx, width, height, backdropId, dark, customColor) {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle top-left studio sheen matching Vitality's soft light aesthetic.
+  // 在画布左上角叠加与预览一致的微弱柔光。
   const sheen = ctx.createRadialGradient(
     width * 0.22,
     height * 0.14,
@@ -562,7 +572,7 @@ function drawCardHeader(
 }
 
 /**
- * Render the card around the same read-only Monaco layout used for preview.
+ * 复用预览的只读 Monaco 排版，将窗口外框、背景和代码绘制到同一画布。
  */
 export async function renderCodeSnapshotCanvas({
   tokens,
@@ -848,7 +858,7 @@ export async function renderMarkdownSnapshotCanvas(contentElement, options) {
   const ctx = canvas.getContext('2d');
   ctx.scale(scale, scale);
 
-  // Draw backdrop, shadow, card chrome, header & watermark natively in Canvas2D for crisp vectors.
+  // 在 Canvas2D 中直接绘制背景、阴影、卡片边框、标题和水印，保持边缘清晰。
   if (pad) drawBackdrop(ctx, totalWidth, totalHeight, backdrop, dark, customBackdropColor);
 
   const cardX = pad;
@@ -886,7 +896,7 @@ export async function renderMarkdownSnapshotCanvas(contentElement, options) {
     showFileType,
   });
 
-  // Serialize cloned Markdown DOM inside an XHTML foreignObject SVG.
+  // 将克隆的 Markdown 节点按 XHTML 序列化，嵌入 SVG 的 foreignObject。
   const serializer = new XMLSerializer();
   const xhtml = serializer.serializeToString(clone);
   const svgMarkup = [

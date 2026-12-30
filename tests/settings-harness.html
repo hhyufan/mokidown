@@ -21,12 +21,12 @@
       const showDocs = new URLSearchParams(location.search).has('plugin-docs');
       const EditorContent = showDocs ? (await import('/src/components/layout/content/EditorContent.jsx')).default : null;
       const editorStore = showDocs ? (await import('/src/store/useEditorStore.js')).default : null;
+      // 插件文档和设置共用工作区，切换标签后由真实编辑区决定显示哪个页面。
+      if (showDocs) editorStore.getState().openSettingsTab();
       function DocsHarness() {
-        const [open, setOpen] = React.useState(true);
         return React.createElement(React.Fragment, null,
-          React.createElement('button', { onClick: () => setOpen(true) }, 'Open settings'),
-          React.createElement(EditorContent),
-          React.createElement(SettingsModal, { open, onClose: () => setOpen(false) }));
+          React.createElement('button', { onClick: () => editorStore.getState().openSettingsTab() }, 'Open settings'),
+          React.createElement(EditorContent));
       }
       window.trial = {
         render() {

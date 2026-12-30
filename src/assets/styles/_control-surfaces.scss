@@ -1,4 +1,4 @@
-// Controls use the same translucent fills over the solid canvas and the wallpaper.
+// 纯色背景和壁纸背景下的控件共用一套半透明底色。
 :root {
   --moki-glass-surface: color-mix(in srgb, var(--surface) 38%, transparent);
   --moki-glass-hover: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -28,8 +28,7 @@
 }
 
 :root {
-  // Native actions and third-party buttons that use ordinary theme tokens.
-  // Controls with a transparent resting state can keep it and share the same hover fill.
+  // 原生控件和第三方按钮共用主题变量。默认透明的控件保留原样，悬停时使用统一底色。
   :where(button, input[type='button'], input[type='submit'], input[type='reset'],
     [role='button'], [role='tab'], [role='menuitem'], [role='option'], [role='radio']) {
     --surface: var(--moki-control-surface);
@@ -39,7 +38,7 @@
     --accent-light: var(--moki-control-selected);
   }
 
-  // Native form fields inherit the same fill as buttons.
+  // 原生表单字段与按钮共用底色。
   :where(input:not([type]), input:is([type='text'], [type='search'], [type='number'],
     [type='email'], [type='password'], [type='url'], [type='tel']), textarea, select) {
     --surface: var(--moki-control-surface);
@@ -80,7 +79,7 @@
     background: var(--moki-glass-surface) !important;
   }
 
-  // The selected tab and its bottom edge share the same fill.
+  // 选中标签页的底边与标签本身同色。
   .tabbar__tab--active::after,
   .tabbar__tab--renaming::after {
     background: var(--moki-glass-surface);
@@ -128,10 +127,10 @@
     background: var(--moki-glass-surface);
   }
 
-  .ant-switch {
+  .moki-ui-switch {
     background: var(--moki-control-rail) !important;
 
-    &.ant-switch-checked {
+    &.moki-ui-switch-checked {
       background: color-mix(in srgb, var(--accent) 42%, transparent) !important;
     }
   }
@@ -148,7 +147,7 @@
     background: var(--moki-control-primary);
 
     &,
-    :where(.anticon, strong, small, kbd) {
+    :where(.moki-ui-icon, strong, small, kbd) {
       color: var(--moki-control-primary-text);
     }
   }

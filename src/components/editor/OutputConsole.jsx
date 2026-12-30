@@ -1,7 +1,8 @@
+import { layout } from '@components/ui/layout';
 import * as React from 'react';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import { open } from '@tauri-apps/plugin-dialog';
 import useEditorStore, { getEditorViewMode, useEditorViewMode } from '@store/useEditorStore';
 import useFileStore from '@store/useFileStore';
@@ -41,6 +42,7 @@ function Icon({ type }) {
   </svg>;
 }
 
+/** 协调脚本输出、文件诊断和集成终端。收起面板后保留快捷键监听和已创建的终端会话。 */
 export default function OutputConsole() {
   const { t } = useTranslation();
   const { matchAction, keybindingOf } = useHotkeys();
@@ -177,7 +179,7 @@ export default function OutputConsole() {
     } catch (error) { state.append('stderr', `${t('console.copyFailed', { error: error?.message || error })}\n`); }
   };
   return <React.Fragment>
-    <section ref={panelRef} className="output-console" aria-label={t('console.aria.label')} data-open={visible ? 'true' : 'false'} style={{ height: visible ? state.height : 0 }}>
+    <section ref={panelRef} className="output-console" aria-label={t('console.aria.label')} data-open={visible ? 'true' : 'false'} {...layout.height(visible ? state.height : 0)}>
       <div className="output-console__resize" role="separator" aria-label={t('console.aria.resize')}
         aria-orientation="horizontal" aria-valuemin={140} aria-valuemax={600} aria-valuenow={state.height} tabIndex={0}
         onKeyDown={(event) => {
@@ -217,24 +219,24 @@ export default function OutputConsole() {
         <div className="output-console__actions">
           {isOutput && <>
           <Tooltip title={t('console.runtime')} placement="top" mouseEnterDelay={0.3}>
-            <button className={settingsOpen ? 'is-active' : ''} onClick={() => setSettingsOpen(!settingsOpen)}
+            <button type="button" className={settingsOpen ? 'is-active' : ''} onClick={() => setSettingsOpen(!settingsOpen)}
               aria-expanded={settingsOpen} aria-label={t('console.runtime')}><Icon type="runtime" /></button>
           </Tooltip>
           <Tooltip title={[t('console.runCurrent'), formatKeybinding(keybindingOf('runScript'))].filter(Boolean).join(' · ')} placement="top" mouseEnterDelay={0.3}>
-            <button aria-label={t('console.runCurrent')} disabled={running || !canRun} onClick={() => scriptRunner.runCurrent()}><Icon type="run" /></button>
+            <button type="button" aria-label={t('console.runCurrent')} disabled={running || !canRun} onClick={() => scriptRunner.runCurrent()}><Icon type="run" /></button>
           </Tooltip>
           <Tooltip title={[t('console.stopCurrent'), formatKeybinding(keybindingOf('stopScript'))].filter(Boolean).join(' · ')} placement="top" mouseEnterDelay={0.3}>
-            <button aria-label={t('console.stopCurrent')} disabled={!running || state.status === 'stopping'} onClick={() => scriptRunner.stop()}><Icon type="stop" /></button>
+            <button type="button" aria-label={t('console.stopCurrent')} disabled={!running || state.status === 'stopping'} onClick={() => scriptRunner.stop()}><Icon type="stop" /></button>
           </Tooltip>
           <Tooltip title={copied ? t('console.copied') : t('console.copy')} placement="top" mouseEnterDelay={0.3}>
-            <button aria-label={copied ? t('console.copied') : t('console.copy')} onClick={copy}><Icon type="copy" /></button>
+            <button type="button" aria-label={copied ? t('console.copied') : t('console.copy')} onClick={copy}><Icon type="copy" /></button>
           </Tooltip>
           <Tooltip title={t('console.clear')} placement="top" mouseEnterDelay={0.3}>
-            <button aria-label={t('console.clear')} onClick={state.clear}><Icon type="clear" /></button>
+            <button type="button" aria-label={t('console.clear')} onClick={state.clear}><Icon type="clear" /></button>
           </Tooltip>
           </>}
           <Tooltip title={t('console.hide')} placement="top" mouseEnterDelay={0.3}>
-            <button aria-label={t('console.hide')} onClick={() => { inputComposing.current = false; state.setOpen(false); }}><Icon type="close" /></button>
+            <button type="button" aria-label={t('console.hide')} onClick={() => { inputComposing.current = false; state.setOpen(false); }}><Icon type="close" /></button>
           </Tooltip>
         </div>
       </header>
@@ -247,7 +249,7 @@ export default function OutputConsole() {
           <span>{label}</span><input aria-label={t('console.runtimePath', { language: label })} value={state.runtimePaths[language] || ''}
             placeholder={RUNTIME_HINTS[language] || t('console.runtimeHint.default')}
             onChange={(event) => state.setRuntimePath(language, event.target.value)} />
-          <button onClick={() => browse(language)}>{t('console.browse')}</button>
+          <button type="button" onClick={() => browse(language)}>{t('console.browse')}</button>
         </label>)}
       </div>}
       {/* 展开“运行环境”时输出区让位给设置面板，控制台高度不足时也不会溢出到底部状态栏上。 */}

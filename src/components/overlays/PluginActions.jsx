@@ -1,7 +1,8 @@
-import { CheckOutlined, CloudDownloadOutlined, DeleteOutlined, StopOutlined } from '@ant-design/icons';
-import { Button } from 'antd';
+import { CheckOutlined, CloudDownloadOutlined, DeleteOutlined, StopOutlined } from '@components/ui/icons';
+import { Button } from '@components/ui';
 import { useTranslation } from 'react-i18next';
 
+/** 按调用方提供的回调显示安装、启停和卸载操作。切换时向 onToggle 传递目标启用状态。 */
 export default function PluginActions({ enabled, disabled, loading, onInstall, onToggle, onUninstall }) {
   const { t } = useTranslation();
   return (

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Switch } from 'antd';
+import { Switch } from '@components/ui';
 import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
 

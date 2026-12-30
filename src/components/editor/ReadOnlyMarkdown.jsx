@@ -1,3 +1,5 @@
+import { TextViewport } from '@components/ui/Primitives';
+import { Image } from '@components/ui/Image';
 import { createElement, lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -65,7 +67,7 @@ function heading(level) {
   };
 }
 
-function Image({ src, alt, documentPath, node: _node, ...props }) {
+function ReaderImage({ src, alt, documentPath, node: _node, ...props }) {
   const [resolved, setResolved] = useState(src);
   const [pending, setPending] = useState(true);
   useEffect(() => {
@@ -92,7 +94,7 @@ function Image({ src, alt, documentPath, node: _node, ...props }) {
     };
   }, [src, documentPath]);
   return (
-    <img
+    <Image
       {...props}
       src={resolved}
       alt={alt || ''}
@@ -113,7 +115,7 @@ function ReaderMermaid({ code, dark, eager }) {
   );
 }
 
-// This renderer intentionally has no editor store, execution controls or editable node views.
+/** 独立渲染只读 Markdown，不接入编辑器状态、运行按钮或可编辑的节点视图。 */
 const ReadOnlyMarkdown = memo(function ReadOnlyMarkdown({
   content,
   documentPath,
@@ -164,7 +166,7 @@ const ReadOnlyMarkdown = memo(function ReadOnlyMarkdown({
           </code>
         );
       },
-      img: (props) => <Image {...props} documentPath={documentPath} />,
+      img: (props) => <ReaderImage {...props} documentPath={documentPath} />,
       input: ({ node: _node, ...props }) => <input {...props} disabled readOnly />,
       table: ({ children, node: _node, ...props }) => (
         <div className="md-preview__table-wrap">
@@ -182,7 +184,7 @@ const ReadOnlyMarkdown = memo(function ReadOnlyMarkdown({
               try {
                 fragment = decodeURIComponent(fragment);
               } catch {
-                /* Preserve malformed fragments as literal IDs. */
+                /* 锚点解码失败时直接用原文匹配元素 ID。 */
               }
               const selector = `#${CSS.escape(fragment)}`;
               const comparison = fragmentScope && root.current?.closest('.history-markdown-diff');
@@ -218,10 +220,10 @@ const ReadOnlyMarkdown = memo(function ReadOnlyMarkdown({
     [documentPath, dark, onReady, fragmentScope],
   );
   return (
-    <article
+    <TextViewport as="article"
       ref={root}
       className="md-preview reader__document"
-      style={{ fontSize, lineHeight: lineHeight / fontSize }}
+      fontSize={fontSize} lineHeight={lineHeight / fontSize}
     >
       <ReactMarkdown
         remarkPlugins={remarkPlugins}
@@ -231,7 +233,7 @@ const ReadOnlyMarkdown = memo(function ReadOnlyMarkdown({
       >
         {content}
       </ReactMarkdown>
-    </article>
+    </TextViewport>
   );
 });
 

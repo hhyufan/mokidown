@@ -1,3 +1,4 @@
+import { layout } from '@components/ui/layout';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import {
   useCallback,
@@ -16,7 +17,7 @@ import {
   Checkbox,
   Space,
   Tooltip,
-} from 'antd';
+} from '@components/ui';
 import { useResponsiveLayout } from '@hooks/useResponsiveLayout';
 import {
   SettingOutlined,
@@ -27,7 +28,7 @@ import {
   StarFilled,
   GlobalOutlined,
   CameraOutlined,
-} from '@ant-design/icons';
+} from '@components/ui/icons';
 import AppMark from '@components/ui/AppMark';
 import { REPO_URL, INSTALLER_URL } from '@/configs/repository';
 import { resolveInstallerUrl } from '@utils/installerDownload';
@@ -881,7 +882,7 @@ function SettingsPage({ side = false }) {
                   >
                     <Input
                       key={config.imageDefaultDir}
-                      style={{ width: '100%' }}
+                      className="moki-ui-fill"
                       value={imageDirDraft}
                       placeholder={t('settings.editor.imageDefaultDirPlaceholder')}
                       onChange={(event) => setImageDirDraft(event.target.value)}
@@ -1139,7 +1140,7 @@ const selectTextWidth = (text) =>
   );
 
 /** 下拉宽度按最长候选项计算，中英文自适应，避免省略号截断。 */
-function AutoWidthSelect({ options = [], style, className, ...props }) {
+function AutoWidthSelect({ options = [], className, ...props }) {
   const width = Math.max(
     56,
     ...options.map((option) => selectTextWidth(selectLabelText(option?.label)) + 48),
@@ -1150,7 +1151,7 @@ function AutoWidthSelect({ options = [], style, className, ...props }) {
       className={`settings-auto-width-select${className ? ` ${className}` : ''}`}
       options={options}
       popupMatchSelectWidth={false}
-      style={{ width, maxWidth: '100%', ...style }}
+      {...layout.fitWidth(width)}
     />
   );
 }
@@ -1167,7 +1168,7 @@ function FontSizeControl({ label, value, onChange, disabled = false }) {
       disabled={disabled}
       value={value}
       onChange={onChange}
-      style={{ width: Math.max(58, 36 + digits * 12) }}
+      {...layout.width(Math.max(58, 36 + digits * 12))}
     />
   );
 }

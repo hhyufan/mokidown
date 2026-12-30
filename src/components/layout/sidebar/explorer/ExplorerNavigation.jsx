@@ -1,7 +1,7 @@
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import { useEffect, useRef } from 'react';
-import { Tooltip } from 'antd';
-import { FontSizeOutlined } from '@ant-design/icons';
+import { Tooltip } from '@components/ui';
+import { FontSizeOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import useFileStore from '@store/useFileStore';
 import { useFileManager } from '@hooks/useFileManager';
@@ -11,6 +11,7 @@ import { isCapturingShortcut } from '@/configs/hotkeys';
 import TreeExpansionIcon from '@components/ui/TreeExpansionIcon';
 import './explorer-navigation.scss';
 
+/** 按操作名绘制导航图标，按钮负责提供无障碍名称。 */
 export function ExplorerIcon({ name }) {
   const paths = {
     up: 'M12 19V5m-7 7 7-7 7 7',
@@ -40,6 +41,7 @@ export function ExplorerIcon({ name }) {
   );
 }
 
+/** 为目录和项目视图提供搜索及导航工具。快捷键仅触发当前模式下可用的按钮，输入或组词期间保留原生行为。 */
 export default function ExplorerNavigation({
   search,
   project = false,

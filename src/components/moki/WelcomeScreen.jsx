@@ -1,8 +1,8 @@
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
-import { FileAddOutlined, FileTextOutlined, ArrowRightOutlined } from '@ant-design/icons';
+import { Tooltip } from '@components/ui';
+import { FileAddOutlined, FileTextOutlined, ArrowRightOutlined } from '@components/ui/icons';
 import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
 import useEditorStore from '@store/useEditorStore';
@@ -13,6 +13,7 @@ import { useFileManager } from '@hooks/useFileManager';
 import MokiSprite from './MokiSprite';
 import MokiAmbient from './MokiAmbient';
 
+/** 提供新建、打开文件和打开文件夹的入口，并列出当前访客最近使用的四个文件。 */
 export default function WelcomeScreen() {
   const { t } = useTranslation();
   const display = useConfigStore((state) => state.mokiDisplay);

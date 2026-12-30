@@ -1,6 +1,4 @@
-// An inline placeholder before the colour token: it participates in the text
-// flow, so it follows line wrapping and never collides with the line-number
-// gutter, regardless of how many digits the line number has.
+// 色块在颜色值前占据行内空间，随正文换行，行号位数增加时也不会与行号栏重叠。
 .moki-inline-color-swatch {
   display: inline-block;
   width: 0.9em;
@@ -10,8 +8,7 @@
   border: 1px solid color-mix(in srgb, var(--text) 15%, transparent);
   border-radius: 2px;
   background: var(--moki-swatch-color, var(--accent));
-  // Inherit the editor line's actual computed font size. This avoids a stale
-  // JS-read value on first mount and still follows later font-size changes.
+  // 继承当前行的实际字号，避免首次挂载时 JS 读到旧值，后续也能跟随字号变化。
   font-size: inherit !important;
   vertical-align: middle;
   cursor: pointer;

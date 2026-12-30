@@ -15,8 +15,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Tooltip } from 'antd';
-import { CloseCircleFilled } from '@ant-design/icons';
+import { Tooltip } from '@components/ui';
+import { CloseCircleFilled } from '@components/ui/icons';
 import {
   formatKeybinding,
   isModifierCode,

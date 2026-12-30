@@ -1,10 +1,11 @@
-import { Tooltip } from 'antd';
+import { Tooltip } from '@components/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { flattenTree, parseTreeText } from '@utils/mgtree';
 import TreeView, { InlineTreeTitle, TreeNodeRow, TreeControls } from './TreeView';
 import './knowledge-tree.scss';
 
+/** 呈现只读知识树，默认展开所有分支。点击带引用的节点按语言和序号跳转，其他分支切换展开状态。 */
 export default function KnowledgeTree({ source, onJump, onOpen, title }) {
   const { t } = useTranslation();
   const nodes = useMemo(() => parseTreeText(source), [source]);

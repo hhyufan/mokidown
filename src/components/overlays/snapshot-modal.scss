@@ -375,7 +375,7 @@
     height: 23px;
     min-width: 0;
 
-    // Monaco's standalone stylesheet outlines every editor, even before focus.
+    // Monaco 独立样式表会给未聚焦的编辑器也加上轮廓。
     .monaco-editor {
       outline: none;
     }
@@ -475,11 +475,11 @@
     color: var(--text-sec);
   }
 
-  .ant-slider {
+  .moki-ui-slider {
     margin: 4px 4px 2px;
   }
 
-  .settings-indent-segmented.ant-segmented .ant-segmented-item-label {
+  .settings-indent-segmented.moki-ui-segmented .moki-ui-segmented-item-label {
     padding-inline: 4px;
     overflow: visible;
     text-overflow: unset;

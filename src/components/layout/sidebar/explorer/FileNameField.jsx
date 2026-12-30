@@ -7,25 +7,10 @@
  * 输入区宽度保持固定，后缀浮在文字末尾，输入时不改变整行布局。
  */
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { AutoComplete } from 'antd';
+import { AutoComplete } from '@components/ui';
 import { isImeComposing } from '@utils/keyboard';
 import useFileExtensionOptions from '@hooks/useFileExtensionOptions';
 import '@/assets/styles/rename-input.scss';
-
-/**
- * 把完整文件名拆成「主名 + 后缀」。
- *
- * 只看最后一个点：`.gitignore` 这类以点开头的名字没有后缀，
- * 否则会被拆出一个空主名。
- *
- * @param {string} fileName 完整文件名。
- * @returns {{stem: string, extension: string}} 主名与后缀（后缀含点，可为空串）。
- */
-export function splitFileName(fileName = '') {
-  const dot = fileName.lastIndexOf('.');
-  if (dot <= 0) return { stem: fileName, extension: '' };
-  return { stem: fileName.slice(0, dot), extension: fileName.slice(dot) };
-}
 
 /**
  * 文件名输入行。
@@ -72,8 +57,8 @@ export default function FileNameField({
       }
     };
     measure();
-    // Never change observed layout from inside a ResizeObserver delivery. The
-    // input padding depends on its measured width, so writes must be coalesced.
+    // 输入框的内边距取决于实测宽度。合并测量结果后再写入，
+    // 避免在 ResizeObserver 回调内修改正在观察的布局。
     const observer = new ResizeObserver(() => { if (scheduled == null) scheduled = requestAnimationFrame(measure); });
     observer.observe(field); observer.observe(name); observer.observe(ext);
     return () => { observer.disconnect(); if (scheduled != null) cancelAnimationFrame(scheduled); };

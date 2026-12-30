@@ -1,5 +1,5 @@
-/* Prism One Light Theme */
-/* Based on Atom's One Light syntax theme */
+/* Prism One Light 主题 */
+/* 基于 Atom 的 One Light 语法高亮主题 */
 
 code[class*="language-"],
 pre[class*="language-"] {
@@ -22,7 +22,7 @@ pre[class*="language-"] {
     hyphens: none;
 }
 
-/* Code blocks */
+/* 代码块 */
 pre[class*="language-"] {
     padding: 1em;
     margin: .5em 0;
@@ -37,7 +37,7 @@ pre[class*="language-"] {
     background: #fafafa;
 }
 
-/* Inline code */
+/* 行内代码 */
 :not(pre) > code[class*="language-"] {
     padding: .1em .3em;
     border-radius: .3em;
@@ -120,13 +120,13 @@ pre[class*="language-"] {
     cursor: help;
 }
 
-/* Line highlighting */
+/* 行高亮 */
 .line-highlight {
     background: rgba(107, 115, 148, 0.1);
     background: linear-gradient(to right, rgba(107, 115, 148, 0.1) 70%, rgba(107, 115, 148, 0));
 }
 
-/* Line numbers */
+/* 行号 */
 .line-numbers .line-numbers-rows {
     border-right: 1px solid #d3d3d3;
 }
@@ -135,7 +135,7 @@ pre[class*="language-"] {
     color: #999;
 }
 
-/* Language label styling */
+/* 语言标签样式 */
 .lang-tag {
     position: absolute;
     top: 8px;

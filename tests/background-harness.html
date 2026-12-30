@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <title>Background surfaces</title>
     <style>
-      .ant-app {
+      .moki-ui-app {
         height: 100%;
       }
     </style>
@@ -23,7 +23,7 @@
       import FloatingToolbar from '/src/components/editor/FloatingToolbar.jsx';
       import FloatingSurface from '/src/components/ui/FloatingSurface.jsx';
       import MonacoContextMenu from '/src/components/editor/MonacoContextMenu.jsx';
-      import ThemedConfigProvider from '/src/antd/ThemedConfigProvider.jsx';
+      import ThemeProvider from '/src/components/ui/ThemeProvider.jsx';
       import themeStore from '/src/store/useThemeStore.js';
       import { useBackgroundSurfaces } from '/src/hooks/useBackgroundSurfaces.js';
       import { disableNativeContextMenu } from '/src/utils/nativeContextMenu.js';
@@ -31,8 +31,7 @@
       import '/src/i18n/index.js';
       import '/src/assets/styles/index.scss';
       import '/src/assets/styles/App.scss';
-      import '/src/assets/styles/antd-overrides.scss';
-      import '/src/components/layout/title-bar/titlebar.scss';
+            import '/src/components/layout/title-bar/titlebar.scss';
       import '/src/components/editor/monaco-editor.scss';
 
       mockIPC((command) => {
@@ -84,7 +83,7 @@
         showContextMenu = setMenu;
         useBackgroundSurfaces(background);
         return React.createElement(
-          ThemedConfigProvider,
+          ThemeProvider,
           null,
           React.createElement(
             'div',

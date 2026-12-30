@@ -1,6 +1,6 @@
 import AppDialog from './AppDialog';
-import { Button, Checkbox } from 'antd';
-import { FileAddOutlined } from '@ant-design/icons';
+import { Button, Checkbox } from '@components/ui';
+import { FileAddOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import './unsaved-changes-modal.scss';
 

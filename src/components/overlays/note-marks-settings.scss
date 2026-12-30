@@ -6,8 +6,8 @@
   gap: 8px;
 }
 
-// The settings row has a generic `input[type=text]` rule (border, padding,
-// min-width). A rename-style field must opt out of that chrome explicitly.
+// 设置行的通用 `input[type=text]` 规则会设置边框、内边距和最小宽度。
+// 行内重命名输入框需显式覆盖这些样式。
 .setting-row__control .note-mark-setting__label {
   box-sizing: content-box;
   width: var(--note-label-width, 1ch);

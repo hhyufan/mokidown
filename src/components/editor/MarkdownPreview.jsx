@@ -4,12 +4,13 @@
  * 该文件负责将编辑器缓冲区内容转换为增强版 Markdown 预览，并串联脚注、
  * 代码高亮、Mermaid、数学公式、图片解析与大纲跳转等预览侧能力。
  */
+import { MarkdownViewport } from '@components/ui/Primitives';
+import { ImageHoverMask } from '@components/ui/ImagePreviewMask';
 import {
   useMemo,
   useEffect,
   useRef,
   createElement,
-  cloneElement,
   useCallback,
   useDeferredValue,
   useId,
@@ -20,8 +21,8 @@ import {
   useLayoutEffect,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, Tooltip } from 'antd';
-import { ExportOutlined } from '@ant-design/icons';
+import { Image, Tooltip } from '@components/ui';
+import { ExportOutlined } from '@components/ui/icons';
 import { rehypeMarkdownSections } from './markdownSections';
 import { clearFoldAnimations, updateFoldControl } from './markdownFoldControl';
 import { observeFoldDrawers } from './markdownFoldDrawer';
@@ -30,7 +31,6 @@ import { useDocumentScrollState } from '@hooks/useDocumentScrollState';
 import { useMarkdownAnalysis } from '@hooks/useMarkdownAnalysis';
 import ReactMarkdown from 'react-markdown';
 import MilkdownTooltips from './MilkdownTooltips';
-import EditorImagePreviewHost from './EditorImagePreviewHost';
 import rehypeTooltipTitles from '@utils/rehypeTooltipTitles';
 import rehypeInlineCodeTextColor from '@utils/rehypeInlineCodeTextColor';
 import remarkGfm from 'remark-gfm';
@@ -460,7 +460,6 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   const { openFileFromPath } = useFileManager();
   const openImageTab = useOpenImageTab();
   const [imagePreview, setImagePreview] = useState(null);
-  const [imagePreviewHost, setImagePreviewHost] = useState(null);
   useEffect(() => setImagePreview(null), [activeTabId]);
   const activeTab = useEditorStore((s) => s.tabs.find((tab) => tab.id === s.activeTabId));
   const fallback = activeTab?.content || '';
@@ -988,7 +987,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   );
 
   return (
-    <div
+    <MarkdownViewport
       ref={containerRef}
       onMouseDown={(event) => {
         const selection = window.getSelection();
@@ -1019,30 +1018,24 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
           event.stopPropagation();
       }}
       className={`md-preview ${isStale ? 'md-preview--stale' : ''} ${className || ''}`}
-      style={{
-        fontSize: `${fontSize || 14}px`,
-        '--mermaid-zoom': (fontSize || 14) / 14,
-        lineHeight: (lineHeight || 24) / (fontSize || 14),
-      }}
+      fontSize={fontSize} lineHeight={lineHeight}
     >
       <MarkdownView content={content} components={components} taskCascade={taskCascade} />
       <MilkdownTooltips rootRef={containerRef} readOnly />
+      <ImageHoverMask rootRef={containerRef} disabled={!visible || !!(imagePreview || menu)} />
       <EditorContextMenu menu={menu} onClose={closeMenu} />
       {visible && imagePreview && (
-        <EditorImagePreviewHost boundsRef={previewBoundsRef || containerRef} onHost={setImagePreviewHost} />
-      )}
-      {visible && imagePreview && imagePreviewHost && (
         <Image
-          style={{ display: 'none' }}
+          previewOnly
           src={imagePreview.src}
           alt={imagePreview.alt || ''}
           preview={{
             visible: true,
-            getContainer: () => imagePreviewHost,
+            boundsRef: previewBoundsRef || containerRef,
             onVisibleChange: (open) => { if (!open) setImagePreview(null); },
-            toolbarRender: (original) => cloneElement(original, undefined, original.props.children,
+            toolbarExtra: (
               <Tooltip title={t('media.openImageTab')}>
-                <button className="markdown-image-open-tab" type="button"
+                <button type="button"
                   aria-label={t('media.openImageTab')}
                   onClick={async () => {
                     if (await openImageTab(imagePreview.address, imagePreview.alt, documentPath)) {
@@ -1051,11 +1044,12 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
                   }}>
                   <ExportOutlined />
                 </button>
-              </Tooltip>),
+              </Tooltip>
+            ),
           }}
         />
       )}
-    </div>
+    </MarkdownViewport>
   );
 });
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { AutoComplete, Button, InputNumber, Popover, Tooltip } from 'antd';
-import { CodeOutlined } from '@ant-design/icons';
+import { AutoComplete, Button, InputNumber, Popover, Tooltip } from '@components/ui';
+import { CodeOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import { TREE_JUMP } from '@utils/mgtree';
 
@@ -10,6 +10,7 @@ function jumpDraft(node) {
     : match[3] ? 'increment' : match[4] !== undefined ? 'skip' : 'same', amount: Number(match?.[2] ?? match?.[4] ?? 1) };
 }
 
+/** 将节点的代码跳转规则编辑为语言和序号表达式，向 onApply 提交后缀。回调返回 false 时保持面板打开。 */
 export default function TreeJumpEditor({ node, onApply, open, onOpenChange }) {
   const { t } = useTranslation();
   const setOpen = onOpenChange;

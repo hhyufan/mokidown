@@ -18,8 +18,8 @@
   padding: 1px 4px 0;
   background: transparent;
 
-  // Same surface-mask technique as the editor's scroll shadows: opaque in the
-  // middle, feathered at every edge, with no blur and no hard card outline.
+  // 沿用编辑区滚动阴影的遮罩方式，中心保持不透明，
+  // 四边逐渐淡出，无需模糊或额外的卡片边框。
   &::before {
     content: '';
     position: absolute;

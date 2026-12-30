@@ -5,7 +5,7 @@
   --moki-tooltip-arrow-overlap: calc(var(--moki-tooltip-border-width) + 0.5px);
 }
 
-// The unrotated arrow points up. Each popup positions and rotates it as needed.
+// 箭头默认朝上，各浮层按需定位和旋转。
 @mixin shape {
   --moki-tooltip-arrow-stroke-inset: calc(var(--moki-tooltip-border-width) * 1.414);
 
@@ -37,7 +37,7 @@
     border-radius: 0;
     box-shadow: none;
     transform: none;
-    // Leave the base open so it joins the popup without a seam.
+    // 底边留空，让箭头与浮层无缝相接。
     clip-path: polygon(
       4% 100%, 50% 54%, 96% 100%,
       calc(96% - var(--moki-tooltip-arrow-stroke-inset)) 100%,

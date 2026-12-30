@@ -17,8 +17,8 @@
   .find-actions .matchesCount { justify-content: start; padding-left: 8px; }
 }
 
-// Keep Monaco's inline width and max-width for the resize handle. Its built-in
-// narrow layout hides controls, so wrap them instead.
+// 保留 Monaco 写入的行内 width 和 max-width，供手柄调整尺寸。
+// 窄屏时让控件换行，避免 Monaco 的紧凑布局隐藏操作按钮。
 :root body .monaco-editor .overlayWidgets > .find-widget {
   container: moki-find / inline-size;
   min-width: min(550px, 100% - 20px);
@@ -28,7 +28,7 @@
   border: 0;
   font: 13px/20px var(--font-app);
 
-  // Share the action column, including when a localized count grows wider.
+  // 查找和替换共用操作列，切换语言导致计数变宽时也能对齐。
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 0fr);
   align-items: center;
@@ -51,8 +51,8 @@
 
   > .replace-part {
     --options-width: 30px;
-    // Leave Monaco's mirror at its intrinsic height. Only the clipped row
-    // changes height, so wrapping and editor scroll offsets stay measurable.
+    // 展开和收起时只改变外层行高，让 Monaco 用于测量的 .mirror 保持自然高度，
+    // 以便准确计算换行和编辑器滚动偏移。
     display: grid;
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
@@ -147,7 +147,7 @@
   }
   > .button.codicon-widget-close { top: 11px; right: 8px; }
 
-  // A manually resized widget may not receive Monaco's reduced layout class.
+  // 手动调窄面板时，Monaco 可能未添加紧凑布局类，因此还需检查容器宽度。
   &.reduced-find-widget { @include stacked-rows; }
   @container moki-find (width < 340px) { @include stacked-rows; }
   @container moki-find (width < 232px) {

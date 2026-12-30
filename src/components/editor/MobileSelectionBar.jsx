@@ -4,6 +4,7 @@
  * 本文件为触屏环境补齐 Monaco 缺失的系统选区菜单体验，在选中文本后提供
  * 剪切、复制、粘贴与全选等常用动作，并兼容部分 Android WebView 的长按缺陷。
  */
+import { Positioned } from '@components/ui/Primitives';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -218,9 +219,6 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
     };
   }, [editor, enabled]);
 
-  // 动作处理。
-  // 剪贴板优先通过 navigator.clipboard 执行，以提高 Android WebView
-  // 中的稳定性；Monaco 内建动作依赖 execCommand，在移动端经常静默失败。
   /**
    * 读取当前选区文本。
    *
@@ -235,7 +233,8 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
   };
 
   /**
-   * 复制当前选区内容。
+   * 复制当前选区内容。剪贴板操作优先使用 navigator.clipboard，避免 Monaco 依赖的
+   * execCommand 在 Android WebView 上静默失败。
    *
    * @param {Event | import('react').SyntheticEvent | undefined} e 触发事件
    * @returns {Promise<void>}
@@ -329,10 +328,10 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
   ];
 
   return createPortal(
-    <div
+    <Positioned
       ref={barRef}
       className="mobile-selection-bar"
-      style={{ left: `${state.x}px`, top: `${state.y}px` }}
+      x={state.x} y={state.y}
       // 阻止按下阶段导致编辑器失焦或选区提前折叠，确保后续点击动作能正常执行。
       onPointerDown={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}
@@ -347,7 +346,7 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
           {item.label}
         </button>
       ))}
-    </div>,
+    </Positioned>,
     document.body,
   );
 }

@@ -1,3 +1,5 @@
+import { VirtualRow } from '@components/ui/Primitives';
+import { layout } from '@components/ui/layout';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useFileStore from '@store/useFileStore';
@@ -28,6 +30,7 @@ import PluginBadge from '@components/ui/PluginBadge';
 import usePluginDirectoryPresentation from '@hooks/usePluginDirectoryPresentation';
 import './project-explorer.scss';
 
+/** 项目模式下的目录树。按展开路径加载子目录，分别记录树选择与正在编辑的文件，合并搜索、键盘和定位请求。 */
 export default function ProjectExplorer({ active = true, onReady }) {
   const { t } = useTranslation();
   const currentDir = useFileStore((state) => state.currentDir);
@@ -61,8 +64,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
     if (parent.path === currentDir) await loadFilesOnly(currentDir);
     else if (model && !model.disposed) await model.refreshDirectory(parent);
   });
-  // Tree selection follows browsing/searching. The editor's current document
-  // is a separate state; switching editor tabs restores selection to that file.
+  // 浏览和搜索改变树选择，当前文档另行标记。切换标签时恢复到对应文件。
   useEffect(() => { setSelected(null); }, [activeTabId]);
   const selectedPath = selected?.path || activeTabId;
   const [creationParent, setCreationParent] = useState(null);
@@ -82,8 +84,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
   const previousRows = useRef(null);
   const parentNavigation = useRef(null);
   const rememberRows = () => {
-    // Virtual rows can move hundreds of pixels. Keep siblings at their final
-    // hit targets and only introduce the rows revealed by this toggle.
+    // 虚拟行可能跨越数百像素，只为新展开的行播放入场动画，兄弟行始终保留最终点击位置。
     previousRows.current = new Set([...canvas.current?.querySelectorAll('[data-path]') || []]
       .map((element) => element.dataset.path));
   };
@@ -112,7 +113,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
     if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
       for (const element of rows) {
         if (previousRows.current.has(element.dataset.path)) continue;
-        // The current-file marker measures the icon during this animation.
+        // 当前文件标记在动画期间仍会测量图标位置。
         element.animate?.([{ opacity: 0 }, { opacity: 1 }],
           { duration: 150, easing: 'cubic-bezier(.2,.7,.3,1)' });
       }
@@ -133,8 +134,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
 
   useEffect(() => {
     if (!currentDir) { activeController.current?.dispose(); activeController.current = null; setModel(null); return undefined; }
-    // Keep the old viewport resident while the new snapshot and its first page
-    // load. Publishing an empty/loading tree here causes visible flashes.
+    // 新目录快照和首屏尚未加载完成时保留当前视口，防止目录树闪空。
     if (loading || presentationPending) return undefined;
     const previousRoot = activeController.current?.root;
     const sameRoot = previousRoot?.file.path === currentDir;
@@ -320,7 +320,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
     setSelected(withAncestors(row));
     if (row.file.is_dir) {
       setCreationFolder(withAncestors(row));
-      // Empty folders stay selectable but must not expand (no arrow, no IO).
+      // 空文件夹允许选中，隐藏展开箭头并跳过读取。
       const knownEmpty = row.node ? !row.node.loading && row.node.error === '' && !row.node.total && !row.node.addedFiles.length
         : model.directoryStateOf(row.file) === 'empty';
       if (knownEmpty && row.depth > 0) return;
@@ -409,16 +409,16 @@ export default function ProjectExplorer({ active = true, onReady }) {
         const row = model.get(position);
         if (!row) return null;
         const indent = 8 + Math.min(row.depth, 12) * 16;
-        if (row.draft) return <div key="new-file" className="file-tree__item file-tree__item--creating" style={{ ...style, width: '100%', paddingLeft: indent + 24, gap: 6 }} data-parent-path={creationParent?.path}>
+        if (row.draft) return <VirtualRow key="new-file" className="file-tree__item file-tree__item--creating moki-ui-draft-row" metrics={style} full indent={indent + 24} data-parent-path={creationParent?.path}>
           <FileTypeIcon fileName={`${stem || 'untitled'}${extension}`} />
           <FileNameField stem={stem} extension={extension} onStemChange={setStem} onExtensionChange={setExtension}
             onCommit={commitNewFile} onCancel={() => { model.cancelDraft(); setCreating(false); setCreationParent(null); }} placeholder={t('sidebar.explorer.newFilePlaceholder')} autoFocus />
-        </div>;
+        </VirtualRow>;
         if (row.status && row.status !== 'error') return null;
-        if (row.status) return <div key={`status-${row.node.id}`} className="project-tree__status" role="alert" style={{ ...style, paddingLeft: indent + 24 }}>
+        if (row.status) return <VirtualRow key={`status-${row.node.id}`} className="project-tree__status" role="alert" metrics={style} indent={indent + 24}>
           <span>{row.status === 'error' ? row.node.error : t(`sidebar.project.${row.status}`)}</span>
           {row.status === 'error' && <button type="button" onClick={() => row.node === model.root ? loadFilesOnly(currentDir) : model.retry(row.node)}>{t('sidebar.project.retry')}</button>}
-        </div>;
+        </VirtualRow>;
         if (!row.file) return null;
         const { file, node } = row;
         if (isMovedExplorerEntry(movedPaths, file.path)) return null;
@@ -432,13 +432,12 @@ export default function ProjectExplorer({ active = true, onReady }) {
         const isCurrent = activeTabId === file.path;
         const state = model.directoryStateOf(file);
         const failed = file.is_dir && Boolean(node?.error || ((!node || node.loading) && state === 'unreadable'));
-        // A denied folder also has total === 0 (never assigned); it must keep its
-        // arrow, otherwise collapsing hides the red error arrow entirely.
+        // 读取失败时总数也会是初始值零。必须保留错误箭头，让用户折叠后仍能识别并重试。
         const empty = file.is_dir && !failed && row.depth > 0 && model.draft?.node !== node
           && (node ? !node.loading && node.error === '' && !node.total && !node.addedFiles.length : state === 'empty');
         const name = <span className="project-tree__name"><ExplorerMatchName name={file.name} search={search} /></span>;
         return <div key={file.path} data-fit-viewport={file.pluginBadge ? 'true' : undefined}
-          style={{ position: 'absolute', top: style.top, left: 0, width: '100%' }}>
+          className="moki-ui-row-group" {...layout.rowGroup(style.top)}>
           <div
           role="treeitem"
           tabIndex={0}
@@ -457,8 +456,8 @@ export default function ProjectExplorer({ active = true, onReady }) {
           data-directory-path={row.parent?.file.path || currentDir}
           aria-selected={isSelected}
           aria-current={isCurrent ? 'true' : undefined}
-          className={`project-tree__row${row.depth === 0 ? ' project-tree__row--root' : ''}${isSelected ? ' project-tree__row--active' : ''}${isCurrent ? ' project-tree__row--current' : ''}`}
-          style={{ paddingLeft: indent, height: FILE_ROW_HEIGHT, width: '100%', boxSizing: 'border-box' }}
+          className={`project-tree__row${row.depth === 0 ? ' project-tree__row--root' : ''}${isSelected ? ' project-tree__row--active' : ''}${isCurrent ? ' project-tree__row--current' : ''} moki-ui-row`}
+          {...layout.indented(indent, FILE_ROW_HEIGHT)}
           onClick={(event) => { if (event.detail < 2) activate(row); }}
           onContextMenu={(event) => pathMenu.onPathMenu(event, file.path)}
           onKeyDown={(event) => {

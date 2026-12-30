@@ -81,7 +81,7 @@
   span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button { border: 0; background: none; color: var(--accent); cursor: pointer; flex-shrink: 0; }
 }
-/* Denied folders keep a red expand/collapse arrow after the node is collapsed. */
+/* 无权访问的目录收起后仍保留红色箭头。 */
 .project-tree__toggle--error {
   color: #e53935;
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { Button, Popover, Tooltip } from 'antd';
-import { SwapOutlined } from '@ant-design/icons';
+import { Button, Popover, Tooltip } from '@components/ui';
+import { SwapOutlined } from '@components/ui/icons';
 import ManualCompareIcon from '@components/ui/ManualCompareIcon';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +24,7 @@ async function readSelection(selection) {
   return result.content ?? '';
 }
 
+/** 并行读取手动选择的左右文件，在发起操作的标签页打开对比。读取期间若已切换标签页，则忽略结果。 */
 export default function ManualFileCompare() {
   const { t } = useTranslation();
   const [panelOpen, setPanelOpen] = useState(false);

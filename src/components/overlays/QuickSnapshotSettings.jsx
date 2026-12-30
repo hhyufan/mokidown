@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { Button, Segmented, Tooltip } from 'antd';
-import { CodeOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Button, Segmented, Tooltip } from '@components/ui';
+import { CodeOutlined, EyeOutlined, ReloadOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import DownloadIcon from '@components/ui/DownloadIcon';
 import ImageCopyIcon from '@components/ui/ImageCopyIcon';
@@ -25,6 +25,7 @@ function getSampleCode(tabSize) {
   ].join('\n');
 }
 
+/** 配置快速截图的复制或保存动作及独立样式偏好，用代码和 Markdown 示例预览效果。 */
 export default function QuickSnapshotSettings({ SettingGroup, SettingRow }) {
   const { t } = useTranslation();
   const quick = useSnapshotStore((s) => s.quick);

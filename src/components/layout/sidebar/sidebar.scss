@@ -19,8 +19,8 @@
   min-width: var(--sidebar-actual-width);
   flex-shrink: 0;
   background: var(--sidebar);
-  // Reserve a dedicated resize track so every scrolling view (files, outline,
-  // knowledge trees, recent files) keeps its complete scrollbar hit area.
+  // 为调整侧栏宽度单独预留拖拽区域，保证文件树、大纲、
+  // 知识树和最近文件列表的滚动条都有完整的点击区域。
   padding-right: resize-handle.$track-size;
   display: flex;
   flex-direction: column;
@@ -116,7 +116,7 @@
   pointer-events: none;
 }
 
-// Measure all navigation and file controls even when the active document hides some of them.
+// 测量导航和文件操作所需的宽度时，也计入当前文档隐藏的控件。
 .sidebar__size-probe-content {
   display: grid;
   width: max-content;
@@ -205,8 +205,8 @@
   }
 }
 
-// Keep the mgtree glyph, but follow the same idle/hover/active colors as the
-// other navigation icons. File icons elsewhere retain their original palette.
+// 保留 mgtree 图形，导航栏中的默认、悬停和选中颜色与其他图标一致。
+// 其他位置的文件图标沿用原有配色。
 .sidebar__knowledge-icon {
   display: inline-flex;
   align-items: center;
@@ -676,8 +676,8 @@
   }
 }
 
-/* antd keeps the focus background after a mouse click; drop it so the footer
-   buttons do not look stuck in a hovered state, but keep a keyboard outline. */
+/* 移除 MokiDown UI 在鼠标点击后保留的焦点底色，避免侧栏底部按钮看似仍在悬停。
+   键盘导航时保留焦点轮廓。 */
 .sidebar__footer-btn:focus,
 .sidebar__footer-btn:focus-visible {
   background: none !important;
@@ -719,7 +719,7 @@
   height: 12px;
 }
 
-/* Generic sidebar panel fed by plugins (self-contained layout). */
+/* 插件提供内容的通用侧栏面板，布局独立。 */
 .plugin-panel {
   border-top: 1px solid var(--border);
   flex: 0 0 auto;
@@ -797,7 +797,7 @@
   font-size: 11px;
 }
 
-/* Panel header row mirrors the local history toggle + refresh button. */
+/* 面板标题栏沿用本地历史的折叠开关和刷新按钮布局。 */
 .plugin-panel__header {
   display: flex;
   align-items: center;
@@ -833,7 +833,7 @@
   height: 12px;
 }
 
-/* Match the local-history typography. */
+/* 文字排版与本地历史一致。 */
 .plugin-panel__toggle {
   font-size: 11px;
   font-weight: 600;
@@ -852,7 +852,7 @@
   font-size: 10px;
 }
 
-/* Match the local-history count badge, refresh icon and row hover exactly. */
+/* 计数徽标、刷新图标和列表行的悬停样式与本地历史一致。 */
 .plugin-panel__count {
   flex: 0 0 auto;
   font-size: 10px;
@@ -881,7 +881,7 @@
   background: transparent;
 }
 
-/* No hover background anywhere in the plugin panel (matches local history). */
+/* 与本地历史保持一致，整个插件面板悬停时不加底色。 */
 .plugin-panel__toggle:hover {
   background: transparent;
 }
@@ -895,11 +895,11 @@
   background: transparent;
 }
 
-.plugin-panel__refresh .anticon {
+.plugin-panel__refresh .moki-ui-icon {
   font-size: 14px;
 }
 
-/* Header geometry copied from .timeline__header for a 1:1 row. */
+/* 沿用 .timeline__header 的尺寸和间距，使两处标题行对齐。 */
 .plugin-panel {
   display: flex;
   flex-direction: column;
@@ -972,7 +972,7 @@
   background: transparent;
 }
 
-.plugin-panel__refresh .anticon {
+.plugin-panel__refresh .moki-ui-icon {
   font-size: 14px;
 }
 

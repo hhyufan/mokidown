@@ -155,7 +155,7 @@
   background: transparent;
   color: var(--text-sec);
   cursor: pointer;
-  .anticon {
+  .moki-ui-icon {
     font-size: 12px;
   }
   &:hover {
@@ -214,7 +214,7 @@
   width: 14px;
   height: 14px;
   color: var(--accent);
-  .anticon {
+  .moki-ui-icon {
     font-size: 14px;
   }
 }
@@ -356,7 +356,7 @@
 .history-diff__action {
   display: inline-flex;
 
-  .ant-btn.ant-btn-default {
+  .moki-ui-btn.moki-ui-btn-default {
     background: color-mix(in srgb, var(--surface) 50%, transparent);
 
     &:hover:not(:disabled) {
@@ -364,13 +364,13 @@
     }
   }
 
-  .ant-btn:disabled {
+  .moki-ui-btn:disabled {
     background: color-mix(in srgb, var(--text) 6%, transparent);
   }
 }
 
 .history-diff {
-  // The preview can open before Monaco registers its icon styles.
+  // 预览可能早于 Monaco 图标样式加载，先声明所需图标的字形编码。
   .codicon-fold::before {
     content: '\eaf5';
   }
@@ -396,12 +396,12 @@
   font: 13px/14px var(--font-app);
 }
 
-.ant-btn.history-diff__fold-button {
+.moki-ui-btn.history-diff__fold-button {
   display: grid;
   place-items: center;
   padding: 0;
 
-  > .ant-btn-icon {
+  > .moki-ui-btn-icon {
     display: grid;
     place-items: center;
     line-height: 1;
@@ -838,7 +838,7 @@
   }
 }
 
-/* Plugin-contributed version group in the sidebar timeline. */
+/* 侧栏时间线中由插件提供的版本分组。 */
 .timeline__plugin {
   margin-top: 8px;
   border-top: 1px solid var(--border);

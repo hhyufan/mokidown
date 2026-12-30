@@ -21,14 +21,13 @@ export const MONACO_POPUPS = [
   '.quick-input-widget',
 ].join(', ');
 const MONACO_SURFACES = `${MONACO_POPUPS}, .monaco-editor .diff-hidden-lines > .center`;
-// Discover the surface once for both the shared wallpaper and its coordinates.
-// Standard floating controls need no component CSS. Use data-moki-surface for
-// an unlabelled custom portal. Nested lists inherit the containing surface.
+// 统一识别带壁纸的浮层并计算取样位置。标准控件无需重复声明样式，
+// 自定义浮层可用 data-moki-surface 标记，内部列表继承外层背景。
 const PANELS = [
   '[data-moki-surface]', 'dialog', '[popover]', '.cm-tooltip:not(.cm-completionInfo)',
-  '.ant-notification-notice', '.ant-message-notice-content', '.ant-popover-inner',
-  '.ant-select-dropdown', '.ant-dropdown-menu', '.ant-picker-panel-container',
-  '.ant-modal-content', '.ant-tooltip-inner',
+  '.moki-ui-notification-notice', '.moki-ui-message-notice-content', '.moki-ui-popover-inner',
+  '.moki-ui-select-dropdown', '.moki-ui-dropdown-menu', '.moki-ui-picker-panel-container',
+  '.moki-ui-modal-content', '.moki-ui-tooltip-inner',
   '.notif', '.note-mark-color-panel', '.knowledge-tree__header', '.footer__dropdown',
   '.sort-dropdown', '.search-dropdown__panel', '.search-dropdown__scope-menu',
   '.ft', '.ft__heading-panel', '.ft__table-panel', '.ft__color-panel',
@@ -40,14 +39,14 @@ const PANELS = [
 const ROLES = ['menu', 'listbox', 'dialog', 'alertdialog', 'tooltip']
   .map(role => '[role="' + role + '"]').join(', ');
 const CONTROLS = PANELS + ', ' + ROLES;
-// Arrows, scaled previews and masks paint on a pseudo-element or a scaled layer.
+// 箭头、缩放预览和遮罩由伪元素或单独的缩放层绘制背景。
 const POSITION_ONLY = [
   '.app--mobile .sidebar', '.editor-scroll-edges', '.note-legend',
-  '.ant-tooltip-arrow', '.preview-wallpaper', '.moki-math-preview--inline', '.moki-math-preview__arrow',
+  '.moki-ui-tooltip-arrow', '.preview-wallpaper', '.moki-math-preview--inline', '.moki-math-preview__arrow',
 ].join(', ');
 const POPUPS = CONTROLS + ', ' + POSITION_ONLY;
 const POSITIONERS =
-  '.ant-dropdown, .ant-picker-dropdown, .ant-popover, .ant-tooltip, .diff-hidden-lines-widget, .moki-math-completion-anchor, .language-picker';
+  '.moki-ui-dropdown, .moki-ui-picker-dropdown, .moki-ui-popover, .moki-ui-tooltip, .diff-hidden-lines-widget, .moki-math-completion-anchor, .language-picker';
 
 function findSurfaces(node, selector) {
   if (!(node instanceof Element)) return [];
@@ -60,8 +59,8 @@ function markSurface(surface) {
   if (surface.matches(POSITION_ONLY)) return true;
   const automatic = !surface.matches(PANELS);
   if (automatic) {
-    // Ignore inline listboxes, ARIA mirrors and the outer Ant dialog wrapper.
-    if (surface.matches('.ant-modal') || surface.closest('.cm-editor .cm-content, .monaco-list')
+    // 弹窗外壳只负责焦点和定位。即使开启壁纸，图片预览遮罩仍应透出当前文档。
+    if (surface.matches('.moki-ui-modal, .moki-ui-image-preview') || surface.closest('.cm-editor .cm-content, .monaco-list')
       || !['absolute', 'fixed'].includes(getComputedStyle(surface).position)
       || surface.parentElement?.closest(PANELS + ', [data-moki-popup-surface]')) return false;
   }
@@ -99,9 +98,8 @@ function trackPlainSurfaces() {
   };
 }
 
-// Portal popups need the same image, cover dimensions and viewport coordinates
-// as the workspace. Explicit coordinates also work inside transformed antd
-// containers, where background-attachment: fixed uses a different origin.
+// 传送到根节点的弹窗与工作区共用壁纸、覆盖尺寸和视口坐标。
+// 显式传递位置，避免变换后的容器改变固定背景的坐标原点。
 export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSelector = '.app' }) {
   useLayoutEffect(() => {
     if (!enabled || !imageUrl) return trackPlainSurfaces();
@@ -120,11 +118,9 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
     };
     set(root, '--moki-background-image', `url(${JSON.stringify(imageUrl)})`);
     const sync = () => {
-      // The workspace wallpaper already covers the viewport in CSS. Coordinates
-      // are only needed for popups that copy a slice of it.
+      // 工作区背景已由 CSS 覆盖整个视口，只有需要复制局部背景的弹窗才需计算坐标。
       if (!popups.size) return;
-      // Read every rectangle before writing any style to avoid repeated forced
-      // layout. Workspace geometry stays cached while only a popup moves.
+      // 先集中读取几何信息再写样式，避免反复触发布局。仅弹窗移动时复用工作区的测量结果。
       const rect = workspaceDirty ? workspace.getBoundingClientRect() : null;
       const boxes = [];
       for (const popup of popups) {
@@ -181,7 +177,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
     };
     const resize = new ResizeObserver((entries) => {
       if (entries.some(({ target }) => target === workspace)) workspaceDirty = true;
-      // ResizeObserver runs before paint; keep the first visible frame aligned.
+      // 在尺寸观察回调中完成校准，保证首次绘制时背景就已对齐。
       sync();
       if (!following) follow();
     });
@@ -222,7 +218,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
             }
           }
           observePosition(popup);
-          // Ant Design positions a portal wrapper rather than its inner card.
+          // 弹窗位置由外层定位容器决定。
           for (
             let parent = popup.parentElement;
             parent && parent !== document.body;
@@ -267,7 +263,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
           }
         }
       }
-      // Discover synchronously before paint, not one animation frame later.
+      // 在浏览器绘制前找到新增的浮层，避免背景延迟一帧。
       // 移除同样要同步：上面那条消失后，剩下的卡片位置变了但尺寸没变，
       // ResizeObserver 不会响，不同步它们就会带着旧切片一起上移。
       if (changed || removed) sync();
@@ -283,7 +279,7 @@ export function useBackgroundSurfaces({ enabled, imageUrl, opacity, workspaceSel
       const popupMoved =
         target instanceof Element &&
         [...popups].some((popup) => target !== popup && target.contains(popup));
-      // Scrolling editor text or a card's own list does not move the card.
+      // 在编辑区或卡片内部滚动列表不会移动卡片本身。
       if (!workspaceMoved && !popupMoved) return;
       workspaceDirty ||= workspaceMoved;
       schedule();
