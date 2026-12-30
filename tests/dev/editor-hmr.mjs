@@ -143,10 +143,16 @@ try {
     const open = history.getState().openFileComparison;
     window.originalHistory = history;
     window.openFromSidebar = (name) => {
-      const file = new File(['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'],
-        name, { type: 'image/svg+xml' });
+      const file = new File(
+        ['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'],
+        name,
+        { type: 'image/svg+xml' },
+      );
       return open(null, '', {
-        originalPath: 'base.svg', modifiedPath: name, originalName: 'base.svg', modifiedName: name,
+        originalPath: 'base.svg',
+        modifiedPath: name,
+        originalName: 'base.svg',
+        modifiedName: name,
         imageComparison: { left: null, right: { file } },
       });
     };
@@ -155,14 +161,23 @@ try {
   const diffImage = page.locator('.image-diff img');
   await diffImage.waitFor();
   const count = await page.evaluate(() => window.completedUpdates);
-  await server.reloadModule(await server.moduleGraph.getModuleByUrl('/src/store/useHistoryStore.js'));
+  await server.reloadModule(
+    await server.moduleGraph.getModuleByUrl('/src/store/useHistoryStore.js'),
+  );
   await page.waitForFunction((n) => window.completedUpdates > n, count);
   assert.equal(await page.evaluate(() => performance.timeOrigin), origin);
   await page.evaluate(() => window.openFromSidebar('second.svg'));
   await page.locator('.image-diff img[alt="second.svg"]').waitFor({ timeout: 10000 });
-  await page.evaluate(() => window.originalEditorStore.getState().setActiveTab(window.firstComparison));
+  await page.evaluate(() =>
+    window.originalEditorStore.getState().setActiveTab(window.firstComparison),
+  );
   await page.locator('.image-diff img[alt="first.svg"]').waitFor({ timeout: 10000 });
-  assert.equal(await page.evaluate(() => window.originalHistory.getState().diff.tabId === window.firstComparison), true);
+  assert.equal(
+    await page.evaluate(
+      () => window.originalHistory.getState().diff.tabId === window.firstComparison,
+    ),
+    true,
+  );
   console.log('对比状态热更新后，旧入口仍能打开新对比并切回原对比');
   assert.deepEqual(errors, []);
 } finally {
