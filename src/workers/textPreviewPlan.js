@@ -1,4 +1,58 @@
-import { headingSections } from '../components/editor/markdownSections';
+import { headingSections, parseMarkdownBlocks } from '../components/editor/markdownSections';
+
+// 仅接受没有 Markdown 特殊字符的普通正文。句点和短横线仅允许出现在文字之后，
+// 有序列表、自动链接、软换行及其他不确定的输入仍然由完整解析器处理。
+const simpleText = /^[\p{L}\p{N}，。！？：、；…（）][\p{L}\p{N}\p{M} ，。！？：、；…（）.-]*$/u;
+
+/**
+ * 单次扫描得到纯文本长文的预览、大纲、源码折叠。保留原始换行宽度和标题的行内偏移。
+ * 只处理空行分隔的单行段落及 ATX 标题，遇到未知语法立即放弃全部快路径结果。
+ */
+export function plainTextAnalysis(source) {
+  const preview = [];
+  const headings = [];
+  const outline = [];
+  let line = 0;
+  let offset = 0;
+  let paragraph = false;
+  while (offset <= source.length) {
+    line++;
+    const newline = source.indexOf('\n', offset);
+    const end = newline < 0 ? source.length : newline;
+    const raw = source.slice(
+      offset,
+      newline > offset && source[newline - 1] === '\r' ? end - 1 : end,
+    );
+    const start = offset;
+    offset = end + 1;
+    if (!raw) {
+      paragraph = false;
+      continue;
+    }
+    const prefix = raw.match(/^#{1,6} /)?.[0];
+    const level = prefix ? prefix.length - 1 : 0;
+    if (paragraph && !level) return null;
+    paragraph = !level;
+    const body = raw.slice(prefix?.length ?? 0);
+    if (!simpleText.test(body) || /^\d+\.(?: |$)|www\./i.test(body)) return null;
+    const text = body.trimEnd();
+    if (level) {
+      headings.push({ level, start: preview.length });
+      outline.push({ type: 'heading', level, line, text: text.replace(/ +/g, ' ') });
+    }
+    const from = start + (prefix?.length ?? 0);
+    preview.push({ line, level, from, to: from + text.length });
+  }
+  if (preview.length < 128) return null;
+  const folds = [];
+  for (const { start, end } of headingSections(headings, preview.length)) {
+    const row = preview[start];
+    if (end > start + 1) row.fold = end;
+    const last = preview[end] ? preview[end].line - 1 : line;
+    if (row.line < last) folds.push({ kind: 'heading', start: row.line, end: last });
+  }
+  return { preview, folds, outline };
+}
 
 // 格式只来自解析器确认的白名单。保留块内相对偏移，前文变化时段落仍能使用自己的切片。
 const inlineTags = new Map([
@@ -41,7 +95,10 @@ function inlineParts(source, nodes, base, depth = 0) {
  * @returns {Array | null} 使用 UTF-16 偏移和从 1 开始的行号。行内代码保留规范化后的字符串。
  */
 export function textPreviewPlan(source, blocks) {
-  if (blocks.length < 128) return null;
+  return blocks.length < 128 ? null : buildRows(source, blocks);
+}
+
+function buildRows(source, blocks) {
   const rows = [];
   const headings = [];
   for (const block of blocks) {
@@ -69,4 +126,13 @@ export function textPreviewPlan(source, blocks) {
     if (end > start + 1) rows[start].fold = end;
   }
   return rows;
+}
+
+/** 由同一解析器确认改动后仍是单个完整段落。复杂语法返回 null，由线程整篇重算。 */
+export function parseParagraphEdit(text, edit) {
+  const blocks = parseMarkdownBlocks(text);
+  if (blocks.length !== 1 || blocks[0].type !== 'paragraph') return null;
+  const row = buildRows(text, blocks)?.[0];
+  if (!row || row.from !== 0 || row.to !== text.length) return null;
+  return { ...row, line: edit.line, from: edit.from, to: edit.to };
 }

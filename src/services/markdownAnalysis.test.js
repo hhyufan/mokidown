@@ -15,6 +15,35 @@ afterEach(() => {
 const finish = (result) =>
   worker.onmessage({ data: { id: worker.postMessage.mock.calls.at(-1)[0].id, result } });
 
+it('局部编辑仅发送变化的一段，改成标题时再提交完整内容，缓存使用新版本', async () => {
+  const preview = [
+    { line: 1, level: 0, from: 0, to: 2 },
+    { line: 3, level: 0, from: 4, to: 6 },
+  ];
+  const full = client.analyze('a', '首段\n\n次段');
+  finish({ preview, folds: [], outline: [], indentFolds: [] });
+  const first = await full;
+  const next = client.analyze('a', '首段\n\n第二段');
+  const request = worker.postMessage.mock.calls.at(-1)[0];
+  expect(request).not.toHaveProperty('content');
+  expect(request.text).toBe('第二段');
+  const paragraph = { ...preview[1], to: 7 };
+  worker.onmessage({ data: { id: request.id, paragraph } });
+  const edited = await next;
+  expect(edited.preview).toEqual([preview[0], paragraph]);
+  expect(edited.outline).toBe(first.outline);
+  expect(edited.folds).toBe(first.folds);
+  expect(edited.footnotes).toBe('首段\n\n第二段');
+  const content = '首段\n\n# 第二段';
+  const changed = client.analyze('a', content);
+  const { id } = worker.postMessage.mock.calls.at(-1)[0];
+  worker.onmessage({ data: { id, paragraph: null } });
+  expect(worker.postMessage.mock.calls.at(-1)[0]).toMatchObject({ id, content, indentOnly: false });
+  finish({ outline: ['第二段'] });
+  expect((await changed).outline).toEqual(['第二段']);
+  expect(client.analyze('a', content)).toBe(changed);
+});
+
 it('折叠、大纲和预览复用同一份原文，后台无需再传回完整字符串', async () => {
   const source = '# 标题\n\n正文';
   const first = client.analyze('tab', source);

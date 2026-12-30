@@ -1,4 +1,5 @@
 import { hasBuffer, subscribe } from '@utils/editorBuffer';
+import { findParagraphEdit, patchParagraph } from './markdownParagraphEdit';
 import useConfigStore from '@store/useConfigStore';
 
 /**
@@ -89,13 +90,33 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
   function finish({ data }) {
     if (!active || data?.id !== active.id) return;
     const finished = active;
-    active = null;
     const queued = pending.get(finished.documentId);
+    // 只有解析器确认结构变化时才补发全文。若已有更新版本，不为旧结果额外往返。
+    if (finished.edit && !data.paragraph && (!queued || queued.content === finished.content)) {
+      finished.edit = null;
+      try {
+        sendFull(finished);
+      } catch (error) {
+        fail(error);
+      }
+      return;
+    }
+    active = null;
     if (queued && queued.content !== finished.content) {
       settle(finished);
     } else {
-      // 只调整制表宽度时沿用同版本的语法分析。合并后解除旧引用，避免保留历次缩进结果。
-      finished.result = { footnotes: finished.content, ...finished.base?.result, ...data.result };
+      if (data.paragraph && finished.edit) {
+        const { result, index } = finished.edit;
+        finished.result = {
+          ...result,
+          footnotes: finished.content,
+          preview: patchParagraph(result.preview, index, data.paragraph),
+        };
+      } else {
+        // 只调整制表宽度时沿用同版本的语法分析。合并后解除旧引用。
+        finished.result = { footnotes: finished.content, ...finished.base?.result, ...data.result };
+      }
+      finished.edit = null;
       finished.base = null;
       remember(finished);
       settle(finished, finished.result);
@@ -104,12 +125,17 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
     else idleTimer = setTimeout(stop, idleMs);
   }
 
+  function sendFull({ id, content, tabSize, base }) {
+    worker.postMessage({ id, content, tabSize, indentOnly: !!base });
+  }
+
   function run() {
     if (active || !pending.size) return;
     clearTimeout(idleTimer);
     const [documentId, entry] = pending.entries().next().value;
     pending.delete(documentId);
     // 真正开始计算时再替换缓存，取消排队版本后仍能立即切回上一版。
+    const last = cache.get(documentId);
     cache.delete(documentId);
     active = entry;
     try {
@@ -121,12 +147,15 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
         worker.onmessageerror = () => fail(new Error('Invalid Markdown analysis response'));
       }
       entry.tabSize ??= useConfigStore.getState().tabSize;
-      worker.postMessage({
-        id: entry.id,
-        content: entry.content,
-        tabSize: entry.tabSize,
-        indentOnly: !!entry.base,
-      });
+      // 只有同标签、同缩进设置的上一次完整结果可复用，跨标签和过期回复不会参与合并。
+      const edit =
+        !entry.base && last && last.tabSize === entry.tabSize
+          ? findParagraphEdit(last.content, entry.content, last.result.preview)
+          : null;
+      if (edit) {
+        entry.edit = { result: last.result, index: edit.index };
+        worker.postMessage({ id: entry.id, edit, text: entry.content.slice(edit.from, edit.to) });
+      } else sendFull(entry);
     } catch (error) {
       fail(error);
     }

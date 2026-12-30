@@ -6,6 +6,7 @@
  * 自动保存链路之间的同步桥接逻辑，对上层暴露单一的 React 组件入口。
  */
 import { MarkdownViewport } from '@components/ui/Primitives';
+import { useParagraphWindow } from '@hooks/useParagraphWindow';
 import {
   Component,
   forwardRef,
@@ -1843,6 +1844,8 @@ function MilkdownInner(
   );
 
   const viewportReady = !editorInfo.loading && readyEditor === editorRef.current;
+  const windowParagraphs = !isComparison && content?.length >= 100_000;
+  useParagraphWindow(wrapperRef, windowParagraphs && viewportReady, activeTabId, fontSize, lineHeight);
   useLayoutEffect(() => {
     if (editorInfo.loading || (!isComparison && !active) || viewportReady) return undefined;
     const root = wrapperRef.current;
@@ -2519,6 +2522,7 @@ function MilkdownInner(
         if (handled) event.stopPropagation();
       }}
       className={`md-preview md-preview--milkdown ${!readOnly && !isComparison ? 'md-preview--milkdown-stable-scroll' : ''} ${editorInfo.loading ? 'md-preview--stale' : ''} ${className || ''}`}
+      data-window-paragraphs={windowParagraphs || undefined}
       data-milkdown-starting={!isComparison && !viewportReady ? '' : undefined}
       fontSize={fontSize} lineHeight={lineHeight} firstLinePlaceholder={t('editor.firstLinePlaceholder')}
     >

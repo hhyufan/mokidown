@@ -74,6 +74,7 @@ import { openMarkdownLink, requestMarkdownLineJump } from '@/services/markdownNa
 import MermaidRenderer from './MermaidRenderer';
 import MarkdownCodePre from './MarkdownCodePre';
 import TextPreview from './TextPreview';
+import { useParagraphWindow } from '@hooks/useParagraphWindow';
 import { rehypeCodeBlockIndexes } from '@utils/markdownCodeBlocks';
 import { findCodeBlock } from '@utils/knowledgeTree';
 import { useCodeBlockNavigation } from '@hooks/useCodeBlockNavigation';
@@ -490,6 +491,8 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
     const pending = foldAnimations.current;
     return () => clearFoldAnimations(pending);
   }, [activeTabId]);
+  // 局部段落更新不改变折叠边界，首块仍是原对象。重新解析或切换文档时再遍历所有块。
+  const foldLayout = preview?.[0] ?? content;
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -515,7 +518,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
       const label = t(folded ? 'editor.expandSection' : 'editor.collapseSection');
       updateFoldControl(button, folded, foldingEnabled, label, foldAnimations.current);
     }
-  }, [content, foldedRanges, foldingEnabled, localLines, taskCascade, t]);
+  }, [foldLayout, foldedRanges, foldingEnabled, localLines, taskCascade, t]);
   useEffect(() => {
     if (containerRef.current) return observePreviewBlockSelection(containerRef.current);
   }, [content]);
@@ -883,6 +886,8 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   }, [cancelHighlightJob, components, content, foldedRanges, isStale, onReady, scheduleHighlight, visible]);
   const fontSize = previewZoomSync ? editorFontSize : previewFontSize || editorFontSize;
   const lineHeight = previewZoomSync ? editorLineHeight : previewLineHeight || editorLineHeight;
+  const windowParagraphs = content.length >= 100_000 || preview?.length >= 1024;
+  useParagraphWindow(containerRef, windowParagraphs, foldLayout, fontSize, lineHeight);
 
   useImperativeHandle(
     ref,
@@ -924,6 +929,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
           event.stopPropagation();
       }}
       className={`md-preview ${isStale ? 'md-preview--stale' : ''} ${className || ''}`}
+      data-window-paragraphs={windowParagraphs || undefined}
       fontSize={fontSize} lineHeight={lineHeight}
     >
       <MarkdownView content={content} components={components} taskCascade={taskCascade} preview={preview} />

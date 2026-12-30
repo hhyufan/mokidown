@@ -282,6 +282,21 @@
     margin-bottom: 1em;
   }
 
+  // 用浏览器的可见性窗口保留原生选区与查找。只隔离正文叶子，标题、折叠锚点和
+  // 媒体仍参与正常布局。浏览器记住实测高度后才跳过离屏正文。
+  @supports (contain-intrinsic-block-size: auto 1lh) {
+    &[data-paragraphs-ready] {
+      --md-paragraph-visibility: auto;
+    }
+    // Chromium 用排版框定位 Ctrl+Home/End，首尾段落始终保留完整的文字坐标。
+    &[data-window-paragraphs] > .md-preview__source-block > p:not(:has(img, span, br, math, input, svg, video, iframe)),
+    &[data-window-paragraphs] .ProseMirror > p:not(:first-child, :last-child, :focus-within, :has(img, span, br, math, input, svg, video, iframe)) {
+      content-visibility: var(--md-paragraph-visibility, visible);
+      contain-intrinsic-block-size: auto 1lh;
+      overflow-clip-margin: 0.5em;
+    }
+  }
+
   em,
   i {
     font-style: italic;

@@ -1,9 +1,43 @@
 import { expect, it } from 'vitest';
 import { parseMarkdownAnalysis } from '../components/editor/markdownSections';
 import { shouldAnalyzeInWorker } from '../utils/markdownSize';
-import { textPreviewPlan } from './textPreviewPlan';
+import { extractItems } from '../utils/markdownOutline';
+import { plainTextAnalysis, textPreviewPlan } from './textPreviewPlan';
 
 const paragraph = '这是纯文本。\n\n';
+
+it.each(['\n', '\r\n'])('长文扫描与完整分析的正文位置、折叠和标题一致 %j', (newline) => {
+  const source = (
+    '# text-1.md  长文  \n## 章节\n第一段   \n\n' +
+    paragraph.repeat(128) +
+    '## 第 2 章\n\n### 小节\n\nHello world.\n\n# 末节\n'
+  ).replaceAll('\n', newline);
+  const { blocks, folds } = parseMarkdownAnalysis(source);
+  expect(plainTextAnalysis(source)).toEqual({
+    preview: textPreviewPlan(source, blocks),
+    outline: extractItems(source, blocks),
+    folds,
+  });
+});
+
+it.each([
+  '1. 编号',
+  '1.',
+  'WWW.moki.test',
+  '首行\n续行',
+  'a\r尾行',
+  '## 空 #',
+  ' 缩进',
+  '---',
+  'a &amp; b',
+  'x@y.org',
+  '~~删除~~',
+  '标题\n===',
+  '<aside>',
+  'A  \nB',
+])('保守回退到完整 Markdown 解析 %s', (text) => {
+  expect(plainTextAnalysis(paragraph.repeat(128) + text)).toBeNull();
+});
 
 function plan(source) {
   return textPreviewPlan(source, parseMarkdownAnalysis(source).blocks);
