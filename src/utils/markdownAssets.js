@@ -1,5 +1,7 @@
 /** @file 解析 Markdown 中的图片和链接路径，处理本地资源读取与临时对象地址的生命周期。 */
 
+import { rememberImageBaseline, watchImageFile } from '@/services/imageFileEvents';
+import { rasterImageType, writableImageType } from './imageFileTypes';
 import { invoke } from '@utils/tauriInvoke';
 
 const EXTERNAL_SRC_RE = /^(?:https?:|\/\/|data:|blob:|tauri:|asset:|content:|#)/i;
@@ -279,7 +281,7 @@ function base64ToBytes(b64) {
  * 读取本地图片并为二进制内容生成 Blob 地址，外部图片沿用原地址。读取失败时返回解析后的路径。
  * @param {string} src 图片原始地址。
  * @param {string} [documentPath] 当前 Markdown 文件的完整路径。
- * @returns {Promise<{src:string,objectUrl:string|null}>} 可设置到 img 的地址。objectUrl 非空时，调用方应在用完后调用 URL.revokeObjectURL 释放它。
+ * @returns {Promise<{src:string,objectUrl:string|null,original?:object}>} 可设置到 img 的地址。objectUrl 非空时，调用方应在用完后调用 URL.revokeObjectURL 释放它。
  */
 export async function loadMarkdownImageSrc(src, documentPath) {
   const target = resolveMarkdownAssetPath(src, documentPath);
@@ -288,56 +290,95 @@ export async function loadMarkdownImageSrc(src, documentPath) {
   try {
     const result = await invoke('read_binary_file', { path: target });
     const bytes = base64ToBytes(result.content_base64 || '');
-    const blob = new Blob([bytes], { type: result.mime_type || mimeFromPath(target) });
+    const type = rasterImageType(target);
+    const blob = new Blob([bytes], { type: type || result.mime_type || mimeFromPath(target) });
     const objectUrl = URL.createObjectURL(blob);
-    return { src: objectUrl, objectUrl };
+    const original = isAbsolutePath(target) && type && writableImageType(type, bytes)
+      ? { path: target, type, baseline: blob } : undefined;
+    rememberImageBaseline(target, blob);
+    return { src: objectUrl, objectUrl, original };
   } catch (_) {
     return { src: target, objectUrl: null };
   }
 }
 
-/**
- * 扫描容器现有的 img 元素并异步补全图片地址。加载期间若节点脱离文档或源地址发生变化，丢弃过期结果。
- * @param {HTMLElement|null} container 要扫描的正文容器，传空值时返回空清理函数。
- * @param {string} [documentPath] 当前 Markdown 文件的完整路径。
- * @returns {() => void} 卸载时调用，阻止未完成的请求写回节点并释放本次生成的对象地址。
- */
-export function hydrateMarkdownImages(container, documentPath) {
-  if (!container) return () => {};
-  const objectUrls = [];
-  let cancelled = false;
-
-  container.querySelectorAll('img[src]').forEach((img) => {
-    const currentSrc = img.getAttribute('src');
-    // ProseMirror 编辑图片地址后可能复用原节点。排除本次生成的对象地址，再判断是否换了源。
-    const rawSrc = currentSrc !== img.dataset.mokiObjectUrl && currentSrc !== img.dataset.mokiResolvedSrc
-      ? currentSrc : img.dataset.mokiOriginalSrc || currentSrc;
-    // 使用原始 src 作为去重键，避免同一张图反复创建 object URL。
-    if (!rawSrc || img.dataset.mokiResolvedSrc === rawSrc) return;
-    img.dataset.mokiOriginalSrc = rawSrc;
-    img.dataset.mokiResolvedSrc = rawSrc;
-    img.dataset.startupPending = '';
-
-    loadMarkdownImageSrc(rawSrc, documentPath).then(({ src, objectUrl }) => {
-      if (img.dataset.mokiResolvedSrc === rawSrc) delete img.dataset.startupPending;
-      if (cancelled || !src || img.dataset.mokiResolvedSrc !== rawSrc || !img.isConnected) {
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-        return;
-      }
-      if (img.dataset.mokiObjectUrl) URL.revokeObjectURL(img.dataset.mokiObjectUrl);
-      if (objectUrl) objectUrls.push(objectUrl);
-      img.src = src;
-      if (objectUrl) img.dataset.mokiObjectUrl = objectUrl;
+/** 每个显示位置单独管理对象地址，覆盖时从写入的文件数据更新，不额外读盘。 */
+export function watchMarkdownImage(address, documentPath, receive) {
+  let disposed = false;
+  let objectUrl;
+  let unsubscribe;
+  const path = resolveMarkdownAssetPath(address, documentPath);
+  let replaced = false;
+  if (path && !isExternalSrc(path)) {
+    unsubscribe = watchImageFile(path, (blob, type) => {
+      replaced = true;
+      const previous = objectUrl;
+      objectUrl = blob ? URL.createObjectURL(blob) : null;
+      const original = type && isAbsolutePath(path) ? { path, type, baseline: blob } : undefined;
+      receive({ src: objectUrl || path, objectUrl, original });
+      if (previous) URL.revokeObjectURL(previous);
     });
+  }
+  loadMarkdownImageSrc(address, documentPath).then((result) => {
+    // 初始读盘晚于保存完成时，以已发布的内容为准。
+    if (disposed || replaced) {
+      if (result.objectUrl) URL.revokeObjectURL(result.objectUrl);
+      return;
+    }
+    objectUrl = result.objectUrl;
+    receive(result);
   });
-
   return () => {
-    cancelled = true;
-    objectUrls.forEach((url) => {
-      URL.revokeObjectURL(url);
-      container.querySelectorAll(`img[data-moki-object-url="${url}"]`).forEach((img) => {
-        delete img.dataset.mokiObjectUrl;
-      });
-    });
+    if (disposed) return;
+    disposed = true;
+    unsubscribe?.();
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
   };
+}
+
+/** 在 Markdown 节点被复用、更换地址或删除时，同步释放对应的图片订阅及临时 URL。 */
+export function createMarkdownImageHydrator(container, documentPath) {
+  const active = new Map();
+
+  function refresh() {
+    const images = new Set(container.querySelectorAll('.milkdown-editor img[src]'));
+    for (const [img, stop] of active) {
+      if (!images.has(img)) {
+        stop();
+        active.delete(img);
+      }
+    }
+    for (const img of images) {
+      const currentSrc = img.getAttribute('src');
+      const { mokiObjectUrl, mokiOriginalSrc, mokiResolvedSrc } = img.dataset;
+      const rawSrc = currentSrc === mokiObjectUrl ? mokiOriginalSrc : currentSrc;
+      if (active.has(img) && currentSrc === (mokiObjectUrl || mokiResolvedSrc)) continue;
+      active.get(img)?.();
+      active.delete(img);
+      if (!rawSrc) continue;
+      delete img.dataset.mokiObjectUrl;
+      img.dataset.mokiOriginalSrc = rawSrc;
+      img.dataset.mokiResolvedSrc = rawSrc;
+      img.dataset.startupPending = '';
+
+      const stop = watchMarkdownImage(rawSrc, documentPath, ({ src, objectUrl }) => {
+        if (!img.isConnected || img.dataset.mokiOriginalSrc !== rawSrc) return;
+        // 在下一帧刷新订阅前节点可能已经切换到另一张图。
+        const latest = img.getAttribute('src');
+        if (latest !== rawSrc && latest !== img.dataset.mokiObjectUrl && latest !== img.dataset.mokiResolvedSrc) return;
+        delete img.dataset.startupPending;
+        if (objectUrl) img.dataset.mokiObjectUrl = objectUrl;
+        else delete img.dataset.mokiObjectUrl;
+        img.dataset.mokiResolvedSrc = objectUrl ? rawSrc : src;
+        if (latest !== src) img.src = src;
+      });
+      active.set(img, stop);
+    }
+  }
+
+  function dispose() {
+    for (const stop of active.values()) stop();
+    active.clear();
+  }
+  return { refresh, dispose };
 }

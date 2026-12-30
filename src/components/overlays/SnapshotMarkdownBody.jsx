@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { useMarkdownImage } from '@hooks/useMarkdownImage';
+import { memo, useEffect, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -14,7 +15,6 @@ import { normalizeTextColor } from '@utils/color';
 import 'katex/dist/katex.min.css';
 import {
   ALLOWED_IMAGE_PROTOCOLS,
-  loadMarkdownImageSrc,
   markdownUrlTransform,
   rehypeNormalizeImageSrc,
 } from '@utils/markdownAssets';
@@ -141,27 +141,8 @@ const SNAPSHOT_REHYPE_PLUGINS = [
 ];
 
 function SnapshotMarkdownImage({ src, alt, documentPath, ...props }) {
-  const [resolved, setResolved] = useState(src);
-
-  useEffect(() => {
-    let cancelled = false;
-    let objectUrl = null;
-    setResolved(src);
-    loadMarkdownImageSrc(src, documentPath).then((result) => {
-      if (cancelled) {
-        if (result.objectUrl) URL.revokeObjectURL(result.objectUrl);
-        return;
-      }
-      objectUrl = result.objectUrl;
-      setResolved(result.src || src);
-    });
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [src, documentPath]);
-
-  return <img src={resolved} alt={alt || ''} {...props} />;
+  const image = useMarkdownImage(src, documentPath);
+  return <img src={image?.src || src} alt={alt || ''} {...props} />;
 }
 
 /** 渲染用于截图的 Markdown 正文。截取选区时沿用选区中的任务状态，并按源文档解析图片。 */

@@ -18,6 +18,7 @@ import {
   isWebPath,
   startFileWatching,
 } from '@utils/tauriApi';
+import { explorerPathKey } from '@utils/pathUtils';
 import { isImeComposing } from '@utils/keyboard';
 import { beginWindowDrag, isWindowDragExcluded } from '@utils/windowDrag';
 import { rememberDiskBaseline } from '@/services/localFileGuard';
@@ -274,7 +275,13 @@ function App({ skipCliArgs = false, onStartupReady }) {
     });
     window.addEventListener('focus', checkOpenFiles);
     document.addEventListener('visibilitychange', checkOpenFiles);
-    const unlisten = onFileChanged(observer).catch((error) => {
+    const unlisten = onFileChanged(({ path } = {}) => {
+      if (!path) return;
+      const key = explorerPathKey(path);
+      checkFile(useEditorStore.getState().tabs.find((tab) =>
+        !tab.image && !tab.builtin && tab.path && explorerPathKey(tab.path) === key,
+      ));
+    }).catch((error) => {
       console.warn('[App] Failed to subscribe to file changes:', error);
       return () => {};
     });

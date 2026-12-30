@@ -12,13 +12,13 @@ import rehypeInlineCodeTextColor from '@utils/rehypeInlineCodeTextColor';
 import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
 import {
   ALLOWED_IMAGE_PROTOCOLS,
-  loadMarkdownImageSrc,
   markdownUrlTransform,
   rehypeNormalizeImageSrc,
   resolveMarkdownLinkPath,
 } from '@utils/markdownAssets';
 import { invoke } from '@utils/tauriInvoke';
 import { waitForReaderContent } from '@/services/readerContentReady';
+import { useMarkdownImage } from '@hooks/useMarkdownImage';
 import MermaidImagePreview from './MermaidImagePreview';
 import 'katex/dist/katex.min.css';
 import './markdown-preview.scss';
@@ -69,38 +69,14 @@ function heading(level) {
 }
 
 function ReaderImage({ src, alt, documentPath, node: _node, ...props }) {
-  const [resolved, setResolved] = useState(src);
-  const [pending, setPending] = useState(true);
-  useEffect(() => {
-    let cancelled = false;
-    let objectUrl;
-    setPending(true);
-    setResolved(src);
-    loadMarkdownImageSrc(src, documentPath)
-      .then((result) => {
-        if (cancelled) {
-          if (result.objectUrl) URL.revokeObjectURL(result.objectUrl);
-          return;
-        }
-        objectUrl = result.objectUrl;
-        setResolved(result.src || src);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setPending(false);
-      });
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [src, documentPath]);
+  const resolved = useMarkdownImage(src, documentPath);
   return (
     <Image
       {...props}
-      src={resolved}
+      src={resolved?.src || src}
       alt={alt || ''}
       loading="lazy"
-      data-reader-pending={pending ? '' : undefined}
+      data-reader-pending={!resolved ? '' : undefined}
     />
   );
 }

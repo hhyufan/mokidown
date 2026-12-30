@@ -179,7 +179,7 @@ import { getBuffer, setBuffer, registerEditorBufferFlusher } from '@utils/editor
 import { hasMarkdownUndoStep } from '@utils/markdownUndo';
 import { milkdownSharedHistory, replayMilkdownHistory } from './milkdownSharedHistory';
 import { isImeComposing } from '@utils/keyboard';
-import { hydrateMarkdownImages, resolveMarkdownLinkPath } from '@utils/markdownAssets';
+import { createMarkdownImageHydrator, resolveMarkdownLinkPath } from '@utils/markdownAssets';
 import { openMarkdownLink } from '@/services/markdownNavigation';
 import { observeMarkdownEnhancements } from '@utils/observeMarkdownEnhancements';
 import i18n from '@/i18n';
@@ -1505,7 +1505,6 @@ function MilkdownInner(
   const inlinePreviewId = useRef(0);
   const inlinePreviewSources = useRef(new Map());
   const [renderTick, setRenderTick] = useState(0);
-  const imageCleanupsRef = useRef([]);
   const mediaToolsRef = useRef(null);
   const getMediaView = useCallback(() => {
     try {
@@ -2166,15 +2165,9 @@ function MilkdownInner(
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
 
+    const images = createMarkdownImageHydrator(wrapper, documentPath);
     const run = () => {
-      if (
-        [...wrapper.querySelectorAll('.milkdown-editor img[src]')].some((img) => {
-          const src = img.getAttribute('src');
-          return src && src !== img.dataset.mokiResolvedSrc && src !== img.dataset.mokiObjectUrl;
-        })
-      ) {
-        imageCleanupsRef.current.push(hydrateMarkdownImages(wrapper, documentPath));
-      }
+      images.refresh();
       renderMilkdownHtml(wrapper);
       renderMilkdownMath(wrapper);
     };
@@ -2188,8 +2181,7 @@ function MilkdownInner(
 
     return () => {
       stop();
-      imageCleanupsRef.current.forEach((cleanup) => cleanup?.());
-      imageCleanupsRef.current = [];
+      images.dispose();
     };
   }, [documentPath, readOnly]);
 
@@ -2434,8 +2426,6 @@ function MilkdownInner(
       [charTimerRef, saveTimerRef].forEach((timerRef) => {
         if (timerRef.current) clearTimeout(timerRef.current);
       });
-      imageCleanupsRef.current.forEach((cleanup) => cleanup?.());
-      imageCleanupsRef.current = [];
       mermaidRootsRef.current.forEach((root) => root.unmount());
       mermaidRootsRef.current.clear();
     },

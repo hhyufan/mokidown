@@ -47,6 +47,7 @@ import { getLangDisplay } from '@utils/codeLanguageLabel';
 import 'katex/dist/katex.min.css';
 import i18n from '@/i18n';
 import { useFileManager } from '@hooks/useFileManager';
+import { useMarkdownImage } from '@hooks/useMarkdownImage';
 import { useOpenImageTab } from '@hooks/useOpenImageTab';
 import { isImageAddress } from '@utils/imageFileTypes';
 import useEditorStore from '@store/useEditorStore';
@@ -65,7 +66,6 @@ import {
 import { jumpToFootnote } from '@utils/footnoteParser';
 import {
   ALLOWED_IMAGE_PROTOCOLS,
-  loadMarkdownImageSrc,
   markdownUrlTransform,
   rehypeNormalizeImageSrc,
   resolveMarkdownLinkPath,
@@ -290,28 +290,7 @@ function makeHeading(tag, foldControl) {
  * @returns {JSX.Element} 解析后的图片元素。
  */
 function MarkdownImage({ src, alt, documentPath, onPreviewImage, ...props }) {
-  const [resolved, setResolved] = useState(null);
-  const ready = resolved?.source === src && resolved?.documentPath === documentPath;
-
-  useEffect(() => {
-    let objectUrl = null;
-    let cancelled = false;
-
-    loadMarkdownImageSrc(src, documentPath).then((result) => {
-      if (cancelled) {
-        if (result.objectUrl) URL.revokeObjectURL(result.objectUrl);
-        return;
-      }
-      objectUrl = result.objectUrl;
-      setResolved({ source: src, documentPath, url: result.src || src });
-    });
-
-    return () => {
-      cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [documentPath, src]);
-
+  const resolved = useMarkdownImage(src, documentPath);
   const preview = (event) => {
     if (!src || (event.type === 'keydown' && !['Enter', ' '].includes(event.key))) return;
     event.preventDefault();
@@ -319,9 +298,9 @@ function MarkdownImage({ src, alt, documentPath, onPreviewImage, ...props }) {
     onPreviewImage({ address: src, alt, src: event.currentTarget.currentSrc || event.currentTarget.src });
   };
   return (
-    <img {...props} src={ready ? resolved.url : src} alt={alt || ''} loading="lazy"
+    <img {...props} src={resolved?.src || src} alt={alt || ''} loading="lazy"
       tabIndex={0} data-moki-original-src={src} onClick={preview} onKeyDown={preview}
-      data-startup-pending={ready ? undefined : ''} />
+      data-startup-pending={resolved ? undefined : ''} />
   );
 }
 
@@ -384,6 +363,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   const activeTab = useEditorStore((s) => s.tabs.find((tab) => tab.id === s.activeTabId));
   const fallback = activeTab?.content || '';
   const documentPath = activeTab?.path || '';
+  const previewImage = useMarkdownImage(imagePreview?.address, documentPath);
   const taskCascade = useConfigStore((state) => state.markdownTaskCascade !== false);
   const foldingEnabled = useConfigStore((state) => state.markdownFolding !== false);
   const { content: rawContent, refresh: refreshPreview } = useEditorBufferSnapshot(activeTabId, fallback, 240);
@@ -948,11 +928,13 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
       {visible && imagePreview && (
         <Image
           previewOnly
-          src={imagePreview.src}
+          src={previewImage?.src || imagePreview.src}
           alt={imagePreview.alt || ''}
           preview={{
             visible: true,
             boundsRef: previewBoundsRef || containerRef,
+            original: previewImage?.original,
+            originalPending: !previewImage && imagePreview.src?.startsWith('blob:'),
             onVisibleChange: (open) => { if (!open) setImagePreview(null); },
             toolbarExtra: (
               <Tooltip title={t('media.openImageTab')}>

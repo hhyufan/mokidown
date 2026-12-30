@@ -22,7 +22,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import { closeHistory } from '@milkdown/kit/prose/history';
-import { loadMarkdownImageSrc } from '@utils/markdownAssets';
+import { useMarkdownImage } from '@hooks/useMarkdownImage';
 import { matchesHotkey } from '@hooks/useHotkeys';
 import { isImeComposing } from '@utils/keyboard';
 import { selectedRange } from '@utils/markdownSelection';
@@ -53,39 +53,14 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
   const [surface, setSurface] = useState(null);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState(null);
-  const [resolvedPreview, setResolvedPreview] = useState(null);
   const [previewEdit, setPreviewEdit] = useState(null);
   const previewSource = preview?.source;
-  const previewSrc =
-    resolvedPreview?.source === previewSource ? resolvedPreview?.src : previewSource?.rendered;
+  const resolvedPreview = useMarkdownImage(previewSource?.address, documentPath);
+  const previewSrc = resolvedPreview?.src || previewSource?.rendered;
   const current = useRef(null);
   const inputRef = useRef(null);
   const pickerOpen = useRef(false);
   const applying = useRef(false);
-  useEffect(() => {
-    if (!previewSource || (previewSource.loaded && !previewSource.rendered.startsWith('blob:')))
-      return;
-    let closed = false;
-    let previewUrl;
-    // 本地预览使用独立的 blob URL，避免编辑器重新渲染时将其释放。
-    loadMarkdownImageSrc(previewSource.address, documentPath)
-      .then(({ src, objectUrl }) => {
-        if (closed) {
-          if (objectUrl) URL.revokeObjectURL(objectUrl);
-          return;
-        }
-        previewUrl = objectUrl;
-        if (src && (objectUrl || !previewSource.loaded))
-          setResolvedPreview({ source: previewSource, src });
-      })
-      .catch(() => {
-        // 无法解析本地地址时，沿用浏览器已显示的图片地址。
-      });
-    return () => {
-      closed = true;
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    };
-  }, [documentPath, previewSource]);
   const update = useCallback((value) => {
     current.current = value;
     setSurface(value);
@@ -320,7 +295,6 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
         source: {
           address,
           rendered: image.currentSrc || image.src,
-          loaded: image.complete && image.naturalWidth > 0,
         },
         alt: image.alt,
         target:
@@ -599,6 +573,8 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
           preview={{
             visible: true,
             boundsRef: previewBoundsRef,
+            original: readOnly ? undefined : resolvedPreview?.original,
+            originalPending: !resolvedPreview && previewSource?.rendered?.startsWith('blob:'),
             onVisibleChange: (visible) => {
               if (!visible) {
                 setPreview(null);

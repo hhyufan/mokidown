@@ -12,7 +12,9 @@ import PluginBadge from '@components/ui/PluginBadge';
 import PluginComponent from '@components/ui/PluginComponent';
 import ColoredOptionDropdown from '@components/ui/ColoredOptionDropdown';
 import { ImagePreviewBounds } from '@components/ui/imagePreviewBounds';
-import { loadMarkdownImageSrc } from '@utils/markdownAssets';
+import { useMarkdownImage } from '@hooks/useMarkdownImage';
+import { resolveMarkdownAssetPath, loadMarkdownImageSrc } from '@utils/markdownAssets';
+import { watchImageFile } from '@/services/imageFileEvents';
 import { normalizeTextColor } from '@utils/color';
 import { normalizePluginBadge } from '@utils/pluginBadge';
 import { isImeComposing } from '@utils/keyboard';
@@ -31,28 +33,8 @@ const BUTTON_ICONS = {
 
 function ResolvedImage({ src, alt, documentPath }) {
   const direct = /^(?:data:image\/|https?:\/\/|blob:)/i.test(src || '');
-  const [asset, setAsset] = useState(null);
-  const localUrl = asset?.source === src && asset?.documentPath === documentPath ? asset?.url : '';
-  const resolved = direct ? src : localUrl;
-
-  useEffect(() => {
-    setAsset(null);
-    if (!src || direct) return undefined;
-    let active = true;
-    let createdObjectUrl = null;
-    void loadMarkdownImageSrc(src, documentPath).then(({ src: nextSrc, objectUrl }) => {
-      if (!active) {
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
-        return;
-      }
-      createdObjectUrl = objectUrl;
-      setAsset({ source: src, documentPath, url: nextSrc || src });
-    });
-    return () => {
-      active = false;
-      if (createdObjectUrl) URL.revokeObjectURL(createdObjectUrl);
-    };
-  }, [src, documentPath, direct]);
+  const asset = useMarkdownImage(direct ? null : src, documentPath);
+  const resolved = direct ? src : asset?.src;
 
   if (!src) return null;
   if (!resolved) return <div className="plugin-ui-view__pending-media" aria-hidden="true" />;
@@ -68,6 +50,15 @@ function themedArt(art, theme) {
 function RedactedImage({ source, label, documentPath, onDimensions }) {
   const [sample, setSample] = useState(null);
   const mediaRef = useRef(null);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const path = resolveMarkdownAssetPath(source, documentPath);
+    if (!path || /^(?:data:|blob:|https?:|\/\/)/i.test(path)) return;
+    return watchImageFile(path, () => {
+      setSample(null);
+      setRevision((n) => n + 1);
+    });
+  }, [source, documentPath]);
 
   useEffect(() => {
     if (!source) return undefined;
@@ -121,7 +112,7 @@ function RedactedImage({ source, label, documentPath, onDimensions }) {
       observer?.disconnect();
       image.removeAttribute('src');
     };
-  }, [source, documentPath, onDimensions]);
+  }, [source, documentPath, onDimensions, revision]);
 
   const blurred = sample && sample.source === source && sample.documentPath === documentPath ? sample : null;
   return (

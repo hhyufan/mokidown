@@ -30,6 +30,7 @@ mod msvc;
 mod native_web_preview;
 mod process;
 mod reader;
+mod resource_watch;
 mod runtime_logs;
 mod script_runner;
 mod search;
@@ -2149,6 +2150,7 @@ pub fn run() {
                 }
             }
             if matches!(event, tauri::WindowEvent::Destroyed) {
+                resource_watch::forget_window(window.label());
                 reader::forget_window(window.app_handle(), window.label());
             }
             if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
@@ -2219,6 +2221,7 @@ pub fn run() {
             rename_file,
             file_drop::transfer_dropped_entry,
             delete_file,
+            resource_watch::watch_resource_directory,
             start_file_watching,
             stop_file_watching,
             search::search_files,
