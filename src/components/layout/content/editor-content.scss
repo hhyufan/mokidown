@@ -348,17 +348,37 @@
 
 @keyframes editor-content-fade-in {
   from {
-    opacity: 0;
+    opacity: 0.32;
   }
   to {
     opacity: 1;
   }
 }
 
+@keyframes editor-content-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  .editor-content__history-diff:not([hidden]) > .history-diff[data-ready='true'],
-  .editor-content__editable-preview:not([data-inactive])
-    > .md-preview--milkdown:not([data-milkdown-starting]) {
-    animation: editor-content-fade-in 220ms ease-out backwards;
+  // 新旧内容同时开始过渡，旧文字先退场，正文从第一帧就可见。
+  .editor-content.content-transition {
+    &::view-transition-group(root) {
+      animation-duration: 165ms;
+    }
+    &::view-transition-old(root) {
+      animation: editor-content-fade-out 115ms ease-out both;
+    }
+    &::view-transition-new(root) {
+      animation: editor-content-fade-in 165ms ease-out both;
+    }
+  }
+
+  .editor-content__history-diff:not([hidden]) > .history-diff[data-ready='true'] {
+    animation: editor-content-fade-in 165ms ease-out backwards;
   }
 }

@@ -192,6 +192,8 @@ const DEFAULT_LINE_HEIGHT = 24;
 const WHEEL_ZOOM_THRESHOLD = 24;
 const WHEEL_ZOOM_RESET_MS = 250;
 const MAX_WORKSPACE_SNAPSHOT_MS = 400;
+// 普通标签只为新视图预留几帧，首次加载慢的渲染器继续在前台完成。
+const MAX_TAB_SNAPSHOT_MS = 64;
 const ZOOM_AREA_EDITOR = 'editor';
 const ZOOM_AREA_PREVIEW = 'preview';
 const ZOOM_TARGET_BOTH = 'both';
@@ -818,6 +820,20 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     pending.transition?.skipTransition();
   }, []);
   useLayoutEffect(() => stopWorkspaceTransition, [stopWorkspaceTransition]);
+  const previousTab = useRef(activeTabId);
+  useLayoutEffect(() => {
+    if (previousTab.current === activeTabId) return;
+    previousTab.current = activeTabId;
+    // 已有快照时由新旧画面交叉淡化。直接打开文件或不支持局部快照时只淡入一次。
+    if (workspaceTransition.current?.id === activeTabId) return;
+    stopWorkspaceTransition();
+    if (!activeTabId || showHistoryDiff || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const animation = surfaceRef.current?.animate?.(
+      [{ opacity: 0.38 }, { opacity: 1 }],
+      { id: 'tab-enter', duration: 165, easing: 'ease-out' },
+    );
+    return () => animation?.cancel();
+  }, [activeTabId, showHistoryDiff, stopWorkspaceTransition]);
   useLayoutEffect(() => {
     if (showHistoryDiff) stopWorkspaceTransition();
   }, [showHistoryDiff, stopWorkspaceTransition]);
@@ -843,8 +859,6 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
         }
         return new Promise((resolve) => {
           pending.resolve = resolve;
-          // 等待新视图完成首帧或按需加载，同时限制旧快照的最长显示时间。
-          pending.timer = setTimeout(stopWorkspaceTransition, MAX_WORKSPACE_SNAPSHOT_MS);
           const previousTab = useEditorStore.getState().activeTabId;
           flushSync(() => {
             if (!update()) {
@@ -857,6 +871,10 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
             const state = useEditorStore.getState();
             const id = state.activeTabId;
             Object.assign(pending, { id, mode: getEditorViewMode(state) });
+            pending.timer = setTimeout(
+              stopWorkspaceTransition,
+              id === previousTab ? MAX_WORKSPACE_SNAPSHOT_MS : MAX_TAB_SNAPSHOT_MS,
+            );
             if (id !== previousTab) setHtmlPreviewTab(null);
           });
         });
