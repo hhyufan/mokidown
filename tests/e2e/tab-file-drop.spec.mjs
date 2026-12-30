@@ -48,18 +48,32 @@ test('menu, keyboard and close button use the same exit animation', async ({ pag
   const keyTab = tabs.filter({ hasText: 'key.txt' });
   await expect(buttonTab).toBeVisible();
   await buttonTab.click();
-  const width = (await page.locator('.tabbar__tabs').boundingBox()).width;
-  const buttonWidth = (await buttonTab.boundingBox()).width;
+  // Markdown 和纯文本的工具按钮及侧栏宽度不同，标签区应恰好占满左右按钮组之间的空间。
+  const strip = page.locator('.tabbar__tabs');
+  const stripLayout = () =>
+    strip.evaluate((el) => {
+      const [left, right] = el.closest('.tabbar').querySelectorAll('.tabbar__actions');
+      const box = el.getBoundingClientRect();
+      return {
+        start: box.left - left.getBoundingClientRect().right,
+        end: right.getBoundingClientRect().left - box.right,
+        widths: Array.from(
+          el.querySelectorAll('[data-tab-id]'),
+          (tab) => tab.getBoundingClientRect().width,
+        ),
+      };
+    });
+  const layout = await stripLayout();
+  expect(layout).toMatchObject({ start: 0, end: 0 });
   await keyTab.click();
-  expect((await page.locator('.tabbar__tabs').boundingBox()).width).toBe(width);
-  expect((await buttonTab.boundingBox()).width).toBe(buttonWidth);
+  expect(await stripLayout()).toEqual(layout);
 
   await tabs.filter({ hasText: 'menu.txt' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: /Close current|关闭当前/i }).click();
   await expect(tabs).toHaveCount(2);
   await buttonTab.locator('.tabbar__tab-close').click();
   await expect(tabs).toHaveCount(1);
-  await page.keyboard.press('Control+w');
+  await page.keyboard.press('Control+F4');
   await expect(tabs).toHaveCount(0);
 
   const exits = await page.evaluate(() => window.tabExits);
@@ -206,8 +220,14 @@ test('Windows starts tracking an explorer row inside the app and routes local dr
   await expect(page.locator('.drag-overlay--explorer')).toBeVisible();
   await page.mouse.up();
   const conflict = page.getByRole('dialog');
-  await expect(conflict.getByRole('textbox')).toHaveValue('example (2).txt');
-  await conflict.getByRole('button', { name: /Keep Both|保留两份/ }).click();
+  const name = conflict.getByRole('textbox');
+  const keepBoth = conflict.getByRole('button', { name: /Keep Both|保留两份/ });
+  await expect(name).toHaveValue('example (2).txt');
+  await name.fill('bad/name.txt');
+  await expect(keepBoth).toBeDisabled();
+  await name.fill('example (2).txt');
+  await expect(keepBoth).toBeEnabled();
+  await keepBoth.click();
   await expect
     .poll(() => page.evaluate(() => window.fileDragCalls.slice(1)))
     .toEqual([
@@ -237,8 +257,9 @@ test('Windows starts tracking an explorer row inside the app and routes local dr
     },
     { x: to.x + 25, y: to.y + 12 },
   );
-  await expect(conflict.getByRole('textbox')).toHaveValue('example (2).txt');
+  await expect(name).toHaveValue('example (2).txt');
   await conflict.getByRole('button', { name: /Skip|跳过/ }).click();
+  await expect(conflict).toHaveCount(0);
   await expect
     .poll(() => page.evaluate(() => window.fileDragCalls.at(-1)))
     .toMatchObject({

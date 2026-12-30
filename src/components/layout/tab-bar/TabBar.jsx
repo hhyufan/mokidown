@@ -16,14 +16,12 @@ import useFileStore, { selectNewFileDirectory } from '@store/useFileStore';
 
 import useNotificationStore from '@store/useNotificationStore';
 import useScriptStore from '@store/useScriptStore';
-import { renameFile } from '@utils/tauriApi';
 import { useFileManager } from '@hooks/useFileManager';
 import { useEditorContextMenu } from '@hooks/useEditorContextMenu';
 import { useHotkeys } from '@hooks/useHotkeys';
 import { formatKeybinding } from '@utils/keybinding';
 import EditorContextMenu from '@components/editor/EditorContextMenu';
 
-import { moveDiskBaseline } from '@/services/localFileGuard';
 import { settingsDocumentKind } from '@/services/settingsDocumentPaths';
 import {
   beginReaderTabDetachWatch,
@@ -42,6 +40,7 @@ import './tabbar.scss';
 import '@/assets/styles/rename-input.scss';
 import { installTabStripWheel } from './tabStripWheel';
 import { installTabStripDrag } from './tabStripDrag';
+import { observeActiveTab } from './tabStripVisibility';
 import { beginWindowDrag, isWindowDragExcluded } from '@utils/windowDrag';
 
 const TAB_MOTION = { duration: 180, easing: 'cubic-bezier(.2,.75,.25,1)' };
@@ -89,7 +88,6 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
   const activeTabId = useEditorStore((s) => s.activeTabId);
   const setActiveTab = useEditorStore((s) => s.setActiveTab);
   const renameTab = useEditorStore((s) => s.renameTab);
-  const updateTabPath = useEditorStore((s) => s.updateTabPath);
   const reorderTabs = useEditorStore((s) => s.reorderTabs);
   const viewMode = useEditorViewMode();
   const toggleSplit = useEditorStore((s) => s.toggleSplit);
@@ -103,7 +101,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
 
   const currentDir = useFileStore((s) => s.currentDir);
   const newFileDirectory = useFileStore(selectNewFileDirectory);
-  const { loadDirectory, createNewTab, openFileDialog } = useFileManager();
+  const { renameEntry, createNewTab, openFileDialog } = useFileManager();
   const { menu, openMenu, closeMenu } = useEditorContextMenu(tabs);
   const scrollRef = useRef(null);
   const exitLayerRef = useRef(null);
@@ -239,22 +237,10 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
 
   useLayoutEffect(() => {
     const container = scrollRef.current;
-    if (!container || !activeTabId) return undefined;
-    let width = container.clientWidth;
-    const resize = new ResizeObserver(() => {
-      const next = container.clientWidth;
-      if (!next || width === next) return;
-      width = next;
-      const tab = positionsRef.current.get(activeTabId)?.element;
-      if (!tab?.isConnected || dragRef.current) return;
-      const left = tab.offsetLeft;
-      const right = left + tab.offsetWidth;
-      if (tab.offsetWidth >= width || left < container.scrollLeft) container.scrollLeft = left;
-      else if (right > container.scrollLeft + width) container.scrollLeft = right - width;
-    });
-    resize.observe(container);
-    return () => resize.disconnect();
-  }, [activeTabId]);
+    const tab = positionsRef.current.get(activeTabId)?.element;
+    if (!container || !tab) return undefined;
+    return observeActiveTab(container, tab, () => dragRef.current);
+  }, [tabs, activeTabId]);
 
   const [renamingTabId, setRenamingTabId] = useState(null);
   const [renameValue, setRenameValue] = useState('');
@@ -358,26 +344,9 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
         return;
       }
 
-      // 已落盘文件需要同时完成磁盘重命名、编辑器状态与同步映射更新。
-      const sep = tab.path.includes('\\') ? '\\' : '/';
-      const dir = tab.path.substring(0, tab.path.lastIndexOf(sep) + 1);
-      const newPath = dir + trimmed;
-      try {
-        const result = await renameFile(tab.path, newPath);
-        if (result?.success !== false) {
-          const actualPath = result?.file_path || newPath;
-          moveDiskBaseline(tab.path, actualPath);
-          updateTabPath(tab.id, actualPath, trimmed);
-
-          if (currentDir) loadDirectory(currentDir);
-        } else {
-          notify('error', t('notification.renameFailed'), result?.message || '');
-        }
-      } catch (err) {
-        notify('error', t('notification.renameFailed'), String(err));
-      }
+      await renameEntry(tab.path, trimmed);
     },
-    [renameValue, renameTab, updateTabPath, notify, t, currentDir, loadDirectory],
+    [renameValue, renameTab, renameEntry],
   );
 
   /**
