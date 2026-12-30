@@ -57,12 +57,12 @@ test('Windows preview synchronizes native bounds, navigation and overlays', asyn
 
   await page.evaluate(() => {
     const popup = document.createElement('div');
-    popup.className = 'ant-modal-mask';
+    popup.className = 'moki-ui-modal-mask';
     popup.style.cssText = 'position: fixed; inset: 0';
     document.body.append(popup);
   });
   await expect.poll(async () => (await layout()).bounds.visible).toBe(false);
-  await page.locator('.ant-modal-mask').evaluate((popup) => popup.remove());
+  await page.locator('.moki-ui-modal-mask').evaluate((popup) => popup.remove());
   await expect.poll(async () => (await layout()).bounds.visible).toBe(true);
 
   await emit({ type: 'page', url: 'https://preview.example/next', icons: [] });
@@ -105,6 +105,94 @@ test('Windows preview synchronizes native bounds, navigation and overlays', asyn
   await page.evaluate(() => window.nativePreview.unmount());
   await expect.poll(async () => (await command('close'))?.id).toBe(id);
 });
+
+test('Windows preview never reveals a previous page during a pending navigation', async ({
+  page,
+}) => {
+  await page.goto('/tests/native-web-preview-harness.html');
+  const address = page.locator('.preview-address input');
+  await expect(address).toBeVisible();
+  const last = (suffix) =>
+    page.evaluate(
+      (name) => window.nativePreview.commands.findLast((c) => c.command === name),
+      'native_web_preview_' + suffix,
+    );
+  await page.evaluate(() => {
+    window.nativePreview.delayLayout();
+    window.nativePreview.emit({ type: 'contentReady', revision: 0, navigationId: 1 });
+  });
+  await expect.poll(async () => (await last('layout'))?.bounds.visible).toBe(true);
+  const shown = await last('layout');
+  const next = 'https://preview.example/next';
+  await address.fill(next);
+  await address.press('Enter');
+  await expect.poll(async () => (await last('navigate'))?.url).toBe(next);
+  // 即使旧布局尚未返回，也必须先使它失效，不能让原生子窗口盖住加载提示。
+  expect((await last('hide'))?.activation).toBeGreaterThan(shown.activation);
+  await page.evaluate(() => window.nativePreview.setActive(false));
+  await expect(address).toBeHidden();
+  const hidden = await last('hide');
+  await page.evaluate(() => {
+    window.nativePreview.setActive(true);
+    window.nativePreview.emit({ type: 'contentReady', revision: 0, navigationId: 1 });
+    window.nativePreview.finishLayout();
+  });
+  await expect(address).toBeVisible();
+  await expect
+    .poll(async () => (await last('layout')).activation)
+    .toBeGreaterThan(hidden.activation);
+  expect((await last('layout')).bounds.visible).toBe(false);
+  await page.evaluate(() =>
+    window.nativePreview.emit({ type: 'contentReady', revision: 1, navigationId: 2 }),
+  );
+  await expect.poll(async () => (await last('layout')).bounds.visible).toBe(true);
+  expect((await last('layout')).id).toBe(shown.id);
+});
+
+test('closing a web tab while opening releases even a late native session', async ({ page }) => {
+  await page.goto('/tests/native-web-preview-harness.html?delayOpen');
+  await expect(page.locator('.web-page__native')).toBeVisible();
+  await page.evaluate(() => window.nativePreview.unmount());
+  const commands = () => page.evaluate(() => window.nativePreview.commands);
+  const [{ id }, hide, close] = await commands();
+  expect(hide).toMatchObject({ command: 'native_web_preview_hide', id });
+  expect(close).toMatchObject({ command: 'native_web_preview_close', id });
+  await page.evaluate(() => window.nativePreview.finishOpen());
+  await expect.poll(() => page.evaluate(() => window.nativePreview.sessionCount())).toBe(0);
+  expect((await commands()).at(-1)).toEqual(close);
+  expect((await commands()).some((entry) => entry.bounds?.visible)).toBe(false);
+});
+
+for (const exit of ['pagehide', 'detach', 'unmount']) {
+  test(`Windows preview releases its window on ${exit} during a pending layout`, async ({
+    page,
+  }) => {
+    await page.goto('/tests/native-web-preview-harness.html');
+    await expect(page.locator('.web-page__native')).toBeVisible();
+    await page.evaluate(() => {
+      window.nativePreview.delayLayout();
+      window.nativePreview.emit({ type: 'contentReady', navigationId: 1 });
+    });
+    const commands = () => page.evaluate(() => window.nativePreview.commands);
+    await expect.poll(async () => (await commands()).at(-1)?.bounds?.visible).toBe(true);
+    const { id, activation } = (await commands()).at(-1);
+    await page.evaluate((reason) => {
+      if (reason === 'pagehide') window.dispatchEvent(new PageTransitionEvent('pagehide'));
+      if (reason === 'detach') document.querySelector('#root').remove();
+      if (reason === 'unmount') window.nativePreview.unmount();
+    }, exit);
+    await expect.poll(() => page.evaluate(() => window.nativePreview.sessionCount())).toBe(0);
+    await page.evaluate(async () => {
+      window.nativePreview.finishLayout();
+      window.dispatchEvent(new Event('resize'));
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    expect((await commands()).slice(-2)).toEqual([
+      { command: 'native_web_preview_hide', id, activation: activation + 1 },
+      { command: 'native_web_preview_close', id },
+    ]);
+  });
+}
 
 const content = `<style>
 html,body{background:#fff;color:rgb(25,35,45)}
@@ -179,14 +267,24 @@ async function readViewportPixel(page, viewport) {
 test('cross-origin pages and dynamic controls get translucent surfaces without fading text', async ({
   page,
 }) => {
-  // Mirrors AddScriptToExecuteOnDocumentCreated: Playwright installs this in
-  // child frames too, including the genuinely cross-origin fixture below.
+  // 记录 Vite 的实际模块请求，确保欢迎页不提前下载网页渲染器和跨域桥接脚本。
+  const modules = [
+    '/src/components/editor/WebPageView.jsx',
+    '/src/hooks/usePreviewFrame.js',
+    '/src/utils/previewFrameBridge.js',
+  ];
+  const requested = new Set();
+  page.on('request', (request) => requested.add(new URL(request.url()).pathname));
+  // Playwright 默认给每一帧强制浅色，会盖掉跨域 iframe 从宿主继承的 color-scheme。
+  await page.emulateMedia({ colorScheme: null });
+  // 与 WebView2 的文档初始化脚本一样，跨域子帧也会收到预览桥接脚本。
   await page.addInitScript({ path: bridge });
   await page.route('https://preview.example/**', (route) =>
     route.fulfill({ contentType: 'text/html', body: content }),
   );
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 40000 });
+  for (const path of modules) expect(requested).not.toContain(path);
   await page.evaluate(async () => {
     (await import('/src/store/useThemeStore.js')).default.getState().setTheme('light');
     const { saveBackgroundImage } = await import('/src/utils/backgroundImage.js');
@@ -207,6 +305,7 @@ test('cross-origin pages and dynamic controls get translucent surfaces without f
   });
   const preview = page.frameLocator('.web-page__frame');
   await expect(preview.locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  for (const path of modules) expect(requested).toContain(path);
   await expect(preview.locator('input')).toHaveCSS(
     'background-color',
     'color(srgb 0.933333 0.933333 0.933333 / 0.38)',
@@ -328,15 +427,28 @@ test('cross-origin pages and dynamic controls get translucent surfaces without f
   });
   await expect(frame).toHaveCSS('color-scheme', 'dark');
   await expect(viewport).toHaveAttribute('data-preview-theme', 'dark');
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await expect(viewport).toHaveAttribute('data-preview-theme', 'dark');
-  await page.emulateMedia({ colorScheme: 'light' });
-  await expect(viewport).toHaveAttribute('data-preview-theme', 'dark');
+  // 只切换宿主的系统偏好，让跨域网页按 iframe 的实际配色方案响应媒体查询。
+  const host = await page.context().newCDPSession(page);
+  try {
+    for (const value of ['dark', 'light']) {
+      await host.send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-color-scheme', value }],
+      });
+      await expect
+        .poll(() => page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches))
+        .toBe(value === 'dark');
+      await expect(preview.locator('body')).toHaveCSS('color', 'rgb(238, 238, 238)');
+      await expect(viewport).toHaveAttribute('data-preview-theme', 'dark');
+    }
+  } finally {
+    await host.detach();
+  }
   await page.evaluate(async () =>
     (await import('/src/store/useThemeStore.js')).default.getState().setTheme('light'),
   );
   await expect(frame).toHaveCSS('color-scheme', 'light');
   await expect(viewport).toHaveAttribute('data-preview-theme', 'light');
+  await expect(preview.locator('body')).toHaveCSS('color', 'rgb(25, 35, 45)');
   await page.evaluate(async () =>
     (await import('/src/store/useConfigStore.js')).default.setState({ backgroundEnabled: false }),
   );
@@ -370,6 +482,9 @@ test('opening links reuses the second pane of an existing HTML split', async ({ 
   );
   await expect(page.locator('.html-preview__frame')).toBeHidden();
   await expect(page.locator('.editor-content__split-divider:visible')).toHaveCount(1);
+  // 分隔条可能先于懒加载的 Monaco 出现，等占位容器被真实编辑器替换后再测量。
+  await expect(page.locator('.editor-content__editor .monaco-editor')).toBeVisible();
+  await expect(page.locator('.web-page')).toBeVisible();
   const source = await page.locator('.editor-content__editor').boundingBox();
   const target = await page.locator('.web-page').boundingBox();
   expect(target.x).toBeGreaterThan(source.x + source.width - 1);
@@ -409,6 +524,8 @@ test('breadcrumb fades affect only clipped content while scrolling', async ({ pa
     await expect
       .poll(() => scroll.evaluate((element) => element.scrollWidth - element.clientWidth))
       .toBeGreaterThan(50);
+    // 路径变化后组件会在下一帧自动滚向末尾，先等它完成，避免覆盖下面的手动滚动。
+    await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
     await scroll.evaluate((element) => {
       element.scrollLeft = 0;
     });
@@ -596,25 +713,42 @@ test('terminal links keep the context menu and support all left-click modifiers'
 }) => {
   await page.goto('/tests/terminal-harness.html');
   const terminal = page.locator('#terminal-panel');
-  await expect(terminal.getByRole('status')).toHaveText('Local terminal');
-  await page.evaluate(() => window.terminalTrial.emit('\r\nhttp://localhost:5173/test\r\n'));
-  const row = terminal
-    .locator('.xterm-rows > div')
-    .filter({ hasText: 'http://localhost:5173/test' });
-  await expect(row).toBeVisible();
-  const rect = await row.boundingBox();
-  const point = [rect.x + 4, rect.y + rect.height / 2];
-  await page.mouse.move(...point);
-  await expect(terminal.locator('.xterm')).toHaveClass(/xterm-cursor-pointer/);
-  await page.mouse.click(...point, { button: 'right' });
+  await expect(terminal.getByRole('status')).toHaveText('Local terminal', { timeout: 20000 });
+  const url = 'http://localhost:5173/test';
+  const other = 'http://localhost:5174/docs';
+  await page.evaluate(
+    ([url, other]) => {
+      // 固定工作目录，切到网页标签时仍显示输出链接的同一终端会话。
+      window.terminalTrial.openFolder('C:\\work');
+      window.terminalTrial.emit(`\r\n${url}\r\n${other}\r\n`);
+    },
+    [url, other],
+  );
+  const hoverLink = async (target) => {
+    const row = terminal.locator('.xterm-rows > div').filter({ hasText: target });
+    await expect(row).toBeVisible();
+    const rect = await row.boundingBox();
+    const point = [rect.x + 4, rect.y + rect.height / 2];
+    await page.mouse.move(...point);
+    // xterm 6 由屏幕层接收鼠标事件，文本行只负责绘制。
+    const screen = terminal.locator('.xterm-screen');
+    await expect(screen).toHaveClass(/xterm-cursor-pointer/);
+    await expect(screen).toHaveCSS('cursor', 'pointer');
+    return point;
+  };
+  const menuPoint = await hoverLink(url);
+  await page.mouse.click(...menuPoint, { button: 'right' });
   await expect(page.getByRole('menuitem')).toHaveCount(5);
   await page.keyboard.press('Escape');
-  for (const [keys, active, split] of [
-    [['Control'], false, false],
-    [['Control', 'Shift'], true, false],
-    [['Control', 'Alt'], true, true],
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  for (const [target, keys, tabs, active, split] of [
+    [url, ['Control'], [url], null, null],
+    [url, ['Control', 'Shift'], [url], url, null],
+    // 另一服务可与当前标签并存，同一服务移入分栏时应合并重复的网页标签。
+    [other, ['Control', 'Alt'], [url], url, other],
+    [url, ['Control', 'Alt'], [], null, url],
   ]) {
-    await page.mouse.move(...point);
+    const point = await hoverLink(target);
     for (const key of keys) await page.keyboard.down(key);
     await page.mouse.click(...point);
     for (const key of keys.toReversed()) await page.keyboard.up(key);
@@ -622,13 +756,15 @@ test('terminal links keep the context menu and support all left-click modifiers'
       .poll(() =>
         page.evaluate(async () => {
           const state = (await import('/src/store/useEditorStore.js')).default.getState();
+          const webTabs = state.tabs.filter((tab) => tab.builtin === 'web');
           return {
-            active: state.activeTabId.startsWith('web:'),
-            split: Boolean(state.webSplitUrl),
+            tabs: webTabs.map((tab) => tab.url),
+            active: webTabs.find((tab) => tab.id === state.activeTabId)?.url ?? null,
+            split: state.webSplitUrl,
           };
         }),
       )
-      .toEqual({ active, split });
+      .toEqual({ tabs, active, split });
   }
   expect(
     await page.evaluate(() =>

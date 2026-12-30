@@ -1,4 +1,4 @@
-// WebView2 installs this in cross-origin documents. Each preview opts in.
+// WebView2 在跨域文档创建时注入此脚本，由每个预览页面单独启用。
 (() => {
   const native = window.parent === window && window.__mokiNativePreview === true;
   if (window.__mokiPreviewBridge || (window.parent === window && !native)) return;
@@ -8,13 +8,13 @@
   const overlaySelector = [
     'dialog', '[popover]', '[aria-modal="true"]',
     '[role="dialog"]', '[role="alertdialog"]', '[role="menu"]', '[role="listbox"]', '[role="tooltip"]',
-    '.notif', '.monaco-context-menu', '.ant-notification-notice', '.ant-message-notice-content',
-    '.ant-modal-content', '.ant-drawer-content', '.ant-popover-inner', '.ant-tooltip-inner',
-    '.ant-dropdown-menu', '.ant-select-dropdown',
+    '.notif', '.monaco-context-menu', '.moki-ui-notification-notice', '.moki-ui-message-notice-content',
+    '.moki-ui-modal-content', '.moki-ui-drawer-content', '.moki-ui-popover-inner', '.moki-ui-tooltip-inner',
+    '.moki-ui-dropdown-menu', '.moki-ui-select-dropdown',
     '.search-overlay > .search-box', '.settings-overlay > .settings-card',
     '.search-dropdown__panel', '.search-dropdown__scope-menu', '.footer__dropdown', '.sort-dropdown',
   ].join(',');
-  const backdropSelector = '.search-overlay, .settings-overlay, .ant-modal-mask, .ant-drawer-mask';
+  const backdropSelector = '.search-overlay, .settings-overlay, .moki-ui-modal-mask, .moki-ui-drawer-mask';
   const preference = matchMedia('(prefers-color-scheme: dark)');
   const pending = new Map();
   const scopes = new Map();
@@ -73,7 +73,7 @@
     const match = color.match(rgb);
     if (match) return [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4] ?? 1)];
     if (color === 'transparent') return [0, 0, 0, 0];
-    // Modern color spaces also occur in computed page styles.
+    // 网页样式还可能使用现代色彩空间，通过画布统一读取 RGBA 通道。
     colorContext ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
     if (!colorContext) return null;
     colorContext.globalCompositeOperation = 'copy';
@@ -90,6 +90,7 @@
     return r * 0.2126 + g * 0.7152 + b * 0.0722;
   }
 
+  /** 优先采用站点声明的主题，缺少明确声明时再根据背景与正文亮度判断。 */
   function pageAppearance() {
     const html = document.documentElement;
     const root = getComputedStyle(html);
@@ -106,8 +107,8 @@
     else if (foreground !== null) theme = foreground > 145 ? 'dark' : 'light';
     else theme = preference.matches && supported.includes('dark') ? 'dark' : 'light';
 
-    // An iframe with a mismatched canvas is forced opaque by the browser.
-    // Match the embedding scheme while still sampling the site's own colors.
+    // iframe 画布与宿主配色不一致时，浏览器会强制背景不透明。
+    // 画布跟随宿主，站点的前景和背景色仍按自身样式采样。
     const editorTheme = settings?.editorTheme;
     const canvasScheme = !native && (editorTheme === 'light' || editorTheme === 'dark')
       ? editorTheme : '';
@@ -137,8 +138,7 @@
     if (style.boxShadow === 'none' && (style.backdropFilter === 'none' || style.borderRadius === '0px')) return false;
     const positioned = (computed) => (computed.position === 'fixed' || computed.position === 'absolute')
       && Number(computed.zIndex) > 0;
-    // Custom modals often put positioning and z-index on a full-screen wrapper
-    // while the actual card carries the shadow and background.
+    // 自定义弹窗常由全屏外层负责定位和层叠，内层卡片单独绘制阴影与背景。
     const parent = element.parentElement;
     if (!positioned(style) && !(parent && positioned(getComputedStyle(parent)))) return false;
     if (clearColor(style.backgroundColor) && style.backdropFilter === 'none') return false;
@@ -184,7 +184,7 @@
       : wash ||
         (isRoot || isBody ? 'transparent' : clearColor(color) ? '' : soften(color));
     const image = style.backgroundImage;
-    // Preserve actual images and soften the computed color stops of gradients.
+    // 保留原图，只调整渐变色标的透明度。
     const paintedImage = !isOverlay && /gradient\(/.test(image) ? image.replace(
       /rgba?\([^)]*\)|color\([^)]*\)/g, soften,
     ) : '';
@@ -196,8 +196,7 @@
       const declarations = [isRoot && canvasScheme && `color-scheme:${canvasScheme} only!important`,
         paintedColor && `background-color:${paintedColor}!important`,
         paintedImage && `background-image:${paintedImage}!important`].filter(Boolean).join(';');
-      // The deliberately unmatchable branch raises specificity for authored
-      // !important rules without changing the matched element set.
+      // 互斥的 ID 选择器仅提高优先级，用于覆盖站点的 !important 规则，不会额外匹配元素。
       rule = `:is([${marker}="${id}"],#moki-preview-a#moki-preview-b#moki-preview-c){${declarations}}`;
     }
     if (rule === (scope.rules.get(element) || '')) return;
@@ -212,8 +211,7 @@
     pending.clear();
     if (!settings?.enabled || !document.documentElement) return;
 
-    // Read the site's current styles without our previous color snapshot.
-    // All reads and the final stylesheet update happen before the same paint.
+    // 采样时先停用上一帧的覆盖样式，避免重复混合颜色。读取和更新均在本帧绘制前完成。
     for (const { sheet } of scopes.values()) sheet.disabled = true;
     const visited = new Set();
     try {
@@ -287,7 +285,7 @@
     scopes.clear();
   }
 
-  // iframe context menus do not bubble into the parent view.
+  // iframe 的右键菜单事件不会冒泡到宿主，需要显式转发坐标。
   document.addEventListener('contextmenu', (event) => {
     if (native) return;
     event.preventDefault();

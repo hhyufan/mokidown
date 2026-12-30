@@ -13,18 +13,19 @@ import {
   selectBackgroundTransparency,
 } from '@utils/workspaceBackground';
 import { MONACO_POPUPS } from '@hooks/useBackgroundSurfaces';
+import { observeNativePreview } from './nativePreviewObservers';
 
-// A sibling HWND sits above DOM content. Hide it while an editor popup covers its area.
+// Windows 原生子窗口始终在 DOM 上方。编辑器浮层与网页相交时暂时隐藏原生窗口。
 const OVERLAYS = [
   '[data-moki-surface]',
   '.cm-tooltip',
-  '.ant-modal-mask',
-  '.ant-modal-wrap',
-  '.ant-drawer-content-wrapper',
-  '.ant-dropdown-menu',
-  '.ant-select-dropdown',
-  '.ant-popover-inner',
-  '.ant-tooltip-inner',
+  '.moki-ui-modal-mask',
+  '.moki-ui-modal-wrap',
+  '.moki-ui-drawer-content-wrapper',
+  '.moki-ui-dropdown-menu',
+  '.moki-ui-select-dropdown',
+  '.moki-ui-popover-inner',
+  '.moki-ui-tooltip-inner',
   '.search-dropdown__panel',
   '.monaco-context-menu',
   '.footer__dropdown',
@@ -36,6 +37,7 @@ const OVERLAYS = [
 const LOAD_TIMEOUT_MS = 25000;
 let wallpaperCache;
 
+/** 将壁纸编码成原生接口接收的不含数据头的 Base64 字符串。 */
 function encodeWallpaper(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -45,6 +47,7 @@ function encodeWallpaper(blob) {
   });
 }
 
+/** 内置壁纸直接传输。自定义大图先等比缩放，限制跨进程传输开销。 */
 async function loadPreviewWallpaper(id, defaultUrl) {
   if (defaultUrl) {
     const response = await fetch(defaultUrl);
@@ -60,13 +63,14 @@ async function loadPreviewWallpaper(id, defaultUrl) {
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const encoded = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9));
+    const encoded = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/webp', 0.9); });
     return encoded ? encodeWallpaper(encoded) : null;
   } finally {
     bitmap.close();
   }
 }
 
+/** 多个标签共用同一张壁纸的异步结果，失败后允许重试。 */
 function previewWallpaper(id, defaultUrl) {
   const key = defaultUrl ? `default:${defaultUrl}` : `custom:${id}`;
   if (wallpaperCache?.key === key) return wallpaperCache.image;
@@ -78,6 +82,7 @@ function previewWallpaper(id, defaultUrl) {
   return image;
 }
 
+/** 排除隐藏和没有面积的浮层，只检查实际落在网页范围内的控件。 */
 function isCovered(rect) {
   return [...document.querySelectorAll(OVERLAYS)].some((element) => {
     const box = element.getBoundingClientRect();
@@ -95,6 +100,7 @@ function isCovered(rect) {
   });
 }
 
+/** 将视口和壁纸的 CSS 坐标换算为设备像素。两端独立取整，避免缩放后边缘出现缝隙。 */
 function measureBounds(element, ready, enabled) {
   const box = element.getBoundingClientRect();
   const ratio = window.devicePixelRatio || 1;
@@ -133,6 +139,8 @@ function measureBounds(element, ready, enabled) {
     wallpaper,
     visible:
       ready &&
+      element.isConnected &&
+      !element.closest('[hidden]') &&
       box.width > 0 &&
       box.height > 0 &&
       element.getClientRects().length > 0 &&
@@ -141,6 +149,11 @@ function measureBounds(element, ready, enabled) {
   };
 }
 
+/**
+ * 在 Windows 编辑器中管理一个 WebView2 子窗口。
+ * revision 过滤过期导航回执，activation 拦截切换标签前发出的旧布局。
+ * 重试时创建新的会话标识，以便旧请求迟到时只关闭原来的窗口。
+ */
 export default function NativeWebPage({ url, revision = 0, reload = false, active, onPage }) {
   const { t } = useTranslation();
   const viewport = useRef(null);
@@ -222,18 +235,37 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
       if (frame) cancelAnimationFrame(frame);
       update();
     };
+    const close = () => invoke('native_web_preview_close', { id }).catch(() => {});
+    const release = () => {
+      // React 卸载不会销毁原生子窗口。先使在途的可见布局失效，再释放控制器。
+      presenting = false;
+      activation += 1;
+      void invoke('native_web_preview_hide', { id, activation }).catch(() => {});
+      void close();
+    };
+    const observers = observeNativePreview(element, schedule, dispose);
     const fail = (error) => {
       if (disposed || failed) return;
       failed = true;
+      observers.disconnect();
       clearTimeout(loadTimeout);
       opened = false;
       ready = false;
       setState({ type: 'error', message: String(error?.message || error) });
-      void invoke('native_web_preview_close', { id }).catch(() => {});
+      release();
     };
     const beginLoading = () => {
       clearTimeout(loadTimeout);
       failedNavigation = -1;
+      ready = false;
+      if (opened && presenting) {
+        // 原生窗口在 React 加载提示上方。旧布局可能尚未返回，直接隐藏并使旧序号失效。
+        // 给下一次布局保留更大的序号，迟到的隐藏请求也不能遮住已就绪的新页面。
+        const hideActivation = activation + 1;
+        activation = hideActivation + 1;
+        lastBounds = '';
+        void invoke('native_web_preview_hide', { id, activation: hideActivation }).catch(fail);
+      }
       setState({ type: 'loading' });
       loadTimeout = setTimeout(() => {
         ready = false;
@@ -260,7 +292,7 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
         setState({ type: 'error', status: event.status, code: event.code });
         flushLayout();
       }
-      if (event.type === 'popup') {
+      if (event.type === 'popup' && presenting) {
         if (useConfigStore.getState().openLinksInEditor)
           useEditorStore.getState().openWebTab(event.url);
         else void openExternal(event.url).catch(() => {});
@@ -276,10 +308,10 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
       appearance: appearance.current,
       events,
     }).then(() => {
-      if (!disposed && !failed) {
-        opened = true;
-        flushLayout();
-      }
+      // 打开请求可能晚于卸载，重复关闭同一个会话是安全的。
+      if (disposed || failed) return close();
+      opened = true;
+      flushLayout();
     }, fail);
     const navigate = (next) => {
       if (next.revision <= currentRevision) return;
@@ -301,14 +333,15 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
         });
     };
     const setActive = (next) => {
-      if (presenting === next) return;
+      if (disposed || failed || presenting === next) return;
       presenting = next;
+      observers.setActive(next);
       activation += 1;
       lastBounds = '';
       if (next) {
         schedule();
       } else if (opened) {
-        // Hide independently of any geometry update still in flight.
+        // 隐藏不等待上一轮布局回执。
         void invoke('native_web_preview_hide', { id, activation }).catch(fail);
       }
     };
@@ -318,32 +351,24 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
       update();
     });
     resize.observe(element);
-    const overlays = new MutationObserver(schedule);
-    overlays.observe(document.body, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      attributeFilter: ['class', 'style', 'hidden', 'aria-hidden'],
-    });
-    overlays.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
-    window.addEventListener('resize', schedule);
-    document.addEventListener('scroll', schedule, true);
-    document.addEventListener('visibilitychange', schedule);
-    return () => {
+    function dispose() {
+      if (disposed) return;
       disposed = true;
+      if (!failed) release();
       scheduleLayout.current = null;
       activeSession.current = null;
       clearTimeout(loadTimeout);
       events.onmessage = () => {};
       if (frame) cancelAnimationFrame(frame);
       resize.disconnect();
-      overlays.disconnect();
-      window.removeEventListener('resize', schedule);
-      document.removeEventListener('scroll', schedule, true);
-      document.removeEventListener('visibilitychange', schedule);
-      const close = () => invoke('native_web_preview_close', { id });
-      void (opened ? close() : opening.then(close)).catch(() => {});
+      observers.disconnect();
+      window.removeEventListener('pagehide', onPageHide);
+    }
+    const onPageHide = (event) => {
+      if (!event.persisted) dispose();
     };
+    window.addEventListener('pagehide', onPageHide);
+    return dispose;
   }, [attempt]);
   useLayoutEffect(() => {
     activeSession.current?.setActive(active);
@@ -363,7 +388,7 @@ export default function NativeWebPage({ url, revision = 0, reload = false, activ
     const image = wallpaperEnabled ? previewWallpaper(wallpaperId, defaultUrl) : Promise.resolve(null);
     void Promise.all([session.opening, image])
       .then(([, data]) => {
-        if (!cancelled)
+        if (!cancelled && activeSession.current === session)
           return invoke('native_web_preview_wallpaper', { id: session.id, image: data });
         return undefined;
       })

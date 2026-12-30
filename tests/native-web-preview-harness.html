@@ -25,16 +25,30 @@
           const { events, ...options } = args;
           commands.push({ command, ...options });
           if (events) channels.set(args.id, events);
+          if (command === 'native_web_preview_open' && location.search === '?delayOpen') {
+            return new Promise((resolve) => {
+              window.nativePreview.finishOpen = () => {
+                channels.set(args.id, events);
+                resolve();
+              };
+            });
+          }
           if (command === 'native_web_preview_close') channels.delete(args.id);
           if (command === 'native_web_preview_layout' && delayedLayout) return delayedLayout;
         }
         return null;
       });
       const root = createRoot(document.querySelector('#root'));
+      let url = 'https://preview.example/';
       const render = (active) =>
-        root.render(React.createElement(WebPageView, { active, url: 'https://preview.example/' }));
+        root.render(React.createElement(WebPageView, { active, url, onNavigate: navigate }));
+      function navigate(next) {
+        url = next;
+        render(true);
+      }
       window.nativePreview = {
         commands,
+        sessionCount: () => channels.size,
         emit(event) {
           [...channels.values()].at(-1)?.onmessage(event);
         },

@@ -250,8 +250,7 @@ fn replace_existing_file(temp: &Path, target: &Path) -> Result<(), String> {
     fs::rename(temp, target).map_err(|error| format!("atomic replace failed: {error}"))
 }
 
-/// Write into the destination directory, flush bytes to stable storage and only then
-/// replace the destination. Once created, the temporary file is retained on failure.
+/// 在目标目录内写入并同步临时文件，再替换原文件。写入失败时错误信息带有临时路径，便于查找恢复副本。
 fn atomic_write(target: &Path, bytes: &[u8]) -> Result<(), String> {
     let parent = target
         .parent()
@@ -364,6 +363,9 @@ fn load_or_create_settings_document(
     Ok(SettingsDocument { path, content })
 }
 
+/// 打开指定种类的设置文档，返回实际文件路径和未解析的正文。
+/// 自定义目录必须为已存在的绝对目录，未指定时使用平台默认位置，文件统一放在 editor-settings 子目录。
+/// 目标缺失时优先沿用可迁移的旧内容，再回退到初始文本。拒绝将符号链接或非普通文件作为设置文档。
 #[tauri::command]
 async fn open_settings_document(
     app: tauri::AppHandle,
@@ -410,7 +412,8 @@ async fn open_settings_document(
     .map_err(|error| error.to_string())?
 }
 
-/// 读取文本文件，并返回解码后的内容与基础编辑器元数据。
+/// 在后台读取普通文本文件，返回解码后的正文、原路径、编码和换行符类型。
+/// md、markdown、mdx 文件上限为 64 MiB，其他文件为 20 MiB。不可读、超限、二进制或编码无效时返回分类错误。
 #[tauri::command]
 async fn read_file_content(path: String) -> Result<FileOperationResult, text_file::TextFileError> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -430,7 +433,7 @@ async fn read_file_content(path: String) -> Result<FileOperationResult, text_fil
     .map_err(|_| text_file::TextFileError::new("unreadable"))?
 }
 
-/// 读取文件开头的若干字节，用于二进制嗅探，避免把整文件读进内存。
+/// 读取文件开头的原始字节，供预览和插件识别内容。请求长度截到 64 KiB，文件更短时只返回实际读到的字节。
 #[tauri::command]
 async fn read_file_head(path: String, limit: u32) -> Result<Vec<u8>, String> {
     use std::io::Read;
@@ -444,6 +447,8 @@ async fn read_file_head(path: String, limit: u32) -> Result<Vec<u8>, String> {
     Ok(buffer)
 }
 
+/// 按文本编辑器的文件类型与大小限制检查路径，并解码最多 8 KiB 的文件头。
+/// 用于开始监听前筛查不可读或非文本文件，通过检查不保证余下内容能完整解码。
 #[tauri::command]
 async fn check_file_text_head(path: String) -> Result<(), text_file::TextFileError> {
     text_file::check_head(Path::new(&path))
@@ -470,7 +475,8 @@ fn guess_mime_from_path(path: &Path) -> &'static str {
     }
 }
 
-/// 读取二进制文件，并返回供前端预览的 base64 内容。
+/// 读取二进制文件，返回 Base64 正文、原始字节数和按扩展名推断的 MIME 类型。
+/// 指定字节上限时最多额外读取一个字节判断是否超限，超限返回 too-large。省略上限会读取完整文件。
 #[tauri::command]
 async fn read_binary_file(
     path: String,
@@ -500,6 +506,8 @@ async fn read_binary_file(
     })
 }
 
+/// 为剪贴板下载 HTTP(S) 资源，返回 Base64 内容、字节数和响应声明的 MIME 类型。
+/// 请求超时为 20 秒，响应正文上限为 32 MiB。下载失败或超限时返回错误，不直接写入剪贴板。
 #[tauri::command]
 async fn download_clipboard_image(url: String) -> Result<BinaryFileResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -660,7 +668,8 @@ fn json_path<'a>(value: &'a serde_json::Value, path: &str) -> Option<&'a serde_j
     Some(current)
 }
 
-/// 按本地图床规则上传图片。
+/// 按图床规则上传 Base64 图片，默认使用 POST 和 multipart，也可发送原始字节或含数据地址的 JSON。
+/// 从成功响应的 JSON 中按配置路径提取字符串，默认读取 data.url。解码失败、请求失败或字段无效时返回错误。
 #[tauri::command]
 async fn upload_image(
     rule: serde_json::Value,
@@ -675,7 +684,7 @@ async fn upload_image(
     .map_err(|e| e.to_string())?
 }
 
-/// 将 base64 二进制内容写入目标路径，父目录不存在时自动创建。
+/// 解码标准 Base64 内容并写入目标文件，按需创建父目录，已有文件会被覆盖。解码失败时不执行文件操作。
 #[tauri::command]
 async fn write_binary_file(path: String, content_base64: String) -> Result<(), String> {
     let bytes = general_purpose::STANDARD
@@ -687,8 +696,8 @@ async fn write_binary_file(path: String, content_base64: String) -> Result<(), S
     fs::write(&path, bytes).map_err(|e| format!("Failed to write binary file: {}", e))
 }
 
-/// 将原始文本内容写入目标路径，
-/// 如果父目录不存在则自动创建。
+/// 默认将文本按 UTF-8 原子写入目标，必要时创建父目录。
+/// 仅创建模式要求正文为空且父目录已存在，目标重名时返回错误，避免覆盖已有文件。
 #[tauri::command]
 async fn write_file_content(
     path: String,
@@ -696,7 +705,7 @@ async fn write_file_content(
     create_only: Option<bool>,
 ) -> Result<(), String> {
     if create_only == Some(true) {
-        // A new, empty file needs no temporary file or replacement rename.
+        // 新建空文件只需独占创建，无需临时文件和替换操作。
         if !content.is_empty() {
             return Err("Expected an empty file".to_string());
         }
@@ -748,8 +757,8 @@ fn encode_file_content(content: &str, target_encoding: &str) -> Result<(Vec<u8>,
     Ok((bytes, encoding))
 }
 
-/// 按指定编码保存编辑器内容，
-/// 并返回前端需要的已落盘文件元数据。
+/// 按指定编码保存文本，默认使用 UTF-8，成功时返回文件路径、名称、实际编码及换行符类型。
+/// 编码转换失败会直接返回错误。路径为空、创建目录或写入失败时返回操作结果，调用方须检查 success 字段。
 #[tauri::command]
 async fn save_file(
     file_path: String,
@@ -816,8 +825,7 @@ async fn save_file(
     }
 }
 
-/// Windows development builds keep private state alongside the isolated
-/// WebView profile. User-selected documents always retain their actual paths.
+/// 解析编辑器私有数据目录。Windows 调试构建与隔离的 WebView 配置共用开发缓存位置，不重定向用户选择的文档。
 fn editor_data_dir(_app: &AppHandle) -> tauri::Result<PathBuf> {
     #[cfg(all(windows, debug_assertions))]
     {
@@ -886,8 +894,7 @@ fn capture_file_history_in(
     force: bool,
     restored_from: Option<u64>,
 ) -> Result<bool, String> {
-    // Every capture entry point (including plugins/restore/close) shares the
-    // editor's bounded strict read. Rejected files never create history dirs.
+    // 插件、回滚和关闭文件等入口共用编辑器的受限读取检查，跳过不符合要求的文档，避免创建无效历史目录。
     if content.len() as u64 > text_file::MAX_TEXT_BYTES || text_file::read(file_path).is_err() {
         return Ok(false);
     }
@@ -968,6 +975,8 @@ struct HistoryEntry {
     restored_from: Option<u64>,
 }
 
+/// 按文件路径查询本地历史，返回按时间倒序排列的时间戳、快照字节数和可选回滚来源。
+/// 尚无历史目录时返回空列表，无需读取各版本的正文。
 #[tauri::command]
 async fn history_list(app: AppHandle, file_path: String) -> Result<Vec<HistoryEntry>, String> {
     let dir = history_directory(&app, &file_path)?;
@@ -997,6 +1006,7 @@ fn list_history_entries(dir: &Path) -> Result<Vec<HistoryEntry>, String> {
     Ok(entries)
 }
 
+/// 读取指定文件和时间戳对应的 UTF-8 历史快照。版本不存在或不可读时返回错误，不改动当前文件。
 #[tauri::command]
 async fn history_read(app: AppHandle, file_path: String, timestamp: u64) -> Result<String, String> {
     let dir = history_directory(&app, &file_path)?;
@@ -1004,8 +1014,8 @@ async fn history_read(app: AppHandle, file_path: String, timestamp: u64) -> Resu
         .map_err(|error| format!("Failed to read history snapshot: {error}"))
 }
 
-/// 显式记录快照；首次打开与回滚绕过去重，回滚来源持久化，普通记录保持去重。
-/// 写入新快照后发出 history-changed，让前端时间线即时刷新。
+/// 为给定路径记录本地历史，可附回滚来源时间戳。只有新建版本时才返回 true 并发送 history-changed 事件。
+/// 普通记录忽略相同内容及仅增删空行的变更。强制记录可跳过去重，但仍跳过超过 20 MiB 或源文件无法按文本读取的情况。
 #[tauri::command]
 async fn history_capture(
     app: AppHandle,
@@ -1027,6 +1037,7 @@ async fn history_capture(
     Ok(written)
 }
 
+/// 删除指定文件对应的整个本地历史目录，包含快照和回滚来源。原文件不受影响，历史目录不存在时视为成功。
 #[tauri::command]
 async fn history_clear(app: AppHandle, file_path: String) -> Result<(), String> {
     let dir = history_directory(&app, &file_path)?;
@@ -1057,9 +1068,8 @@ type DirectoryWatchers = Arc<Mutex<HashMap<String, Box<dyn Watcher + Send>>>>;
 static DIRECTORY_WATCHER_STATE: Lazy<DirectoryWatchers> =
     Lazy::new(|| Arc::new(Mutex::new(HashMap::new())));
 
-/// 监听目录的直接子项变化（新增/删除/重命名），用于让资源管理器
-/// 在外部文件增删后自动刷新。内容写入（Modify(Data)）不在此列，
-/// 避免把高频的自动保存也扩散成整目录刷新。
+/// 监听目录直接子项的创建、移除和重命名，通过 directory-changed 通知前端，普通内容写入不会触发整目录刷新。
+/// 仅接受现有目录。成功后替换同一路径的旧监听，创建或启动监听失败时返回错误。
 #[tauri::command]
 async fn start_directory_watching(app: AppHandle, dir_path: String) -> Result<bool, String> {
     let path = PathBuf::from(&dir_path);
@@ -1105,6 +1115,7 @@ async fn start_directory_watching(app: AppHandle, dir_path: String) -> Result<bo
     Ok(true)
 }
 
+/// 按启动时提供的目录路径移除监听。返回是否实际移除了监听器，重复停止返回 false。
 #[tauri::command]
 async fn stop_directory_watching(dir_path: String) -> Result<bool, String> {
     Ok(DIRECTORY_WATCHER_STATE
@@ -1120,6 +1131,8 @@ fn recovery_directory(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| format!("Failed to resolve recovery directory: {error}"))
 }
 
+/// 写入第 1 版草稿恢复快照。逐项核对非空的正文摘要，按恢复标识保存草稿，最后原子替换清单并清理未引用的草稿。
+/// 版本不支持、摘要不符或写入失败时返回错误。各文件分别写入，失败时可能已有部分草稿写入磁盘。
 #[tauri::command]
 async fn write_recovery_snapshot(
     app_handle: AppHandle,
@@ -1177,6 +1190,8 @@ async fn write_recovery_snapshot(
     Ok(())
 }
 
+/// 按恢复清单读取草稿和活动标签信息。无清单时返回 None，清单不可读、解析失败或版本不支持时返回错误。
+/// 单个草稿缺失、不可读或摘要不匹配时跳过该项，保留其他可恢复的内容。
 #[tauri::command]
 async fn read_recovery_snapshot(
     app_handle: AppHandle,
@@ -1214,6 +1229,7 @@ async fn read_recovery_snapshot(
     }))
 }
 
+/// 清除恢复目录下的文件，保留目录本身及其子目录。目录已不存在时视为成功，无法遍历或删除文件时返回错误。
 #[tauri::command]
 async fn clear_recovery_snapshot(app_handle: AppHandle) -> Result<(), String> {
     let directory = recovery_directory(&app_handle)?;
@@ -1277,6 +1293,8 @@ fn rotate_diagnostic_logs(directory: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// 将时间戳、类别和可选耗时追加到本地 JSONL 诊断日志，耗时以毫秒计。
+/// 类别仅保留 ASCII 字母、数字、下划线和连字符，最多 64 个字符。写入前按大小轮转日志，最多保留 5 份。
 #[tauri::command]
 async fn record_diagnostic(
     app_handle: AppHandle,
@@ -1306,6 +1324,8 @@ async fn record_diagnostic(
     Ok(())
 }
 
+/// 汇总可读的诊断日志、应用版本、平台和架构信息，原子写入指定的 JSON 文件。
+/// 跳过不存在或不可读的单份日志，导出失败时返回错误，不清空已有日志。
 #[tauri::command]
 async fn export_diagnostics(app_handle: AppHandle, destination: String) -> Result<(), String> {
     let directory = diagnostic_directory(&app_handle)?;
@@ -1331,13 +1351,14 @@ async fn export_diagnostics(app_handle: AppHandle, destination: String) -> Resul
     )
 }
 
-/// 返回给定路径当前是否存在于磁盘上。
+/// 查询路径是否存在。路径缺失或无法读取元数据时均返回 false，需区分失败原因时使用文件信息查询。
 #[tauri::command]
 async fn check_file_exists(path: String) -> bool {
     Path::new(&path).exists()
 }
 
-/// 返回单个文件或目录路径对应的文件系统元数据。
+/// 读取单个文件或目录的名称、类型、大小及修改时间。时间同时以秒和毫秒表示，无法取得时填零。
+/// 路径元数据不可读时返回错误。
 #[tauri::command]
 async fn get_file_info(path: String) -> Result<FileInfo, String> {
     let file_path = Path::new(&path);
@@ -1376,8 +1397,7 @@ async fn get_file_info(path: String) -> Result<FileInfo, String> {
     }
 }
 
-/// 列出目录的直接子项，
-/// 让前端无需递归读取整个工作区也能构建文件树。
+/// 枚举目录的直接子项并返回文件信息，不递归或排序。路径无效或无法打开目录时返回错误，单项读取失败则跳过。
 #[tauri::command]
 async fn get_directory_contents(dir_path: String) -> Result<Vec<FileInfo>, String> {
     let path = Path::new(&dir_path);
@@ -1426,8 +1446,8 @@ async fn get_directory_contents(dir_path: String) -> Result<Vec<FileInfo>, Strin
     }
 }
 
-/// 在校验前端工作流所需的源路径和目标路径后，
-/// 对文件系统条目执行重命名或移动。
+/// 重命名或移动文件系统条目。操作前检查源路径存在且目标路径未占用，不自动创建目标父目录。
+/// 成功时返回新路径和名称。路径无效、目标冲突及系统重命名失败均通过结果中的 success 和 message 报告。
 #[tauri::command]
 async fn rename_file(old_path: String, new_path: String) -> Result<FileOperationResult, String> {
     if old_path.is_empty() || new_path.is_empty() {
@@ -1537,6 +1557,8 @@ fn move_path_to_recycle_bin(path: &str, is_dir: bool) -> Result<(), String> {
     }
 }
 
+/// 删除指定路径。Windows 请求移入回收站，其他平台直接删除文件或递归删除目录。
+/// 路径不存在或删除失败时返回 success 为 false 的操作结果，调用方须检查该字段。
 #[tauri::command]
 async fn delete_file(path: String) -> Result<FileOperationResult, String> {
     let file_path = Path::new(&path);
@@ -1584,11 +1606,9 @@ async fn delete_file(path: String) -> Result<FileOperationResult, String> {
     }
 }
 
-/// 开始监听某个文件所在的父目录，并在该文件发生修改时
-/// 向前端发出 `file-changed` 事件。
-///
-/// 监听父目录而不是直接监听文件本身，可以兼容那些通过
-/// “先写临时文件、再替换原路径”方式实现保存的编辑器和操作系统。
+/// 检查文本文件头后监听父目录，兼容外部程序以临时文件替换原路径的保存方式。
+/// 按目标文件筛选创建、修改、重命名和移除事件，通过 file-changed 通知前端。成功时替换同一路径的旧监听。
+/// 文件检查、父目录解析或监听启动失败时返回错误。
 #[tauri::command]
 async fn start_file_watching(app_handle: AppHandle, file_path: String) -> Result<bool, String> {
     let path = Path::new(&file_path);
@@ -1624,8 +1644,7 @@ async fn start_file_watching(app_handle: AppHandle, file_path: String) -> Result
             if !rescan && !matches_path {
                 return;
             }
-            // A replacement can preserve the timestamp. The frontend coalesces events
-            // and compares the contents before deciding whether to reload or show a conflict.
+            // 替换文件后时间戳可能不变。前端合并通知并比较正文，再决定重新加载还是提示冲突。
             let metadata = fs::metadata(&watched_path).ok();
             let modified_at = metadata
                 .as_ref()
@@ -1657,7 +1676,7 @@ async fn start_file_watching(app_handle: AppHandle, file_path: String) -> Result
     Ok(true)
 }
 
-/// 停止并移除先前为某个文件创建的 watcher。
+/// 用启动监听时的文件路径移除对应监听器，返回是否实际移除。重复停止返回 false。
 #[tauri::command]
 async fn stop_file_watching(file_path: String) -> Result<bool, String> {
     let mut state = FILE_WATCHER_STATE.lock().unwrap();
@@ -1668,7 +1687,8 @@ async fn stop_file_watching(file_path: String) -> Result<bool, String> {
     }
 }
 
-/// 在宿主平台的文件管理器中显示指定文件或目录。
+/// 在系统文件管理器中显示已存在的路径。Windows 和 macOS 尝试选中文件，Linux 对文件打开其父目录。
+/// 成功仅表示管理器已启动。路径不存在、平台不支持或进程启动失败时返回错误。
 #[tauri::command]
 async fn show_in_explorer(path: String) -> Result<String, String> {
     #[cfg(target_os = "android")]
@@ -1736,15 +1756,8 @@ async fn show_in_explorer(path: String) -> Result<String, String> {
     }
 }
 
-/// 返回当前应用专属的 `Documents` 目录，
-/// 如有必要会先创建该目录。
-///
-/// 在 Android 上，这是唯一一个无需运行时权限或 Storage Access Framework
-/// 就能保证可写的目录。Tauri 在 Android 上会把 `app_data_dir()` 映射到
-/// `Context.getFilesDir()`，也就是 `/data/data/<package>/files`：
-/// 该目录始终对当前应用可写，对其他应用不可见，并会在卸载时被清空。
-/// 在桌面平台上，它会解析到各平台约定的应用数据目录
-/// （例如 Windows 上的 `%APPDATA%\com.mokidown.app`），从而保持行为一致。
+/// 返回应用数据目录下的 Documents 路径，目录缺失时先创建。解析目录或创建失败时返回错误。
+/// Android 上使用应用内部文件目录，无需通过系统文件选择器授权，卸载时会清除。桌面端使用应用专属数据目录。
 #[tauri::command]
 async fn get_app_documents_dir(app: AppHandle) -> Result<String, String> {
     let app_data_dir = app
@@ -1825,14 +1838,14 @@ fn focus_main_window(app: &AppHandle) {
     }
 }
 
-/// 收集传递给应用进程的 Markdown 文件参数。
+/// 按进程参数顺序收集已存在的 Markdown 文件，基于启动工作目录解析相对路径，跳过选项和重复路径。
 #[tauri::command]
 async fn get_cli_args() -> Result<Vec<String>, String> {
     Ok(launch_markdown_paths())
 }
 
-/// 确保在桥接层触发的流程结束后，
-/// 例如通过外部启动器重新打开文件时，主桌面窗口仍然可见。
+/// 显示桌面主窗口，解除最小化并请求焦点。启动阶段保留首帧显示流程，Android 端无需操作。
+/// 主窗口不存在或窗口操作失败时返回错误。
 #[tauri::command]
 async fn show_main_window(app: AppHandle) -> Result<(), String> {
     #[cfg(not(target_os = "android"))]
@@ -1860,9 +1873,8 @@ async fn show_main_window(app: AppHandle) -> Result<(), String> {
     }
 }
 
-/// 在系统默认浏览器中打开外部链接。
-///
-/// 仅允许 http(s) 与 mailto 协议，避免被用于触发本地命令或打开任意文件。
+/// 将外部链接交给系统默认应用处理。仅接受小写的 http、https 或 mailto 协议前缀，拒绝包含空字符的地址。
+/// 协议不受支持或系统打开失败时返回错误。
 #[tauri::command]
 async fn open_external(url: String) -> Result<(), String> {
     let allowed =
@@ -2001,12 +2013,20 @@ fn migrate_legacy_webview_profile() {
 
 #[cfg(all(windows, debug_assertions))]
 fn development_cache_dir() -> PathBuf {
+    // 桌面测试的编辑器和预览需要独立的 WebView2 配置。全局指定 WEBVIEW2_USER_DATA_FOLDER 会强制两者共享目录。
+    if let Some(path) = std::env::var_os("MOKIDOWN_DEV_CACHE_DIR")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+    {
+        return path;
+    }
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("Tauri source directory has a parent")
         .join(".cache")
 }
 
+/// 仅供 Windows 调试构建使用。创建并返回隔离开发数据目录中的插件存储路径，目录解析或创建失败时返回错误。
 #[cfg(all(windows, debug_assertions))]
 #[tauri::command]
 fn development_extension_dir(app: AppHandle) -> Result<PathBuf, String> {
@@ -2018,10 +2038,8 @@ fn development_extension_dir(app: AppHandle) -> Result<PathBuf, String> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-/// 桌面端 `main()` 与移动端入口共用的 Tauri 启动逻辑。
-///
-/// 这里统一挂载插件并注册所有可由前端 `invoke` 调用的桥接命令，
-/// 让启动配置集中维护在同一个位置。
+/// 桌面端与移动端共用的 Tauri 入口。初始化运行日志、原生插件和窗口，注册前端命令并进入事件循环。
+/// 主窗口销毁时回收预览服务、终端、脚本和语言服务，通知在途插件安装任务取消。
 pub fn run() {
     runtime_logs::init();
     // 必须在创建任何窗口之前执行，见 migrate_legacy_webview_profile 的说明。
@@ -2072,7 +2090,7 @@ pub fn run() {
             updater.build()
         });
 
-    // Configure the native window frame before showing the editor.
+    // 在编辑器首次显示前配置原生窗口边框。
     builder = builder.setup(move |app| {
         #[cfg(windows)]
         for config in &startup_windows {
@@ -2099,8 +2117,7 @@ pub fn run() {
             window_frame::configure(window, true);
             webview_defaults::prepare_editor_resize(window);
         }
-        // The desktop editor starts hidden. Its first frame owns visibility,
-        // regardless of whether the frontend requests a splash window.
+        // 桌面编辑器初始隐藏，无论前端是否启用启动画面，都由首帧就绪流程控制显示时机。
         startup::install_watchdog(app.handle());
         let _ = &main_window;
         Ok(())
@@ -2402,7 +2419,7 @@ mod tests {
     fn history_force_preserves_prior_content_and_uses_a_unique_timestamp() {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path();
-        // A timestamp ahead of the clock deterministically covers same-ms collisions.
+        // 将上一条记录的时间戳设在未来，稳定触发同一毫秒内多次保存时的冲突处理。
         let prior = u64::MAX / 2;
         fs::write(dir.join(prior.to_string()), "a b").unwrap();
         assert!(capture_history_in(dir, "a  b\n", true).unwrap());

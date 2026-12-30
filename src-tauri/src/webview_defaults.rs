@@ -7,29 +7,41 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 #[cfg(windows)]
 use windows::core::{Interface, Result, HSTRING};
 
-/// Keep wry's default disabled features and autoplay policy while bypassing Windows
-/// DirectComposition visual-tree presentation, which can flash a blank frame seconds
-/// after maximizing on Windows 11 when DWM promotes/demotes the swapchain/MPO plane.
+/// 保留 Wry 默认禁用的功能和自动播放策略，同时关闭 DirectComposition。
+/// 这可避免 Windows 11 最大化后，桌面窗口管理器切换显示平面时短暂闪白。
 #[cfg(windows)]
 pub(crate) const WINDOWS_BROWSER_ARGS: &str =
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-direct-composition";
 
-/// The development checkout keeps its Chromium state independent of installed builds.
+/// 按名称返回 Windows 调试版的 WebView2 数据目录，避免开发环境与已安装版本共享浏览器状态。
 #[cfg(all(windows, debug_assertions))]
 pub(crate) fn development_profile(name: &str) -> std::path::PathBuf {
     crate::development_cache_dir().join("webview2").join(name)
 }
 
+/// 统一设置 Windows 浏览器参数、主窗口重载清理和调试数据目录。其他平台原样返回。
 pub(crate) fn app_window<'a, M: tauri::Manager<Wry>>(
     builder: tauri::WebviewWindowBuilder<'a, Wry, M>,
 ) -> tauri::WebviewWindowBuilder<'a, Wry, M> {
     #[cfg(windows)]
-    let builder = builder.additional_browser_args(WINDOWS_BROWSER_ARGS);
+    let builder = builder
+        .additional_browser_args(WINDOWS_BROWSER_ARGS)
+        .on_page_load(|window, payload| {
+            // 最后一次前端卸载消息可能随页面一起被丢弃。启动和从阅读器重建的主窗口
+            // 都要在新页面加载前回收旧的原生子窗口。独立阅读器刷新不应打断主窗口。
+            if window.label() == "main"
+                && matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
+            {
+                crate::native_web_preview::stop_all();
+            }
+        });
     #[cfg(all(windows, debug_assertions))]
     let builder = builder.data_directory(development_profile("editor"));
     builder
 }
 
+/// 调整 Windows 宿主和 WebView 容器的重绘策略，在窗口大小变化时先更新容器，避免裁切新帧或闪白。
+/// 无法安装消息处理程序时只记录警告，窗口仍可继续使用。
 #[cfg(windows)]
 pub(crate) fn prepare_editor_resize(window: &tauri::WebviewWindow<Wry>) {
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -51,8 +63,8 @@ pub(crate) fn prepare_editor_resize(window: &tauri::WebviewWindow<Wry>) {
     ) -> LRESULT {
         let container = HWND(container as *mut _);
         if message == WM_STYLECHANGING && wparam.0 as i32 == GWL_STYLE.0 && lparam.0 != 0 {
-            // Preserve WS_CLIPCHILDREN across tao style updates (e.g. fullscreen toggles)
-            // so parent WM_ERASEBKGND never paints over the WebView child surface.
+            // tao 更新窗口样式（如切换全屏）时保留 WS_CLIPCHILDREN，
+            // 避免父窗口处理 WM_ERASEBKGND 时覆盖 WebView 子窗口的画面。
             let styles = &mut *(lparam.0 as *mut STYLESTRUCT);
             styles.styleNew |= WS_CLIPCHILDREN.0;
         } else if message == WM_ERASEBKGND {
@@ -70,9 +82,8 @@ pub(crate) fn prepare_editor_resize(window: &tauri::WebviewWindow<Wry>) {
         } else if message == WM_SIZE && wparam.0 != SIZE_MINIMIZED as usize {
             let mut viewport = RECT::default();
             let mut current = RECT::default();
-            // Wry sets the controller bounds before resizing its container. Enlarge
-            // the container first (without synchronous redraw) so it cannot clip the
-            // new frame to the old size or flash an intermediate background erase.
+            // Wry 先更新控制器边界，再调整容器大小。这里提前调整容器且不同步重绘，
+            // 避免新帧被裁成旧尺寸，也避免中途擦除背景造成闪烁。
             if GetClientRect(host, &mut viewport).is_ok()
                 && GetClientRect(container, &mut current).is_ok()
                 && viewport.right > 0
@@ -96,9 +107,8 @@ pub(crate) fn prepare_editor_resize(window: &tauri::WebviewWindow<Wry>) {
     }
 
     let Ok(host) = window.hwnd() else { return };
-    // The editor has its own window class. Retain its painted client area
-    // while the WebView submits a frame at the new size, and clip child HWNDs
-    // so parent background erases cannot paint over the WebView surface.
+    // 编辑器使用独立的窗口类。等待 WebView 提交新尺寸的帧时，保留客户区已绘制的内容。
+    // 从父窗口绘制区域中排除子窗口（HWND），避免擦除背景时覆盖 WebView 画面。
     unsafe {
         let style = GetClassLongW(host, GCL_STYLE);
         let redraw_styles = (CS_HREDRAW | CS_VREDRAW).0;
@@ -129,9 +139,9 @@ pub(crate) fn prepare_editor_resize(window: &tauri::WebviewWindow<Wry>) {
                     (container_cls & !redraw_styles) as i32,
                 );
             }
-            // Keep Wry's default sibling painting. Tauri puts an input-only
-            // resize HWND above the WebView, and WS_CLIPSIBLINGS would prevent
-            // the WebView from repainting the visible pixels behind it.
+            // 保留 Wry 默认的同级窗口绘制方式。Tauri 在 WebView 上方放置了一个
+            // 只接收大小调整输入的 HWND，启用 WS_CLIPSIBLINGS 会让 WebView
+            // 无法重绘该窗口背后仍然可见的区域。
             if !SetWindowSubclass(host, Some(resize_container_first), 1, container.0 as usize)
                 .as_bool()
             {
@@ -145,8 +155,8 @@ pub(crate) fn prepare_editor_resize(window: &tauri::WebviewWindow<Wry>) {
 
 #[cfg(windows)]
 fn disable_browser_ui(controller: ICoreWebView2Controller) -> Result<()> {
-    // Tauri invokes this on the owning UI thread. Editing and clipboard input
-    // are still delivered to the application with browser accelerators off.
+    // Tauri 在控件所属的 UI 线程上调用此函数。禁用浏览器快捷键后，
+    // 应用仍可收到编辑和剪贴板操作的输入。
     unsafe {
         let bridge = HSTRING::from(include_str!("../../src/utils/previewFrameBridge.js"));
         controller
@@ -180,6 +190,8 @@ fn disable_browser_ui(controller: ICoreWebView2Controller) -> Result<()> {
     Ok(())
 }
 
+/// 创建统一禁用浏览器默认右键菜单的 Tauri 插件。Windows 上还会注册预览通信脚本并配置 WebView2 控件。
+/// 个别控件配置失败只记录警告，避免阻塞窗口初始化。
 pub fn plugin() -> plugin::TauriPlugin<Wry> {
     let builder = plugin::Builder::new("moki-webview-defaults").js_init_script(
         "document.addEventListener('contextmenu', (event) => event.preventDefault());",

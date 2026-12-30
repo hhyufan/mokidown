@@ -13,12 +13,14 @@ import './web-page.scss';
  *
  * @param {object} props 组件属性。
  * @param {string} props.url 网页地址。
+ * @param {string|number} [props.requestKey] 导航请求标识。分屏地址随页面跳转更新，只有新请求才重新导航。
  * @param {boolean} [props.active] 当前是否显示该视图。
  * @param {string} [props.className] 额外样式类。
  * @returns {JSX.Element} 网页视图。
  */
 export default function WebPageView({
   url,
+  requestKey = url,
   initialLocation = url,
   active = true,
   className = '',
@@ -29,11 +31,10 @@ export default function WebPageView({
   onPage,
 }) {
   const { t } = useTranslation();
-  const frameRef = useRef(null);
   const [draft, setDraft] = useState(null);
   const [pageUrl, setPageUrl] = useState(initialLocation);
   const [frameSource, setFrameSource] = useState({ url: initialLocation, revision: 0 });
-  const previousUrl = useRef(url);
+  const previousRequest = useRef(requestKey);
   const [invalid, setInvalid] = useState(false);
   const useNativeView =
     Boolean(window.__TAURI_INTERNALS__) &&
@@ -43,21 +44,17 @@ export default function WebPageView({
     setPageUrl(location);
     onPage?.(location, icons);
   };
-  const { syncFrameTheme, wallpaperProps } = usePreviewFrame(frameRef, {
-    onNavigate,
-    onPage: syncPage,
-  });
   const address = draft ?? pageUrl;
   const openLocation = (location, reload = false) =>
     setFrameSource((previous) => ({ url: location, revision: previous.revision + 1, reload }));
   useLayoutEffect(() => {
-    if (previousUrl.current === url) return;
-    previousUrl.current = url;
+    if (previousRequest.current === requestKey) return;
+    previousRequest.current = requestKey;
     setDraft(null);
     setInvalid(false);
     setPageUrl(url);
     setFrameSource((previous) => ({ url, revision: previous.revision + 1 }));
-  }, [url]);
+  }, [requestKey, url]);
   const refresh = () => openLocation(pageUrl, true);
   const submitAddress = (event) => {
     event.preventDefault();
@@ -68,7 +65,7 @@ export default function WebPageView({
     if (target.href === pageUrl) {
       refresh();
     } else {
-      // A page can follow links without changing the URL that opened its tab.
+      // 页面内跳转只更新当前地址，标签最初打开的地址可能仍与输入值相同。
       if (target.href === url) {
         setPageUrl(target.href);
         openLocation(target.href);
@@ -146,19 +143,33 @@ export default function WebPageView({
           onPage={syncPage}
         />
       ) : (
-        <div className="web-page__viewport preview-wallpaper" {...wallpaperProps}>
-          <iframe
-            key={frameSource.revision}
-            ref={frameRef}
-            onLoad={syncFrameTheme}
-            className="web-page__frame"
-            src={frameSource.url}
-            title={pageUrl}
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
-            referrerPolicy="no-referrer"
-          />
-        </div>
+        <WebPreviewFrame
+          source={frameSource}
+          title={pageUrl}
+          onNavigate={onNavigate}
+          onPage={syncPage}
+        />
       )}
+    </div>
+  );
+}
+
+/** 仅在使用 iframe 的平台订阅页面消息与主题，避免原生窗口重复注册监听。 */
+function WebPreviewFrame({ source, title, onNavigate, onPage }) {
+  const frameRef = useRef(null);
+  const { syncFrameTheme, wallpaperProps } = usePreviewFrame(frameRef, { onNavigate, onPage });
+  return (
+    <div className="web-page__viewport preview-wallpaper" {...wallpaperProps}>
+      <iframe
+        key={source.revision}
+        ref={frameRef}
+        onLoad={syncFrameTheme}
+        className="web-page__frame"
+        src={source.url}
+        title={title}
+        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
+        referrerPolicy="no-referrer"
+      />
     </div>
   );
 }

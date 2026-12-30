@@ -1,5 +1,5 @@
-//! Hosts untrusted top-level pages in an independent WebView2 controller.
-//! The controller shares the editor HWND, but is never registered with Tauri.
+//! 用独立的 WebView2 控制器承载不受信任的顶层网页。
+//! 控制器与编辑器共用窗口句柄，但不向 Tauri 注册。预览管理命令只接受主窗口的主 WebView 调用。
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
@@ -57,6 +57,7 @@ impl Drop for PreviewPane {
     }
 }
 
+/// 相对网页子窗口左上角的壁纸位置与尺寸，单位为设备像素，偏移允许为负值。
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
 pub(crate) struct WallpaperPlacement {
     x: i32,
@@ -73,6 +74,7 @@ struct ClientBounds {
     fills_bottom: bool,
 }
 
+/// 网页子窗口在宿主客户区内的设备像素矩形和可见性，附带测量时的客户区尺寸供缩放校正。
 #[derive(Clone, Copy, Deserialize)]
 pub(crate) struct Bounds {
     x: i32,
@@ -84,6 +86,7 @@ pub(crate) struct Bounds {
     client: Option<ClientBounds>,
 }
 
+/// 原生网页预览的主题与壁纸配置，分别保留深色和浅色模式的混合参数。
 #[derive(Clone, Copy, Default, Deserialize, PartialEq)]
 pub(crate) struct Appearance {
     enabled: bool,
@@ -100,7 +103,7 @@ impl Appearance {
         } else {
             COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT
         };
-        // All embedded pages share this separate preview profile.
+        // 所有内嵌网页共用一份预览配置，与编辑器的配置相互独立。
         unsafe {
             controller
                 .CoreWebView2()?
@@ -179,8 +182,8 @@ impl Bounds {
                 })?;
             }
             if moved || resized || visibility_changed {
-                // Raise newly shown previews once. Ordinary resize messages keep their z-order
-                // and do not resend a show notification to the window.
+                // 仅在预览从隐藏变为可见时将窗口提到最上层。
+                // 普通尺寸调整保持窗口层级，也不重复发送显示通知。
                 let (insert, flags) = match (visibility_changed, visible) {
                     (true, true) => (Some(HWND_TOP), SWP_SHOWWINDOW),
                     (true, false) => (None, SWP_NOZORDER | SWP_HIDEWINDOW),
@@ -207,6 +210,7 @@ impl Bounds {
     }
 }
 
+/// 通过会话通道上报的网页事件。内容就绪和加载结果带有导航标识及修订号，供前端排除旧回执。
 #[derive(Serialize)]
 #[serde(
     tag = "type",
@@ -325,8 +329,8 @@ fn update_appearance(
     } else {
         ""
     };
-    // A closed shadow tree is created from an isolated world. The page never receives
-    // the wallpaper bytes through its own script context, styles, or network.
+    // 在隔离的脚本环境中创建封闭的 Shadow DOM，避免网页通过自身的脚本、
+    // 样式或网络请求获取壁纸数据。
     let expression = format!("window.__mokiNativePreview = true;\n{bridge}\nwindow.__mokiSetNativePreview?.({settings}, {placement}, {image})");
     let view = unsafe { controller.CoreWebView2()? };
     devtools(
@@ -474,7 +478,7 @@ unsafe fn publish_page(
         let session = host.sessions.get_mut(id)?;
         let resumed = session.navigation_revision != session.revision;
         if resumed {
-            // A fragment change doesn't fire NavigationStarting or ContentLoading.
+            // 仅改变 URL 片段时不会触发 NavigationStarting 或 ContentLoading。
             if !same_document || session.url != url.as_str() {
                 return None;
             }
@@ -595,7 +599,7 @@ unsafe fn configure(
     )?;
 
     let session = id.to_owned();
-    // Let Chromium paint the new document while it is still parsing the DOM.
+    // 让 Chromium 在 DOM 解析完成前就开始绘制新文档。
     view.add_ContentLoading(
         &ContentLoadingEventHandler::create(Box::new(move |_, args| {
             if let Some(args) = args {
@@ -805,8 +809,11 @@ fn start(id: String, session: Session, profile: std::path::PathBuf) {
     }
 }
 
+/// 按 IPC 到达顺序登记隐藏的预览窗格，避免旧窗格在关闭后重新出现。首次显示由布局命令控制。
+/// 标识长度须为 36，仅可包含十六进制字符和连字符。地址仅支持带主机名的 HTTP 和 HTTPS 链接。
+/// 控制器异步创建，后续加载状态和错误通过事件通道返回。
 #[tauri::command]
-pub async fn native_web_preview_open(
+pub fn native_web_preview_open(
     webview: Webview,
     id: String,
     url: String,
@@ -849,7 +856,11 @@ pub async fn native_web_preview_open(
                         pane,
                         url: url.into(),
                         revision,
-                        bounds,
+                        // 新窗格先隐藏，等编辑器为活动视图提交布局后再显示。
+                        bounds: Bounds {
+                            visible: false,
+                            ..bounds
+                        },
                         applied_bounds: None,
                         activation: 0,
                         appearance: appearance.unwrap_or_default(),
@@ -873,6 +884,8 @@ pub async fn native_web_preview_open(
         .map_err(|error| error.to_string())
 }
 
+/// 仅在版本号递增时更新预览的 HTTP 或 HTTPS 地址。请求刷新且地址未变时原地重载。
+/// 返回成功表示已提交给主线程，页面加载结果通过事件通道报告。
 #[tauri::command]
 pub fn native_web_preview_navigate(
     webview: Webview,
@@ -916,6 +929,8 @@ pub fn native_web_preview_navigate(
         .map_err(|error| error.to_string())
 }
 
+/// 在主线程按客户区尺寸调整预览位置、可见性和外观，忽略已关闭的会话和过期的激活序号。
+/// 等待布局回调执行完毕，调度失败或回调中断时返回错误。
 #[tauri::command]
 pub async fn native_web_preview_layout(
     webview: Webview,
@@ -1006,6 +1021,7 @@ pub async fn native_web_preview_layout(
         .ok_or_else(|| "Preview layout was interrupted".into())
 }
 
+/// 在主线程隐藏预览并保留控制器，按激活序号过滤迟到的显隐请求。
 #[tauri::command]
 pub fn native_web_preview_hide(
     webview: Webview,
@@ -1050,6 +1066,7 @@ fn hide(id: &str, activation: u64) {
     }
 }
 
+/// 更新已有预览的壁纸，传入 None 时清除。编码文本超过 4 MiB 或含非 Base64 字符时拒绝更新。
 #[tauri::command]
 pub async fn native_web_preview_wallpaper(
     webview: Webview,
@@ -1082,20 +1099,22 @@ pub async fn native_web_preview_wallpaper(
         .map_err(|error| error.to_string())
 }
 
+/// 请求主线程移除预览会话并关闭控制器，重复关闭同一标识无副作用。
 #[tauri::command]
-pub async fn native_web_preview_close(webview: Webview, id: String) -> Result<(), String> {
+pub fn native_web_preview_close(webview: Webview, id: String) -> Result<(), String> {
     editor_only(&webview)?;
     webview
         .run_on_main_thread(move || close(&id))
         .map_err(|error| error.to_string())
 }
 
+/// 在编辑器重新排版前，按客户区的物理像素尺寸临时调整可见窗格。忽略最小化时的零尺寸。
 pub(crate) fn resized(size: tauri::PhysicalSize<u32>) {
     if size.width == 0 || size.height == 0 {
         return;
     }
-    // Win32 receives the new client size before the editor's webview lays out.
-    // Fill the newly exposed edges while the exact DOM bounds are on their way.
+    // 编辑器 WebView 重新布局前，Win32 已收到新的客户区尺寸。
+    // 先填满窗口边缘新增的区域，等 DOM 布局完成后再精确定位。
     let views = HOST.with(|host| {
         let mut host = host.borrow_mut();
         host.client_size = Some(size);
@@ -1128,6 +1147,7 @@ pub(crate) fn resized(size: tauri::PhysicalSize<u32>) {
     }
 }
 
+/// 通知各个预览控制器宿主窗口已移动，单个通知失败不影响其余控制器。
 pub(crate) fn moved() {
     let controllers = HOST.with(|host| {
         host.borrow()
@@ -1143,6 +1163,7 @@ pub(crate) fn moved() {
     }
 }
 
+/// 关闭当前界面线程持有的所有预览会话并释放控制器。
 pub(crate) fn stop_all() {
     let ids = HOST.with(|host| host.borrow().sessions.keys().cloned().collect::<Vec<_>>());
     for id in ids {
@@ -1164,13 +1185,13 @@ mod tests {
         Graphics::Gdi::{GetDC, GetPixel, ReleaseDC},
         System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED},
         UI::WindowsAndMessaging::{
-            DispatchMessageW, GetTopWindow, GetWindowRect, PeekMessageW, SetProcessDPIAware,
-            TranslateMessage, HWND_TOPMOST, MSG, PM_REMOVE, WS_POPUP,
+            DispatchMessageW, GetTopWindow, GetWindowRect, IsWindow, PeekMessageW,
+            SetProcessDPIAware, TranslateMessage, HWND_TOPMOST, MSG, PM_REMOVE, WS_POPUP,
         },
     };
 
     fn test_wallpaper() -> Arc<str> {
-        // Two pixels, magenta on the left and green on the right, in 24-bit BMP.
+        // 两个像素的 24 位 BMP 图像，左侧为品红色，右侧为绿色。
         let mut bmp = [0u8; 62];
         bmp[..2].copy_from_slice(b"BM");
         bmp[2..6].copy_from_slice(&62u32.to_le_bytes());
@@ -1464,9 +1485,16 @@ mod tests {
         assert_eq!(denied["success"], false, "{denied}");
         assert_eq!(denied["status"], 403, "{denied}");
 
+        // 模拟文档重载时仍持有 WebView2 引用的情况。
+        // 即使控制器的引用尚未全部释放，也要立即销毁原生窗格。
+        stop_all();
+        assert!(!unsafe { IsWindow(Some(preview_hwnd)) }.as_bool());
+        HOST.with(|host| assert!(host.borrow().sessions.is_empty()));
+        close(id);
+        resized(tauri::PhysicalSize::new(800, 600));
+        assert!(unsafe { IsWindow(Some(covering_editor.0)) }.as_bool());
         drop(covering_editor);
         drop(controller);
-        close(id);
         HOST.with(|host| *host.borrow_mut() = Host::default());
         unsafe {
             DestroyWindow(parent).unwrap();
