@@ -14,6 +14,7 @@ test('accepts dot-path completions and Ctrl-clicks sibling, parent and encoded f
     const { completionItem } = await import('/src/services/monacoLsp.js');
     const paths = await import('/src/services/markdownLspPaths.js');
     config.getState().setConfig('autoSave', false);
+    const source = { path: 'C:/notes/sub/main.md', name: 'main.md', content: '[Read](./)' };
     const reads = [];
     let callback = 0;
     window.__TAURI_INTERNALS__ = {
@@ -22,6 +23,8 @@ test('accepts dot-path completions and Ctrl-clicks sibling, parent and encoded f
       unregisterCallback() {},
       invoke: async (command, args) => {
         if (command === 'read_file_content') {
+          // 每次激活源标签也会核对磁盘，不能把它误当成点击链接后打开的目标。
+          if (args.path === source.path) return { success: true, content: source.content, encoding: 'UTF-8' };
           reads.push(args.path);
           return { success: true, content: '# Opened target', encoding: 'UTF-8' };
         }
@@ -49,9 +52,7 @@ test('accepts dot-path completions and Ctrl-clicks sibling, parent and encoded f
         links: paths.markdownDocumentLinks(model.getValue(), document.uri),
       }),
     });
-    store
-      .getState()
-      .openFile({ path: 'C:/notes/sub/main.md', name: 'main.md', content: '[Read](./)' });
+    store.getState().openFile(source);
     window.pathTrial = { store, monaco, reads };
   });
   await expect(page.locator('.monaco-editor .view-lines')).toContainText('[Read]');

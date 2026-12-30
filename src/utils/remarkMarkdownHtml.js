@@ -1,12 +1,30 @@
-// A complete HTML fragment on its own line should not absorb the Markdown
-// below it. Keep open containers (and their contents) as intentional raw HTML.
+// 独占一行的完整 HTML 不应吞掉后续 Markdown。未闭合容器及其内容仍作为原始 HTML。
 const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
 const token = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<![A-Za-z][^>]*>|<\/?([A-Za-z][\w:-]*)(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?\s*\/?>/g;
+const lineBreak = /^\s*<br\s*\/?\s*>\s*$/i;
+// CommonMark 第 6 类 HTML 块至多缩进三个空格。其余标签交给解析器判断，
+// 例如 <span>正文</span> 通常是段落，单独的 <img> 则可能是 HTML 块。
+const blockTags = new Set(`
+  address article aside base basefont blockquote body caption center col colgroup dd details
+  dialog dir div dl dt fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6
+  head header hr html iframe legend li link main menu menuitem nav noframes ol optgroup option
+  p param search section summary table tbody td tfoot th thead title tr track ul
+`.trim().split(/\s+/));
+// 注释、声明和原始文本块在结束标签所在行终止，原解析器保留该行末尾的空格。
+const endsAtClosingLine = /^ {0,3}<(?:[!?]|(?:pre|script|style|textarea)(?=[ \t\r\n>]))/i;
 
-export function htmlFragmentBoundary(value) {
+function isHtmlBlock(value, processor) {
+  const tag = /^ {0,3}<([a-z][a-z0-9]*)(?=[ \t\r\n>]|\/>)/i.exec(value);
+  if (tag && blockTags.has(tag[1].toLowerCase())) return true;
+  const { children } = processor.parse(value);
+  return children.length === 1 && children[0].type === 'html' && children[0].value === value;
+}
+
+/** 从指定行首向后扫描，返回首个完整片段之后的绝对偏移，无法拆分时返回 0。 */
+export function htmlFragmentBoundary(value, start = 0) {
   const stack = [];
-  token.lastIndex = 0;
-  let consumed = 0;
+  token.lastIndex = start;
+  let consumed = start;
   let match;
   while ((match = token.exec(value))) {
     if (!stack.length && value.slice(consumed, match.index).trim()) return 0;
@@ -15,7 +33,7 @@ export function htmlFragmentBoundary(value) {
       if (match[0].startsWith('</')) {
         if (stack.pop() !== name) return 0;
       } else if (!voidTags.has(name) && !match[0].endsWith('/>')) stack.push(name);
-      // Never interpret code inside raw-text HTML as nested markup.
+      // 这些元素里的代码可以含有尖括号，不能按嵌套标签处理。
       if (['script', 'style', 'pre', 'textarea'].includes(name) && stack.at(-1) === name) {
         const closing = new RegExp(`</${name}\\s*>`, 'ig');
         closing.lastIndex = token.lastIndex;
@@ -35,28 +53,35 @@ export function htmlFragmentBoundary(value) {
   return 0;
 }
 
+/**
+ * 从混合的原始 HTML 块中分离完整片段，重新解析后续 Markdown 并还原源码坐标。
+ * 编辑模式还会将独立 HTML 转为专用节点，把分隔符以外的空行还原为可编辑段落。
+ */
 export default function remarkMarkdownHtml({ editing = false } = {}) {
   const processor = this;
   let source = '';
-  let sourceLines = [];
-  let lineStarts = [];
-  // Reparsing a suffix creates local offsets. Rebase them before Milkdown's
-  // emphasis-marker plugin reads the original source at those positions.
-  const rebase = (tree, node, boundary) => {
+  let sourceLines;
+  let lineStarts;
+  // 只在确实拆分 HTML 时建立行索引。引用和列表中，节点文本已去掉行首标记；
+  // Milkdown 的强调标记仍需按原始行首和换行符长度还原 UTF-16 偏移。
+  const rebase = (tree, node, valueLines, firstLine, boundary) => {
     if (!node.position) return;
-    const valueLines = node.value.split(/\r\n|\r|\n/);
-    const prefix = node.value.slice(0, boundary);
-    const prefixLines = prefix.split(/\r\n|\r|\n/);
+    if (!sourceLines) {
+      sourceLines = source.split(/\r\n|\r|\n/);
+      lineStarts = [0];
+      for (const match of source.matchAll(/\r\n|\r|\n/g)) lineStarts.push(match.index + match[0].length);
+    }
     const mapPoint = (point) => {
-      const line = prefixLines.length + point.line - 1;
-      const column = point.column + (point.line === 1 ? prefixLines.at(-1).length : 0);
+      const line = firstLine + point.line;
       const globalLine = node.position.start.line + line - 1;
       const sourceLine = sourceLines[globalLine - 1] || '';
       const indent = sourceLine.indexOf(valueLines[line - 1] || '');
-      const globalColumn = column + Math.max(0, indent);
-      // Use original line endings when calculating offsets (including CRLF).
+      const globalColumn = point.column + Math.max(0, indent);
       const lineOffset = lineStarts[globalLine - 1] || 0;
-      return { line: globalLine, column: globalColumn, offset: source ? lineOffset + globalColumn - 1 : node.position.start.offset + boundary + point.offset };
+      const offset = source
+        ? lineOffset + globalColumn - 1
+        : node.position.start.offset + boundary + point.offset;
+      return { line: globalLine, column: globalColumn, offset };
     };
     const walk = (current) => {
       if (current.position) current.position = { start: mapPoint(current.position.start), end: mapPoint(current.position.end) };
@@ -69,27 +94,49 @@ export default function remarkMarkdownHtml({ editing = false } = {}) {
     const block = ['root', 'blockquote', 'listItem'].includes(parent.type);
     parent.children = parent.children.flatMap((node) => {
       if (node.type !== 'html') { visit(node); return [node]; }
-      if (/^\s*<br\s*\/?\s*>\s*$/i.test(node.value)) {
+      if (lineBreak.test(node.value)) {
         return [block ? { type: 'paragraph', children: [], position: node.position } : { type: 'break', position: node.position }];
       }
       if (!block) return [node];
-      const boundary = htmlFragmentBoundary(node.value);
+      // 同一个原始 HTML 节点可能包含成千上万个独立片段。沿行首向后扫描，
+      // 不要每拆一段就递归解析整段剩余文本，也不要重复分割已处理的行。
+      let boundary = htmlFragmentBoundary(node.value);
       if (!boundary || boundary === node.value.length) return [node];
-      const html = { ...node, value: node.value.slice(0, boundary).trimEnd() };
-      const lines = html.value.split(/\r\n|\r|\n/);
-      html.position = { start: { line: 1, column: 1, offset: 0 }, end: { line: lines.length, column: lines.at(-1).length + 1, offset: html.value.length } };
-      rebase({ children: [html] }, node, 0);
-      const following = processor.parse(node.value.slice(boundary));
-      rebase(following, node, boundary);
-      const fragment = { type: parent.type, children: [html, ...following.children] };
-      visit(fragment);
-      return fragment.children;
+      const valueLines = node.value.split(/\r\n|\r|\n/);
+      const fragments = [];
+      let offset = 0;
+      let firstLine = 0;
+      while (boundary && boundary < node.value.length) {
+        const raw = node.value.slice(offset, boundary);
+        const value = offset && endsAtClosingLine.test(raw)
+          ? raw.replace(/(?:\r\n|\r|\n)$/, '')
+          : raw.trimEnd();
+        if (offset && !isHtmlBlock(value, processor)) break;
+        const lines = value.split(/\r\n|\r|\n/);
+        const position = {
+          start: { line: 1, column: 1, offset: 0 },
+          end: { line: lines.length, column: lines.at(-1).length + 1, offset: value.length },
+        };
+        const html = { ...node, value, position };
+        rebase(html, node, valueLines, firstLine, offset);
+        fragments.push(lineBreak.test(value)
+          ? { type: 'paragraph', children: [], position: html.position }
+          : html);
+        firstLine += lines.length;
+        offset = boundary;
+        boundary = htmlFragmentBoundary(node.value, offset);
+      }
+      // 最后一段连同尾随空格按原文解析，保留 Markdown 引用、代码块和行内标签的语义。
+      const following = processor.parse(node.value.slice(offset));
+      rebase(following, node, valueLines, firstLine, offset);
+      visit(following);
+      return fragments.concat(following.children);
     });
   };
   return (tree, file) => {
     source = String(file.value || '');
-    sourceLines = source.split(/\r\n|\r|\n/);
-    lineStarts = [0, ...[...source.matchAll(/\r\n|\r|\n/g)].map((match) => match.index + match[0].length)];
+    sourceLines = undefined;
+    lineStarts = undefined;
     visit(tree);
     if (editing) {
       const empty = () => ({ type: 'paragraph', children: [] });
@@ -100,8 +147,7 @@ export default function remarkMarkdownHtml({ editing = false } = {}) {
         let previous;
         for (const child of parent.children) {
           if (container && previous?.position && child.position) {
-            // One source blank line separates blocks; additional ones are
-            // editable empty paragraphs. Never materialize the separator.
+            // 块之间的首个空行是分隔符，其余空行才转换为可编辑的空段落。
             const count = child.position.start.line - previous.position.end.line - 2;
             for (let i = 0; i < count; i++) children.push(empty());
           }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkMath from 'remark-math';
@@ -10,6 +10,51 @@ const parse = (text) => {
 };
 
 describe('HTML and Markdown boundaries', () => {
+  it('连续 HTML 块只重解析一次末尾的 Markdown', () => {
+    const processor = unified().use(remarkParse).use(remarkMarkdownHtml);
+    const rows = Array.from({ length: 800 }, (_, index) => `<div>段落 ${index}</div>`);
+    const text = [...rows, '# 结尾'].join('\n');
+    const tree = processor.parse(text);
+    // 记录实际解析的文本，避免用绝对耗时作断言。
+    const parseSuffix = vi.spyOn(processor, 'parse');
+    const { children } = processor.runSync(tree, text);
+    expect(parseSuffix.mock.calls).toEqual([['# 结尾']]);
+    expect(children.slice(0, -1).map((node) => node.value)).toEqual(rows);
+    expect(children.at(-1)).toMatchObject({
+      type: 'heading',
+      position: { start: { line: 801, column: 1, offset: text.indexOf('#') } },
+    });
+  });
+
+  it('保留引用和列表中跨行 HTML、换行及强调标记的原文坐标', () => {
+    const lines = ['<div>😀</div>', '<p>二</p>  ', '<section>', '# 内部', '</section>', '<br>', '**外部** _正文_'];
+    for (const quote of [true, false]) {
+      const text = lines.map((line, index) => (quote ? '> ' : index ? '  ' : '- ') + line).join('\r\n');
+      const outer = parse(text).children[0];
+      const blocks = quote ? outer.children : outer.children[0].children;
+      expect(blocks.map((node) => node.type)).toEqual(['html', 'html', 'html', 'paragraph', 'paragraph']);
+      expect(blocks[2].value).toBe('<section>\r\n# 内部\r\n</section>');
+      expect(blocks[2].position).toEqual({
+        start: { line: 3, column: 3, offset: text.indexOf('<section>') },
+        end: { line: 5, column: 13, offset: text.indexOf('</section>') + 10 },
+      });
+      expect(blocks[3].children).toEqual([]);
+      const markers = blocks[4].children.filter((node) => node.type !== 'text');
+      expect(markers.map(({ position }) => text.slice(position.start.offset, position.end.offset)))
+        .toEqual(['**外部**', '_正文_']);
+    }
+  });
+
+  it('不吞掉行内标记、缩进代码或未闭合容器内的文本', () => {
+    const afterHtml = (suffix) => parse(`<div>一</div>\n<p>二</p>\n${suffix}`).children.slice(2);
+    const [inline, heading] = afterHtml('<span>**加粗**</span>\n# 后文');
+    expect(inline.type).toBe('paragraph');
+    expect(inline.children.map((node) => node.type)).toEqual(['html', 'strong', 'html']);
+    expect(heading.type).toBe('heading');
+    expect(afterHtml('    <div>示例</div>\n# 后文')[0]).toMatchObject({ type: 'code', value: '<div>示例</div>' });
+    expect(afterHtml('<div>\n# 内部')).toMatchObject([{ type: 'html', value: '<div>\n# 内部' }]);
+  });
+
   it('separates complete HTML fragments, comments and void tags from following Markdown', () => {
     for (const html of ['<br><br />', '<div title="a > b">标签</div>', '<!-- 注释 -->', '<img src="x">', '<span>标签</span>']) {
       const tree = parse(`${html}\n# 标题\n\n<br>\n$$\nx^2\n$$`);
@@ -47,6 +92,15 @@ describe('editing paragraphs and block boundaries', () => {
     const processor = unified().use(remarkParse).use(remarkMath).use(remarkMarkdownHtml, { editing: true });
     return processor.runSync(processor.parse(text), text);
   };
+  it('保留注释和原始文本结束行的空格及相邻块的编辑边界', () => {
+    const text = '<div>开头</div>\n<!-- 注释 -->  \n<script>"<b>"</script>  \n<br>\n# 标题';
+    const nodes = edit(text).children;
+    expect(nodes.map((node) => node.type)).toEqual(['mokiHtmlBlock', 'mokiHtmlBlock', 'mokiHtmlBlock', 'paragraph', 'heading']);
+    expect(nodes[1].value).toBe('<!-- 注释 -->  ');
+    expect(nodes[2].value).toBe('<script>"<b>"</script>  ');
+    expect(nodes[3].children).toEqual([]);
+    expect(nodes[4].position.start.offset).toBe(text.indexOf('#'));
+  });
   it('does not turn required separators into empty paragraphs, but preserves additional blank lines', () => {
     expect(edit('A\n\nB\n').children.map((node) => node.type)).toEqual(['paragraph', 'paragraph']);
     const extra = edit('A\n\n\nB\n');

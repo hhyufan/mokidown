@@ -1,8 +1,5 @@
-/**
- * Markdown ???????
- *
- * ???????????????????????? object URL ?????
- */
+/** @file 解析 Markdown 中的图片和链接路径，处理本地资源读取与临时对象地址的生命周期。 */
+
 import { invoke } from '@utils/tauriInvoke';
 
 const EXTERNAL_SRC_RE = /^(?:https?:|\/\/|data:|blob:|tauri:|asset:|content:|#)/i;
@@ -11,19 +8,24 @@ const SAFE_MARKDOWN_PROTOCOL_RE = /^(?:https?|ircs?|mailto|xmpp)$/i;
 const DATA_IMAGE_URI_RE = /^data:image\/[a-z0-9.+-]+(?:;[^,]*)?,/i;
 const WINDOWS_DRIVE_PATH_RE = /^[A-Z]:[\\/]/i;
 const SAFE_IMAGE_PROTOCOL_RE = /^(?:file|blob|asset|tauri|content):/i;
-const LINE_HINT_RE = /(?:^|[\s([{\u3000])L\s*(\d+)(?:\s*[~\-]\s*(\d+))?/i;
+const LINE_HINT_RE = /(?:^|[\s([{\u3000])L\s*(\d+)(?:\s*[~-]\s*(\d+))?/i;
 
+/** 供图片清理规则使用的协议名称。是否放行具体的 data URI 还取决于图片地址过滤。 */
 export const ALLOWED_IMAGE_PROTOCOLS = ['http', 'https', 'data', 'file', 'blob', 'asset', 'tauri', 'content'];
 
 /**
- * \u5224\u65ad\u5b57\u7b26\u4e32\u662f\u5426\u4e3a\u53d7\u652f\u6301\u7684\u56fe\u7247 data URI\uff08\u4f8b\u5982 `data:image/png;base64,...`\uff09\u3002
+ * 检查地址是否具有图片类型的 data URI 前缀，不解码或校验实际图片内容。
+ * @param {unknown} value 待检查的地址。
+ * @returns {boolean} 去除首尾空白后是否以 data:image/ 类型和数据分隔符开头。
  */
 export function isDataImageUri(value) {
   return typeof value === 'string' && DATA_IMAGE_URI_RE.test(value.trim());
 }
 
 /**
- * \u628a Windows \u76d8\u7b26\u7edd\u5bf9\u8def\u5f84\u8f6c\u6362\u6210 `file:///` URI\uff0c\u907f\u514d `rehype-sanitize` \u628a `C:` \u8bef\u5224\u4e3a\u672a\u77e5\u534f\u8bae\u5e76\u79fb\u9664 `src`\u3002
+ * 将 Windows 盘符绝对路径转换为 file:/// 地址，避免清理器把盘符识别为协议。
+ * @param {string} value 带盘符的绝对路径。
+ * @returns {string} 正斜杠分隔的地址，对路径中的井号和问号单独编码。
  */
 function windowsPathToFileUrl(value) {
   const normalized = String(value || '').replace(/\\/g, '/');
@@ -31,7 +33,8 @@ function windowsPathToFileUrl(value) {
 }
 
 /**
- * \u5728 `rehype-sanitize` \u4e4b\u524d\u89c4\u6574 `<img>` \u7684\u672c\u5730\u7edd\u5bf9\u8def\u5f84\uff0c\u786e\u4fdd Windows \u76d8\u7b26\u8def\u5f84\u80fd\u5b89\u5168\u901a\u8fc7\u534f\u8bae\u767d\u540d\u5355\u68c0\u67e5\u3002
+ * 在 rehype-sanitize 之前规范图片地址，保留带盘符的 Windows 本地图片。
+ * @returns {Function} 原地遍历语法树的转换器，仅重写 img 元素中匹配盘符路径的 src。
  */
 export function rehypeNormalizeImageSrc() {
   return (tree) => {
@@ -52,7 +55,9 @@ export function rehypeNormalizeImageSrc() {
 }
 
 /**
- * \u4e0e react-markdown \u9ed8\u8ba4 `defaultUrlTransform` \u7b49\u4ef7\u7684\u57fa\u7840\u534f\u8bae\u68c0\u67e5\u3002
+ * 按 react-markdown 的基础协议规则过滤地址，允许相对地址和已列明的协议。
+ * @param {string} value 原始地址。
+ * @returns {string} 通过检查时保留原值，否则返回空字符串。
  */
 function defaultSafeUrl(value) {
   const colon = value.indexOf(':');
@@ -72,8 +77,11 @@ function defaultSafeUrl(value) {
 }
 
 /**
- * \u4e3a `react-markdown` \u63d0\u4f9b\u5b89\u5168\u7684 URL \u8fc7\u6ee4\u51fd\u6570\uff1a
- * \u5728\u4fdd\u7559\u9ed8\u8ba4\u94fe\u63a5\u5b89\u5168\u7b56\u7565\u7684\u540c\u65f6\uff0c\u5141\u8bb8 `<img src>` \u4f7f\u7528 Base64 `data:image/...` \u4e0e\u672c\u5730\u8d44\u6e90\u534f\u8bae\u3002
+ * 为 react-markdown 过滤地址。仅对 img 的 src 额外允许图片 data URI、本地资源协议及盘符路径。
+ * @param {string} url 待处理的地址。
+ * @param {string} key 所在属性名，如 src 或 href。
+ * @param {{tagName?:string}} node 属性所属的元素。
+ * @returns {string} 允许的地址，被拒绝时返回空字符串。
  */
 export function markdownUrlTransform(url, key, node) {
   const raw = String(url || '');
@@ -97,12 +105,7 @@ const MIME_BY_EXT = {
   webp: 'image/webp',
 };
 
-/**
- * Markdown 资源解析工具。
- *
- * 把 Markdown 中的相对图片路径解析成可在 WebView 中访问的真实资源地址，
- * 并在需要时通过 Tauri 命令读取二进制内容、生成临时 object URL。
- */
+/** 判断图片地址是否为空或可直接交给浏览器和宿主处理，从而跳过二进制读取。 */
 function isExternalSrc(src) {
   return !src || EXTERNAL_SRC_RE.test(src);
 }
@@ -183,6 +186,13 @@ function mimeFromPath(path) {
   return MIME_BY_EXT[ext] || 'application/octet-stream';
 }
 
+/**
+ * 将相对图片地址按本地文档所在目录拼接，file 地址先还原为本地路径。
+ * 外部资源直接保留。缺少本地文档基准时，相对地址保持原样。
+ * @param {string} src 图片原始地址。
+ * @param {string} [documentPath] 当前 Markdown 文件的完整路径。
+ * @returns {string} 解析后的资源地址，不检查文件是否存在。
+ */
 export function resolveMarkdownAssetPath(src, documentPath) {
   const normalizedSrc = fileUrlToPath(src);
   if (!normalizedSrc || isExternalSrc(normalizedSrc)) return normalizedSrc;
@@ -198,11 +208,11 @@ export function resolveMarkdownAssetPath(src, documentPath) {
 }
 
 /**
- * 结合当前文档路径解析 Markdown 链接目标。
- *
- * 返回值会明确区分“应继续按外链处理”还是“可在应用内按本地文件打开”。
- * 其中相对本地路径会按当前文档所在目录归一化，便于预览层直接复用
- * `openFileFromPath()` 打开到编辑器标签。
+ * 区分交给宿主打开的目标与外部链接。仅含锚点时单独返回 hash，相对文件需要本地文档作为基准。
+ * internal 表示打开方式，调用方仍需对外部链接进行协议检查。
+ * @param {string} href Markdown 链接地址。
+ * @param {string} [documentPath] 当前 Markdown 文件的完整路径。
+ * @returns {{path:string,internal:boolean,hash:string}} 目标地址、是否由宿主处理和不含井号的锚点。
  */
 export function resolveMarkdownLinkPath(href, documentPath) {
   const normalizedHref = fileUrlToPath((href || '').trim());
@@ -237,9 +247,9 @@ export function resolveMarkdownLinkPath(href, documentPath) {
 }
 
 /**
- * 从链接文案、图片 alt 或其他辅助文本中提取行号提示。
- *
- * 支持 `L12`、`L12-20`、`L12~20` 等形式；当前跳转逻辑会优先使用起始行。
+ * 从链接文字、图片替代文本等内容中提取首个行号提示，支持 L12、L12-20 和 L12~20。
+ * @param {string} value 要检查的文本。
+ * @returns {{line:number,endLine:number}|null} 行号从 1 开始，缺少有效结束行时沿用起始行，起始行无效时返回 null。
  */
 export function parseMarkdownLineHint(value) {
   const match = String(value || '').match(LINE_HINT_RE);
@@ -266,9 +276,10 @@ function base64ToBytes(b64) {
 }
 
 /**
- * 加载 Markdown 图片真实显示地址。
- *
- * 本地资源会被读取成 Blob 并生成 object URL；外部资源则直接原样透传。
+ * 读取本地图片并为二进制内容生成 Blob 地址，外部图片沿用原地址。读取失败时返回解析后的路径。
+ * @param {string} src 图片原始地址。
+ * @param {string} [documentPath] 当前 Markdown 文件的完整路径。
+ * @returns {Promise<{src:string,objectUrl:string|null}>} 可设置到 img 的地址。objectUrl 非空时，调用方应在用完后调用 URL.revokeObjectURL 释放它。
  */
 export async function loadMarkdownImageSrc(src, documentPath) {
   const target = resolveMarkdownAssetPath(src, documentPath);
@@ -286,10 +297,10 @@ export async function loadMarkdownImageSrc(src, documentPath) {
 }
 
 /**
- * 扫描容器内图片并异步水合真实可显示地址。
- *
- * 通过 `data-moki-*` 属性记录原始 src 与已生成的 object URL，既能避免重复
- * 解析，也能在组件卸载时统一释放浏览器资源。
+ * 扫描容器现有的 img 元素并异步补全图片地址。加载期间若节点脱离文档或源地址发生变化，丢弃过期结果。
+ * @param {HTMLElement|null} container 要扫描的正文容器，传空值时返回空清理函数。
+ * @param {string} [documentPath] 当前 Markdown 文件的完整路径。
+ * @returns {() => void} 卸载时调用，阻止未完成的请求写回节点并释放本次生成的对象地址。
  */
 export function hydrateMarkdownImages(container, documentPath) {
   if (!container) return () => {};
@@ -298,8 +309,7 @@ export function hydrateMarkdownImages(container, documentPath) {
 
   container.querySelectorAll('img[src]').forEach((img) => {
     const currentSrc = img.getAttribute('src');
-    // ProseMirror may reuse the same img after an address edit. A changed src is
-    // a new source, unless it is the object URL produced by this hydrator.
+    // ProseMirror 编辑图片地址后可能复用原节点。排除本次生成的对象地址，再判断是否换了源。
     const rawSrc = currentSrc !== img.dataset.mokiObjectUrl && currentSrc !== img.dataset.mokiResolvedSrc
       ? currentSrc : img.dataset.mokiOriginalSrc || currentSrc;
     // 使用原始 src 作为去重键，避免同一张图反复创建 object URL。
