@@ -81,7 +81,7 @@ The workbench follows four principles:
 
 ### Extensions and plugins
 
-* **[Plugin SDK 1.5](plugins/sdk/README.md)** exposes API 1 capabilities according to the permissions in the plugin manifest.
+* **[Plugin SDK 2.0](plugins/sdk/README.md)** exposes API 1 capabilities according to the permissions in the plugin manifest. Use `npx --yes github:hhyufan/create-mokidown-plugin` from any directory or `npm run plugin:create` from this checkout to scaffold the [official TypeScript + TSX starter](plugins/_template/README.md).
 
 * **Plugin management** is available in **Settings → Plugins**. The bundled incremental sync plugin is off by default.
 
@@ -139,7 +139,7 @@ The [live demo](https://www.miaogu.xyz/) shows the interface without installing;
 
 ## Quick start
 
-Local editing requires no login or server. For optional sync, open **Settings → Plugins** on desktop and enable the bundled incremental sync plugin. Open its details, enter your server address and access key, choose the authorized folder and save. The plugin exchanges document data with your server during sync. See the [incremental sync plugin repository](https://github.com/hhyufan/mokidown-plugin-incremental-sync).
+Local editing requires no login or server. For optional sync, open **Settings → Plugins** on desktop and enable the bundled incremental sync plugin. Open its details, enter your server address and access key, choose the authorized folder and save. The plugin exchanges document data with your server during sync. See the [incremental sync plugin repository](https://github.com/hhyufan/incremental-sync).
 
 ### Local development
 

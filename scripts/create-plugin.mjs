@@ -1,79 +1,192 @@
-import { mkdir, writeFile, access } from 'node:fs/promises';
-import { resolve, relative, join } from 'node:path';
+import { mkdir, writeFile, readFile, readdir, cp } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { resolve, relative, join, basename, dirname, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { intro, done, wizard } from './lib/plugin-wizard.mjs';
+
 const root = resolve(import.meta.dirname, '..');
-/** 在新目录内创建带 SDK 类型、构建脚本及示例的插件工程，返回绝对路径。标识非法或目标已存在时拒绝写入。 */
-export async function createPluginProject(directory, id = 'example.reading') {
-  if (!/^[a-z0-9][a-z0-9.-]{2,80}$/.test(id))
-    throw new Error('Plugin id must use lowercase letters, numbers, dots and hyphens');
+const templates = [
+  {
+    key: 'starter',
+    dir: '_template',
+    title: 'TypeScript + TSX',
+    name: '文档摘要',
+    hint: '服务、命令、视图与状态栏',
+  },
+  {
+    key: 'command',
+    dir: 'examples/command',
+    title: 'JavaScript',
+    name: '文档命令',
+    hint: '最小命令与状态栏',
+  },
+  {
+    key: 'reading',
+    dir: 'examples/reading',
+    title: '阅读助手',
+    name: '阅读助手',
+    hint: '选区编辑、设置与样式',
+  },
+  {
+    key: 'style',
+    dir: 'examples/markdown-style',
+    title: 'Markdown 主题',
+    name: '阅读样式',
+    hint: '只写 CSS',
+  },
+];
+const validate = {
+  folder: (path) =>
+    !path.trim() || /\p{Cc}/u.test(path)
+      ? '请输入有效目录'
+      : existsSync(path)
+        ? 'Target directory already exists，请使用新目录'
+        : '',
+  id: (id) =>
+    /^[a-z0-9][a-z0-9.-]{2,80}$/.test(id)
+      ? ''
+      : '插件标识需为 3 至 81 个小写字母、数字、点或短横线，以字母或数字开头',
+  name: (name) =>
+    name.trim() && name.length <= 80 && !/\p{Cc}/u.test(name)
+      ? ''
+      : '请输入 1 至 80 个字符的显示名称',
+  suggest: (path) =>
+    'local.' +
+    (basename(path)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 64) || 'plugin'),
+};
+const json = (data) => JSON.stringify(data, null, 2) + '\n';
+
+/** 保留原有阅读助手工程调用方式。交互向导默认推荐独立的 TSX 模板。 */
+export async function createPluginProject(directory, id = 'example.reading', options = {}) {
+  const template = templates.find((item) => item.key === (options.template ?? 'reading'));
+  if (!template) throw new Error('未知模板，请使用 --help 查看可用模板');
+  const name = options.name ?? template.name;
+  const error = validate.folder(directory) || validate.id(id) || validate.name(name);
+  if (error) throw new Error(error);
   const project = resolve(directory);
-  try {
-    await access(project);
-    throw new Error('Target directory already exists; choose a new directory');
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
-  await mkdir(join(project, 'src'), { recursive: true });
-  const sdkPath = relative(project, join(root, 'plugins/sdk')).replaceAll('\\', '/');
+  const source = join(root, 'plugins', template.dir);
+  if (project.startsWith(source + sep)) throw new Error('请在模板目录之外创建项目');
+  const manifest = JSON.parse(await readFile(join(source, 'manifest.json'), 'utf8'));
   const toolsPath = relative(project, join(root, 'scripts')).replaceAll('\\', '/');
-  await writeFile(
-    join(project, 'manifest.json'),
-    JSON.stringify(
-      {
-        id,
-        name: '阅读助手',
-        version: '1.0.0',
-        entry: 'src/index.mjs',
-        permissions: ['editor.read', 'editor.write', 'commands', 'ui.statusBar', 'styles.markdown'],
-        fileExtensions: ['md', 'markdown'],
-        styles: [{ id: 'reading', target: 'markdown', path: 'src/reading.css' }],
-        configuration: {
-          help: '示例阅读样式，修改后保存配置即可重新加载插件。',
-          fields: [
-            { key: 'fontSize', label: '正文字号', type: 'number', min: 12, max: 28, default: 16 },
-          ],
-        },
-      },
-      null,
-      2,
-    ) + '\n',
-  );
+  const sdkPath = relative(project, join(root, 'plugins/sdk')).replaceAll('\\', '/');
+  const { sdkSource } = options;
+  const ts = template.key === 'starter';
+  await mkdir(dirname(project), { recursive: true });
+  await mkdir(project);
+  // 目录由 mkdir 独占创建，复制时只向其中写入新条目，避免新版 Node 拒绝已有目标目录。
+  const include = (path) =>
+    ![
+      'manifest.json',
+      'node_modules',
+      'releases',
+      'README.md',
+      'package.json',
+      'package-lock.json',
+    ].includes(basename(path));
+  for (const name of await readdir(source)) {
+    if (!include(name)) continue;
+    await cp(join(source, name), join(project, name), {
+      recursive: true,
+      errorOnExist: true,
+      force: false,
+      filter: include,
+    });
+  }
+  await writeFile(join(project, 'manifest.json'), json({ ...manifest, id, name }));
   await writeFile(
     join(project, 'package.json'),
-    JSON.stringify(
-      {
-        name: id,
-        version: '1.0.0',
-        private: true,
-        type: 'module',
-        scripts: { dev: 'node .moki.mjs dev', build: 'node .moki.mjs pack' },
-        devDependencies: { '@mokidown/sdk': 'file:' + sdkPath },
+    json({
+      name: id,
+      version: manifest.version,
+      private: true,
+      type: 'module',
+      scripts: {
+        dev: sdkSource ? 'mokidown-plugin dev' : 'node .moki.mjs dev',
+        build: sdkSource ? 'mokidown-plugin build' : 'node .moki.mjs pack',
+        ...(ts ? { check: 'tsc --noEmit' } : {}),
       },
-      null,
-      2,
-    ) + '\n',
+      devDependencies: {
+        '@mokidown/sdk': sdkSource ?? 'file:' + sdkPath,
+        ...(ts ? { typescript: '^5.9.3' } : {}),
+      },
+    }),
   );
-  await writeFile(
-    join(project, '.moki.mjs'),
-    `import { resolve } from 'node:path';\nimport { fileURLToPath, pathToFileURL } from 'node:url';\nconst action = process.argv[2];\nconst file = action === 'dev' ? 'plugin-dev.mjs' : 'package-plugin.mjs';\nconst target = process.env.MOKIDOWN_TOOLS ? pathToFileURL(resolve(process.env.MOKIDOWN_TOOLS, file)) : pathToFileURL(resolve(import.meta.dirname, ${JSON.stringify(toolsPath)}, file));\nprocess.argv = [process.execPath, fileURLToPath(target), '.', ...process.argv.slice(3)];\nawait import(target.href);\n`,
-  );
-  await writeFile(
-    join(project, 'src/index.mjs'),
-    `import { definePlugin } from '@mokidown/sdk';\n\ndefinePlugin(async (sdk) => {\n  const config = await sdk.configuration.get();\n  await sdk.styles.setMarkdown('font-size', ':scope { font-size: ' + (config.fontSize || 16) + 'px; }');\n  const update = async () => {\n    const doc = await sdk.editor.getActiveDocument();\n    if (!doc) return sdk.statusBar.remove('reading.count');\n    const count = [...doc.content.replace(/\\s/g, '')].length;\n    await sdk.statusBar.set('reading.count', { documentId: doc.id, text: count + ' 字符', command: 'reading.quote' });\n  };\n  const unregister = await sdk.commands.register('reading.quote', '将选中文本设为引用', async () => {\n    const selection = await sdk.editor.getSelection();\n    if (!selection || !selection.text) return;\n    await sdk.editor.applyEdits(selection.documentId, selection.checksum, [{ from: selection.from, to: selection.to, text: selection.text.split('\\n').map(line => '> ' + line).join('\\n') }]);\n  });\n  sdk.onDispose(unregister);\n  sdk.onDispose(sdk.editor.onDidChangeDocuments(update));\n  sdk.onDispose(sdk.editor.onDidChangeContent(update));\n  await update();\n});\n`,
-  );
-  await writeFile(
-    join(project, 'src/reading.css'),
-    ':scope { --reading-accent: #4091ff; }\nblockquote { border-left: 3px solid var(--reading-accent); border-radius: 6px; }\n',
-  );
+  if (!sdkSource)
+    await writeFile(
+      join(project, '.moki.mjs'),
+      `import { resolve } from 'node:path';\nimport { fileURLToPath, pathToFileURL } from 'node:url';\nconst action = process.argv[2];\nconst file = action === 'dev' ? 'plugin-dev.mjs' : 'package-plugin.mjs';\nconst target = process.env.MOKIDOWN_TOOLS ? pathToFileURL(resolve(process.env.MOKIDOWN_TOOLS, file)) : pathToFileURL(resolve(import.meta.dirname, ${JSON.stringify(toolsPath)}, file));\nprocess.argv = [process.execPath, fileURLToPath(target), '.', ...process.argv.slice(3)];\nawait import(target.href);\n`,
+    );
   await writeFile(join(project, '.gitignore'), 'node_modules/\nreleases/\n');
   await writeFile(
     join(project, 'README.md'),
-    '# 阅读助手\n\n`npm install` 安装本地 SDK 类型。`npm run dev` 启动本机开发服务，将地址填入 MokiDown → 语言服务 → 插件开发。保存源码后自动重载。\n\n`npm run build` 生成带校验和的独立插件包。移动项目后，可设置 MOKIDOWN_TOOLS 指向 MokiDown 的 scripts 目录。\n',
+    [
+      '# ' + name,
+      '',
+      template.hint,
+      '',
+      '运行 `npm install` 安装 SDK。' + (ts ? '使用 `npm run check` 检查类型。' : ''),
+      '执行 `npm run dev`，到 MokiDown 的设置 → 插件 → 插件开发中连接本机地址。',
+      ts ? '打开 example.mnote 验证状态栏和 TSX 预览。入口文件为 src/index.ts。' : '',
+      '运行 `npm run build`，在 `releases/plugins` 中取得单文件安装包。',
+      sdkSource
+        ? '请提交 package-lock.json。换一台机器后运行 `npm ci`，即可使用相同版本的 SDK 和构建工具。'
+        : '移动工程后请更新本地 SDK 路径，并设置 MOKIDOWN_TOOLS 指向宿主的 scripts 目录。',
+      '',
+    ].join('\n'),
   );
   return project;
 }
+
+/** 启动本地或独立版脚手架。独立版将可安装的 SDK 地址写入生成项目。 */
+export async function runCreate({ sdkSource, command = 'npm run plugin:create --' } = {}) {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: {
+      template: { type: 'string', short: 't' },
+      name: { type: 'string', short: 'n' },
+      yes: { type: 'boolean', short: 'y' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  });
+  intro();
+  if (values.help) {
+    console.log('  ' + command + ' [目录] [插件标识] [-t 模板] [-n 名称] [-y]\n');
+    for (const item of templates)
+      console.log('  ' + item.key.padEnd(10) + item.title + ' · ' + item.hint);
+    console.log('\n  无参数启动向导。-y 使用默认配置，已有目录不会被覆盖。');
+    return;
+  }
+  if (positionals.length > 2) throw new Error('仅接受目录和插件标识两个位置参数');
+  const [directory, id] = positionals;
+  const initial = { directory, id, template: values.template, name: values.name };
+  const useWizard = !directory && !values.yes && process.stdin.isTTY && process.stdout.isTTY;
+  if (!directory && !values.yes && !useWizard)
+    throw new Error('非交互终端请传入目录，或使用 --yes');
+  if (values.template != null && !templates.some((item) => item.key === values.template))
+    throw new Error('未知模板，请使用 --help 查看可用模板');
+  const answers = useWizard ? await wizard(templates, initial, validate) : initial;
+  const folder = answers.directory ?? 'my-moki-plugin';
+  const template = answers.template ?? 'starter';
+  const project = await createPluginProject(folder, answers.id ?? validate.suggest(folder), {
+    template,
+    name: answers.name,
+    sdkSource,
+  });
+  done(
+    relative(process.cwd(), project) || project,
+    JSON.parse(await readFile(join(project, 'manifest.json'), 'utf8')),
+    template,
+  );
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  if (!process.argv[2])
-    throw new Error('Usage: npm run plugin:create -- <new-directory> [plugin-id]');
-  console.log(await createPluginProject(process.argv[2], process.argv[3]));
+  runCreate().catch((error) => {
+    console.error('  ×  ' + error.message);
+    process.exitCode = error.code === 'CANCELLED' ? 130 : 1;
+  });
 }

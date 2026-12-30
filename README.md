@@ -37,7 +37,7 @@ MokiDown 是基于 Tauri 2、React、Monaco 与 Milkdown 的开源 Markdown 编�
 
 * **语言服务**：在「设置 → 插件」按需安装 LSP 插件，提供代码补全、悬停提示与诊断。
 
-* **插件开发**：用 [SDK 1.5](plugins/sdk/README.md) 注册命令、自定义编辑器和文件展示规则。声明式界面可复用宿主控件和主题。
+* **插件开发**：用 [GitHub 脚手架](https://github.com/hhyufan/create-mokidown-plugin) 运行 `npx --yes github:hhyufan/create-mokidown-plugin`，也可在源码目录运行 `npm run plugin:create` 生成[官方模板](plugins/_template/README.md)，用 [SDK 2.0](plugins/sdk/README.md) 注册命令、自定义编辑器和文件展示规则。声明式界面可复用宿主控件和主题。
 
 * **知识树**：用 `.mgtree` 整理笔记层级，支持节点编辑与跳转到文档代码块。
 
@@ -73,7 +73,7 @@ MokiDown 是基于 Tauri 2、React、Monaco 与 Milkdown 的开源 Markdown 编�
 
 ## 快速开始
 
-本地编辑无需登录或部署服务器。需要同步时，在桌面版 **设置 → 插件** 中找到「MokiDown 增量同步服务」。该插件随应用提供，默认关闭。首次启用后，在插件详情填写自建服务地址和访问密钥，选择授权目录并保存。同步时插件会与配置的服务器交换文档数据。详见[增量同步插件仓库](https://github.com/hhyufan/mokidown-plugin-incremental-sync)。
+本地编辑无需登录或部署服务器。需要同步时，在桌面版 **设置 → 插件** 中找到「MokiDown 增量同步服务」。该插件随应用提供，默认关闭。首次启用后，在插件详情填写自建服务地址和访问密钥，选择授权目录并保存。同步时插件会与配置的服务器交换文档数据。详见[增量同步插件仓库](https://github.com/hhyufan/incremental-sync)。
 
 ### 本地开发
 

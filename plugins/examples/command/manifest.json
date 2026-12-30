@@ -1,0 +1,17 @@
+{
+  "format": "mokidown-extension-v2",
+  "apiVersion": 1,
+  "id": "example.inspect",
+  "name": "文档命令",
+  "version": "0.1.0",
+  "permissions": [
+    "editor.read",
+    "commands",
+    "ui.statusBar"
+  ],
+  "fileExtensions": [
+    "md",
+    "txt"
+  ],
+  "entry": "src/index.mjs"
+}

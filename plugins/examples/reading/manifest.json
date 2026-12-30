@@ -1,0 +1,39 @@
+{
+  "format": "mokidown-extension-v2",
+  "apiVersion": 1,
+  "id": "example.reading",
+  "name": "阅读助手",
+  "version": "1.0.0",
+  "entry": "src/index.mjs",
+  "permissions": [
+    "editor.read",
+    "editor.write",
+    "commands",
+    "ui.statusBar",
+    "styles.markdown"
+  ],
+  "fileExtensions": [
+    "md",
+    "markdown"
+  ],
+  "styles": [
+    {
+      "id": "reading",
+      "target": "markdown",
+      "path": "src/reading.css"
+    }
+  ],
+  "configuration": {
+    "help": "保存后立即应用阅读字号。",
+    "fields": [
+      {
+        "key": "fontSize",
+        "label": "正文字号",
+        "type": "number",
+        "min": 12,
+        "max": 28,
+        "default": 16
+      }
+    ]
+  }
+}

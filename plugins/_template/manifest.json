@@ -1,16 +1,18 @@
 {
-  "format": "mokidown-extension-v1",
-  "id": "your.publisher.plugin-id",
-  "name": "插件显示名",
-  "version": "0.1.0",
+  "format": "mokidown-extension-v2",
+  "apiVersion": 1,
+  "id": "example.studio",
+  "name": "文档摘要",
+  "version": "1.0.0",
+  "entry": "src/index.ts",
   "permissions": [
     "editor.read",
+    "ui.customEditors",
     "commands",
-    "ui.statusBar"
+    "ui.statusBar",
+    "clipboard.write"
   ],
   "fileExtensions": [
-    "md",
-    "txt"
-  ],
-  "entry": "src/index.mjs"
+    "mnote"
+  ]
 }

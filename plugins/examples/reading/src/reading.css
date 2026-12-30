@@ -1,0 +1,2 @@
+:scope { --reading-accent: #6095ff; }
+blockquote { border-left: 3px solid var(--reading-accent); }

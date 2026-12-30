@@ -1,3 +1,5 @@
+import { buildStatus, development } from './lib/plugin-wizard.mjs';
+import { SDK_VERSION } from '../shared/plugin-api.mjs';
 import { createServer } from 'node:http';
 import { watch } from 'node:fs';
 import { resolve } from 'node:path';
@@ -5,7 +7,10 @@ import { pathToFileURL } from 'node:url';
 import { packagePlugin } from './lib/package-plugin.mjs';
 
 /** 在本机启动插件调试服务，返回包地址、重建和关闭接口。调用方结束调试时应释放文件监听和端口。 */
-export async function createPluginDevServer(directory, { port = 3141, watchFiles = true } = {}) {
+export async function createPluginDevServer(
+  directory,
+  { port = 3141, watchFiles = true, onBuild } = {},
+) {
   const project = resolve(directory);
   let current,
     error,
@@ -20,6 +25,7 @@ export async function createPluginDevServer(directory, { port = 3141, watchFiles
       return;
     }
     building = true;
+    const start = Date.now();
     try {
       current = await packagePlugin(project);
       error = null;
@@ -27,6 +33,7 @@ export async function createPluginDevServer(directory, { port = 3141, watchFiles
       error = failure.message;
     } finally {
       building = false;
+      if (!stopped) onBuild?.({ manifest: current?.manifest, error, duration: Date.now() - start });
       if (again && !stopped) {
         again = false;
         await rebuild();
@@ -62,7 +69,7 @@ export async function createPluginDevServer(directory, { port = 3141, watchFiles
     if (path === '/health' || path === '/') {
       res.end(
         JSON.stringify({
-          sdk: '1.5.0',
+          sdk: SDK_VERSION,
           version: current?.manifest.version,
           digest: current?.digest,
           building,
@@ -116,12 +123,26 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (!process.argv[2])
     throw new Error('Usage: npm run plugin:dev -- <plugin-directory> [--port 3141]');
   const index = process.argv.indexOf('--port');
-  const service = await createPluginDevServer(process.argv[2], {
-    port: index < 0 ? 3141 : Number(process.argv[index + 1]),
-  });
-  console.log(
-    `MokiDown plugin development: ${service.url}\n在语言服务 → 插件开发中连接此地址。保存代码自动重载；Ctrl+C 退出。`,
-  );
+  const port = index < 0 ? 3141 : Number(process.argv[index + 1]);
+  let service;
+  let initial;
+  try {
+    service = await createPluginDevServer(process.argv[2], {
+      port,
+      onBuild(result) {
+        if (service) buildStatus(result);
+        else initial = result;
+      },
+    });
+  } catch (error) {
+    if (error.code !== 'EADDRINUSE') throw error;
+    console.error(
+      '  ×  端口 ' + port + ' 正在使用，请在启动命令后追加 --port 0 自动选择空闲端口。',
+    );
+    process.exit(1);
+  }
+  development(service.url);
+  buildStatus(initial);
   let stopping = false;
   for (const signal of ['SIGINT', 'SIGTERM'])
     process.on(signal, async () => {
