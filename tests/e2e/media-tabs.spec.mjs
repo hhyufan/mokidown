@@ -211,6 +211,15 @@ test('edits an image inline, retains SVG marks across tabs and guards overwrites
   const viewport = editor.locator('.image-editor__viewport');
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(viewport.locator('.image-tools--main')).toBeVisible();
+  const ink = editor.locator('.image-tools__ink .moki-color-picker__block');
+  await expect(ink).toBeVisible();
+  expect(await ink.evaluate((button) => getComputedStyle(button, '::after').content)).toBe('none');
+  const inkRect = await ink.boundingBox();
+  expect(inkRect.width).toBe(inkRect.height);
+  await ink.click();
+  await expect(page.locator('.image-tools__palette')).toBeVisible();
+  await ink.click();
+  await expect(page.locator('.image-tools__palette')).toHaveCount(0);
   const originalPath = await shape.getAttribute('d');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');

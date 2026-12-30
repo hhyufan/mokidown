@@ -456,32 +456,9 @@
     border: 0;
     background: transparent;
     padding: 0;
-    gap: 2px;
     box-shadow: none;
     .moki-color-picker__field-input {
       display: none;
-    }
-    .moki-color-picker__block {
-      width: 40px;
-      padding-right: 16px;
-      height: 26px;
-    }
-    .moki-color-picker__block::after {
-      position: absolute;
-      top: 8px;
-      right: 0;
-      content: '';
-      width: 6px;
-      height: 6px;
-      border-right: 1.5px solid;
-      border-bottom: 1.5px solid;
-      margin: 0 5px 4px 1px;
-      transform: rotate(45deg);
-      pointer-events: none;
-    }
-    &.is-open .moki-color-picker__block::after {
-      transform: rotate(225deg);
-      margin-top: 6px;
     }
   }
 }
