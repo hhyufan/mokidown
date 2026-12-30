@@ -73,7 +73,13 @@ window.__TAURI_INTERNALS__ = {
 useFileStore.setState({ currentDir: base, explorerMode: 'project', directoryLoading: false, directoryIndex: {
   id: 'fixture-root', path: base, pageSize: 256, total: count(base), pages: new Map(),
 }, files: [], dirHistory: [base], historyIndex: 0 });
-window.projectFixture = { useFileStore, useEditorStore, writes, longName };
+// 与文件树的真实点击保持一致，先打开文件，再在已存在的标签间切换。
+function activateFile(path) {
+  const editor = useEditorStore.getState();
+  if (editor.tabs.some((tab) => tab.id === path)) editor.setActiveTab(path);
+  else editor.openFile({ path, name: path.split('/').at(-1), content: '' });
+}
+window.projectFixture = { useFileStore, useEditorStore, writes, longName, activateFile };
 
 function Fixture() {
   const mode = useFileStore((state) => state.explorerMode);

@@ -46,7 +46,7 @@ async function verifyImageOnly(page, selector) {
   expect((await pixelDifference(page, covered, card)).max).toBeLessThanOrEqual(2);
   await page.evaluate(() => document.getElementById('occlusion-probe').remove());
 
-  const hideUi = await page.addStyleTag({ content: '.app > *, .ant-dropdown, .ant-select-dropdown { visibility: hidden !important; }' });
+  const hideUi = await page.addStyleTag({ content: '.app > *, .moki-ui-dropdown, .moki-ui-select-dropdown { visibility: hidden !important; }' });
   const wallpaper = await capture();
   await hideUi.evaluate((el) => el.remove());
   await hideContent.evaluate((el) => el.remove());
@@ -76,8 +76,8 @@ for (const theme of ['light', 'dark']) {
     await page.waitForFunction(() => window.trial);
     await page.evaluate((theme) => window.trial.apply({ theme, background: true }), theme);
     await page.locator('input[role="combobox"]').first().click();
-    await page.locator('.search-dropdown__scope .ant-select-selector').click();
-    await verifyImageOnly(page, '.ant-select-dropdown');
+    await page.locator('.search-dropdown__scope .moki-ui-select-selector').click();
+    await verifyImageOnly(page, '.moki-ui-select-dropdown');
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width: 700, height: 850 });
     await verifyImageOnly(page, '.search-dropdown__panel');
@@ -118,10 +118,10 @@ for (const theme of ['light', 'dark']) {
     await page.waitForFunction(() => window.trial);
     await page.evaluate((theme) => window.trial.apply({ theme, background: true }), theme);
     await page.locator('.footer__toggle-sidebar').hover();
-    const tooltip = page.locator('.ant-tooltip');
+    const tooltip = page.locator('.moki-ui-tooltip');
     await expect(tooltip).toBeVisible();
     const state = await tooltip.evaluate((el) => {
-      const inner = el.querySelector('.ant-tooltip-inner');
+      const inner = el.querySelector('.moki-ui-tooltip-inner');
       const style = getComputedStyle(el);
       const box = inner.getBoundingClientRect();
       return {

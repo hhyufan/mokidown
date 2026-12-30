@@ -148,7 +148,7 @@ test('the virtual language provider picker uses the shared thumb while dragging 
   await page.getByRole('button', { name: /^(插件|Plugins)$/ }).click();
   await page.locator('.language-services__summary').getByText('Provider 0', { exact: true }).click();
   await page.locator('.language-services__provider').getByRole('combobox').press('ArrowDown');
-  const list = page.locator('.ant-select-dropdown:visible .rc-virtual-list');
+  const list = page.locator('.moki-ui-select-dropdown:visible .rc-virtual-list');
   const holder = list.locator('.rc-virtual-list-holder');
   const bar = list.locator('.rc-virtual-list-scrollbar-vertical');
   const thumb = bar.locator('.rc-virtual-list-scrollbar-thumb');

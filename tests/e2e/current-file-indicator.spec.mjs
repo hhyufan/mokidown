@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 const switchFile = async (page, path) => page.evaluate(async (path) => {
-  window.projectFixture.useEditorStore.getState().setActiveTab(path);
+  window.projectFixture.activateFile(path);
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }, path);
 

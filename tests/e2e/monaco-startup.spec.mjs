@@ -65,7 +65,7 @@ test('the application prepares Monaco on the welcome screen and opens its first 
         for (const node of record.addedNodes) {
           if (
             node instanceof Element &&
-            (node.matches('.ant-spin') || node.querySelector('.ant-spin'))
+            (node.matches('.moki-ui-spin') || node.querySelector('.moki-ui-spin'))
           )
             window.startupSpinners += 1;
         }

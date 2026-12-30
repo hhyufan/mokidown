@@ -76,12 +76,18 @@ test('historical diff wraps both panes without horizontal scrollbars', async ({ 
     const { default: history } = await import('/src/store/useHistoryStore.js');
     history.getState().setDiff({ tabId: '/wrapping.md', timestamp: 1, content: 'historical text '.repeat(180) });
   });
-  await expect(page.locator('.history-diff__editor .monaco-editor')).toHaveCount(2);
-  await page.locator('.history-diff__editor').hover();
-  await expect.poll(() => horizontalVisible(page)).toBe(false);
+  // Markdown 历史默认显示渲染结果，切到源码比较后只检查比较窗口，主编辑器仍会在后台保留。
+  await expect(page.locator('.history-markdown-draft')).toBeVisible();
+  await page.locator('.footer__mode-toggle').click();
+  const comparison = page.locator('.history-diff__editor');
+  await expect(comparison.locator('.monaco-editor')).toHaveCount(2);
+  await comparison.hover();
+  await expect.poll(() => horizontalVisible(comparison)).toBe(false);
   await expect.poll(() => page.evaluate(() => {
     const { monaco } = window.wrappingTrial;
-    return monaco.editor.getEditors().map((editor) => editor.getOption(monaco.editor.EditorOption.wrappingInfo).wrappingColumn > 0);
+    const diff = monaco.editor.getDiffEditors()[0];
+    return [diff.getOriginalEditor(), diff.getModifiedEditor()]
+      .map((editor) => editor.getOption(monaco.editor.EditorOption.wrappingInfo).wrappingColumn > 0);
   })).toEqual([true, true]);
 });
 

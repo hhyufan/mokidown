@@ -9,7 +9,8 @@ async function open(page, content, toolbar = false) {
 
 test('colour picker tracks leave room for the endpoint knobs', async ({ page }) => {
   await open(page, '正文\n', true);
-  await page.locator('.ft__color-wrap > button').click();
+  // 单击会应用上一次的文字颜色，双击才展开选择面板。
+  await page.locator('.ft__color-wrap > button').dblclick();
   const panel = page.locator('.ft__color-panel');
   await expect(panel).toBeVisible();
   const hue = panel.locator('.moki-color-picker__hue');
@@ -38,7 +39,7 @@ for (const theme of ['light', 'dark']) {
     await expect(panel).toBeVisible();
     const result = await panel.evaluate((panel) => {
       const bounds = panel.getBoundingClientRect();
-      const fields = [...panel.querySelectorAll('form > *, .ant-input-number')].map((el) =>
+      const fields = [...panel.querySelectorAll('form > *, .moki-ui-input-number')].map((el) =>
         el.getBoundingClientRect(),
       );
       return {
@@ -54,7 +55,7 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('native table and HTML node controls use Antd tooltips for hover and keyboard focus', async ({
+test('native table and HTML node controls use shared tooltips for hover and keyboard focus', async ({
   page,
 }) => {
   await open(page, '| A | B |\n| --- | --- |\n| one | two |\n\n<div>HTML preview</div>\n');

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('Markdown preview replaces authored and generated native titles with Antd tooltips', async ({ page }) => {
+test('Markdown preview replaces authored and generated native titles with shared tooltips', async ({ page }) => {
   const content = '[link](https://example.com "Link help")\n\n<abbr title="Application programming interface">API</abbr>\n\n```css\nbody { color: red; }\n```';
   await page.goto(`/tests/preview-harness.html?content=${encodeURIComponent(content)}`);
   const preview = page.locator('.md-preview');

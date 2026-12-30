@@ -5,6 +5,11 @@ async function open(page, content) {
   await expect(page.locator('.milkdown-editor')).toBeVisible();
 }
 
+async function editHtmlBlock(page) {
+  await page.locator('.md-preview__html-block').hover();
+  await page.getByRole('button', { name: /编辑 HTML|Edit HTML/ }).click();
+}
+
 test('ordinary Enter works and Milkdown emits typed punctuation without auto-escaping', async ({ page }) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -22,7 +27,7 @@ test('ordinary Enter works and Milkdown emits typed punctuation without auto-esc
 
 test('the HTML editor finishes through its labelled check icon', async ({ page }) => {
   await open(page, '<div>Before</div>');
-  await page.locator('.md-preview__html-block-preview').dblclick();
+  await editHtmlBlock(page);
   await page.locator('.md-preview__html-input').fill('<div>After</div>');
   const done = page.getByRole('button', { name: /完成|Done/ });
   await expect(done.locator('svg path')).toHaveCount(1);
@@ -32,7 +37,7 @@ test('the HTML editor finishes through its labelled check icon', async ({ page }
 
 test('code Run shows the bottom panel and its cross shares the HTML action hover', async ({ page }) => {
   await open(page, '<div>Before</div>\n\n```js\nconsole.log("test")\n```');
-  await page.locator('.md-preview__html-block-preview').dblclick();
+  await editHtmlBlock(page);
   const done = page.locator('.md-preview__html-done');
   const hoverColor = await done.evaluate((element) => {
     const probe = document.createElement('span');
@@ -274,8 +279,7 @@ test('a source soft newline is visible while editing and stays a soft newline on
 
 test('an HTML block is editable locally and its source is saved without touching adjacent paragraphs', async ({ page }) => {
   await open(page, '<div>原内容</div>\n\n## 功能\n');
-  await page.locator('.md-preview__html-block').hover();
-  await page.getByRole('button', { name: /编辑 HTML|Edit HTML/ }).click();
+  await editHtmlBlock(page);
   const input = page.getByRole('textbox', { name: /HTML 块内容|HTML block content/ });
   await input.fill('<p align="center">新内容</p>');
   expect(await page.evaluate(() => window.trial.markdown())).toBe('<p align="center">新内容</p>\n\n## 功能\n');

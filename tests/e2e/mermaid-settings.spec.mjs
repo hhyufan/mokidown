@@ -13,7 +13,7 @@ async function setAppTheme(page, theme) {
 
 async function selectOption(page, field, option) {
   await page.getByRole('combobox', { name: field }).fill(option);
-  await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
+  await page.locator('.moki-ui-select-dropdown:not(.moki-ui-select-dropdown-hidden)')
     .getByText(option, { exact: true }).click();
 }
 
@@ -86,7 +86,7 @@ test('Mermaid settings dropdowns use the editor scrollbar in both themes', async
     for (const label of ['绘制风格', '配色覆盖', 'Mermaid 13 回退主题']) {
       const field = page.getByRole('combobox', { name: label });
       await field.press('ArrowDown');
-      const menu = page.locator('.ant-select-dropdown:visible');
+      const menu = page.locator('.moki-ui-select-dropdown:visible');
       const list = menu.locator('.rc-virtual-list-holder');
       await list.hover();
       await expect(list).toHaveCSS('overflow-y', 'auto');
@@ -146,7 +146,7 @@ test('Notes shows the reference diagram and previews each persisted Mermaid sett
 
   const drawingStyle = page.getByRole('combobox', { name: '绘制风格' });
   await drawingStyle.fill('Blueprint');
-  await expect(page.locator('.ant-select-dropdown:visible').getByText('Blueprint', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.moki-ui-select-dropdown:visible').getByText('Blueprint', { exact: true })).toHaveCount(0);
   await selectOption(page, '绘制风格', 'Excalidraw');
   await expect(svg.locator('.node[data-id="B"] > path[stroke-dasharray="2.5 2"]')).toBeAttached();
   await expect(svg.locator('[data-id="B"]')).toHaveAttribute('data-shape', 'rounded');

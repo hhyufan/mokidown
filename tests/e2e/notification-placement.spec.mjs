@@ -13,22 +13,19 @@ for (const [name, path, selector] of [
     await page.evaluate(async () => {
       const { default: store } = await import('/src/store/useNotificationStore.js');
       store.getState().notify('info', 'Placement test', '', 0);
-      const antPlacement = document.createElement('div');
-      antPlacement.className = 'ant-notification ant-notification-topRight';
-      antPlacement.style.top = '24px';
-      document.body.append(antPlacement);
+      store.getState().notify('warning', 'Second placement test', '', 0);
     });
     for (const width of [1100, 540]) {
       await page.setViewportSize({ width, height: 700 });
       await expect.poll(async () => {
         const bottom = await header.evaluate((el) => el.getBoundingClientRect().bottom);
-        const notification = page.locator('.notif').filter({ hasText: 'Placement test' });
-        const noticeTop = await notification.evaluate((el) => el.getBoundingClientRect().top);
-        const antTop = await page.locator('.ant-notification-topRight').evaluate((el) =>
-          parseFloat(getComputedStyle(el).top),
+        const container = page.locator('.notif-container');
+        const top = await container.evaluate((el) => el.getBoundingClientRect().top);
+        const offsets = await container.locator('.notif').evaluateAll((notices) =>
+          notices.map((el) => el.getBoundingClientRect().top).sort((a, b) => a - b),
         );
-        return [noticeTop - bottom, antTop - bottom];
-      }).toEqual([16, 16]);
+        return [top - bottom, offsets[0] - bottom, offsets.length, offsets[1] > offsets[0]];
+      }).toEqual([16, 16, 2, true]);
     }
   });
 }

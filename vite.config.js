@@ -156,14 +156,7 @@ export default defineConfig(async ({ mode }) => ({
           if (id.replace(/\\/g, '/').endsWith('/src/i18n/language.js')) return 'app-language';
           if (!id.includes('node_modules')) return undefined;
 
-          // Path normalization — avoid greedy `id.includes('react')` matches
-          // that previously sucked in random "react-*" siblings (e.g.
-          // react-html-attributes) into react-vendor. Those drag in their
-          // own dependencies on antd, which then makes react-vendor
-          // statically import antd-vendor — a circular ESM cycle that the
-          // Android WebView surfaces as `Cannot read properties of
-          // undefined (reading 'createContext')` because antd-vendor is
-          // forced to evaluate before react-vendor finishes initializing.
+          // 将 React 运行时与组件库、插件分开。
           const norm = id.replace(/\\/g, '/');
           const pkgMatch = norm.match(/node_modules\/(@[^/]+\/[^/]+|[^/]+)/);
           const pkgName = pkgMatch ? pkgMatch[1] : '';
@@ -202,17 +195,7 @@ export default defineConfig(async ({ mode }) => ({
             pkgName === 'i18next-browser-languagedetector'
           )
             return 'i18n-vendor';
-          if (
-            pkgName === 'antd' ||
-            pkgName === '@ant-design/icons' ||
-            pkgName === '@ant-design/cssinjs'
-          )
-            return 'antd-vendor';
-          // ONLY the real React runtime + things React depends on. Anything
-          // else with "react" in its package name (react-i18next,
-          // react-markdown, react-html-attributes, react-material-vscode-icons,
-          // react-diff-viewer, …) falls through to be handled by the
-          // matching rule above or auto-chunked by Rollup.
+          // 只匹配 React 运行时和直接依赖。其余名称含 react 的包沿用上面的分组或交给 Rollup 自动处理。
           if (
             pkgName === 'react' ||
             pkgName === 'react-dom' ||

@@ -62,7 +62,6 @@
     "check:chinese": "node scripts/check-hardcoded-chinese.mjs"
   },
   "dependencies": {
-    "@ant-design/icons": "^5.2.6",
     "@codemirror/autocomplete": "6.20.2",
     "@codemirror/language": "^6.12.3",
     "@codemirror/legacy-modes": "^6.5.3",
@@ -88,7 +87,6 @@
     "@xterm/addon-web-links": "^0.12.0",
     "@xterm/xterm": "^6.0.0",
     "agentic-mermaid": "0.5.6",
-    "antd": "^5.27.5",
     "axios": "^1.15.0",
     "i18next": "^25.4.2",
     "i18next-browser-languagedetector": "^8.2.0",
@@ -146,6 +144,7 @@
     "prettier": "^3.9.6",
     "sass-embedded": "^1.86.1",
     "terser": "^5.44.0",
+    "typescript": "~5.9.3",
     "vite": "^6.2.4",
     "vitest": "^4.1.11"
   }

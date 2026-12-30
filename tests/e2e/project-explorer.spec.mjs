@@ -48,7 +48,7 @@ test('search selection has one active row while the editor current file keeps a 
   await tree.getByRole('treeitem', { name: 'docs', exact: true }).click();
   await expect(tree.locator('.project-tree__row--active')).toHaveCount(1);
   await expect(opened).toHaveAttribute('aria-current', 'true');
-  await page.evaluate(() => window.projectFixture.useEditorStore.getState().setActiveTab('/workspace/demo/src/readme.txt'));
+  await page.evaluate(() => window.projectFixture.activateFile('/workspace/demo/src/readme.txt'));
   await expect(target).toHaveAttribute('aria-current', 'true');
   await expect(target).toHaveAttribute('aria-selected', 'true');
   await expect(tree.locator('.project-tree__row--active')).toHaveCount(1);

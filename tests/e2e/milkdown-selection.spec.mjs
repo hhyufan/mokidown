@@ -88,10 +88,11 @@ test('inline code selection edges align vertically and track live-syntax marker 
   await expect(paragraph).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 
-  // Click inside inline code first so live-syntax backtick markers expand and shift `code` right.
-  const points = await paragraph.evaluate((p) => {
-    const code = p.querySelector('code');
-    const codeBox = code.getBoundingClientRect();
+  // 反引号展开会改变后续文本的位置，按新排版测量拖选终点，避免落在链接上。
+  await paragraph.locator('code').click();
+  await expect(paragraph.locator('.moki-markdown-marker')).toHaveCount(2);
+  const points = await paragraph.evaluate(async (p) => {
+    await document.fonts.ready;
     const r1 = document.createRange();
     r1.selectNodeContents(p.firstChild);
     const r2 = document.createRange();
@@ -99,16 +100,11 @@ test('inline code selection edges align vertically and track live-syntax marker 
     const b1 = r1.getBoundingClientRect();
     const b2 = r2.getBoundingClientRect();
     return {
-      codeClick: { x: codeBox.left + 10, y: codeBox.top + codeBox.height / 2 },
       start: { x: b1.left + 2, y: b1.top + b1.height / 2 },
       end: { x: b2.right - 2, y: b2.top + b2.height / 2 },
     };
   });
-  await page.mouse.click(points.codeClick.x, points.codeClick.y);
-  await expect(paragraph.locator('.moki-markdown-marker')).toHaveCount(2);
-
-  // Drag across inline code; while the pointer is down, frozen backtick markers
-  // must be covered by the selection edges so the selection is not cut at the backticks.
+  // 拖选过程中冻结的反引号也应被选区完整覆盖。
   await page.mouse.move(points.start.x, points.start.y);
   await page.mouse.down();
   await page.mouse.move(points.end.x, points.end.y, { steps: 12 });
@@ -186,8 +182,7 @@ test('dyed text keeps inline code as a single capsule and bridges continuous was
     });
   }
 
-  // Clicking inside dyed inline code or dyed bold text in Milkdown must keep
-  // the expanded virtual delimiters inside `.moki-text-color` without breaking the wash.
+  // 点击染色正文后，展开的虚拟标记也应落在同一段色带内。
   const liveContent =
     '<span class="moki-text-color" data-moki-color="#ef4444" style="--moki-color:#ef4444">前文 **加粗** `代码` 后文</span>\n';
   await page.goto(
@@ -206,7 +201,8 @@ test('dyed text keeps inline code as a single capsule and bridges continuous was
     ),
   ).toBe(true);
 
-  await liveParagraph.locator('code').click();
+  // 行内代码还包含零宽度的色带连接片段，直接定位文字，避免点到左侧内边距。
+  await liveParagraph.locator('code > .moki-text-color').click();
   await expect(liveParagraph.locator('.moki-markdown-marker')).toHaveCount(2);
   expect(
     await liveParagraph.evaluate((p) =>

@@ -43,7 +43,7 @@ test('the built application warms Monaco before opening a file and creates only 
     window.modelListener = window.monacoTrial.editor.onDidCreateModel(() => { window.modelsCreated += 1; });
     window.spinnerObserver = new MutationObserver((records) => {
       for (const record of records) for (const node of record.addedNodes) {
-        if (node instanceof Element && (node.matches('.ant-spin') || node.querySelector('.ant-spin'))) window.spinnersShown += 1;
+        if (node instanceof Element && (node.matches('.moki-ui-spin') || node.querySelector('.moki-ui-spin'))) window.spinnersShown += 1;
       }
     });
     window.spinnerObserver.observe(document.querySelector('.editor-content'), { childList: true, subtree: true });

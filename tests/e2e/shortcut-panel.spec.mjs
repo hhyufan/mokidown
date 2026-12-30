@@ -27,7 +27,8 @@ test('the shortcut panel lists every registered action with its current binding'
   const actions = await page.evaluate(() => Object.keys(window.trial.hotkeys()).length);
   await expect(page.locator('.shortcut-input__field')).toHaveCount(actions);
   await page.getByRole('textbox', { name: '搜索命令或按键' }).fill('Alt+2');
-  await expect(page.locator('.shortcut-input__field')).toHaveCount(1);
+  // 搜索同时命中 Markdown 二级标题与工作区内容搜索。
+  await expect(page.locator('.shortcut-input__field kbd')).toHaveText(['Ctrl+Alt+2', 'Alt+2']);
 });
 
 test('basic editing shortcuts can be reassigned and restored', async ({ page }) => {
@@ -75,7 +76,7 @@ test('a conflicting binding is refused and the key turns red, without any popup'
   await openPanel(page);
 
   // 断言“不弹窗”是可验证的：整套脚手架里没有任何 toast 容器。
-  await expect(page.locator('.toast, .notification-container, .ant-notification')).toHaveCount(0);
+  await expect(page.locator('.toast, .notification-container, .moki-ui-notification')).toHaveCount(0);
 
   const button = await startCapture(page, '切换侧边栏');
   // Ctrl+P 已被「全局搜索」占用。
@@ -178,7 +179,7 @@ test('the tooltip carries the detail instead of a permanent description line', a
   await openPanel(page);
   const row = page.locator('.setting-row', { hasText: '切换侧边栏' }).first();
   await row.locator('.shortcut-input__field').hover();
-  const tooltip = page.locator('.ant-tooltip-inner').first();
+  const tooltip = page.locator('.moki-ui-tooltip-inner').first();
   await expect(tooltip).toContainText('确认');
 });
 
@@ -191,12 +192,12 @@ test('hovering the reset control shows only its own tooltip, kept inside the pan
 
   // 重置按钮是录入框的子元素，悬停它时外层 tooltip 必须让位，否则两个会同时挂着。
   await row.locator('.shortcut-input__reset').hover();
-  await expect(page.locator('.ant-tooltip-inner', { hasText: '恢复该动作的默认键位' })).toHaveCount(1);
-  await expect(page.locator('.ant-tooltip-inner', { hasText: '确认' })).toHaveCount(0);
+  // 已关闭的提示可能仍在缓存中，只允许一个可见提示，且内容必须是重置说明。
+  await expect(page.locator('.moki-ui-tooltip-inner:visible')).toHaveText(['恢复该动作的默认键位']);
   // 提示右边缘与输入框对齐（不再锚在那个贴右的小按钮上）。
   const geometry = await row.evaluate((el) => {
     const fieldBox = el.querySelector('.shortcut-input__field').getBoundingClientRect();
-    const tipEl = [...document.querySelectorAll('.ant-tooltip:not(.ant-tooltip-hidden)')]
+    const tipEl = [...document.querySelectorAll('.moki-ui-tooltip:not(.moki-ui-tooltip-hidden)')]
       .find((tip) => tip.textContent?.includes('恢复该动作的默认键位'));
     if (!tipEl) return null;
     const tipBox = tipEl.getBoundingClientRect();
@@ -206,7 +207,7 @@ test('hovering the reset control shows only its own tooltip, kept inside the pan
     };
   });
   expect(geometry).not.toBeNull();
-  // 真实弹窗里是精确对齐（差值 0）；脚手架环境 antd 会多偏移几像素，属环境差异。
+  // 真实弹窗里是精确对齐（差值 0）；脚手架环境 MokiDown UI 会多偏移几像素，属环境差异。
   // 这条断言要能区分“环境微调”和“锚错元素”：锚在小按钮上时偏差是几十像素。
   expect(geometry.deltaRight).toBeLessThanOrEqual(10);
 });

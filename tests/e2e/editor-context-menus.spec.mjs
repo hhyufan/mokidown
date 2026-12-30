@@ -60,16 +60,19 @@ test('Windows Milkdown menu pastes using the native clipboard command', async ({
       readText: () => { throw new Error('Browser clipboard must not be read'); },
     } });
     window.trial.commands = [];
-    window.__TAURI_INTERNALS__ = { invoke: async (command) => {
-      window.trial.commands.push(command);
-      return 'native text';
+    window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
+      window.trial.commands.push({ command, args });
+      // Windows 返回 ClipboardContents，纯文本也有空的路径、HTML 和图片字段。
+      if (command === 'read_clipboard_for_paste') return { text: 'native text', paths: [], html: '', image: null };
     } };
     window.trial.selectText('Alpha');
   });
   await page.locator('.milkdown-editor > p').first().click({ button: 'right' });
   await action(page, 'Paste').click();
   await expect(page.locator('.milkdown-editor > p').first()).toHaveText('native text beta');
-  expect(await page.evaluate(() => window.trial.commands)).toContain('read_clipboard_for_paste');
+  expect(await page.evaluate(() => window.trial.commands)).toContainEqual({
+    command: 'read_clipboard_for_paste', args: { includeImage: true },
+  });
 });
 
 test('Milkdown code menus copy and cut code without applying prose formatting', async ({ page }) => {
@@ -93,13 +96,16 @@ test('tree node menus rename and add nodes, while the blank-area menu offers tre
   await expect(menu(page)).toHaveAttribute('data-menu-variant', 'tree');
   await expect(menu(page).getByRole('separator')).toHaveCount(2);
   await page.keyboard.press('F2');
-  const input = page.locator('.moki-tree__input');
+  const input = page.getByRole('textbox', { name: 'Edit node' });
   await input.fill('Renamed'); await input.press('Enter');
   await expect.poll(() => page.evaluate(() => window.trial.markdown())).toContain('Renamed');
   await page.locator('.moki-tree__title').filter({ hasText: /^Renamed$/ }).click({ button: 'right' });
   await action(page, 'Add child node').click();
+  // 获取焦点的第一个输入框就应是新行，不能短暂编辑原本排在该位置的兄弟节点。
+  expect(await input.textContent()).toBe('[New node]');
   await input.fill('Added'); await input.press('Enter');
   await expect.poll(() => page.evaluate(() => window.trial.markdown())).toContain('Added');
+  expect(await page.evaluate(() => window.trial.markdown())).toContain('\nOther\n');
   await page.locator('.moki-tree__scroll').click({ button: 'right', position: { x: 50, y: 300 } });
   await expect(action(page, 'Expand all')).toBeVisible();
   await expect(action(page, 'Collapse all')).toBeVisible();

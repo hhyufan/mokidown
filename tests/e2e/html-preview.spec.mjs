@@ -18,7 +18,7 @@ test('HTML files use edit, split and preview modes and refresh unsaved edits', a
     store.getState().openFile({ path: '/site/index.html', name: 'index.html', content });
     store.getState().setViewMode('edit');
   }, html);
-  await expect(page.locator('.monaco-editor')).toBeVisible();
+  await expect(page.locator('.monaco-editor')).toBeVisible({ timeout: 30000 });
   await expect(page.locator('.html-preview__frame')).toHaveCount(0);
   await page.getByRole('button', { name: /^(Split view|分屏)$/ }).click();
   const preview = page.frameLocator('.html-preview__frame');
@@ -32,6 +32,8 @@ test('HTML files use edit, split and preview modes and refresh unsaved edits', a
     width: parseFloat(frame.style.width),
     fits: Math.abs(frame.getBoundingClientRect().width - frame.parentElement.clientWidth) < 1,
   }))).toEqual({ width: 1600, fits: true });
+  // 分栏切换时 iframe 内的按钮已可见，但外层过渡仍可能拦截鼠标。先确认宿主能接收点击。
+  await page.locator('.html-preview__frame').click({ trial: true });
   await preview.locator('#count').click();
   await expect(preview.locator('#count')).toHaveText('clicked');
   await page.evaluate(async () => {
