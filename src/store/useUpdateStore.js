@@ -8,15 +8,15 @@ import useExtensionStore from '@store/useExtensionStore';
 let startupChecked = false;
 let updateResource = null;
 
-/** Check service plugins alongside the app; ask before updating them. */
+/** 同步检查应用和服务插件的更新，插件更新需用户确认后执行。 */
 async function checkPluginUpdates() {
   try {
     const updates = await useExtensionStore.getState().checkUpdates();
     if (!updates.length) return;
-    // Only detect: the update itself becomes a pending task the user can run.
+    // 此处只检查版本，更新操作加入待处理任务，供用户手动执行。
     if (updates.length) useUpdateStore.getState().showTasks();
   } catch {
-    /* plugin updates are best-effort */
+    /* 插件检查失败时继续处理应用更新。 */
   }
 }
 
@@ -35,6 +35,7 @@ const useUpdateStore = create((set, get) => ({
   error: '',
   downloaded: 0,
   total: 0,
+  /** 检查插件和应用版本。启动时静默检查，手动检查会提示失败或已是最新版本。 */
   check: async ({ startup = false } = {}) => {
     if (isWebDemo()) {
       if (!startup) notifyWebDemo(i18n.t('webDemo.checkUpdates'));
@@ -91,9 +92,10 @@ const useUpdateStore = create((set, get) => ({
       }
     }
   },
+  /** 收起任务面板，保留可用更新及安装资源。 */
   dismiss: () => {
     set({ open: false });
-    // Keep the available update usable when the task list is reopened.
+    // 保留可用更新，重新打开任务列表时仍可执行安装。
   },
   // 关掉更新这条任务：回到空闲并释放已经拿到的更新资源。
   // 面板是否展开由用户控制，这里不动 open。
@@ -101,7 +103,9 @@ const useUpdateStore = create((set, get) => ({
     set({ stage: 'idle', version: '', body: '', error: '', downloaded: 0, total: 0 });
     await releaseResource();
   },
+  /** 展开任务面板并显示当前进度。 */
   showTasks: () => set({ open: true }),
+  /** 仅安装已取得的更新，下载期间上报进度，安装成功后释放资源并请求重启。 */
   install: async () => {
     if (get().stage !== 'available' || !updateResource) return;
     set({ stage: 'downloading', open: true, error: '' });

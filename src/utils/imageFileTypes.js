@@ -12,11 +12,13 @@ export const rasterImageTypes = {
   webp: 'image/webp',
 };
 
+/** 仅按文件名末尾的扩展名查找位图 MIME 类型，不支持的扩展名返回 null。 */
 export function rasterImageType(fileName) {
   const ext = /\.([^.]+)$/.exec(fileName)?.[1]?.toLowerCase();
   return Object.hasOwn(rasterImageTypes, ext) ? rasterImageTypes[ext] : null;
 }
 
+/** 识别图片数据地址，或去掉查询参数和片段后带有 SVG 或受支持位图后缀的地址。 */
 export function isImageAddress(address) {
   if (!address) return false;
   if (/^data:image\//i.test(address)) return true;

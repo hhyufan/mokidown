@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+/** 短任务结束时避免忙碌图标闪烁。延迟显示忙碌状态，出现后至少保留 450 毫秒，其他操作属性实时更新。 */
 export default function useSteadyStatus(item) {
   const [shown, setShown] = useState(item);
   const busySince = useRef(item.busy ? Date.now() : 0);

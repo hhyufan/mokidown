@@ -1,4 +1,7 @@
-// A task may have non-task list items between it and its nearest task children.
+/**
+ * 按文档顺序收集任务。用 childrenOf 遍历节点，taskOf 返回任务数据或空值。
+ * 跨过普通列表项关联最近的父任务，自底向上计算选中、未选中和部分选中三种状态。
+ */
 export function collectTasks(root, childrenOf, taskOf) {
   const tasks = [];
   function visit(node, parent) {
@@ -22,6 +25,10 @@ function taskState(task) {
   return 'mixed';
 }
 
+/**
+ * 未选中的任务整支勾选，已选中或部分选中的任务整支取消勾选。
+ * 通过 setChecked 写回各项，再向上更新父任务，直到状态不再变化。
+ */
 export function toggleTaskBranch(task, setChecked) {
   const checked = task.state === 'false';
   function visit(current) {

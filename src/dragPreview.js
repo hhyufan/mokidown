@@ -6,6 +6,7 @@ import './dragPreview.scss';
 
 export { createDragPreviewElement };
 
+/** 在独立拖拽预览窗口挂载卡片，用本轮手势标识忽略重复内容。 */
 export async function mountDragPreview() {
   installTauriEventCleanupGuard();
   let currentToken = null;
@@ -14,10 +15,10 @@ export async function mountDragPreview() {
     currentToken = preview.token;
     const card = createDragPreviewElement(preview);
     document.getElementById('root').replaceChildren(card);
-    // A hidden WebView can defer image and font work until the window is shown.
+    // 隐藏窗口可能等到显示后才开始解码图片和加载字体。
     await invoke('drag_preview_ready', { token: preview.token });
   };
-  // Subscribe before bootstrap so a first gesture during warm-up cannot be lost.
+  // 在初始化之前订阅更新，防止预热期间丢失第一次拖拽。
   const stop = await listen('reader:preview-update', (event) => { void render(event.payload).catch(console.error); });
   if (import.meta.hot) import.meta.hot.dispose(stop);
   void Promise.all([

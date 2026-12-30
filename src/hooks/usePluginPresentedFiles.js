@@ -5,6 +5,7 @@ import { presentPluginFiles } from '@/services/pluginFilePresentation';
 
 const EMPTY = [];
 
+/** 按已注册的文件展示规则处理列表。异步结果返回前仅展示不受规则影响的文件，避免短暂显示错误条目。 */
 export default function usePluginPresentedFiles(files, enabled = true, searchContext = null) {
   const providers = usePluginContributions((state) => state.filePresentations);
   const installed = useExtensionStore((state) => state.installed);

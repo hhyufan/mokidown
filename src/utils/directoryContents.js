@@ -1,7 +1,7 @@
-// Reuse the collator instead of constructing one for every comparison in a
-// directory sort. Directories remain first regardless of the sort direction.
+// 复用本地化排序器，避免在大目录排序的每次比较中重复创建。
 const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
+/** 返回排序后的副本。目录始终在文件之前，大小或修改时间相同时按名称自然排序。 */
 export function sortDirectoryContents(contents, { sortBy = 'name', sortOrder = 'asc' } = {}) {
   const direction = sortOrder === 'desc' ? -1 : 1;
   return [...contents].sort((a, b) => {

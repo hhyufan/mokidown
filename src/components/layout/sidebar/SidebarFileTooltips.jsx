@@ -6,6 +6,7 @@ function anchorAtContentEdge(row, list) {
   return { left: content.getBoundingClientRect().right, top, width: 0, height };
 }
 
+/** 在文件列表上委托悬停提示，纵向跟随目标行，横向固定在侧栏内容区右侧。 */
 export default function SidebarFileTooltips({ listRef }) {
   return (
     <MilkdownTooltips

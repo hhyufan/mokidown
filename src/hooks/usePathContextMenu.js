@@ -4,6 +4,7 @@ import { isSafUri, showInExplorer } from '@utils/tauriApi';
 import { isAndroidRuntime } from '@utils/platform';
 import { isWebDemo } from '@utils/webDemo';
 
+/** 为文件路径生成复制、系统定位及调用方追加的菜单操作。在不支持系统定位的平台禁用对应项。 */
 export default function usePathContextMenu(resetKey) {
   const { t } = useTranslation();
   const { menu, openMenu, closeMenu } = useEditorContextMenu(resetKey);

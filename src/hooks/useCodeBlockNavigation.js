@@ -4,9 +4,8 @@ import useEditorStore from '@store/useEditorStore';
 import useNotificationStore from '@store/useNotificationStore';
 import { useMarkdownJumpFeedback } from './useMarkdownJumpFeedback';
 
-// Both Markdown renderers use the same feedback and timing. Scroll after the
-// editor's own layout/restoration frames, then keep the target visible long
-// enough to recognize it even when smooth scrolling covers a long document.
+// 两个 Markdown 视图共用跳转时序。在布局和滚动恢复完成后定位目标代码块，
+// 并为长距离平滑滚动保留足够的高亮时间。
 export function useCodeBlockNavigation(documentId, resolveTarget, ready = true, beforeJump) {
   const request = useEditorStore((s) => s.knowledgeJump);
   const showFeedback = useMarkdownJumpFeedback(documentId);

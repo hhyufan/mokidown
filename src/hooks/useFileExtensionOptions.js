@@ -8,6 +8,7 @@ const FILE_EXTENSIONS = [
   '.csv', '.xml', '.log',
 ];
 
+/** 合并内置后缀和插件语言、自定义编辑器、文件图标声明的扩展名，统一补点、去重后供下拉框使用。 */
 export default function useFileExtensionOptions() {
   const pluginLanguages = usePluginContributions((state) => state.languages);
   const pluginCustomEditors = usePluginContributions((state) => state.customEditors);

@@ -1,5 +1,9 @@
 import { invoke } from '@utils/tauriInvoke';
 
+/**
+ * 连续等待两次动画帧回调，给浏览器留出绘制机会。后台限速时 250 毫秒后继续，不能据此断定已显示。
+ * @returns {Promise<void>} 收到取消信号时清理帧和计时器，并以 AbortError 拒绝。
+ */
 export function afterPaint(signal) {
   return new Promise((resolve, reject) => {
     let frame;
@@ -10,7 +14,7 @@ export function afterPaint(signal) {
     };
     const done = () => { stop(); resolve(); };
     const abort = () => { stop(); reject(new DOMException('Aborted', 'AbortError')); };
-    // Hidden WebViews may throttle animation frames before reader_present.
+    // 调用 reader_present 之前，隐藏的 WebView 可能降低动画帧频率。
     const timeout = setTimeout(done, 250);
     signal?.addEventListener('abort', abort, { once: true });
     if (signal?.aborted) { abort(); return; }
@@ -39,12 +43,21 @@ async function animate(element, keyframes, duration, signal, retainFinal = false
   signal?.throwIfAborted();
 }
 
+/** 按预览卡片宽高和相对阅读器左上角的偏移生成初始裁切区域，所有输入使用 CSS 像素。 */
 export function openingClip(preview, geometry) {
   const x = geometry.offsetX;
   const y = geometry.offsetY;
   return `inset(${y}px calc(100% - ${x + preview.width}px) calc(100% - ${y + preview.height}px) ${x}px round 6px)`;
 }
 
+/**
+ * 由原生拖拽卡片过渡到阅读器。先按最终尺寸排版正文，再展开裁切区域并平移标题。
+ * @param {HTMLElement} root 阅读器容器，结束或中止时清除临时裁切和标题位移。
+ * @param {object} preview 提供卡片尺寸及关闭对应预览窗口的令牌。
+ * @param {object} geometry 卡片相对阅读器的初始偏移。
+ * @param {AbortSignal} [signal] 文档切换时取消后续显示和动画。
+ * @param {string} [backgroundUrl] 打开前尝试解码的背景图地址。
+ */
 export async function expandReader(root, preview, geometry, signal, backgroundUrl) {
   const title = root.querySelector('.reader__title');
   const clip = openingClip(preview, geometry);
@@ -59,14 +72,13 @@ export async function expandReader(root, preview, geometry, signal, backgroundUr
       assets.push(image.decode?.().catch(() => {}));
     }
     await Promise.all([...assets, document.fonts?.ready]);
-    // Hidden WebViews throttle rAF. Layout is already ready; do not wait for an
-    // invisible paint. Keep the native card until the visible replacement paints.
+    // 隐藏窗口的动画帧可能被限速。先同步触发布局，显示窗口后再等待绘制。
     root.getBoundingClientRect();
     signal?.throwIfAborted();
     await invoke('reader_present', { focus: false });
     await afterPaint(signal);
     signal?.throwIfAborted();
-    // Keep the native card until its replacement has had a chance to paint.
+    // 替代内容有机会显示后再关闭同一次拖拽对应的原生卡片。
     await invoke('close_drag_preview', { token: preview.token });
     const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300;
     await Promise.all([
@@ -83,6 +95,7 @@ export async function expandReader(root, preview, geometry, signal, backgroundUr
   }
 }
 
+/** 背景图解码和字体等待结束后淡出阅读器遮罩，保留最终透明度。启用减少动态效果时直接应用终态。 */
 export async function revealReader(cover, backgroundUrl, signal) {
   if (backgroundUrl) {
     const image = new Image();

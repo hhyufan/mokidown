@@ -3,6 +3,12 @@ import { beginReaderFileDetachWatch, buildDragPreview, cancelReaderTabDetachWatc
 import useConfigStore from '@store/useConfigStore';
 import { isSafUri, isWebPath } from '@utils/tauriApi';
 
+/**
+ * 为标有 data-reader-path 的本地文件行安装拖拽处理，跳过浏览器路径与 SAF 地址。
+ * @param {Element} container 文件行所在容器。
+ * @param {object} [callbacks] 可监听移动、窗口内释放、结束和原生预览失败。Windows 窗口外的拖动由宿主接管。
+ * @returns {Function|undefined} 容器卸载时的清理函数，非原生环境不安装监听。
+ */
 export function installReaderFileDrag(container, { onMove, onRelease, onEnd, onError } = {}) {
   if (!window.__TAURI_INTERNALS__) return undefined;
   const windows = /Windows/i.test(navigator.userAgent);
@@ -16,7 +22,7 @@ export function installReaderFileDrag(container, { onMove, onRelease, onEnd, onE
     onDragChange: (id) => { if (!id) onEnd?.(); },
     onDropTarget: () => {},
     onGhost: (path, ghost, source, geometry) => {
-      // Reuse only the file icon and name; never clone badges or row actions.
+      // 只复制图标和文件名，避免徽标与行内操作一并出现在预览里。
       const preview = buildDragPreview(source);
       ghost.className = 'reader-file-ghost moki-drag-ghost';
       ghost.replaceChildren();
@@ -56,7 +62,7 @@ export function installReaderFileDrag(container, { onMove, onRelease, onEnd, onE
       onRelease?.(gesture);
       return true;
     },
-    // Windows handles drags once the pointer leaves the window.
+    // 指针移出窗口后由 Windows 接管拖拽。
     onDetach: () => {},
     onDragCancel: () => { if (windows) void cancelReaderTabDetachWatch().catch(console.error); },
   });

@@ -1,4 +1,7 @@
-// The native coordinator owns window visibility. Only announce a complete frame.
+/**
+ * 等首屏准备成功后向原生端发送一次就绪消息和当前主题，由原生端控制窗口显示。
+ * 返回的清理函数可取消尚未发出的通知，浏览器环境安全跳过。
+ */
 export function announceMainWindowReady(preparation) {
   const bridge = window.__TAURI_INTERNALS__;
   if (!bridge?.invoke) return () => {};
@@ -40,11 +43,15 @@ function waitForPendingContent() {
 
 const decode = (image) => image.decode?.().catch(() => {});
 
+/**
+ * 等待首屏内容、可见图片、壁纸和字体就绪，布局变化后继续检查新进入视口的图片。
+ * 结束启动时的编辑区淡入效果，再给 WebView 一次提交完整布局的机会。
+ */
 export async function waitForVisibleAssets(background) {
   const wallpaper = background && new Image();
   if (wallpaper) wallpaper.src = background;
   await waitForPendingContent();
-  // Decoded images and fonts may change which content intersects the viewport.
+  // 图片解码和字体加载会引起重排，同一元素更换图片来源后也需重新检查。
   const seen = new WeakMap();
   let images;
   do {
@@ -58,12 +65,11 @@ export async function waitForVisibleAssets(background) {
     await Promise.all([...images.map(decode), wallpaper && decode(wallpaper), document.fonts?.ready]);
     await waitForPendingContent();
   } while (images.length);
-  // The pane entrance transition is for tab changes. A restored workspace
-  // starts with the fully opaque editor on its first native frame.
+  // 淡入用于切换标签，恢复工作区时原生窗口首帧应直接显示完整编辑器。
   for (const animation of document.getAnimations?.() ?? []) {
     if (animation.animationName === 'editor-content-fade-in') animation.finish();
   }
-  // Let WebView2 submit the completed layout. Hidden windows can throttle rAF.
+  // 等待 WebView2 提交布局，隐藏窗口可能限制动画帧频率，因此同时设置超时。
   await new Promise((resolve) => {
     const timer = setTimeout(() => {
       cancelAnimationFrame(frame);

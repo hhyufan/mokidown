@@ -28,6 +28,7 @@ export function getResolvedHotkeys() {
   return resolved;
 }
 
+/** 按候选动作的传入顺序匹配已生效的键位，返回首个命中的动作标识。 */
 export function matchesHotkey(event, ...actionIds) {
   const hotkeys = getResolvedHotkeys();
   return actionIds.find((id) => matchesAction(event, HOTKEY_ACTION_MAP.get(id), hotkeys[id]));
@@ -38,6 +39,7 @@ function matchesAction(event, action, binding) {
     (binding === action.defaultKeybinding && action.aliases?.some((key) => matchesKeybinding(event, key)));
 }
 
+/** 判断该事件是否碰到用户已换绑的旧默认键位，避免内置编辑器继续抢占按键。 */
 export function replacedHotkey(event, ...ids) {
   const stored = useConfigStore.getState().hotkeys;
   return ids.some((id) => {

@@ -9,6 +9,7 @@ import { isWebDemo } from '@utils/webDemo';
 import usePluginPresentedFiles from './usePluginPresentedFiles';
 import { contentSearchResults, fileSearchScore, isInSearchRoot, relativeSearchPath, searchPathKey } from '@utils/searchMatching';
 
+/** 按当前搜索范围合并已打开文档和磁盘命中，再应用插件展示规则。缓冲区变化时刷新尚未落盘的匹配项。 */
 export default function useWorkspaceSearch({ open, query, mode, scope, caseSensitive, includeExcluded }) {
   const currentDir = useFileStore((s) => s.currentDir);
   const firstDir = useFileStore((s) => s.dirHistory[0]);
@@ -72,8 +73,7 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
     const sort = (items) => mode === 'files' ? items.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name)) : items;
     setState({ results: sort(local).slice(0, 100), loading: effectiveScope !== 'open', error: '', truncated: local.length > 100, skippedFiles: 0 });
     if (effectiveScope === 'open') return undefined;
-    // The browser demo has no real workspace to scan; keep the local
-    // open-document hits instead of surfacing a Tauri "open file" error.
+    // 体验版没有可供原生扫描的工作区，只返回当前打开文档中的命中。
     if (isWebDemo() && !isWebPath(root)) return undefined;
     const timer = setTimeout(async () => {
       taskId = crypto.randomUUID();

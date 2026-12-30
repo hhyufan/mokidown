@@ -21,6 +21,7 @@ export const DEFAULT_NOTE_MARKS = Object.freeze(
   }),
 );
 
+/** 按默认标记的数量和顺序整理颜色、标签与快捷键，缺失或无效的字段逐项回退。 */
 export function normalizeNoteMarks(value) {
   const source = Array.isArray(value) ? value : [];
   return DEFAULT_NOTE_MARKS.map((fallback, index) => {
@@ -34,6 +35,7 @@ export function normalizeNoteMarks(value) {
   });
 }
 
+/** 生成标记色与透明色混合的 CSS 颜色，alpha 为标记色占比，无效颜色返回透明。 */
 export function noteMarkWash(color, alpha = 0.28) {
   const normalized = normalizeTextColor(color, true);
   return normalized
@@ -41,12 +43,14 @@ export function noteMarkWash(color, alpha = 0.28) {
     : 'transparent';
 }
 
+/** 生成覆盖文字行下半部的半透明笔刷渐变，保留顶部和底部留白。 */
 export function noteMarkBrush(color, alpha = 0.28) {
   const wash = noteMarkWash(color, alpha);
   if (wash === 'transparent') return 'transparent';
   return `linear-gradient(to bottom, transparent 0%, transparent 44%, ${wash} 44%, ${wash} 96%, transparent 96%, transparent 100%)`;
 }
 
+/** 按汉字和其他字符的相对宽度估算标签占位，最少保留一个单位。 */
 export function noteLabelWidth(label) {
   const units = [...String(label ?? '')].reduce(
     (total, character) => total + (/[\u3400-\u9fff]/u.test(character) ? 1 : 0.62),
@@ -55,6 +59,7 @@ export function noteLabelWidth(label) {
   return Math.max(1, units);
 }
 
+/** 快速检查正文是否包含文字染色标识，供调用方决定是否继续解析。 */
 export function hasDyeSyntax(content) {
   return /moki-text-color|data-moki-color/i.test(String(content || ''));
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getSnapshotFramePadding } from '@utils/snapshotExport';
 
+/** 依据截图舞台可用宽度和当前背景留白计算卡片上限，并随容器尺寸变化更新。 */
 export function useStageMaxCardWidth(scrollRef, backdrop, padding) {
   const [maxWidth, setMaxWidth] = useState(960);
 

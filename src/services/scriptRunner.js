@@ -15,12 +15,14 @@ const BLOCK_LANGUAGES = {
   kt: 'kotlin', kts: 'kotlin', kotlin: 'kotlin',
   rs: 'rust', rust: 'rust',
 };
+/** 读取 Markdown 围栏信息的首个词，将代码块语言别名统一为运行器标识，无法执行时返回 null。 */
 export function getCodeBlockLanguage(info = '') {
   const key = String(info).trim().split(/\s+/)[0].toLowerCase();
   return Object.hasOwn(BLOCK_LANGUAGES, key) ? BLOCK_LANGUAGES[key] : null;
 }
 
 const LANGUAGES = { cs: 'csharp', js: 'javascript', mjs: 'javascript', cjs: 'javascript', py: 'python', java: 'java', kt: 'kotlin', kts: 'kotlin', rs: 'rust' };
+/** 按文件名最后一段扩展名查找脚本运行器，忽略大小写，无法识别时返回 null。 */
 export function getScriptLanguage(name = '') {
   const key = name.split('.').pop()?.toLowerCase();
   return Object.hasOwn(LANGUAGES, key) ? LANGUAGES[key] : null;
@@ -65,6 +67,10 @@ async function ensureEvents() {
   return subscription;
 }
 
+/**
+ * 协调独立脚本和文档内代码块的执行。脚本使用全局运行状态，代码块按 key 隔离，并由 runId 区分每次启动。
+ * 启动方法只等待宿主接收请求，进程输出与退出由事件回传。停止或写入输入时须匹配当前运行实例。
+ */
 export const scriptRunner = {
   async runBlock({ key, language, source, filePath, fileName }) {
     const store = useCodeBlockRunStore.getState();
@@ -119,7 +125,7 @@ export const scriptRunner = {
         runId, language, source: tab.content || '', filePath: tab.path || null,
         runtimePath: state.runtimePaths[language] || null,
       } });
-      // A stop pressed while the listener was starting must reach the new process.
+      // 若用户在监听器初始化期间请求停止，进程启动后立即补发停止命令。
       if (useScriptStore.getState().status === 'stopping') await invoke('stop_script', { runId });
     } catch (error) {
       useScriptStore.getState().receive({ runId, kind: 'stderr', text: `${error?.message || error}\n` });
@@ -145,6 +151,10 @@ export const scriptRunner = {
   },
 };
 
+/**
+ * 处理运行或停止脚本的快捷键。输入法组合期间不拦截，按住重复触发时只消费事件。
+ * @returns {boolean} 匹配并阻止默认行为时返回 true，命令异步执行。
+ */
 export function handleScriptShortcut(event) {
   if (isImeComposing(event)) return false;
   const action = matchesHotkey(event, 'runScript', 'stopScript');

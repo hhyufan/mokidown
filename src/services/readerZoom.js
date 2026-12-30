@@ -12,6 +12,12 @@ function typographyUpdate(fontSize, lineHeight, nextFontSize) {
   };
 }
 
+/**
+ * 按字号增量计算阅读器配置补丁，字号限制为 10 至 24，按原行高与字号的比例重新取整行高。
+ * @param {object} config 当前排版设置。启用 previewZoomSync 时，编辑器和预览分别从各自字号同步步进。
+ * @param {number} step 字号增量，负值表示缩小。
+ * @returns {object} 可直接合并的配置字段，不修改传入的配置。
+ */
 export function buildReaderZoomUpdate(config, step) {
   const editorFontSize = config.fontSize || DEFAULT_FONT_SIZE;
   const editorLineHeight = config.lineHeight || DEFAULT_LINE_HEIGHT;

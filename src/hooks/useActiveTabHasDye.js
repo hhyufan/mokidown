@@ -4,9 +4,8 @@ import { getBuffer, subscribe } from '@utils/editorBuffer';
 import { hasDyeSyntax } from '@utils/noteMarks';
 
 /**
- * React-visible view of the active editor buffer. The buffer deliberately lives
- * outside Zustand so typing does not re-render the whole shell; this hook only
- * subscribes while the active tab needs wash-legend detection.
+ * 只在当前 Markdown 文档的实时缓冲区中检查文字标注语法，决定是否需要图例。
+ * 输入不进入全局状态，避免每次按键重新渲染工作区。
  */
 export default function useActiveTabHasDye() {
   const activeTabId = useEditorStore((state) => state.activeTabId);

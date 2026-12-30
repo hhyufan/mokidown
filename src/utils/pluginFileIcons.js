@@ -1,3 +1,7 @@
+/**
+ * 按插件声明顺序查找首个扩展名或路径匹配的文件图标，无匹配时返回 null。
+ * 路径统一大小写和分隔符，允许完整路径与相对路径按目录边界匹配。
+ */
 export function matchPluginFileIcon(fileIcons = [], { extension = '', fileName = '', filePath = '' } = {}) {
   if (!fileIcons.length) return null;
   const rawExt =

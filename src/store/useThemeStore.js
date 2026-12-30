@@ -1,23 +1,20 @@
-/**
- * ???????
- *
- * ?????????????????????????????????
- */
+/** @file 维护亮暗主题、主题修改时间和本地偏好，并同步到文档根节点。 */
+
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-/**
- * 主题 store。
- *
- * 统一维护亮暗主题，并把结果同步到 `document.documentElement.dataset.theme`
- * 供全局样式立即生效。
- */
+/** 共享当前主题。设置时同步写入文档根节点的 data-theme，使全局样式立即生效。 */
 const useThemeStore = create(
   persist(
     (set, get) => ({
       theme: 'light',
       themeUpdatedAt: 0,
 
+      /**
+       * 应用指定主题并记录变更时间。
+       * @param {'light'|'dark'} theme 目标主题。
+       * @param {{updatedAt?:number}} [meta] 同步配置时可沿用来源的毫秒时间戳，缺省时使用当前时间。
+       */
       setTheme: (theme, meta = {}) => {
         document.documentElement.dataset.theme = theme;
         set({
@@ -26,9 +23,7 @@ const useThemeStore = create(
         });
       },
 
-      /**
-       * 在亮色与暗色主题之间切换。
-       */
+      /** 切换亮暗主题，并将变更时间更新为当前时间。 */
       toggleTheme: () => {
         const next = get().theme === 'dark' ? 'light' : 'dark';
         document.documentElement.dataset.theme = next;
@@ -38,13 +33,8 @@ const useThemeStore = create(
         });
       },
 
-      /**
-       * 初始化主题。
-       *
-       * 优先读取持久化结果；若没有历史值，再回退到系统颜色方案偏好。
-       */
+      /** 启动时优先读取已保存的主题，缺失时采用当前系统配色偏好。初始化保留已有变更时间。 */
       initTheme: () => {
-        // 只有在没有本地持久化结果时才回退到系统主题偏好。
         const persisted = localStorage.getItem('mokidown-theme');
         const savedTheme = persisted ? JSON.parse(persisted)?.state?.theme : null;
         const initial = savedTheme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');

@@ -7,6 +7,10 @@ import useThemeStore from '@store/useThemeStore';
  * 读取 iframe 的 DOM，因此改用 postMessage 下发主题。
  */
 let teardown;
+/**
+ * 在网页演示中同步父窗口与应用的深浅主题。只处理来自父窗口的设置请求，
+ * 用请求标识确认应用结果，并单独上报应用内切换。重复安装复用同一个清理函数。
+ */
 export function installWebThemeBridge(enabled = typeof __MOKI_WEB_DEMO__ !== 'undefined' && __MOKI_WEB_DEMO__) {
   if (!enabled) return;
   if (teardown) return teardown;

@@ -1,6 +1,10 @@
 import { isSafUri } from './tauriApi';
 export { explorerPathKey } from './pathUtils';
 
+/**
+ * 返回资源管理器可导航的上级目录，兼容本地路径、网络共享和 web 虚拟路径。
+ * 到达根目录、没有上级或遇到不能按路径推断父级的 Android SAF 地址时返回空串。
+ */
 export function parentDirectory(path = '') {
   if (!path || isSafUri(path)) return '';
   const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '');

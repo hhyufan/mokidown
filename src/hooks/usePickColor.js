@@ -40,7 +40,7 @@ function readLoupePalette(style) {
   return { surface, border };
 }
 
-// The loupe samples screen pixels independently from its wallpaper.
+// 放大镜取样直接读取屏幕像素，不受取色窗口背景影响。
 async function readLoupeWallpaper(style, signal) {
   if (!document.body.classList.contains('moki-has-background')) return undefined;
   try {
@@ -64,7 +64,7 @@ async function readLoupeWallpaper(style, signal) {
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
     let binary = '';
-    // Encode RGB only since the shared popup design uses an opaque base.
+    // 浮层底色不透明，只需编码 RGB 通道。
     for (let index = 0; index < rgba.length; index += 4) {
       binary += String.fromCharCode(rgba[index], rgba[index + 1], rgba[index + 2]);
     }
@@ -116,8 +116,8 @@ async function runNativeSession(onPreview, signal) {
 }
 
 /**
- * Samples a colour from anywhere on screen via Tauri's native sampler when
- * available, or falls back to the browser EyeDropper API.
+ * 从屏幕拾取颜色并提供实时预览和忙碌状态。优先使用 Tauri 原生采样器，
+ * 其他环境尝试浏览器 EyeDropper 接口。
  */
 export function usePickColor() {
   const [busy, setBusy] = useState(false);

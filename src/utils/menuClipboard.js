@@ -1,15 +1,18 @@
 import { invoke } from '@utils/tauriInvoke';
 
+/** 判断当前是否在支持原生菜单剪贴板读取的 Windows Tauri 窗口中。 */
 export function hasNativeMenuClipboard() {
   return Boolean(window.__TAURI_INTERNALS__) && /^Win/i.test(navigator.platform);
 }
 
+/** 读取菜单粘贴所需的纯文本，Windows 原生路径跳过图片读取，其他环境调用浏览器接口。 */
 export async function readMenuClipboardText() {
   if (!hasNativeMenuClipboard()) return navigator.clipboard.readText();
   const { text } = await invoke('read_clipboard_for_paste', { includeImage: false });
   return text;
 }
 
+/** 尝试补取原生剪贴板中的文件路径，接口不可用或读取失败时返回空数组。 */
 export async function readNativeClipboardPaths() {
   if (!hasNativeMenuClipboard()) return [];
   try {
@@ -20,6 +23,10 @@ export async function readNativeClipboardPaths() {
   }
 }
 
+/**
+ * 读取菜单粘贴所需的文字和图片文件，同时保留平台可提供的路径、HTML 或 URI 列表。
+ * 浏览器没有多格式读取能力时退回纯文本读取。
+ */
 export async function readMenuClipboard() {
   if (hasNativeMenuClipboard()) {
     const { text, image, paths, html } = await invoke('read_clipboard_for_paste', { includeImage: true });

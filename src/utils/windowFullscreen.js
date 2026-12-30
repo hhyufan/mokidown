@@ -1,5 +1,8 @@
-// Windows reapplies work-area maximize bounds when an already-maximized
-// undecorated window changes flags. Leave that state before real fullscreen.
+/**
+ * 为窗口创建全屏切换控制器，切换期间的重复请求复用同一任务。
+ * Windows 无边框窗口最大化时可能仍受工作区边界限制，进入全屏前先解除最大化，
+ * 退出全屏或进入失败时恢复原先的最大化状态。
+ */
 export function createFullscreenController(windowHandle) {
   let pending = null;
   let restoreMaximized = false;

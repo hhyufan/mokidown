@@ -85,11 +85,9 @@ export const appWindow = new Proxy(
 export { isSafUri, safDisplayName };
 
 // ---------------------------------------------------------------------
-// Browser demo file system
+// 浏览器体验版的文件系统
 //
-// Only the marketing-site build (VITE_WEB_DEMO=1) registers files picked via
-// the browser File System Access API. The desktop build never sets this flag,
-// so the branches below compile away there.
+// 站点体验版通过文件系统访问接口注册用户选择的句柄。桌面构建会移除相关分支。
 // ---------------------------------------------------------------------
 const webDemo = typeof __MOKI_WEB_DEMO__ !== 'undefined' && __MOKI_WEB_DEMO__;
 const webFiles = new Map(); // path -> { handle, content }
@@ -101,8 +99,7 @@ export function isWebPath(path) {
 }
 
 /**
- * Normalize `web:` paths so breadcrumb navigation (which recomposes paths with
- * a single slash) still resolves to the registered entry.
+ * 统一 web: 路径的分隔符，保证面包屑按单斜杠重组路径后仍能找到原句柄。
  */
 function normalizeWebPath(path) {
   return String(path)
@@ -164,6 +161,7 @@ function textReadFailure(error, path) {
   };
 }
 
+/** 按路径类型读取文本并统一错误结构。记录被大小或格式限制拒绝的路径，避免后续将其当作空文档覆盖。 */
 export async function readFileContent(path) {
   let result;
   try {
@@ -177,6 +175,7 @@ export async function readFileContent(path) {
   return result;
 }
 
+/** 将浏览器文件、SAF 字节或原生返回的 Base64 解码成 Blob，显式指定的 MIME 类型优先。 */
 export async function readImageFile(path, mimeType) {
   const maxBytes = 32 * 1024 * 1024;
   if (webDemo && isWebPath(path)) {
@@ -245,6 +244,7 @@ export async function writeBinaryFile(path, contentBase64) {
   return invoke('write_binary_file', { path, contentBase64 });
 }
 
+/** 直接写入文本，适用于创建文件。桌面端 createOnly 要求目标不存在，编辑器保存已有文档应走版本核对流程。 */
 export async function writeFileContent(path, content, { createOnly = false } = {}) {
   if (isSafUri(path)) {
     await safWriteFileText(path, content);
@@ -259,8 +259,7 @@ export async function writeFileContent(path, content, { createOnly = false } = {
 export function saveFile(filePath, content, encoding, { operationHeld = false } = {}) {
   const write = async () => {
     const result = await writeEncodedFile(filePath, content, encoding);
-    // Publish the exact written snapshot before releasing the watcher/save queue.
-    // Do not pair it with metadata read later: another writer may already exist.
+    // 释放队列前登记实际写入的正文。稍后查询的元数据可能属于另一写入者，不能与本次正文配对。
     if (result?.success) {
       rememberDiskBaseline(filePath, content);
       blockedTextFiles.delete(filePath);
@@ -342,26 +341,28 @@ export async function historyClear(filePath) {
   return invoke('history_clear', { filePath });
 }
 
-/** Persist an application-managed crash-recovery snapshot. */
+/** 保存由应用管理的崩溃恢复快照。 */
 export async function writeRecoverySnapshot(snapshot) {
   return invoke('write_recovery_snapshot', { snapshot });
 }
 
-/** Read the last crash-recovery snapshot, including verified draft contents. */
+/** 读取最近一次恢复快照及已校验的草稿正文。 */
 export async function readRecoverySnapshot() {
   return invoke('read_recovery_snapshot');
 }
 
-/** Remove the recovery manifest and all associated draft files. */
+/** 同时清理恢复清单及其引用的草稿文件。 */
 export async function clearRecoverySnapshot() {
   return invoke('clear_recovery_snapshot');
 }
 
+/** 只在原生环境记录指定类别的耗时，时间单位为毫秒。 */
 export async function recordDiagnostic(category, durationMs) {
   if (!window.__TAURI_INTERNALS__) return;
   return invoke('record_diagnostic', { category, durationMs });
 }
 
+/** 让原生端将诊断报告导出到用户选定的位置。 */
 export async function exportDiagnostics(destination) {
   return invoke('export_diagnostics', { destination });
 }
@@ -404,10 +405,12 @@ export async function readFileHead(path, limit = 8192) {
   return bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
 }
 
+/** 让桌面端检查文件开头能否作为文本读取，避免探测时载入整份正文。 */
 export function checkFileTextHead(path) {
   return invoke('check_file_text_head', { path });
 }
 
+/** 从浏览器句柄、SAF 或本地文件系统读取文件名、大小与修改时间等元数据。 */
 export async function getFileInfo(path) {
   if (webDemo && isWebPath(path)) {
     const record = webFiles.get(normalizeWebPath(path));
@@ -447,6 +450,7 @@ export async function getDirectoryContents(dirPath) {
   return invoke('get_directory_contents', { dirPath });
 }
 
+/** 按排序规则建立目录快照。索引标识末尾的生成序号用于淘汰晚到的旧请求，scope 区分独立视图。 */
 export function openDirectoryIndex(id, dirPath, sortBy, sortOrder, scope) {
   return invoke('open_directory_index', {
     id,
@@ -458,10 +462,12 @@ export function openDirectoryIndex(id, dirPath, sortBy, sortOrder, scope) {
   });
 }
 
+/** 在指定快照中从零起算的 offset 开始读取至多 limit 条记录，调用时保持与打开索引相同的 scope。 */
 export function readDirectoryPage(id, offset, limit, scope) {
   return invoke('read_directory_page', { id, offset, limit, ...(scope ? { scope } : {}) });
 }
 
+/** 按快照标识和生成序号释放目录索引，取消尚未完成的构建。 */
 export function closeDirectoryIndex(id, scope) {
   return invoke('close_directory_index', {
     id,
@@ -538,10 +544,15 @@ export async function stopFileWatching(filePath) {
  * 搜索本地目录或 SAF 树；文本搜索不限定扩展名。
  */
 const safSearchTasks = new Map();
+/** 在指定目录索引中定位条目的排序位置，供虚拟列表跳转到尚未加载的页面。 */
 export async function locateDirectoryEntry(id, path, scope) {
   return invoke('locate_directory_entry', { id, path, ...(scope ? { scope } : {}) });
 }
 
+/**
+ * 按名称或正文搜索目录，返回结果、截断标记和跳过的数量。
+ * SAF 由前端分步遍历，桌面端交由原生任务执行。调用方可用同一个 taskId 取消本轮搜索。
+ */
 export async function searchFiles(
   dirPath,
   query,
@@ -636,7 +647,7 @@ export async function searchFiles(
                     matchedByName = false;
                   }
                 } catch (_) {
-                  // Ignore unreadable headers during SAF metadata search.
+                  // SAF 元数据搜索遇到无法读取的文件头时跳过该项。
                 }
               }
             }
@@ -658,6 +669,7 @@ export async function searchFiles(
   return invoke('search_files', { dirPath, query, searchContent, maxResults, taskId, options });
 }
 
+/** 标记对应 SAF 任务停止或通知原生端取消。没有可取消的原生任务标识时返回 false。 */
 export async function cancelSearch(taskId) {
   const safTask = safSearchTasks.get(taskId);
   if (safTask) {
@@ -690,7 +702,7 @@ export async function showInExplorer(path) {
  * @returns {Promise<void>} 打开完成的 Promise
  */
 export async function openExternal(url) {
-  // Browser demo builds have no native shell; open a normal tab instead.
+  // 浏览器体验版没有原生外壳，在新标签中打开链接。
   if (webDemo && typeof window !== 'undefined' && !window.__TAURI_INTERNALS__) {
     window.open(url, '_blank', 'noopener,noreferrer');
     return;

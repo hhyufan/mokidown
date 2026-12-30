@@ -130,20 +130,24 @@ async function transact(mode, run) {
   });
 }
 
+/** 把背景图片写入 IndexedDB，事务提交后返回用于保存到设置中的新标识。 */
 export async function saveBackgroundImage(blob) {
   const id = crypto.randomUUID();
   await transact('readwrite', (store) => store.put(blob, id));
   return id;
 }
 
+/** 用设置中的图片标识读取原始 Blob，记录不存在时结果为 undefined。 */
 export function readBackgroundImage(id) {
   return transact('readonly', (store) => store.get(id));
 }
 
+/** 删除指定背景图片记录，未提供标识时直接完成。 */
 export function deleteBackgroundImage(id) {
   return id ? transact('readwrite', (store) => store.delete(id)) : Promise.resolve();
 }
 
+/** 用浏览器实际加载图片以验证格式，解码失败时拒绝请求，两种结果都会释放临时网址。 */
 export function validateBackgroundImage(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
@@ -160,6 +164,7 @@ export function validateBackgroundImage(blob) {
   });
 }
 
+/** 读取指定主题的背景透明度，限制在 0 到 100 之间，缺失或无效时取 80。 */
 export function getBackgroundTransparency(values, theme) {
   const value = values?.[theme];
   return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 80;

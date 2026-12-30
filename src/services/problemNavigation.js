@@ -3,6 +3,11 @@ import useProblemsStore, { problemPathKey } from '@store/useProblemsStore';
 
 let latestRequest = 0;
 let latestTarget;
+/**
+ * 切换到问题所属文件的编辑视图并请求定位。按标签标识或规范化路径复用已打开的文档，找不到才调用打开函数。
+ * 连续点击时以后一次请求为准，较慢的旧请求完成后会尝试恢复最近的定位目标。
+ * @returns {Promise<boolean>} 已派发定位或已被后续请求取代时为 true，当前请求未找到目标标签时为 false。
+ */
 export async function jumpToProblem(problem, openFileFromPath) {
   const request = ++latestRequest;
   const findTab = () => useEditorStore.getState().tabs.find((tab) => tab.id === problem.tabId

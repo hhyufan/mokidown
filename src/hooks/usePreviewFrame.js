@@ -8,7 +8,10 @@ import bridgeScript from '@utils/previewFrameBridge.js?raw';
 
 export { bridgeScript as previewFrameBridgeScript };
 
-/** Theme handshake works across origins; direct installation is a web fallback. */
+/**
+ * 每次 iframe 加载或编辑器设置变化后同步配色与链接偏好。
+ * 宿主提供画布配色，网页回报自身主题，两者可能不同，壁纸遮罩以网页主题为准。
+ */
 export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transparent = true } = {}) {
   const enabled = useConfigStore((state) => transparent && hasWorkspaceBackground(state));
   const transparency = useConfigStore(selectBackgroundTransparency);
@@ -22,15 +25,14 @@ export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transpa
     if (!frame?.contentWindow) return;
     frame.style.colorScheme = editorTheme;
     try {
-      // Same-origin pages can also work in a regular browser. Cross-origin
-      // documents receive the identical bridge from the native WebView2 hook.
+      // 同源页面在普通浏览器中可直接安装脚本，跨域页面由 WebView2 在文档创建时注入。
       const document = frame.contentDocument;
       if (document && !frame.contentWindow.__mokiPreviewBridge) {
         const script = document.createElement('script');
         script.textContent = bridgeScript;
         (document.head || document.documentElement).append(script);
       }
-    } catch { /* Cross-origin access is intentionally delegated to WebView2. */ }
+    } catch { /* 跨域文档仍可通过下方的消息通道接收设置。 */ }
     frame.contentWindow.postMessage({
       type: 'mokidown:preview-theme', enabled, captureLinks, editorTheme,
     }, '*');
@@ -45,12 +47,12 @@ export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transpa
       const { type, scheme, theme } = event.data || {};
       if (type === 'mokidown:preview-ready') sync();
       if (type === 'mokidown:preview-page' && callbacks.current.onPage && Array.isArray(event.data.icons)) {
-        // The reported address must belong to the document that sent it.
+        // 只接受与消息来源同源的页面地址，防止伪造地址栏内容。
         const { url, icons } = event.data;
         if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
           try {
             if (new URL(url).origin === event.origin) callbacks.current.onPage(url, icons);
-          } catch { /* Ignore malformed addresses. */ }
+          } catch { /* 忽略格式无效的地址。 */ }
         }
       }
       if (type === 'mokidown:preview-link' && captureLinks && (navigator.userActivation?.isActive ?? true)) {

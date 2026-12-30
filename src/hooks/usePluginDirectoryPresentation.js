@@ -4,6 +4,7 @@ import useExtensionStore from '@store/useExtensionStore';
 import { getDirectoryContents } from '@utils/tauriApi';
 import { presentPluginFiles } from '@/services/pluginFilePresentation';
 
+/** 按目录、快照与展示规则计算文件树行，防止异步插件结果串到其他目录。 */
 export default function usePluginDirectoryPresentation(path, files, snapshotId, loading) {
   const providers = usePluginContributions((state) => state.filePresentations);
   const awaitingRegistration = useExtensionStore((state) => state.installed.some((entry) =>
@@ -29,8 +30,7 @@ export default function usePluginDirectoryPresentation(path, files, snapshotId, 
   return {
     providers,
     pending: Boolean(path && (awaitingRegistration || (providers.length && !ready))),
-    // Only reuse rows already classified for this directory and these providers.
-    // A registration or visibility rule change must hide the old result immediately.
+    // 仅复用同一目录及同一组提供方判定过的行。注册关系或可见性规则变化时立即隐藏旧结果。
     refreshing: Boolean(path && providers.length && sameSource && !ready && !awaitingRegistration),
     entries: providers.length && ready ? result.entries : null,
   };

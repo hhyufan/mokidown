@@ -3,11 +3,11 @@ import useFileStore from '@store/useFileStore';
 import FileTree from './FileTree';
 import ProjectExplorer from './ProjectExplorer';
 
+/** 在目录浏览和项目树之间切换，新列表首屏就绪前保留原列表的可见内容。 */
 export default function ExplorerModes() {
   const mode = useFileStore((state) => state.explorerMode);
   const [displayed, setDisplayed] = useState(mode);
-  // Measure the incoming list at its final size. Keep the previous viewport
-  // visible until the new mode has classified and loaded its first rows.
+  // 让新列表按最终尺寸测量首屏，等 onReady 回调后再切换可见面板。
   const switching = mode !== displayed;
   return <div className="explorer-mode">
     {(switching ? [displayed, mode] : [mode]).map((name) => {

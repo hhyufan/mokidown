@@ -1,5 +1,4 @@
-// Keep authored title metadata on a data attribute so React updates/removes it
-// normally, while the delegated Antd tooltip renders the visual hint.
+/** 将元素的 title 移入自定义提示属性，由 React 更新并交给统一提示层展示。保留 iframe 的原始标题。 */
 export default function rehypeTooltipTitles() {
   return (tree) => {
     const visit = (node) => {

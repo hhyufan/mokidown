@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 
+/** 将标题栏下沿同步到全局通知的定位变量。返回值绑定到标题栏，停用或卸载时清理尺寸观察。 */
 export function useNotificationHeader(active = true) {
   const ref = useRef(null);
   useLayoutEffect(() => {

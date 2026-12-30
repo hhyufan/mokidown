@@ -4,8 +4,7 @@ import { explorerPathKey, parentDirectory } from '@utils/explorerPaths';
 
 const transformAt = (point, scale = 1) => `translate3d(${point.x}px, ${point.y}px, 0) scaleY(${scale})`;
 
-// One marker survives virtual row replacement and remains independent of search
-// selection. Browser-composited transforms handle the entire transition.
+/** 复用独立于虚拟行的当前文件指示条。行节点替换时重新定位，搜索选中状态不影响当前文件标记。 */
 export default function CurrentFileIndicator({ currentPath, layerRef }) {
   const newlyCreated = useEditorStore((state) => Boolean(currentPath) && state.newlyCreatedTabId === currentPath);
   const element = useRef(null);
@@ -57,7 +56,7 @@ export default function CurrentFileIndicator({ currentPath, layerRef }) {
 
     if (reduced || newlyCreated) { snap(next); return; }
     if (!pathChanged) {
-      // Layout and scrolling follow the row without replaying file-switch motion.
+      // 布局变化和滚动只更新行位置，避免重复播放切换文件的动画。
       if (marker.dataset.motion === 'exit') return;
       if (!next) { snap(null); return; }
       if (!old || old.x !== next.x || old.y !== next.y) {
@@ -68,9 +67,8 @@ export default function CurrentFileIndicator({ currentPath, layerRef }) {
     const computed = getComputedStyle(marker);
     const visible = Number(computed.opacity) > .001 && paintedPath.current;
     const matrix = visible ? new DOMMatrixReadOnly(computed.transform === 'none' ? undefined : computed.transform) : null;
-    // Keep both keyframes in the same transform-function list. Interpolating a
-    // computed matrix into scaleY(0) can become a discrete jump because the end
-    // matrix is singular; explicit scaleY parameters interpolate continuously.
+    // 两端使用相同的变换函数序列。计算后的矩阵与 scaleY(0) 插值时可能因矩阵不可逆而跳变，
+    // 显式写出两端的缩放参数即可连续过渡。
     const at = matrix ? { x: matrix.m41, y: matrix.m42 } : next;
     const from = { transform: matrix ? transformAt(at, matrix.m22) : computed.transform, opacity: computed.opacity };
     stop();
@@ -78,7 +76,7 @@ export default function CurrentFileIndicator({ currentPath, layerRef }) {
       marker.style.transform = transformAt(next); marker.style.opacity = '1'; paintedPath.current = next.path;
       run([from, { transform: transformAt(next), opacity: 1 }], 210, 'slide', () => { marker.dataset.motion = 'idle'; });
     } else if (visible) {
-      // Scale around the vertical center while fading, with no held dot state.
+      // 围绕垂直中心缩放并同步淡出，避免收缩后停留成点。
       marker.style.transform = transformAt(at, 0); marker.style.opacity = '0';
       run([from, { transform: transformAt(at, 0), opacity: 0 }], 170, 'exit', () => enter(destination.current), 'cubic-bezier(.4,0,1,1)');
     } else enter(next);

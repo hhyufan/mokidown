@@ -1,9 +1,6 @@
 /**
- * Colour model and helpers shared across Mokidown's colour pickers and
- * Markdown text dyeing.
- *
- * Uses HSV internally so the 2D saturation/value square and the 1D hue bar map
- * linearly to pointer coordinates without conversion drift.
+ * 取色器和 Markdown 文字标注共用的颜色模型。
+ * 内部以 HSV 表示颜色，让色板的饱和度、明度和色相条直接对应指针位置，避免往返换算造成漂移。
  */
 
 export const DEFAULT_COLOR = Object.freeze({ h: 214, s: 0.75, v: 1, a: 1 });
@@ -11,6 +8,7 @@ export const DEFAULT_COLOR = Object.freeze({ h: 214, s: 0.75, v: 1, a: 1 });
 export const LAST_TEXT_COLOR_KEY = 'mokidown:last-text-color';
 export const DEFAULT_TEXT_COLOR = '#ef4444';
 
+/** 读取上一次有效的文字标注颜色。存储不可用或值无法解析时返回默认色。 */
 export function readLastTextColor() {
   try {
     return (
@@ -22,13 +20,14 @@ export function readLastTextColor() {
   }
 }
 
+/** 保存规范化的标注色。忽略无效输入，存储受限时允许继续操作取色面板。 */
 export function rememberTextColor(color) {
   const normalized = normalizeTextColor(color, true);
   if (!normalized) return;
   try {
     localStorage.setItem(LAST_TEXT_COLOR_KEY, normalized);
   } catch {
-    // Storage may be unavailable; the in-memory picker still works.
+    // 存储不可用时仍允许用户在内存中选色。
   }
 }
 
@@ -127,6 +126,7 @@ function parseHueValue(token) {
   return ((value % 360) + 360) % 360;
 }
 
+/** 将 0 到 255 的 RGB 通道转换为色相角度及单位区间内的饱和度和明度，保留透明度。 */
 export function rgbToHsv(r, g, b, a = 1) {
   const red = clamp(r, 0, 255) / 255;
   const green = clamp(g, 0, 255) / 255;
@@ -151,6 +151,7 @@ export function rgbToHsv(r, g, b, a = 1) {
   };
 }
 
+/** 按色相分区将 HSV 转为整数 RGB 通道，供序列化使用。 */
 export function hsvToRgb(color) {
   const hue = ((color.h % 360) + 360) % 360;
   const saturation = clamp(color.s, 0, 1);
@@ -242,6 +243,7 @@ function parseHslFunction(body) {
   return rgbToHsv(r, g, b, a);
 }
 
+/** 识别内置颜色名、十六进制与 RGB、HSL 函数，返回取色器使用的 HSV 颜色或 null。 */
 export function parseColor(input, allowAlpha = true) {
   if (typeof input !== 'string') return null;
   const text = input.trim();
@@ -264,6 +266,7 @@ export function parseColor(input, allowAlpha = true) {
   return allowAlpha ? parsed : { ...parsed, a: 1 };
 }
 
+/** 将取色器颜色输出为六位十六进制值，允许透明度且颜色未完全不透明时追加两位透明通道。 */
 export function toHex(color, allowAlpha = true) {
   const { r, g, b } = hsvToRgb(color);
   const alpha = allowAlpha ? clamp(color.a, 0, 1) : 1;
@@ -271,6 +274,7 @@ export function toHex(color, allowAlpha = true) {
   return alpha < 1 ? `${base}${byteToHex(alpha * 255)}` : base;
 }
 
+/** 输出 CSS rgb() 颜色，透明度最多保留三位小数，完全不透明时省略该通道。 */
 export function toCssColor(color, allowAlpha = true) {
   const { r, g, b } = hsvToRgb(color);
   const alpha = allowAlpha ? clamp(color.a, 0, 1) : 1;
@@ -278,29 +282,30 @@ export function toCssColor(color, allowAlpha = true) {
   return `rgb(${r} ${g} ${b} / ${Number(alpha.toFixed(3))})`;
 }
 
+/** 把可解析的标注色转成统一十六进制表示。无效颜色返回 null。 */
 export function normalizeTextColor(input, allowAlpha = true) {
   const parsed = parseColor(input, allowAlpha);
   return parsed ? toHex(parsed, allowAlpha) : null;
 }
 
+/** 返回二维色板的相对位置，横向为饱和度，纵向为从亮到暗的距离。 */
 export function panelPosition(color) {
   return { x: clamp(color.s, 0, 1), y: 1 - clamp(color.v, 0, 1) };
 }
 
+/** 把任意正负色相角度环绕到一圈内，返回色相滑块的位置比例。 */
 export function huePosition(color) {
   return (((color.h % 360) + 360) % 360) / 360;
 }
 
+/** 将透明通道限制到滑块允许的 0 到 1 区间。 */
 export function alphaPosition(color) {
   return clamp(color.a, 0, 1);
 }
 
 /**
- * Inline CSS for a dyed span.
- *
- * Everything needed for the brush look is written inline so the span keeps its
- * appearance when copied into another HTML renderer. The class is retained for
- * MokiDown-side animation and theming selectors.
+ * 生成标注笔刷的行内 CSS，复制到其他 HTML 渲染器后仍保留笔刷效果。
+ * 宿主通过类名维护动效和主题，显式传入 dark 时优先采用指定的明暗配色。
  */
 export function textColorInlineStyle(color, { dark } = {}) {
   const normalized = normalizeTextColor(color, true);
@@ -325,7 +330,7 @@ export function textColorInlineStyle(color, { dark } = {}) {
 }
 
 /**
- * Formats an inline brush-dyed text span for Markdown serialization.
+ * 生成供 Markdown 序列化使用的标注起始标签，保留可选的笔记标记序号。
  */
 export function formatTextColorOpenTag(color, options = {}) {
   const normalized = normalizeTextColor(color, true);
@@ -336,6 +341,7 @@ export function formatTextColorOpenTag(color, options = {}) {
   return `<span class="moki-text-color" data-moki-color="${normalized}"${markIndex} style="${style}">`;
 }
 
+/** 给已处理的内部 HTML 包裹标注标签。颜色无效时原样返回内部内容，此函数不负责转义。 */
 export function formatTextColorHtml(color, inner, options) {
   const open = formatTextColorOpenTag(color, options);
   if (!open) return inner;

@@ -235,6 +235,7 @@ function hotkeysOverlap(first, second, keybinding) {
   return [first.scope, second.scope].some((scope) => scope === 'app' || scope === 'basic');
 }
 
+/** 查找会与候选键位在相同作用域冲突的首个动作。仅在对方沿用默认键位时检查其别名，未命中时返回 undefined。 */
 export function conflictingHotkey(hotkeys, actionId, keybinding) {
   const action = HOTKEY_ACTION_MAP.get(actionId);
   return HOTKEY_ACTIONS.find((other) =>

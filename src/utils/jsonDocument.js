@@ -1,4 +1,7 @@
-/** Reflow whitespace without rewriting numeric literals, keys or escapes. */
+/**
+ * 先校验 JSON，再仅调整空白，保留数字字面量、重复键和字符串转义的原始写法。
+ * 缩进串为空时输出紧凑文本，语法错误由 JSON.parse 抛出。
+ */
 export function formatJsonDocument(source, indentation = '') {
   JSON.parse(source);
   const tokens = source.match(/"(?:\\[\s\S]|[^"\\])*"|[{}[\],:]|[^\s{}[\],:"]+/g);

@@ -22,6 +22,10 @@ function recognizeEmptyTasks(tree, source) {
   return tree;
 }
 
+/**
+ * 扩展 Markdown 解析器以识别空任务项和含不换行空格的任务前缀。
+ * 仅在代码、原始 HTML 等保留区之外等长替换前缀空格，避免后续节点的源码偏移变化。
+ */
 export default function remarkTaskListSpacing() {
   const parse = this.parser;
   this.parser = function parseWithTaskSpacing(source, file) {
@@ -45,7 +49,7 @@ export default function remarkTaskListSpacing() {
       if (range < opaque.length && opaque[range][0] <= marker) return prefix;
       return prefix.replaceAll('\u00a0', ' ');
     });
-    // Replace one character at a time so downstream source offsets stay valid.
+    // 仅在前缀确有变化时重新解析，等长替换能保留下游使用的源码偏移。
     return recognizeEmptyTasks(normalized === source ? tree : parse.call(this, normalized, file), normalized);
   };
 }

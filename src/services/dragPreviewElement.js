@@ -1,3 +1,8 @@
+/**
+ * 从应用生成的拖拽快照创建预览节点。markup 直接按 HTML 解析，仅适用于可信的内部快照。
+ * @param {object} preview 可含快照标记，缺少根元素时用名称、图标、尺寸和配色构造卡片。
+ * @returns {Element} 尚未挂载的节点，由拖拽窗口负责放置。
+ */
 export function createDragPreviewElement(preview) {
   if (preview.markup) {
     const template = document.createElement('template');

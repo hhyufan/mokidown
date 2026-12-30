@@ -12,9 +12,13 @@ import { isWindowsTauri } from './platform';
 
 export const canCheckUpdates = isWindowsTauri;
 
-// Checking never downloads or installs; installation requires explicit consent.
+/** 查询是否存在新版本，超时为 15 秒。下载和安装须等用户确认后单独发起。 */
 export const checkForUpdate = () => check({ timeout: 15000 });
 
+/**
+ * 下载安装已确认的更新。下载期间累计上报字节数，未知总大小时 total 为 0。
+ * 收到下载完成事件后通知界面进入安装阶段，应用重启由调用方安排。
+ */
 export async function installUpdate(update, onStage = () => {}) {
   let downloaded = 0;
   let total = 0;

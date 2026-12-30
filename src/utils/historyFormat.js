@@ -5,7 +5,7 @@
  * 大小：B / KB / MB，保留一位小数。
  */
 export function formatHistoryTime(timestamp) {
-  // Plugins may hand over epoch milliseconds as a number or a numeric string.
+  // 插件传入的毫秒时间戳可能是数字，也可能是数字字符串。
   const value =
     typeof timestamp === 'string' && /^\d+$/.test(timestamp) ? Number(timestamp) : timestamp;
   const date = new Date(value);
@@ -24,6 +24,7 @@ export function formatHistoryTime(timestamp) {
   return `${day} ${time}`;
 }
 
+/** 以 B、KB 或 MB 显示历史版本大小，千字节及以上保留一位小数，负值和非有限数返回空串。 */
 export function formatHistoryBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes < 0) return '';
   if (bytes < 1024) return `${bytes} B`;

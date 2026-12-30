@@ -14,6 +14,7 @@ export function isAndroidRuntime() {
   return /Android/i.test(navigator.userAgent || '');
 }
 
+/** 同时检查 Tauri 原生接口和系统平台标识，区分 Windows 桌面版与普通浏览器。 */
 export function isWindowsTauri() {
   return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__) &&
     /^Win/i.test(navigator.userAgentData?.platform || navigator.platform || '');

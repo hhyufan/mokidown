@@ -1,8 +1,5 @@
-/**
- * ?????????
- *
- * ????????????????????????????????????
- */
+/** @file 维护编辑器、预览和外观偏好，区分本机配置与需要跨设备同步的设置。 */
+
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { readInitialLanguage } from '@/i18n/language';
@@ -16,6 +13,7 @@ import {
   normalizeDefaultBackgroundTransparency,
 } from '@utils/workspaceBackground';
 
+/** 本机选项的变更只更新 configUpdatedAt，不推进用于设置同步的 settingsUpdatedAt。 */
 const DEVICE_LOCAL_CONFIG_KEYS = new Set([
   'workspacePath',
   'gitExecutablePath',
@@ -36,14 +34,17 @@ const DEVICE_LOCAL_CONFIG_KEYS = new Set([
   'hotkeys',
   'restoreLastSession',
   'startupAnimation',
-  // 品牌标识属于本机外观偏好，不必跟着账号同步到其它设备。
 ]);
 const initialLanguage = readInitialLanguage();
 
-// Older builds inherited Milkdown's Mod-E binding for inline code. Move that
-// old default to the new backtick binding without touching custom bindings.
+// 旧版沿用了 Milkdown 的 Mod-E 行内代码快捷键。
 const LEGACY_INLINE_CODE_SHORTCUTS = new Set(['Ctrl+KeyE', 'Meta+KeyE']);
 
+/**
+ * 回放配置时将旧版行内代码快捷键迁移到当前默认值，保留其他键位。
+ * @param {Object} hotkeys 补齐默认动作后的快捷键表。
+ * @returns {Object} 迁移后的副本。
+ */
 function migrateLegacyHotkeys(hotkeys) {
   const next = { ...hotkeys };
   if (LEGACY_INLINE_CODE_SHORTCUTS.has(next.markdownInlineCode)) {
@@ -52,6 +53,7 @@ function migrateLegacyHotkeys(hotkeys) {
   return next;
 }
 
+/** 重置或导入键位后清空系统占用检测缓存，清理失败时只记录警告。 */
 async function invalidateHotkeyProbeCache() {
   try {
     const { clearHotkeyProbeCache } = await import('@utils/hotkeyProbe');
@@ -62,10 +64,8 @@ async function invalidateHotkeyProbeCache() {
 }
 
 /**
- * 编辑器与预览配置 store。
- *
- * 聚合字体、行高、语言、自动保存、服务端地址等偏持久化的用户配置，并用
- * `configUpdatedAt` 记录最近一次有效变更时间，供设置同步层比较新旧。
+ * 统一读写用户偏好并持久化到 mokidown-config。
+ * 单项设置、快捷键修改和批量导入使用各自的校验与时间戳规则。
  */
 const useConfigStore = create(
   persist(
@@ -100,7 +100,7 @@ const useConfigStore = create(
       backgroundTransparency: { dark: 80, light: 80 },
       componentBorders: false,
       mokiDisplay: 'welcome',
-      // 是否用 Moki 形象徽章替换界面左上角的 M 图标。纯外观偏好，默认关闭。
+      // 自动保存开关，实际写入时机由文件管理逻辑决定。
       autoSave: true,
       // 启动时是否恢复上次打开的标签与视图状态。
       restoreLastSession: true,
@@ -121,7 +121,10 @@ const useConfigStore = create(
       settingsUpdatedAt: 0,
 
       /**
-       * 按单个键更新配置，并同步刷新配置时间戳。
+       * 更新单个配置项。写入 Mermaid 偏好时会先归一化，快捷键应通过 setHotkey 校验。
+       * @param {string} key 配置字段名。
+       * @param {unknown} value 与字段类型相符的新值。
+       * @param {{updatedAt?:number}} [meta] 可指定来源的毫秒时间戳，默认使用当前时间。
        */
       setConfig: (key, value, meta = {}) =>
         set((state) => ({
@@ -133,15 +136,11 @@ const useConfigStore = create(
             : (meta.updatedAt ?? Date.now()),
         })),
       /**
-       * 修改单个快捷键。
-       *
-       * 冲突与非法键位在这里就被拒绝，而不是等用户保存完再回滚——否则界面会先
-       * 显示一个生效的绑定，实际却被匹配逻辑忽略，排查起来非常费解。
-       *
-       * @param {string} actionId 动作标识。
-       * @param {string} keybinding 归一化键位，空串表示禁用。
-       * @param {object} [meta] 附加元信息，可携带 `updatedAt`。
-       * @returns {{ok: boolean, reason?: string, conflictWith?: string}} 处理结果。
+       * 修改单个本机快捷键。动作未知、键位非法或存在冲突时保持原配置。
+       * @param {string} actionId 快捷键动作标识。
+       * @param {string} keybinding 规范化键位，空字符串表示禁用。
+       * @param {{updatedAt?:number}} [meta] 可指定本机配置变更的毫秒时间戳。
+       * @returns {{ok:boolean,reason?:string,conflictWith?:string}} 是否成功，失败时附原因，冲突时附对方动作标识。
        */
       setHotkey: (actionId, keybinding, meta = {}) => {
         let result = { ok: true };
@@ -175,9 +174,7 @@ const useConfigStore = create(
         });
         return result;
       },
-      /**
-       * 把全部快捷键恢复为默认值。
-       */
+      /** 恢复所有默认快捷键并清空占用检测缓存，保留跨设备设置的更新时间。 */
       resetHotkeys: () => {
         // 键位全部回退后，之前问到的系统占用结论同样不再适用。
         void invalidateHotkeyProbeCache();
@@ -189,10 +186,14 @@ const useConfigStore = create(
         }));
       },
 
+      /**
+       * 将配置快照合并到当前状态。导入的薄涂标记、Mermaid 偏好和快捷键分别归一化。
+       * 仅当快照包含非本机字段时才更新设置同步时间。
+       * @param {Object} config 待覆盖的配置字段，未提供的字段沿用现有值。
+       * @param {{updatedAt?:number}} [meta] 可指定来源的毫秒时间戳，省略时保留已有的 configUpdatedAt。
+       */
       loadConfig: (config, meta = {}) => {
-        // 导入/回放的键位必须归一化：快照可能来自旧版本（含已下线的动作 id）
-        // 或被手工改过，直接铺开会让非法组合进入键位表。同时作废探测缓存——
-        // 键位表整体换了之后，之前问到的“是否被系统占用”不再适用。
+        // 即使快捷键表为空，也需要刷新系统占用检测结果。
         const hasHotkeys = Boolean(config && 'hotkeys' in config);
         if (hasHotkeys) void invalidateHotkeyProbeCache();
         set((state) => ({
@@ -218,7 +219,12 @@ const useConfigStore = create(
     }),
     {
       name: 'mokidown-config',
-      // Retire the editor companion without restoring it from older local preferences.
+      /**
+       * 从本地存储恢复配置时过滤旧字段，迁移已下线的外观选项并补齐默认值。
+       * @param {Object} persisted 旧版或当前版本的持久化数据。
+       * @param {Object} current 包含默认配置和操作方法的当前状态。
+       * @returns {Object} 本次启动使用的合并结果。
+       */
       merge: (persisted, current) => {
         const merged = {
           ...current,

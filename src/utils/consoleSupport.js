@@ -1,4 +1,4 @@
-/** Availability of the desktop terminal and the editor's output tools. */
+/** 判断桌面终端与编辑器输出工具在当前视图下是否可用。 */
 import useLspStore, { availablePlugins } from '@store/useLspStore';
 import { getScriptLanguage } from '@/services/scriptRunner';
 import { getFileLanguage } from '@utils/fileLanguage';
@@ -65,10 +65,12 @@ export function consoleAvailable(viewMode, tab) {
   return terminalSupported() || outputToolsAvailable(viewMode, tab);
 }
 
+/** 当前视图包含代码编辑器且文件可运行或有语言服务支持时，才展示输出工具。 */
 export function outputToolsAvailable(viewMode, tab) {
   return hasCodeEditor(viewMode, tab) && supportsConsoleForTab(tab);
 }
 
+/** 仅在桌面 Tauri 窗口启用内置终端，排除网页和移动端运行环境。 */
 export function terminalSupported() {
   return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__) && !window.AndroidBridge
     && !isAndroidRuntime() && !/iPhone|iPad|iPod/i.test(navigator.userAgent);

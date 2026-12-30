@@ -84,7 +84,7 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
     if (!current.dragging) return;
     suppressClick = true;
     if (!commit && !skipNativeCancel) onDragCancel?.(current.id);
-    if (commit && onRelease?.(current)) { /* handled by the file drop target */ }
+    if (commit && onRelease?.(current)) { /* 由接收文件的放置目标处理 */ }
     else if (commit && !forceDetach && current.target) onReorder(current.id, current.target.id, current.target.after);
     else if (commit && onDetach) onDetach(current.id, { screenX: current.screenX, screenY: current.screenY });
     onDragChange(null);
@@ -151,8 +151,8 @@ export function installTabStripDrag(container, { onDragChange, onDropTarget, onR
   const cancel = () => finish(false);
   const pointerCancel = (event) => {
     if (!gesture || event.pointerId !== gesture.pointerId) return;
-    // Windows may cancel WebView pointer delivery as the cursor leaves the
-    // window. Finish the local gesture without cancelling the native drag.
+    // 指针离开窗口时，Windows 可能停止向 WebView 派发指针事件。
+    // 此时只结束窗口内的手势，保留系统正在处理的拖拽。
     finish(false, false, nativeTracking && gesture.dragging);
   };
   const lostCapture = () => {

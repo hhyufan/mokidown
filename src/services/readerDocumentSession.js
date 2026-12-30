@@ -1,8 +1,11 @@
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@utils/tauriInvoke';
 
-// Subscribe first, then reconcile bootstrap. A prepare arriving during the query
-// must win over the older document returned by that query.
+/**
+ * 先订阅阅读器文档切换，再查询初始文档。查询期间若收到新事件，丢弃可能过期的查询结果。
+ * @param {Function} onDocument 接收宿主准备好的文档快照。
+ * @param {AbortSignal} signal 用于解除监听并忽略迟到的查询结果，初始化完成后订阅仍然有效。
+ */
 export async function subscribeReaderDocuments(onDocument, signal) {
   let revision = 0;
   const stop = await listen('reader:prepare', (event) => {

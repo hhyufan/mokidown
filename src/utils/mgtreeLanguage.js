@@ -1,5 +1,6 @@
 import { TREE_JUMP } from './mgtree';
 
+/** 按缩进选择六级配色，单独标记行内代码和末尾跳转表达式，返回按字符起点递增的 Monaco 词元。 */
 export function tokenizeTreeLine(line) {
   const indent = line.match(/^[\t ]*/)[0].replace(/\t/g, '  ').length;
   const base = `mgtree.level${Math.min(6, Math.floor(indent / 2) + 1)}`;
@@ -14,13 +15,13 @@ export function tokenizeTreeLine(line) {
   if (jump && !codeRanges.some(([start, end]) => jump.index >= start && jump.index < end)) {
     tokens.push({ startIndex: jump.index, scopes: 'mgtree.jump' });
   }
-  // Monaco requires strictly increasing offsets, with the most specific token
-  // winning when a code span or jump starts at column one.
+  // Monaco 要求起点严格递增。同一位置优先保留行内代码或跳转标记。
   return [...new Map(tokens.map((token) => [token.startIndex, token])).values()]
     .filter((token) => token.startIndex < line.length || token.startIndex === 0)
     .sort((a, b) => a.startIndex - b.startIndex);
 }
 
+/** 生成浅色或深色主题所需的知识树层级、行内代码和跳转标记配色。 */
 export function treeTokenRules(dark) {
   const colors = dark
     ? ['E9A4AC', 'E3C281', '83B7F5', 'DCA57C', 'B9A0E9', '77C5C1']
@@ -32,6 +33,7 @@ export function treeTokenRules(dark) {
   ];
 }
 
+/** 为尚未注册 mgtree 的 Monaco 实例安装逐行分词器、配对规则与按缩进折叠配置。 */
 export function registerMgtreeLanguage(monaco) {
   if (monaco.languages.getLanguages().some(({ id }) => id === 'mgtree')) return;
   monaco.languages.register({ id: 'mgtree', extensions: ['.mgtree'], aliases: ['MgTree'] });

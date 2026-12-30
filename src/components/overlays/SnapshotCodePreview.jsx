@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { computeIndentRainbowWidths, tokenizeSnapshotCode } from '@utils/snapshotExport';
 import { reportRuntimeLog } from '@/services/runtimeLogs';
 
+/** 并行加载代码预览、分词结果和字体。容器宽度或内容高度变化时按帧合并布局请求，卸载后丢弃异步结果。 */
 export default function SnapshotCodePreview({ code, language, options }) {
   const hostRef = useRef(null);
 

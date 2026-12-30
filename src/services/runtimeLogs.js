@@ -33,15 +33,21 @@ function synchronize(command, args) {
 export const useRuntimeLogStore = create((set) => ({
   entries: [],
   open: false,
+  /** 展开运行日志面板，查看当前窗口已收到的记录。 */
   show: () => set({ open: true }),
+  /** 收起面板，保留已有日志供稍后查看或导出。 */
   hide: () => set({ open: false }),
+  /** 立即清空本窗口记录，并向原生端请求同步清空共享日志。 */
   clear: () => {
     set({ entries: [] });
     synchronize('clear_runtime_logs');
   },
 }));
 
-/** Export the current runtime error entries as a JSON report. */
+/**
+ * 将指定运行日志连同格式版本和导出时间写成 JSON 报告。
+ * @returns {Promise<boolean>} 原生保存对话框取消时返回 false。文件写入成功或浏览器已触发下载时返回 true。
+ */
 export async function exportRuntimeLogs(entries) {
   const name = `mokidown-errors-${new Date().toISOString().slice(0, 10)}.json`;
   const data = JSON.stringify(
@@ -86,6 +92,11 @@ function isCancellation(value) {
   );
 }
 
+/**
+ * 记录运行日志并按需同步到其他窗口。过滤取消消息，五秒内级别和正文相同的记录合并计数并置顶。
+ * @param {object} entry 包含 message、来源和可选的调用栈及详情。原生日志可附 nativeId。
+ * @param {boolean} [entry.announce=true] 是否允许错误提示。关闭仅抑制通知，日志仍可在面板查看。
+ */
 export function reportRuntimeLog({
   level = 'error',
   source = 'WebView',
@@ -144,6 +155,7 @@ export function reportRuntimeLog({
   }
 }
 
+/** 将 React 错误及其组件栈写入日志，保留 JavaScript 调用栈以便分别定位组件和抛错代码。 */
 export function reportReactError(error, info) {
   if (isCancellation(error)) return;
   reportRuntimeLog({
@@ -154,13 +166,17 @@ export function reportReactError(error, info) {
   });
 }
 
+/**
+ * 按原生命令和失败原因记录错误或警告，不额外触发通知。只提取命令名和相关路径，避免记录完整参数。
+ * @param {string} command 失败的宿主命令。
+ * @param {unknown} reason 命令拒绝时的错误、消息或结构化失败原因。
+ * @param {object} [args] 原调用参数，用于定位关联文件。
+ */
 export function reportTauriFailure(command, reason, args) {
   if (isCancellation(reason)) return;
   const message = typeof reason === 'string' ? reason : reason?.message || 'Tauri command failed';
   const missingPath = /os error (?:2|3)\b|not found|No such file/i.test(message);
-  // A vanished file is an expected business state: callers surface it as a
-  // missing/blocked tab. Logging every autosave/switch attempt only floods the
-  // panel, and the old entry had no path to locate the file anyway.
+  // 正文文件消失时由编辑器展示缺失或受阻状态，避免自动保存和标签切换重复写入同一错误。
   if (command === 'read_file_content' && missingPath) return;
   const filePath = args?.filePath || args?.path;
   const missingImage = command === 'read_binary_file' && missingPath;
@@ -176,6 +192,10 @@ export function reportTauriFailure(command, reason, args) {
   });
 }
 
+/**
+ * 接收启动阶段积压的日志并包装 console.warn 和 console.error，同时保留原控制台输出。
+ * @returns {Function} 解除本次安装的启动回调和控制台包装，不覆盖后续安装的其他处理器。
+ */
 export function installRuntimeLogging() {
   const bootstrap = window.__mokiRuntimeLogs;
   const acceptBootstrapLog = (entry) => queueMicrotask(() => reportRuntimeLog(entry));
@@ -194,8 +214,7 @@ export function installRuntimeLogging() {
       const strings = args.filter((arg) => typeof arg === 'string');
       if (isCancellation(error) || /^The above error occurred in the /.test(strings[0])) return;
       const message = error?.message || strings.join(' ');
-      // Dev HMR reloads leave Tauri's async callbacks orphaned; that is a
-      // tooling artifact, not an app error. Vue flags are injected at build time.
+      // 开发时热重载可能使 Tauri 异步回调失去接收端。忽略这类工具链消息和 Vue 编译标记警告。
       if (
         /Couldn't find callback id/.test(message) ||
         /__VUE_(?:OPTIONS_API|PROD_DEVTOOLS|PROD_HYDRATION_MISMATCH_DETAILS)__/.test(message) ||
@@ -226,6 +245,10 @@ export function installRuntimeLogging() {
   };
 }
 
+/**
+ * 在原生窗口间同步日志。先监听共享变更再读取快照，随后补传当前窗口启动阶段积累的记录。
+ * @returns {Function|undefined} 停止同步并退订事件的函数。非原生环境不启动。
+ */
 export function startRuntimeLogSync() {
   if (!window.__TAURI_INTERNALS__) return;
   let disposed = false;
@@ -256,6 +279,10 @@ export function startRuntimeLogSync() {
   };
 }
 
+/**
+ * 在可见的原生窗口按递增游标读取新日志，上一轮完成后才安排下一轮。读取失败时停止轮询。
+ * @returns {Function|undefined} 清理定时器并丢弃迟到结果的函数。非原生环境不启动。
+ */
 export function startNativeLogPolling() {
   if (!window.__TAURI_INTERNALS__) return;
   let cursor = 0;
@@ -271,15 +298,14 @@ export function startNativeLogPolling() {
         if (disposed || !Array.isArray(entries)) return;
         for (const entry of entries) {
           cursor = Math.max(cursor, entry.id);
-          // Updater checks run at startup; an unreachable mirror or offline
-          // network is expected and must not flood the error panel.
+          // 启动时更新检查可能因离线或镜像不可达而失败，跳过此类记录以免淹没其他错误。
           if (/failed to check for updates/i.test(entry.message || '')) continue;
           reportRuntimeLog({ ...entry, source: 'Tauri', detail: entry.target, nativeId: entry.id });
         }
       }
       if (!disposed) timer = setTimeout(poll, 2500);
     } catch {
-      // An older native binary has no log reader. JS logging still works.
+      // 旧版宿主可能缺少日志读取命令，停止轮询后前端日志仍可使用。
     } finally {
       busy = false;
     }

@@ -6,7 +6,7 @@ import { sortDirectoryContents } from '@utils/directoryContents';
 import i18n from '@/i18n';
 import { isLocalWorkspaceCreate, loadWorkspaceFiles, usesDirectoryIndex } from '@/services/workspaceFiles';
 
-// Mount once in App. File action consumers must not own native watchers.
+// 在应用根节点挂载一次，统一管理当前目录的原生监听，避免各文件操作组件重复订阅。
 export function useWorkspaceDirectory(isAndroid) {
   const currentDir = useFileStore((state) => state.currentDir);
   const transitions = useRef(Promise.resolve());
@@ -52,8 +52,8 @@ export function useWorkspaceDirectory(isAndroid) {
       timer = setTimeout(refresh, 300);
     }).catch((error) => { report(error); return null; });
 
-    // Serialize start/stop across rapid navigation and StrictMode remounts.
-    // An old asynchronous stop must never remove a newer watcher for that path.
+    // 快速切换目录和严格模式重挂载时，按顺序停止和启动监听。
+    // 旧的异步停止操作只能清理原监听器，避免误删同一路径上新建的监听器。
     transitions.current = transitions.current.then(async () => {
       if (disposed) return;
       const stopListening = await unlisten;

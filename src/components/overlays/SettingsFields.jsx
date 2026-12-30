@@ -4,10 +4,12 @@ import './settings-fields.scss';
 
 const SettingsSearchContext = createContext('');
 
+/** 向下层设置行提供当前查询词，供标签和说明共享高亮条件。 */
 export function SettingsSearchProvider({ query, children }) {
   return <SettingsSearchContext.Provider value={query}>{children}</SettingsSearchContext.Provider>;
 }
 
+/** 渲染设置分组标题，分组内的控件由后续设置行承载。 */
 export function SettingGroup({ label }) {
   return (
     <div className="settings-group">
@@ -16,6 +18,7 @@ export function SettingGroup({ label }) {
   );
 }
 
+/** 并排显示设置说明和控件。只对字符串标签和说明高亮搜索结果，保留自定义节点。 */
 export function SettingRow({ label, desc, descriptionId, children }) {
   const searchQuery = useContext(SettingsSearchContext);
   const highlight = (text) =>

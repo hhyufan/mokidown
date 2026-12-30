@@ -31,6 +31,14 @@ async function readHeader(file, tab) {
   return header;
 }
 
+/**
+ * 按扩展名选取首个匹配的插件，分批请求文件徽标及隐藏决定。打开的文件优先从编辑缓冲读取文件头。
+ * @param {object[]} files 文件树或搜索结果中的条目。
+ * @param {object[]} providers 文件展示提供器，顺序决定相同扩展名的优先级。
+ * @param {Function} [isCurrent] 批次之间检查请求是否仍有效。调用方应丢弃已过期的结果。
+ * @param {object} [searchContext] 搜索条件，存在查询词时随文件头发送匹配方式和行信息。
+ * @returns {Promise<object[]>} 保持原顺序的可见条目。某个提供器失败或返回数量不符时，隐藏该批及其后续待处理条目。
+ */
 export async function presentPluginFiles(files, providers, isCurrent = () => true, searchContext = null) {
   if (!providers.length) return files;
   const results = [...files];
@@ -64,7 +72,7 @@ export async function presentPluginFiles(files, providers, isCurrent = () => tru
     for (let start = 0; start < entries.length && isCurrent(); start += BATCH_SIZE) {
       const batch = entries.slice(start, start + BATCH_SIZE);
       const queries = [];
-      // Keep filesystem concurrency bounded independently of the message batch size.
+      // 每次最多并行读取 6 个文件头，避免消息批次大小直接决定磁盘并发量。
       for (let i = 0; i < batch.length && isCurrent(); i += 6) {
         queries.push(...await Promise.all(batch.slice(i, i + 6).map(async ({ file }) => {
           const entry = {

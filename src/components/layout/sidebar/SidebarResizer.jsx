@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import useEditorStore from '@store/useEditorStore';
 
+/** 在宽度限制内调整侧栏。拖动期间按帧更新临时样式，手势结束后再将最终宽度写入编辑器状态。 */
 export default function SidebarResizer() {
   const { t } = useTranslation();
   const width = useEditorStore((s) => s.sidebarWidth);

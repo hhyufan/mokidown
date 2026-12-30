@@ -1,5 +1,6 @@
 import { cn } from '@utils/classNames';
 
+/** 按视口、平台和背景设置组合工作区样式，安排侧栏、编辑区、控制台及拖放浮层的位置。 */
 export default function WorkspaceLayout({
   viewport,
   hasBackground,

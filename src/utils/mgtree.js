@@ -1,7 +1,10 @@
-// Keep source lines intact: visual edits must not rewrite comments, blank lines,
-// indentation or jump expressions elsewhere in the document.
+// 可视化编辑以源码行为单位，保留其他区域的空行、缩进和跳转表达式。
 export const TREE_JUMP = />(c\+\+|[a-zA-Z][\w#-]*)(?:\[(\d+)\]|(\+\+)|\+=(\d+))?\s*$/i;
 
+/**
+ * 根据缩进解析知识树，制表符折算为两个空格。每种语言单独维护代码块跳转序号。
+ * 节点保留从 0 开始的源码行号和子树结束行（不含），供可视化编辑精确定位。
+ */
 export function parseTreeText(text = '') {
   const roots = [];
   const stack = [];
@@ -13,7 +16,7 @@ export function parseTreeText(text = '') {
     const indent = line.match(/^[\t ]*/)[0];
     const level = indent.replace(/\t/g, '  ').length;
     const match = originalText.match(TREE_JUMP);
-    // A jump inside an inline code span is ordinary code.
+    // 行内代码里的跳转标记按普通文本处理。
     const hasJump = match && (originalText.slice(0, match.index).match(/`/g) || []).length % 2 === 0;
     let jumpLanguage = null;
     let jumpIndex = null;
@@ -38,10 +41,12 @@ export function parseTreeText(text = '') {
   return roots;
 }
 
+/** 按父节点在前的深度优先顺序展开树，保留原节点及其源码位置。 */
 export function flattenTree(nodes) {
   return nodes.flatMap((node) => [node, ...flattenTree(node.children)]);
 }
 
+/** 根据解析时的行号重命名节点、删除子树或追加子节点。仅改动目标区域，保留原有换行风格。 */
 export function editTreeSource(source, { type, node, value = '' }) {
   const eol = source.includes('\r\n') ? '\r\n' : '\n';
   const lines = source.split(/\r?\n/);
@@ -50,7 +55,7 @@ export function editTreeSource(source, { type, node, value = '' }) {
     if (!clean) return source;
     lines[node.lineIndex] = node.indent + clean;
   } else if (type === 'delete') {
-    // Delete only node lines in the subtree; retain surrounding blank lines.
+    // 只删到最后一个子节点所在行，保留子树外的空行。
     const last = flattenTree([node]).at(-1).lineIndex;
     lines.splice(node.lineIndex, last - node.lineIndex + 1);
   } else if (type === 'add') {

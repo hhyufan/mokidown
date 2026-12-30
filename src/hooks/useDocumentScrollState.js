@@ -2,8 +2,8 @@ import { useLayoutEffect } from 'react';
 import { observeMermaidLayout } from '@utils/mermaidScroll';
 import { getDocumentViewState, registerDocumentViewState, requestDocumentViewStateSave } from '@utils/documentViewState';
 
-// Rendered previews may gain height after worker analysis or image decoding.
-// Keep retrying the initial offset until content fits; user input takes priority.
+// 记录文档在各视图中的滚动位置。后台分析或图片解码可能增加内容高度，恢复时等待可滚动范围足够。
+// 用户主动滚动后立即停止重试。
 export function useDocumentScrollState(ref, tabId, surface, ready = true) {
   useLayoutEffect(() => {
     const element = ref.current;

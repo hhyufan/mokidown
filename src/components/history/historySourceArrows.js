@@ -1,3 +1,7 @@
+/**
+ * 在源码对比分隔处挂载操作箭头，按修改侧行坐标跟随滚动和布局变化。
+ * 调用 update 替换操作列表，调用 dispose 移除箭头层并注销监听。
+ */
 export function mountHistorySourceArrows(container, modifiedEditor) {
   const layer = container.ownerDocument.createElement('div');
   layer.className = 'history-diff__source-arrows';

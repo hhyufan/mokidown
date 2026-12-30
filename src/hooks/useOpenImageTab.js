@@ -8,6 +8,7 @@ import { useFileManager } from './useFileManager';
 const browserImage = /^(?:https?:|data:image\/|blob:|asset:|tauri:|\/\/)/i;
 const fileImage = /^(?:[a-z]:[\\/]|[\\/]|content:|web:)/i;
 
+/** 相对文档解析图片地址，区分本地文件和浏览器管理的资源，选择对应的标签打开方式。 */
 export function useOpenImageTab() {
   const { t } = useTranslation();
   const { openFileFromPath } = useFileManager();
@@ -35,8 +36,7 @@ export function useOpenImageTab() {
       if (opened && svg) useEditorStore.getState().setViewMode('preview');
       return opened;
     }
-    // Browser-managed URLs are rendered by an image element. Keep data URLs
-    // out of the tab id and session storage.
+    // 浏览器管理的地址交由图片元素显示，避免把完整数据地址写入标签标识和会话存储。
     useEditorStore.getState().openImageTab(resolved, name || description?.trim() || t('media.image'), { file });
     return true;
   }, [openFileFromPath, t]);

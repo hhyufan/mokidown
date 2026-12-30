@@ -6,6 +6,7 @@ import { explorerPathKey } from '@utils/explorerPaths';
 let comparisonSequence = Date.now();
 const previousHistory = import.meta.hot?.data?.history;
 
+/** 判断当前对比能否使用 Markdown 预览。外部文件需左右两侧都是 Markdown，历史记录则需匹配源标签及其文档类型。 */
 export function isMarkdownComparison(tab, diff) {
   if (diff?.external) {
     return [diff.external.originalPath, diff.external.modifiedPath].every(isMarkdownPath);
@@ -30,6 +31,7 @@ function viewModeFor(external) {
     : 'edit';
 }
 
+/** 按对比标签标识读取独立记录，缺失时仅回退到同一标签的活动对比，避免切换标签时串用内容。 */
 export function comparisonForTab(state, tabId) {
   return state.comparisons[tabId] ?? (state.diff?.tabId === tabId ? state.diff : null);
 }
@@ -48,6 +50,7 @@ const useHistoryStore = create((set, get) => ({
   historyWrite: null,
   viewMode: previousHistory?.viewMode ?? 'preview',
 
+  /** 设置或清空当前对比，不创建标签。外部对比默认使用源码视图，历史记录默认使用预览视图。 */
   setDiff: (diff) => {
     const viewMode = diff?.external ? 'edit' : 'preview';
     if (diff) {
@@ -59,6 +62,7 @@ const useHistoryStore = create((set, get) => ({
     set({ diff, viewMode });
   },
 
+  /** 打开对比并返回标签标识。同一变更复用已打开的对比标签，恢复草稿按恢复标识独立管理。 */
   openFileComparison: (tabId, content, external, label) => {
     const editor = useEditorStore.getState();
     const requested = editor.tabs.find((tab) => tab.id === tabId);
@@ -127,6 +131,7 @@ const useHistoryStore = create((set, get) => ({
     });
   },
 
+  /** 切换指定对比的预览和源码视图，省略标识时使用当前对比。独立标签各自记住视图模式。 */
   toggleViewMode: (tabId) => {
     const state = get();
     const diff = tabId == null ? state.diff : comparisonForTab(state, tabId);
@@ -166,6 +171,10 @@ const useHistoryStore = create((set, get) => ({
     if (tab?.builtin === 'diff') useEditorStore.getState().closeTabs([tabId]);
   },
 
+  /**
+   * 退出对比并返回修改侧文件，恢复草稿只关闭对比。
+   * 需要从磁盘打开文件来替换对比标签时，等打开成功再丢弃对比记录。
+   */
   closeComparison: (comparison, openFile) => {
     const editor = useEditorStore.getState();
     const external = comparison.external;
@@ -194,6 +203,7 @@ const useHistoryStore = create((set, get) => ({
     if (!file && path && openFile) return openFile(path, name);
   },
 
+  /** 通知时间线刷新指定路径的历史记录，连续写入同一路径也会分别发出通知。 */
   notifyHistoryWrite: (path) => set({ historyWrite: { path } }),
 }));
 

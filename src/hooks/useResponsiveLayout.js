@@ -1,8 +1,5 @@
-/**
- * ??????? Hook ???
- *
- * ???????????????????????????????
- */
+/** @file 根据运行平台、触控能力和视口尺寸选择响应式布局。 */
+
 import { useEffect, useMemo, useState } from 'react';
 import {
   isAndroidRuntime,
@@ -12,9 +9,7 @@ import {
   MOBILE_BREAKPOINT,
 } from '@utils/platform';
 
-/**
- * 采集当前平台与视口快照，供响应式布局统一消费。
- */
+/** 在同一次更新中读取平台和视口信息，避免混用不同时间点的状态。 */
 function getSnapshot() {
   return {
     isAndroid: isAndroidRuntime(),
@@ -25,10 +20,9 @@ function getSnapshot() {
 }
 
 /**
- * 响应式布局 Hook。
- *
- * 统一监听窗口尺寸和横竖屏变化，向上层提供移动端布局判断、触控能力以及
- * Android 运行时标识，避免组件各自重复订阅浏览器事件。
+ * 监听窗口尺寸、移动端断点和横竖屏变化，四项判断均未变化时复用原快照。
+ * 移动布局由视口宽度决定，触控能力和 Android 标识单独提供。
+ * @returns {{isAndroid:boolean,isMobileLayout:boolean,isPortrait:boolean,isTouchLike:boolean}} 平台、窄屏布局、竖屏和触控状态。
  */
 export function useResponsiveLayout() {
   const [snapshot, setSnapshot] = useState(getSnapshot);

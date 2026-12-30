@@ -3,6 +3,10 @@ import { collectTasks } from './taskListTree';
 const element = (node, tag) => node?.type === 'element' && node.tagName === tag;
 const checkbox = (node) => element(node, 'input') && node.properties.type === 'checkbox';
 
+/**
+ * 把任务列表的复选框置于列表项首部，将正文标签与子列表分开，并同步可访问性状态。
+ * 默认根据子任务计算父级的勾选状态，preserveStates 开启时优先复用已记录的状态。
+ */
 export default function rehypeTaskListTree({ cascade = true, preserveStates = false } = {}) {
   return (tree) => {
     const tasks = collectTasks(tree, (node) => node.children || [], (node) => {

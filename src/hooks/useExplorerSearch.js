@@ -4,6 +4,7 @@ import { presentPluginFiles } from '@/services/pluginFilePresentation';
 
 const NO_FILE_PROVIDERS = [];
 
+/** 管理文件树搜索的查询、大小写匹配与当前命中位置，并向调用方返回截断或加载状态。 */
 export default function useExplorerSearch({ root, recursive, onMatch, version, providers = NO_FILE_PROVIDERS }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');

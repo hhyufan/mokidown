@@ -48,8 +48,7 @@ async function buildSnapshot() {
       content,
     } };
   }));
-  // Hashing is asynchronous. A save, close, or new edit may have made these
-  // captured drafts obsolete before the hashes finish.
+  // 计算摘要期间可能发生保存、关闭或再次编辑。重新核对标签和缓冲，避免旧正文覆盖更新的快照。
   const latest = useEditorStore.getState();
   const tabs = drafts.filter(({ draft, lastSavedContent }) => {
     const tab = latest.tabs.find((item) => item.id === draft.tabId);
@@ -73,7 +72,7 @@ function mergePendingDrafts(liveDrafts) {
   for (const draft of liveDrafts) {
     const pending = merged.get(draft.recoveryId);
     if (pending?.recoveryHash === draft.recoveryHash) continue;
-    // Keep both versions if a file already awaiting review is edited again.
+    // 同一文件还有待确认的草稿时，用新摘要区分后续编辑，两个版本都保留。
     const recoveryId = pending ? `${draft.recoveryId}:${draft.recoveryHash}` : draft.recoveryId;
     if (!merged.has(recoveryId)) merged.set(recoveryId, { ...draft, recoveryId });
   }
@@ -89,6 +88,10 @@ function queueSnapshot(request, snapshot) {
   return writeChain;
 }
 
+/**
+ * 刷新编辑缓冲，在原生环境中串行写入未保存标签和待确认的旧草稿。读取恢复候选期间暂停写入。
+ * 较新的请求可取代旧请求。生成摘要时若快照已失效，本次仅安排重试，调用结束不保证已有新快照。
+ */
 export async function flushRecoverySnapshot() {
   if (!isTauriRuntime() || reviewLoading) return;
   flushEditorBuffers();
@@ -100,7 +103,7 @@ export async function flushRecoverySnapshot() {
   const snapshot = await buildSnapshot();
   if (request !== snapshotRequest) return writeChain;
   if (!snapshot) {
-    // Keep the previous snapshot if an edit invalidated the captured drafts.
+    // 本轮采集的草稿已过期，保留上次成功写入的快照并稍后重试。
     scheduleRecoverySnapshot();
     return;
   }
@@ -117,6 +120,10 @@ function scheduleRecoverySnapshot() {
   }, RECOVERY_DEBOUNCE_MS);
 }
 
+/**
+ * 监听编辑缓冲和标签状态变化，停止输入一秒后写入恢复快照，窗口失焦时立即尝试写入。
+ * @returns {Function} 解除本次监听的函数。重复启动或非原生环境返回空操作，不会解除先前的监听。
+ */
 export function startRecoveryTracking() {
   if (!isTauriRuntime() || unsubscribeBuffer || unsubscribeStore) return () => {};
   unsubscribeBuffer = subscribeBuffer(scheduleRecoverySnapshot);
@@ -136,6 +143,10 @@ export function startRecoveryTracking() {
   };
 }
 
+/**
+ * 读取上一次恢复快照并核对磁盘内容。跳过已与磁盘一致的草稿，其余候选保留到用户完成确认。
+ * @returns {Promise<object[]>} 未命名草稿直接返回，有路径的草稿附带磁盘状态。可读时还会带上磁盘正文供对比。
+ */
 export async function loadRecoveryCandidates() {
   if (!isTauriRuntime()) return [];
   const candidates = [];
@@ -169,14 +180,19 @@ export async function loadRecoveryCandidates() {
   return candidates;
 }
 
+/**
+ * 结束草稿确认并重新生成恢复快照。恢复后的未保存标签仍由正常快照流程保护。
+ * @param {string} [recoveryId] 指定已处理的草稿标识，省略时结束全部待确认项。
+ */
 export async function finishRecoveryReview(recoveryId) {
   pendingDrafts = recoveryId == null
     ? []
     : pendingDrafts.filter((draft) => draft.recoveryId !== recoveryId);
-  // Replace the previous snapshot atomically with the current unsaved tabs.
+  // 将剩余待确认的草稿和当前未保存标签合并后替换旧快照。
   await flushRecoverySnapshot();
 }
 
+/** 取消排队的常规快照并移除其中的当前编辑副本。仍有待确认的历史草稿时只保留这些草稿，否则清空快照。 */
 export async function discardRecoverySnapshot() {
   if (!isTauriRuntime() || reviewLoading) return;
   const request = ++snapshotRequest;

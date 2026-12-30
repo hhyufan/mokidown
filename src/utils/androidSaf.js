@@ -298,6 +298,10 @@ export async function readFileBytes(uri) {
   return base64ToBytes(data.content_base64 || '');
 }
 
+/**
+ * 按文本文件策略读取 Android 授权的文档，返回正文、编码、换行风格和原始字节数。
+ * 文件过大或无法解码时抛出对应的文本文件错误，供调用方提示用户。
+ */
 export async function readFileText(uri) {
   const bytes = await readFileBytes(uri);
   const { content, encoding } = decodeTextBytes(bytes);
@@ -394,6 +398,7 @@ export async function openInFileManager(uri) {
   return Boolean(await request('openInFileManager', uri));
 }
 
+/** 请求 Android 使用外部应用打开链接，系统没有接受请求时抛出错误。 */
 export async function openExternalOnAndroid(url) {
   if (!await request('openExternal', url)) throw new Error('Could not open the external link');
 }

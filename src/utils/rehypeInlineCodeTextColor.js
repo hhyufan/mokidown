@@ -82,8 +82,7 @@ function lastMeaningful(children) {
 function transformChildren(rawChildren) {
   if (!Array.isArray(rawChildren) || !rawChildren.length) return rawChildren;
 
-  // Step 1: Recurse and invert `<span class="moki-text-color">...<code>...</code>...</span>`
-  // so inline `<code>` stays outer to `.moki-text-color`, matching Milkdown's DOM.
+  // 递归调整嵌套次序，让行内 code 包住染色 span，与 Milkdown 的结构保持一致。
   const unwrapped = [];
   for (const child of rawChildren) {
     if (child?.type === 'element' && child.tagName === 'pre') {
@@ -115,8 +114,7 @@ function transformChildren(rawChildren) {
     }
   }
 
-  // Step 2: Merge adjacent inline `<code>` nodes when at least one side carries text color
-  // (e.g. `` `inline`<span ...>`_code`</span> `` serialized from partially dyed inline code).
+  // 相邻代码节点中任一段带有染色时合并，修复局部染色序列化后留下的断点。
   const merged = [];
   for (const node of unwrapped) {
     if (isEmptyText(node)) continue;
@@ -132,8 +130,7 @@ function transformChildren(rawChildren) {
     merged.push(node);
   }
 
-  // Step 3: Add seamless horizontal dye bridges across `<code>`'s padding + margin
-  // when both sides of the code boundary share the same dye color.
+  // 代码边界两侧颜色一致时，用装饰元素补齐内外间距处的背景。
   for (let i = 0; i < merged.length; i += 1) {
     const node = merged[i];
     if (!isInlineCode(node) || !Array.isArray(node.children) || !node.children.length) continue;
@@ -155,9 +152,8 @@ function transformChildren(rawChildren) {
 }
 
 /**
- * Normalizes dyed inline code in HAST so read-only previews and snapshots match
- * Milkdown: partially dyed inline code stays a single unbroken `<code>` capsule,
- * and continuous dyed runs bridge cleanly across inline code margins/padding.
+ * 统一只读预览、快照与 Milkdown 中的行内代码染色结构，跳过 pre 代码块。
+ * 局部染色的代码仍合并为一段，同色背景跨越代码边缘时补齐内外间距。
  */
 export default function rehypeInlineCodeTextColor() {
   return (tree) => {

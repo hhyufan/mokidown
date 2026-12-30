@@ -7,6 +7,7 @@ import { flushEditorBuffer } from '@utils/editorBuffer';
 import { explorerPathKey } from '@utils/explorerPaths';
 import { deleteFile } from '@utils/tauriApi';
 
+/** 管理文件树待删除项、确认状态和删除请求，成功后通知调用方同步当前列表。 */
 export default function useExplorerDeletion(onDeleted) {
   const { t } = useTranslation();
   const [file, setFile] = useState(null);

@@ -11,6 +11,7 @@ let activeRequest = null;
 let pageReader = null;
 const localCreates = new Map();
 
+/** 原生写入前登记本地创建意图，成功后保留五秒以识别迟到的监听事件。失败时立即撤销登记。 */
 export async function runWorkspaceCreate(path, write) {
   const key = explorerPathKey(path);
   const entry = { expires: Infinity };
@@ -25,6 +26,7 @@ export async function runWorkspaceCreate(path, write) {
   }
 }
 
+/** 仅当本次创建事件的所有路径均来自本地操作时跳过刷新。删除等其他事件清理标记，允许同名重建。 */
 export function isLocalWorkspaceCreate({ created, paths }) {
   if (!paths?.length) return false;
   if (!created) {
@@ -40,6 +42,7 @@ function disposePageReader() {
   pageReader = null;
 }
 
+/** 桌面本地目录使用分页索引，浏览器文件句柄和 Android 文档提供方沿用各自的目录读取方式。 */
 export function usesDirectoryIndex(path) {
   return Boolean(window.__TAURI_INTERNALS__) && !isSafUri(path) && !String(path).startsWith('web:');
 }
@@ -48,8 +51,7 @@ function release(id) {
   if (id) void closeDirectoryIndex(id).catch(() => {});
 }
 
-// A single current request owns the native snapshot. Closing or navigating also
-// cancels a build that has not returned yet, so stale IO cannot repopulate state.
+// 原生快照只归当前请求所有。关闭或切换目录时连同正在构建的请求一起撤销，防止旧结果回填。
 useFileStore.subscribe((state, previous) => {
   if (state.explorerMode !== previous.explorerMode) disposePageReader();
   if (state.directoryIndex?.id !== previous.directoryIndex?.id) disposePageReader();
@@ -67,6 +69,11 @@ useFileStore.subscribe((state, previous) => {
   }
 });
 
+/**
+ * 读取目录或重建排序快照。切换目录或调用方失效时丢弃旧结果，刷新期间保留可用的上一帧。
+ * @param {string} path 目标目录。
+ * @param {{navigate?: boolean, isCurrent?: () => boolean}} [options] 是否切换当前目录，以及请求是否仍有效。
+ */
 export async function loadWorkspaceFiles(path, { navigate = false, isCurrent = () => true } = {}) {
   const native = usesDirectoryIndex(path);
   const state = useFileStore.getState();
@@ -114,8 +121,7 @@ export async function loadWorkspaceFiles(path, { navigate = false, isCurrent = (
       release(id);
       return;
     }
-    // The native snapshot is fixed at open time. Preserve files created while
-    // it was being read if they are not already present in the new snapshot.
+    // 原生快照在打开时确定，保留读取期间新建且尚未收录的文件。
     const createdDuringRead = useFileStore.getState().createdFiles.filter((file) => !existingAdditions.has(file));
     const indexedAdditions = await Promise.all(createdDuringRead.map(async (file) => {
       const position = await locateDirectoryEntry(id, file.path).catch(() => null);
@@ -141,6 +147,7 @@ export async function loadWorkspaceFiles(path, { navigate = false, isCurrent = (
   }
 }
 
+/** 按从零开始的绝对行号查找已缓存文件。未加载的分页返回 undefined，由视口调度器统一补读。 */
 export function getIndexedFile(index, position) {
   return index?.pages.get(Math.floor(position / index.pageSize))?.[position % index.pageSize];
 }
@@ -150,6 +157,7 @@ function dropPathKey(path) {
   return /^([a-z]:|\/\/)/i.test(normalized) ? normalized.toLowerCase() : normalized;
 }
 
+/** 逐级比对路径及其父目录，识别当前快照中已被移走的文件和子树。 */
 export function isMovedExplorerEntry(movedPaths, path) {
   if (!movedPaths?.size) return false;
   const parts = dropPathKey(path).split('/');
@@ -159,8 +167,9 @@ export function isMovedExplorerEntry(movedPaths, path) {
   return false;
 }
 
+/** 移动成功后立即隐藏旧行，避免目录刷新完成前用户再次操作失效路径。 */
 export function hideMovedExplorerEntry(path) {
-  // Mark the old snapshot without changing its native page offsets.
+  // 只在旧快照添加标记，保持与原生分页偏移一致。
   const state = useFileStore.getState();
   const movedPaths = new Set(state.directoryIndex?.movedPaths);
   movedPaths.add(dropPathKey(path));
@@ -171,9 +180,8 @@ export function hideMovedExplorerEntry(path) {
   }
 }
 
-// This plan is rebuilt from the *latest* viewport, never an accumulated queue.
-// Visible pages come first, then render buffers, then directional prefetch. IO
-// latency and logical velocity determine the bounded lookahead distance.
+// 每次根据最新视口重新排优先级。先读取可见页，再读渲染缓冲区，最后沿滚动方向预读。
+// 依据实测读盘延迟和逻辑滚动速度限制预读距离。
 function pagePlan(index, request, latency) {
   const result = [];
   const seen = new Set();
@@ -200,8 +208,7 @@ function pagePlan(index, request, latency) {
 }
 
 function isCurrentReader(reader) {
-  // A mounted explorer can inherit a valid snapshot without starting a build.
-  // Only a different in-progress index should block reads of the store snapshot.
+  // 文件树挂载时可以继承现有快照，仅在其他索引正在构建时暂停旧快照的读取。
   return !reader.disposed && useFileStore.getState().directoryIndex?.id === reader.id &&
     (!activeRequest || activeRequest.id === reader.id);
 }
@@ -225,7 +232,7 @@ function publishPages(reader) {
       if (wanted.has(page)) { pages.delete(page); pages.set(page, rows); changed = true; }
     }
     reader.ready.clear();
-    // Evict pages outside the new viewport/forecast before useful older pages.
+    // 先回收视口和预读范围之外的分页，再考虑仍可能命中的旧页。
     for (const page of pages.keys()) {
       if (pages.size <= DIRECTORY_CACHE_PAGES) break;
       if (!wanted.has(page)) pages.delete(page);
@@ -246,8 +253,7 @@ function pumpPages(reader) {
     if (reader.inFlight.size >= 2) break;
     const { page, visible } = item;
     if (index.pages.has(page) || reader.ready.has(page) || reader.inFlight.has(page) || reader.failed.has(page)) continue;
-    // Leave one slot available for an urgent viewport jump. A speculative read
-    // must never occupy both slots and delay newly visible rows behind it.
+    // 为突然跳转预留一个读盘位置，避免两条预读任务同时占满队列。
     if (!visible && [...reader.inFlight.values()].some((request) => !request.visible)) continue;
     const started = performance.now();
     reader.inFlight.set(page, { visible });
@@ -276,6 +282,7 @@ function pumpPages(reader) {
   }
 }
 
+/** 请求覆盖 [start, end) 的目录页。motion 提供实际视口范围、滚动方向和速度，供预读决策使用。 */
 export function ensureDirectoryRange(start, end, motion) {
   const { directoryIndex: index } = useFileStore.getState();
   if (!index || end <= start) return;
@@ -288,7 +295,7 @@ export function ensureDirectoryRange(start, end, motion) {
     direction: motion?.direction || 0, velocity: motion?.velocity || 0, prefetch: Boolean(motion),
   };
   pageReader.failed.clear();
-  // Drop staged results that became obsolete before their publication frame.
+  // 丢弃等待下一帧发布期间已移出请求范围的结果。
   const wanted = new Set(currentPlan(pageReader).map(({ page }) => page));
   for (const page of pageReader.ready.keys()) if (!wanted.has(page)) pageReader.ready.delete(page);
   pumpPages(pageReader);

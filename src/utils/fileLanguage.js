@@ -1,21 +1,14 @@
-/**
- * ?????????
- *
- * ????????? Monaco ???????????????????
- */
+/** @file 按文件扩展名选择 Monaco 语言模式。 */
+
 import extensionMap from '@/configs/file-extensions.json';
 import useLspStore from '@store/useLspStore';
 import usePluginContributions from '@store/usePluginContributions';
 
 /**
- * 根据文件名推断 Monaco 语言标识。
- *
- * 未命中扩展名映射时回退为 `plaintext`，保证编辑器始终有可用语言模式。
- *
- * 注意：这里的每个取值都必须是 Monaco 真实注册的语言 id，否则
- * `setModelLanguage` 拿不到分词器，编辑器会退化成没有颜色的纯文本。
- * 因此 `.vue` / `.svelte` 映射到 `html`，`.sass` 映射到 `scss`，
- * `.toml` / `.env` 映射到 `ini`——Monaco 本身并不提供这几个 id。
+ * 以文件名最后一段后缀的小写形式查找语言，依次查询已安装的语言服务、插件贡献和内置映射。
+ * 映射应指向编辑器已注册的语言标识，以便加载对应分词器。
+ * @param {string|null|undefined} fileName 文件名。没有点号的名称会整体参与匹配。
+ * @returns {string} Monaco 语言标识，空名称或无匹配时使用 plaintext。
  */
 export function getFileLanguage(fileName) {
   if (!fileName) return 'plaintext';

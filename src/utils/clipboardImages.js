@@ -1,5 +1,9 @@
 import { isImageAddress } from './imageFileTypes';
 
+/**
+ * 按本地路径、URI 列表、HTML 图片、纯文本的顺序选取首组可用来源，不合并重复格式。
+ * HTML 保留图片下标以便与文件配对，纯文本须每行都是图片地址，避免误吞普通段落。
+ */
 export function clipboardImageSources({ text = '', html = '', uriList = '', paths = [], files = [] }) {
   const source = (value, knownImage = false) => {
     const address = value.trim().replace(/^"([^"]+)"$/, '$1');
@@ -15,7 +19,7 @@ export function clipboardImageSources({ text = '', html = '', uriList = '', path
   if (uris.length) return uris;
 
   if (html && /<img\b/i.test(html)) {
-    // Template contents are inert, so scanning clipboard markup won't load its images.
+    // 模板内容尚未挂入文档，扫描剪贴板里的图片地址不会触发网络请求。
     const template = document.createElement('template');
     template.innerHTML = html;
     const fragment = template.content;
@@ -37,6 +41,7 @@ export function clipboardImageSources({ text = '', html = '', uriList = '', path
   return addresses.every(Boolean) ? addresses : [];
 }
 
+/** 从粘贴事件的剪贴板数据中分别提取图片文件和来源地址，供编辑器按下标配对。 */
 export function readImagePasteEvent(data) {
   const files = Array.from(data?.files || []).filter((file) => file.type.startsWith('image/'));
   const sources = clipboardImageSources({

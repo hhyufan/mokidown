@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import './history.scss';
 
+/** 按内容实测高度展开版本时间线，收起时保留列表节点并阻止内部控件接收焦点。 */
 export default function HistoryTimeline({ className, expanded, loading, label, header, children }) {
   const bodyRef = useRef(null);
   const contentRef = useRef(null);

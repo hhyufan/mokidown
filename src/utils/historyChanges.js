@@ -6,7 +6,7 @@ export const historySourceDiffOptions = {
 function* selectedRanges(changes, selection, side) {
   if (!selection || !changes?.length) return;
   const selectedStart = selection.startLineNumber;
-  // A selection ending at column 1 excludes that final line.
+  // 跨行选区以首列结束时，末行没有被选中。
   const selectedEnd =
     selection.endLineNumber > selectedStart && selection.endColumn === 1
       ? selection.endLineNumber - 1
@@ -22,6 +22,7 @@ function* selectedRanges(changes, selection, side) {
   }
 }
 
+/** 提取差异块中新版超出旧版行数的新增部分，无额外行时返回 null。 */
 export function historyAddition(change) {
   const {
     originalStartLineNumber,
@@ -35,6 +36,7 @@ export function historyAddition(change) {
   return { ...change, originalEndLineNumber: 0, modifiedStartLineNumber: firstAdded };
 }
 
+/** 保留差异块的替换或删除部分，截去新版末尾的额外新增行，纯新增块返回 null。 */
 export function historyReplacement(change) {
   const { originalStartLineNumber: os, originalEndLineNumber: oe,
     modifiedStartLineNumber: ms, modifiedEndLineNumber: me } = change;
@@ -43,6 +45,7 @@ export function historyReplacement(change) {
   return { ...change, modifiedEndLineNumber: ms + oe - os };
 }
 
+/** 检查指定一侧的非空选区是否覆盖差异行，跨行选区在末行首列结束时不计该行。 */
 export function hasSelectedHistoryChanges(changes, selection, side) {
   if (
     !selection ||
@@ -53,7 +56,10 @@ export function hasSelectedHistoryChanges(changes, selection, side) {
   return !selectedRanges(changes, selection, side).next().done;
 }
 
-/** Restore selected lines/blocks while preserving every other current-file change. */
+/**
+ * 将选区触及的差异还原到当前文本，保留其他修改和当前换行格式。
+ * 等长替换、纯新增和纯删除可按行恢复，其余不等长替换按整块恢复，避免错误配对。
+ */
 export function restoreSelectedHistoryChanges(
   original,
   modified,

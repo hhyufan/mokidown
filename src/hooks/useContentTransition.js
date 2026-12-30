@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
+/** 在目标内容区开启浏览器视图过渡，不支持过渡时直接执行更新并返回 null。 */
 export function startContentTransition(element, update) {
   if (
     !element?.startViewTransition ||
@@ -11,11 +12,12 @@ export function startContentTransition(element, update) {
     return null;
   }
   const transition = element.startViewTransition(() => update(true));
-  // A newer selection can supersede a capture before its animations start.
+  // 动画开始前，用户可能已切换选项并触发了更新的画面捕获。
   void transition.ready.catch(() => {});
   return transition;
 }
 
+/** 在过渡提交时切换实际展示的视图，下一次切换或卸载时结束上一次过渡。 */
 export function useTransitionedView(ref, requested, enabled = true) {
   const [displayed, setDisplayed] = useState(requested);
   const committed = useRef(requested);

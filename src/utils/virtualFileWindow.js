@@ -1,11 +1,15 @@
 export const FILE_ROW_HEIGHT = 32;
-// Stay well below WebView/Chromium layout limits, even for 10,000,000 rows.
+// 限制实际滚动层高度，使千万行列表仍处于 WebView 和 Chromium 的布局范围内。
 export const MAX_SCROLL_HEIGHT = 1_000_000;
 export const FILE_OVERSCAN = 6;
 export const MAX_FILE_OVERSCAN = 48;
-export const FAST_FILE_SCROLL_SPEED = 2; // logical pixels per millisecond
+export const FAST_FILE_SCROLL_SPEED = 2; // 每毫秒移动的逻辑像素数
 export const FILE_SCROLL_IDLE_MS = 120;
 
+/**
+ * 按逻辑像素偏移计算实际可见行和带缓冲的渲染行，两个行区间都含起点、不含终点。
+ * 超大列表按比例换算到受限的物理滚动范围，按滚动速度在前进方向多预留若干行。
+ */
 export function fileWindow(count, viewport, offset, rowHeight = FILE_ROW_HEIGHT, velocity = 0, extraHeight = 0) {
   const logicalHeight = count * rowHeight + extraHeight;
   const physicalHeight = Math.min(logicalHeight, MAX_SCROLL_HEIGHT + extraHeight);

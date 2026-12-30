@@ -34,7 +34,7 @@ function underlineFootnote(marker) {
     underline.style.width = `${right - left}px`;
     overlay.append(underline);
   }
-  // Overlay sits beside the editor content, outside ProseMirror's document.
+  // 下划线浮层挂在预览容器中，避免改动 ProseMirror 管理的文档内容。
   const pane = marker.closest('.md-preview');
   if (!pane) return null;
   const paneBounds = pane.getBoundingClientRect();
@@ -44,6 +44,7 @@ function underlineFootnote(marker) {
   return overlay;
 }
 
+/** 居中显示并短时高亮脚注。跳到定义时按行加下划线，返回引用时只标记引用本身。 */
 export function jumpToFootnote(target, back) {
   const window = target.ownerDocument.defaultView;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

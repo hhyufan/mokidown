@@ -1,3 +1,4 @@
+/** 把横向或纵向滚轮位移累积为逐标签滚动，连续滚动时从上次目标位置继续。返回移除监听的函数。 */
 export function installTabStripWheel(container, surface = container) {
   let target = null, accumulated = 0, lastTime = 0;
   const wheel = (event) => {

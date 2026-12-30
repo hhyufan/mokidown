@@ -1,18 +1,21 @@
 import { create } from 'zustand';
 
 export const EMPTY_BLOCK_RUN = Object.freeze({ status: 'idle', logs: [], runId: null });
+/** 判断代码块运行实例是否仍占用执行槽。准备和停止阶段也视为运行中，避免重复启动或提前淘汰记录。 */
 export const isBlockRunning = (status) => ['preparing', 'running', 'stopping'].includes(status);
 const LIMIT = 128 * 1024;
 export default create((set) => ({
   blocks: {},
+  /** 为代码块登记新任务并清空旧输出。记录过多时仅淘汰已结束的任务。 */
   prepare: (key, run) => set((state) => {
     const blocks = { ...state.blocks };
-    // Keep active runs, bound retained results from closed/large documents.
+    // 优先淘汰已结束的记录，限制大文档或已关闭文档残留的执行结果数量。
     const completed = Object.keys(blocks).filter((id) => !isBlockRunning(blocks[id].status));
     while (Object.keys(blocks).length >= 128 && completed.length) delete blocks[completed.shift()];
     blocks[key] = { ...run, status: 'preparing', logs: [], truncated: false, exitCode: null, elapsedMs: 0 };
     return { blocks };
   }),
+  /** 接收当前运行的输出、启动或退出事件，忽略旧任务的迟到消息。输出超过上限时保留末尾。 */
   receive: (key, event) => set((state) => {
     const current = state.blocks[key];
     if (!current || current.runId !== event.runId) return state;
@@ -34,10 +37,12 @@ export default create((set) => ({
     }
     return { blocks: { ...state.blocks, [key]: next } };
   }),
+  /** 仅当运行标识仍匹配时修改状态，避免取消旧任务时影响新运行。 */
   setStatus: (key, runId, status) => set((state) => {
     const current = state.blocks[key];
     return current?.runId === runId ? { blocks: { ...state.blocks, [key]: { ...current, status } } } : state;
   }),
+  /** 清除已完成的记录。运行中的任务仅隐藏并清空日志，不在这里终止进程。 */
   clear: (key) => set((state) => {
     const current = state.blocks[key];
     if (!current) return state;
