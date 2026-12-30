@@ -1,0 +1,54 @@
+<p>在视图中返回 <code>ui.markdown(source)</code>，由当前 MokiDown 预览器渲染整段文本。处理结构时把同一份文本交给 <code>api.markdown.analyze</code>。两者与宿主使用相同的语法插件。无需逐行拆成标题、表格和段落。</p>
+<h2 id="render">显示正文并接收链接</h2>
+<pre data-file="src/index.ts">import { plugin, ui, view } from '@mokidown/sdk'
+
+export default plugin(view({
+  id: 'notes.reader', extensions: ['mnote'],
+  render({ api }, { content }) {
+    return ui.markdown(content ?? '', { linkActionId: 'visit' })
+  },
+  actions: {
+    async visit({ api }, { value }) {
+      if (typeof value === 'string') await api.notifications.show(value)
+    },
+  },
+}))</pre>
+<p>需要 <code>ui.customEditors</code> 和 <code>ui.notifications</code>。点击普通链接只回传地址，示例显示地址。脚注和页内锚点在当前块内跳转。图片按文档路径解析。多个相互引用的脚注和定义应放在同一块。<a href="./component-block-markdown.html">在组件页测试链接和任务</a>。</p>
+<h2 id="syntax">语法速查</h2>
+<table><thead><tr><th>类别</th><th>写法和效果</th></tr></thead><tbody>
+<tr><td>结构</td><td>一到六级标题、下划线标题、段落、硬换行、分隔线、嵌套引用、缩进代码与围栏代码。</td></tr>
+<tr><td>行内</td><td>转义、实体、强调、粗体、删除线、行内代码、直接链接、自动链接、引用链接与图片定义。</td></tr>
+<tr><td>列表与表格</td><td>有序、无序、嵌套任务、混合完成状态和 GFM 对齐列。任务跟随宿主级联设置，预览只读。</td></tr>
+<tr><td>脚注与公式</td><td><code>[^note]</code> 与 <code>[^note]: 说明</code>，单美元符号行内公式、双美元符号块级公式，由 KaTeX 排版。</td></tr>
+<tr><td>行内标记</td><td>mark、kbd、sub、sup、abbr、ins、del、ruby 和带 data-moki-color 的 span。可用 details 和 summary 折叠，支持定义列表与图注。原始 HTML 先净化，插件传入的任意样式与宿主类名会被过滤。</td></tr>
+<tr><td>代码与图表</td><td>代码围栏可写 Prism 语言名。mermaid 由桌面端图表引擎渲染，tree 和 mgtree 生成内嵌知识树。HTML 和可执行语言的围栏保留为源码。渲染不授予执行代码、打开外部文件或修改文档的权限。</td></tr>
+</tbody></table>
+<h2 id="special">在示例文件里试用扩展语法</h2>
+<pre data-file="example.mnote" data-lang="markdown"># 复查
+按 &lt;kbd&gt;Ctrl&lt;/kbd&gt;，查看 $x^2$ 和 &lt;span data-moki-color="blue"&gt;提示&lt;/span&gt;。[^1]
+
+~~~tree
+复查
+  检查值 &gt;js[1]
+~~~
+
+~~~js
+const ready = true
+~~~
+
+~~~mermaid
+graph LR
+  A[编写] --&gt; B[复查]
+~~~
+
+[^1]: 点击返回正文。</pre>
+<p>树节点的 <code>&gt;js[1]</code> 指向当前块第一段 JS 代码，<code>&gt;js++</code> 指向下一段。外部知识树请先按工作区权限读取，再传给渲染器。<a href="./component-block-syntax.html">查看公式、代码和知识树示例</a>。</p>
+<h2 id="analysis">读取语法树、大纲和折叠范围</h2>
+<pre data-file="src/outline.ts">if (await api.capabilities.has('markdown.syntax')) {
+  const { blocks, outline, folds, fences } = await api.markdown.analyze(source)
+  const languages = await api.markdown.languages()
+  const headings = blocks.filter(node =&gt; node.type === 'heading')
+  const snippets = fences.filter(item =&gt; languages.includes(item.language))
+  console.log(headings, snippets, outline, folds)
+}</pre>
+<p>输入由插件提供，最长 524288 个 UTF-16 码元。读取已打开文档另需 editor.read。blocks 是 mdast 顶层节点，按 children 递归，position 的行列从 1 开始，offset 从 0 开始，结束偏移不包含在范围内。outline 对应大纲，folds 提供可折叠的起止行和类型，fences 包含语言、行号和源码。languages 返回预览高亮器当前认识的语言和别名，编辑器里注册的 Monarch 语言单独管理。</p>

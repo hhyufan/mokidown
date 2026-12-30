@@ -15,6 +15,8 @@ import { jsonLanguage } from '@codemirror/lang-json';
 import { javascript } from '@codemirror/lang-javascript';
 import { highlightTree, classHighlighter } from '@lezer/highlight';
 import { exampleCode, guides, sample, markup } from './component-guides.js';
+import { DrawingExample } from './DrawingExample';
+import { drawings } from './drawing-guides';
 import './gallery.scss';
 
 i18n.use(initReactI18next).init({
@@ -25,6 +27,8 @@ i18n.use(initReactI18next).init({
 });
 
 const describe = {
+  maxHeight: ['number', '滚动区最大高度，单位为像素。默认 240，最小 48，最大 1200。'],
+  axis: ['x | y | both', '横向、纵向或双向滚动。默认 y。'],
   id: ['string', '操作标识。与 actions 中的键一致，缺省时不发出操作。'],
   value: ['string | number', '当前值。随组件而定，示例值见源码。'],
   text: ['string', '显示的纯文本。'],
@@ -425,4 +429,5 @@ function Reference({ name }) {
 }
 
 const entry = document.getElementById('catalog-entry');
-createRoot(entry).render(<Reference name={entry.dataset.name} />);
+const drawing = drawings[entry.dataset.name];
+createRoot(entry).render(drawing ? <DrawingExample guide={drawing} Code={Code} ExampleAction={ExampleAction} /> : <Reference name={entry.dataset.name} />);

@@ -1,3 +1,64 @@
+// plugins/sdk/drawing.mjs
+var palette = Object.freeze(
+  Object.fromEntries(
+    [
+      "black",
+      "white",
+      "red",
+      "crimson",
+      "coral",
+      "tomato",
+      "amber",
+      "orange",
+      "gold",
+      "yellow",
+      "lime",
+      "green",
+      "emerald",
+      "teal",
+      "cyan",
+      "aqua",
+      "sky",
+      "blue",
+      "royalblue",
+      "navy",
+      "indigo",
+      "purple",
+      "violet",
+      "magenta",
+      "fuchsia",
+      "pink",
+      "hotpink",
+      "rose",
+      "brown",
+      "gray",
+      "grey",
+      "silver"
+    ].map((name) => [name, name])
+  )
+);
+function highlight(token, role, fontStyle) {
+  return { token, role, ...fontStyle && { fontStyle } };
+}
+function dye(parts, marks) {
+  const used = /* @__PURE__ */ new Set();
+  const tokens = parts.map(({ text, kind }) => {
+    const mark = kind && Object.hasOwn(marks, kind) && marks[kind];
+    if (!text || !mark || typeof mark.color !== "string" || !mark.color) return { text };
+    used.add(kind);
+    return { text, dye: mark.color };
+  });
+  const legend = Object.entries(marks).filter(([key]) => used.has(key)).map(([, mark]) => mark);
+  return { text: tokens.map(({ text }) => text).join(""), tokens, legend };
+}
+function empty(description, { title, art, actions } = {}) {
+  return { type: "empty", description, title, art, actions };
+}
+function mask(label, source) {
+  if (typeof label !== "string" || !label.trim()) throw new TypeError("Missing mask label");
+  return { src: "", redactedLabel: label, redactedColorSource: source };
+}
+
 // plugins/sdk/views.mjs
 function createCustomEditors({ rpc, registrations, on: on2, signal }) {
   const setViewModel = (viewId, documentId, viewModel) => rpc("customEditor.setViewModel", { viewId, documentId, viewModel });
@@ -353,8 +414,19 @@ function view({ render, actions = {}, ...definition }) {
 }
 
 // plugins/sdk/index.mjs
-var SDK_VERSION = "2.0.0";
+var SDK_VERSION = "2.1.0";
 var ui = Object.freeze({
+  dye,
+  empty,
+  highlight,
+  mask,
+  palette,
+  /** 交给当前编辑器的 Markdown 解析和渲染管线。 */
+  markdown: (text, options = {}) => ({
+    type: "markdown",
+    text,
+    linkActionId: options.linkActionId
+  }),
   components: Object.freeze([
     "Alert",
     "AppMark",
@@ -366,6 +438,7 @@ var ui = Object.freeze({
     "ColoredOptionDropdown",
     "Compact",
     "Dropdown",
+    "DyeText",
     "Empty",
     "FloatingSurface",
     "Image",
@@ -379,6 +452,7 @@ var ui = Object.freeze({
     "PluginBadge",
     "Popover",
     "PreviewGroup",
+    "ScrollArea",
     "SearchHighlight",
     "Segmented",
     "SegmentedSwitch",
@@ -440,9 +514,17 @@ function createPluginClient(port, { timeoutMs = 35e3 } = {}) {
       /** 订阅配置更新。 */
       onDidChange: (callback) => on2("configurationChanged", callback)
     },
+    markdown: {
+      /** 让宿主解析插件提供的正文，返回语法树、大纲、折叠区间和围栏。 */
+      analyze: (text) => rpc("markdown.analyze", { text }),
+      /** 查询预览高亮器当前识别的语言与别名。 */
+      languages: () => rpc("markdown.languages")
+    },
     theme: {
       /** 获取宿主明暗主题。 */
       get: () => rpc("theme.get"),
+      /** 获取当前宿主的公共视觉变量快照。 */
+      tokens: () => rpc("theme.tokens"),
       /** 订阅主题切换事件。 */
       onDidChange: (callback) => on2("themeChanged", callback)
     },
@@ -483,6 +565,12 @@ function createPluginClient(port, { timeoutMs = 35e3 } = {}) {
         }
         return registrations.register("command", { id, title }, callback);
       }
+    },
+    slots: {
+      /** 新建或替换同标识的宿主控件组。 */
+      set: (id, slot) => rpc("slots.set", { ...slot, id }),
+      /** 从原位置移除当前插件的控件组。 */
+      remove: (id) => rpc("slots.remove", { id })
     },
     statusBar: {
       /** 添加或替换状态栏项目。 */
@@ -631,8 +719,8 @@ function jsx(tag, props = {}) {
   const toNode = (item) => isText(item) ? ui.component("Text", { text: String(item) }) : item;
   if (tag === Fragment) return nodes.map(toNode);
   const name = tag[0].toUpperCase() + tag.slice(1);
-  if (nodes.length && nodes.every(isText) && !["Space", "Compact", "FloatingSurface"].includes(name)) {
-    const prop = ["Text", "Paragraph", "Tag", "Alert"].includes(name) ? "text" : "label";
+  if (nodes.length && nodes.every(isText) && !["Space", "Compact", "FloatingSurface", "ScrollArea"].includes(name)) {
+    const prop = ["Text", "Paragraph", "Tag", "Alert", "DyeText"].includes(name) ? "text" : "label";
     values[prop] ??= nodes.join("");
     return ui.component(name, values);
   }

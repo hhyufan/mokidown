@@ -1,3 +1,6 @@
+import { drawings } from '../../docs/plugin-development/drawing-guides.js';
+import { ui } from '../../plugins/sdk/index.mjs';
+import { PLUGIN_CAPABILITIES } from '../../shared/plugin-api.mjs';
 import { createHash } from 'node:crypto';
 import { canonicalPackage } from '../../shared/plugin-package.mjs';
 import { expect, test } from '@playwright/test';
@@ -182,7 +185,7 @@ test('API 导航跟随能力分组，右侧可直接定位重载，筛选同步�
   await expect(page.locator('#api-nav-empty')).toBeVisible();
   await expect(outline.locator('a')).toHaveCount(0);
   await page.locator('#api-filter').clear();
-  await expect(sidebar.locator('a:visible')).toHaveCount(19);
+  await expect(sidebar.locator('a:visible')).toHaveCount(Object.keys(PLUGIN_CAPABILITIES).length);
   await page.locator('[id="cap-storage.manage"]').evaluate((el) => el.scrollIntoView());
   await expect(sidebar.locator('[aria-current]')).toHaveAttribute('href', '#cap-storage.manage');
   await expect(outline.locator('strong')).toHaveText('sdk.storage');
@@ -257,7 +260,9 @@ test('组件目录的示例可操作、改写和运行，重置后移除隔离�
   await page.goto('/docs/plugins/components.html#Button');
   const preview = page.locator('.component-canvas');
   const logs = page.locator('.component-log');
-  await expect(page.locator('#component-nav a')).toHaveCount(38);
+  await expect(page.locator('#component-nav a')).toHaveCount(
+    ui.components.length + Object.keys(drawings).length,
+  );
   await preview.getByRole('button').click();
   await expect(logs).toContainText('"value":"draft"');
   await expect(logs.locator('.tok-propertyName')).toHaveText(['"type"', '"actionId"', '"value"']);
@@ -472,4 +477,43 @@ test('独立文档跨章节使用 View Transitions，减少动画时关闭淡化
   await expect(page.locator('#api-filter')).toBeVisible();
   expect(await page.evaluate(() => window.transitionTimes)).toBeUndefined();
   await expect(page.locator('#content')).toHaveCSS('animation-name', 'none');
+});
+
+test('宿主绘制示例使用真实的 Markdown、控件和动作协议', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/docs/plugins/component-block-markdown.html');
+  await expect(page.locator('.drawing-preview table')).toBeVisible();
+  await page.locator('.drawing-preview').getByText('草稿').click();
+  await expect(page.locator('.component-log code')).toContainText('"value":"draft.mnote"');
+  await page.goto('/docs/plugins/component-block-syntax.html');
+  await expect(page.locator('.drawing-preview .katex').first()).toBeVisible();
+  await expect(page.locator('.drawing-preview .token.keyword')).toContainText('const');
+  await expect(page.locator('.drawing-preview .footnote-ref')).toBeVisible();
+  await page.goto('/docs/plugins/component-block-legend.html');
+  await expect(page.locator('.drawing-preview .note-legend')).toContainText('已完成');
+  await page.goto('/docs/plugins/component-block-empty.html');
+  const sprite = page.locator('.drawing-preview .moki-sprite');
+  await expect(sprite).toBeVisible();
+  await expect(sprite.locator('.moki-sprite__art').first()).toHaveCSS(
+    'background-image',
+    /moki-status-empty\.png/,
+  );
+  const before = await page.locator('html').getAttribute('data-theme');
+  await page.locator('#theme-toggle').click();
+  await expect(sprite).toHaveClass(before === 'dark' ? /moki-sprite--light/ : /moki-sprite--dark/);
+  await page.goto('/docs/plugins/component-block-mask.html');
+  await expect(page.locator('.plugin-ui-view__redacted-media')).toBeVisible();
+  await page.locator('.drawing-choices').getByText('模糊取色').click();
+  await expect(page.locator('.plugin-ui-view__redacted-media')).toHaveAttribute(
+    'data-has-preview',
+    'true',
+  );
+  await page.goto('/docs/plugins/component-block-slots.html');
+  await page.locator('.drawing-choices').getByText('文件列表').click();
+  await page.locator('[data-position="explorer.top"]').getByText('复查').click();
+  await expect(page.locator('.component-log code')).toContainText('notes.check');
+  await page.goto('/docs/plugins/component-ScrollArea.html');
+  await expect(page.locator('.component-canvas .moki-scroll-area')).toBeVisible();
+  expect(errors).toEqual([]);
 });

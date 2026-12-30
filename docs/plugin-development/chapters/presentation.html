@@ -1,0 +1,32 @@
+<p>文件行有三种入口。替换文件图标用 <code>fileIcons</code>，叠加静态标记用 <code>fileBadges</code>，需要看文件头或搜索条件时使用 <code>filePresentation</code>。</p>
+<h2 id="rows">按文件头筛选</h2>
+<p>在清单声明 <code>ui.filePresentation</code> 和 <code>fileExtensions: ["mnote"]</code>。下例中，首行是 @private 的文件不显示，@search-only 仅在搜索中显示。其余文件行尾显示状态和进度。</p>
+<pre data-file="src/index.ts">import { on, plugin, ui } from '@mokidown/sdk'
+
+const id = 'notes.rows'
+export default plugin(
+  ({ api }) =&gt; api.filePresentation.register(
+    { id, extensions: ['mnote'] },
+    entries =&gt; entries.map(({ header, search }) =&gt; {
+      if (header.startsWith('@private')) return { hidden: true }
+      if (!search &amp;&amp; header.startsWith('@search-only')) return { hidden: true }
+      return { trailing: [
+        ui.component('Tag', { text: search ? '匹配' : '草稿' }),
+        ui.component('TaskRing', { value: 65 }),
+      ] }
+    }),
+  ),
+  on('configurationChanged', ({ api }) =&gt; api.filePresentation.refresh(id)),
+  on('didSave', ({ api }, file) =&gt; {
+    if (file.name.endsWith('.mnote')) return api.filePresentation.refresh(id)
+  }),
+)</pre>
+<p><a href="./component-block-trailing.html">试用文件行尾</a>。最多放两个 Text、Tag、PluginBadge 或 TaskRing。点击行依然打开文件。<code>hidden</code> 优先，其次显示有效的 <code>trailing</code>，最后回退到单个 <code>badge</code>。隐藏只影响展示，不能代替访问限制。</p>
+<h2 id="query">处理搜索和批次</h2>
+<p>每项提供 <code>name</code>、<code>header</code> 和可选 <code>search</code>。把筛选字段放在前 4096 字节内。搜索时读取 <code>query</code>、<code>caseSensitive</code> 和 <code>mode</code>（files 或 content），结合 <code>matchedByName</code>、<code>matchedLine</code>、<code>lineNumber</code> 区分文件名命中和行命中。可选字段可能缺失。</p>
+<p>每批最多 48 项。按原顺序返回等长数组，保留默认行用 <code>null</code>。启动后 12 秒内完成注册，回调超过 5 秒、异常或长度错误会隐藏当前批次及尚未处理的条目。先注册再做耗时工作。示例插件将 @visibility、@search 和 @rating 的解释留在自己的解析器内。</p>
+<h2 id="decorations">指定图标与角标</h2>
+<p>这两种静态装饰都需要 <code>ui.fileIcons</code>。使用不含脚本和外部引用的 SVG，按扩展名或路径后缀匹配。撤下时分别调用 <code>api.fileIcons.remove('notes.icon')</code>、<code>api.fileBadges.remove('notes.badge')</code>。</p>
+<pre data-file="src/icons.ts">const svg = '&lt;svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"&gt;&lt;circle cx="8" cy="8" r="6" fill="#6699ff"/&gt;&lt;/svg&gt;'
+await api.fileIcons.set('notes.icon', { extensions: ['mnote'], svg })
+await api.fileBadges.set('notes.badge', { paths: ['docs/index.mnote'], title: '入口', svg })</pre>

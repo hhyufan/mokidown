@@ -29,6 +29,20 @@ const input = '输入时回传完整字符串，清空后得到空字符串。';
 const toggle = '切换后返回布尔值，初始状态写在 checked 中。';
 const color = 'label value';
 export const categories = {
+  宿主绘制: {
+    ScrollArea: item(
+      '滚动区域',
+      '在文档内部建立独立滚动区，沿用宿主滚动条。用 Tab 聚焦后可以按方向键滚动。横向内容使用 axis="x"，此时不限制高度。',
+      'label maxHeight axis children',
+      { label: '最近的变更', maxHeight: 100, axis: 'y' }, '',
+      ['修复搜索排序', '导入配置', '创建文档', '标记重点', '切换预览', '保存草稿'].map((label, i) => child('Paragraph', { text: (i + 1) + ' · ' + label })),
+    ),
+    DyeText: item(
+      '行内薄涂',
+      '用宿主笔记的半透明笔触标出一段文字。多个分段可以组合进 Space，长代码与联动图例使用 ui.dye。',
+      'text color', { text: '需要复查的段落', color: ui.palette.amber },
+    ),
+  },
   基础与布局: {
     Button: item(
       '按钮',

@@ -39,6 +39,15 @@ test('SDK 组件与命令章节示例都可以独立作为 TSX 插件入口', ()
   assert.equal(examples.length, 2);
   examples.forEach((pre, i) => entry('command-' + i, pre.textContent));
   dom.window.close();
+  for (const chapter of ['file-view', 'presentation', 'locations', 'drawing', 'syntax', 'bridge']) {
+    const guide = new JSDOM(
+      readFileSync(resolve(root, 'docs/plugin-development/chapters', chapter + '.html'), 'utf8'),
+    );
+    const snippets = guide.window.document.querySelectorAll('pre[data-file="src/index.ts"]');
+    assert.ok(snippets.length, chapter);
+    snippets.forEach((pre, i) => entry(chapter + '-' + i, pre.textContent));
+    guide.window.close();
+  }
   const options = {
     noEmit: true,
     strict: true,

@@ -1,9 +1,13 @@
 // 与 PluginUiBlock 的校验共用示例。每个示例可放入 render 返回的 blocks 数组中。
 export const blockGuides = [
+  ['原生排版', 'text 支持标题、链接、引用、列表、任务和 GFM 表格。沿用当前 Markdown 预览样式。链接只发送操作，图片按文档路径解析，原始 HTML 经过净化。', {
+    type: 'markdown', linkActionId: 'open',
+    text: '### 复查记录\n\n> 从 [草稿](draft.mnote) 提取的统计。\n\n| 项目 | 数量 |\n| --- | ---: |\n| **待办** | 3 |\n| 已完成 | 7 |\n\n- [x] 核对链接',
+  }],
   [
     '标题',
     '用 level 指定 1、2、3 级标题。封面可将 align 设为 center，文档状态可附在 badge 中。',
-    { type: 'heading', level: 2, text: '本周更新' },
+    { type: 'heading', level: 2, text: '本周更新', align:'center', badge: {text:'已审阅', color:'#10b981'} },
   ],
   [
     '页头',
@@ -38,7 +42,7 @@ export const blockGuides = [
   ],
   [
     '代码块',
-    'text 是复制时的完整源码，language 决定语言标记。自定义高亮时传 tokens，每个片段包含 text 和可选的 dye。将 copyable 设为 false 可隐藏复制按钮。',
+    'text 是复制时的完整源码，language 决定语言标记和宿主 Prism 语法高亮。自定义高亮时传 tokens，每个片段包含 text 和可选的 dye。将 copyable 设为 false 可隐藏复制按钮。',
     { type: 'codeBlock', language: 'ts', text: 'const count = 1', copyable: true },
   ],
   [
@@ -112,8 +116,8 @@ export const blockGuides = [
     {
       type: 'imageGallery',
       id: 'images',
-      items: [{ id: 'cover', src: './cover.png', caption: '封面', meta: { page: 1 } }],
-      captionActionId: 'renameCover',
+      items: [{ id: 'cover', src: './brand.webp', caption: '封面', rating: 'A', ratingOptions: [{label: '公开', value: 'A'}, {label:'归档', value:'B'}], tags: ['插图'], meta: { page: 1 } }],
+      captionActionId: 'renameCover', ratingActionId: 'rate', tagAddActionId: 'addTag', tagRemoveActionId:'removeTag',
     },
   ],
   [

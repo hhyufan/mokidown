@@ -1,0 +1,42 @@
+<p>把词法和业务含义留在插件里。源码编辑器按 token 着色，预览用薄涂标出同一批片段。两处均由宿主解析颜色名，切换主题后继续使用当前应用样式。</p>
+<h2 id="dye">从分词得到薄涂和图例</h2>
+<pre data-file="src/index.ts">import { plugin, ui, view } from '@mokidown/sdk'
+
+export default plugin(view({
+  id: 'notes.marks', extensions: ['mnote'],
+  render({ api }, { content }) {
+    const parts = (content ?? '').split(/(TODO|DONE)/g).map(text =&gt; ({ text, kind: text }))
+    const { text, tokens, legend } = ui.dye(parts, {
+      TODO: { label: '待办', color: ui.palette.amber },
+      DONE: { label: '已完成', color: ui.palette.emerald },
+    })
+    if (!text) return ui.empty('输入 TODO 或 DONE', { title: '还没有任务' })
+    return { blocks: [{ type: 'codeBlock', text, tokens }], legend }
+  },
+}))</pre>
+<p>给清单添加 <code>ui.customEditors</code>。复制代码块时使用完整的 text。没有命中的空格和换行会保留。legend 按色表顺序去重，仅列出实际出现的类别。<a href="./component-block-legend.html">预览底部图例</a>。只标一段文字可直接用 <a href="./component-DyeText.html">DyeText</a>，长内容可放入 <a href="./component-ScrollArea.html">ScrollArea</a>。</p>
+<h2 id="mask">控制过滤后的图片和空状态</h2>
+<pre data-file="src/gallery.ts">const hidden = { id: 'photo', ...ui.mask('已过滤') }
+const blurred = { id: 'cover', ...ui.mask('已过滤', './cover.png') }
+const empty = ui.empty('请调整过滤条件', {
+  title: '没有匹配结果',
+  art: { light: lightDataUrl, dark: darkDataUrl },
+  actions: [ui.component('Button', { id: 'reset', label: '清除筛选' })],
+})</pre>
+<p>把 hidden 或 blurred 放入 imageGallery.items。省略取色源时宿主不加载原图。第二种模式会读取图片生成模糊缩略图。敏感资源应省略图片路径、说明和元数据。<a href="./component-block-mask.html">切换蒙版</a>。空状态可省略插图复用默认绘制，或提供两张内嵌的 Base64 图片。<a href="./component-block-empty.html">查看空状态</a>。</p>
+<h2 id="monarch">为源码注册语言</h2>
+<p>添加 <code>languages</code> 权限。先匹配特殊语法，再写兜底规则。给 token 加自己的前缀以免和其他语言冲突。高亮角色在<a href="./component-block-highlight.html">源码高亮</a>里可同时查看深浅配色。</p>
+<pre data-file="src/index.ts">import { plugin, ui } from '@mokidown/sdk'
+
+export default plugin(({ api }) =&gt; api.languages.register({
+  id: 'notes', extensions: ['mnote'],
+  configuration: { comments: { lineComment: '//' } },
+  features: { markdownImages: true, base64Fold: true, imagePasteAlt: '插图' },
+  monarch: { tokenizer: { root: [
+    [/^@title/, 'notes.key'], [/.+/, 'notes.value'],
+  ] } },
+  tokenRules: [ui.highlight('notes.key', 'violet', 'bold'), ui.highlight('notes.value', 'teal')],
+}))</pre>
+<p>features 依次启用 Markdown 图片识别、Base64 折叠和粘贴图片的替代文本。卸载时返回的注销函数会移除语言，提前撤销可调用 <code>api.languages.remove('notes')</code>。</p>
+<h2 id="theme">使用实时主题</h2>
+<p>原生组件和 <a href="./syntax.html">Markdown 块</a> 使用宿主的样式表。用 <a href="./styles.html">styles.setMarkdown</a> 改动标题等规则也会作用于相同的预览元素。独立画布可用 <code>await api.theme.tokens()</code> 读取当前的 --text、--accent 和滚动条等变量，主题切换后通过 <code>api.theme.onDidChange</code> 重新读取。隔离 HTML 的根节点在初始化和切换时收到这些变量。</p>

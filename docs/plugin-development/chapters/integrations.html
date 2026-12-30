@@ -1,0 +1,30 @@
+<p>以下片段在命令回调中使用 api。异步操作开始前保存文档 ID，完成时仍然使用这个 ID，避免用户切换标签后修改了另一份文档。</p>
+<h2 id="images">选择图片和复制引用</h2>
+<pre data-file="src/images.ts">const doc = await api.editor.getActiveDocument()
+if (!doc) return
+const [file] = await api.editor.pickImages({ documentId: doc.id, multiple: false })
+if (!file) return
+const asset = await api.editor.readImageAsset(doc.id, file.path)
+await api.clipboard.writeText('![' + file.name + '](' + file.path + ')')</pre>
+<p>选图需要 editor.write 或 ui.customEditors，取消时返回空数组。读取文档及相对图片需要 editor.read。asset.dataUrl 可交给 Image，远程地址直接返回，大于 16 MiB 的本地图片拒绝读取。clipboard.write 只授权写入剪贴板。</p>
+<h2 id="tasks">报告耗时任务</h2>
+<pre data-file="src/task.ts">const id = 'notes.index'
+await api.tasks.set(id, { title: '索引笔记', progress: 0, reveal: true })
+try {
+  const docs = await api.editor.listDocuments()
+  for (const [i, doc] of docs.entries()) {
+    await indexDocument(doc.id)
+    await api.tasks.set(id, { title: '索引笔记', progress: 100 * (i + 1) / docs.length })
+  }
+} finally {
+  await api.tasks.remove(id)
+}</pre>
+<p>任务需要 ui.statusBar。将 indexDocument 替换成自己的处理函数。进度未知时可省略 progress。为任务指定 command 时还需注册命令。结束、异常和用户取消都要移除任务。</p>
+<h2 id="versions">在时间线和弹窗提供版本</h2>
+<pre data-file="src/versions.ts">const items = [{ id: 'notes.rev.1', label: '初稿', content: original }]
+const publish = () =&gt; api.versions.set({ path, title: '笔记版本', items })
+api.versions.onDidRequestRefresh(publish)
+api.versions.onDidSelect(({ id }) =&gt; console.log(id))
+await publish()
+await api.editor.showVersions({ path, items })</pre>
+<p>需要 editor.read。path 指向已打开的文档，original 为参考正文。侧栏保存前 100 条元数据，点击后按唯一 ID 查找正文再调用 <code>api.editor.showDiff</code>。弹窗在条目带 content 时自动打开对比，避免重复调用。移除来源用 <code>api.versions.remove(path)</code>。通过 <code>api.on('diffApplied', handler)</code> 和 <code>diffClosed</code> 跟踪结果。</p>

@@ -1,3 +1,4 @@
+import { NAMED_COLORS } from '../src/utils/color.js';
 import { publishPages } from './plugin-docs-pages.mjs';
 import { blockGuides } from '../docs/plugin-development/block-guides.js';
 import { publishGallery } from './plugin-docs-components.mjs';
@@ -11,6 +12,9 @@ import { collectApiReference } from './plugin-api-reference.mjs';
 import { SDK_VERSION, PLUGIN_CAPABILITIES } from '../shared/plugin-api.mjs';
 import { SDK_VERSION as clientVersion, ui } from '../plugins/sdk/index.mjs';
 
+if (Object.keys(ui.palette).sort().join() !== Object.keys(NAMED_COLORS).sort().join()) {
+  throw new Error('请将宿主新增的颜色名同步到 SDK，色值仅由宿主保存');
+}
 if (clientVersion !== SDK_VERSION) throw new Error('宿主与 SDK 版本不一致');
 const root = resolve(import.meta.dirname, '..');
 const source = resolve(root, 'docs/plugin-development');
@@ -48,6 +52,33 @@ function renderMethods(members) {
     return `<div class="api-methods">${note}${rows.map(renderMember).join('')}</div>`;
   }).join('');
 }
+// 每一项可发现能力都必须有使用章节，新增接口时缺页直接让文档构建失败。
+const tutorials = {
+  'ui.filePresentation': 'presentation',
+  'editor.documents': 'editor',
+  'editor.selection': 'editor',
+  'editor.edit': 'editor',
+  'editor.diff': 'integrations',
+  'markdown.syntax': 'syntax',
+  'languages.register': 'drawing',
+  'ui.customEditors': 'file-view',
+  'clipboard.write': 'integrations',
+  'workspace.files': 'resources',
+  'workspace.write': 'resources',
+  'storage.manage': 'resources',
+  'network.request': 'resources',
+  'commands.register': 'commands',
+  'ui.slots': 'locations',
+  'ui.status': 'integrations',
+  'ui.files': 'presentation',
+  'ui.notifications': 'commands',
+  'styles.markdown': 'styles',
+  'host.theme': 'drawing',
+  'configuration.read': 'resources',
+};
+for (const id of Object.keys(PLUGIN_CAPABILITIES)) {
+  if (!Object.hasOwn(tutorials, id)) throw new Error('缺少能力教程 ' + id);
+}
 const apiReference = Object.entries(PLUGIN_CAPABILITIES)
   .map(
     ([
@@ -55,7 +86,7 @@ const apiReference = Object.entries(PLUGIN_CAPABILITIES)
       entry,
     ]) => `<article class="api-card" data-capability="${escape(id)}" id="cap-${escape(id)}">
 <div class="api-card-header"><h3>${escape(entry.title)}</h3><span class="permission">${escape(entry.permission || '无需额外权限')}</span></div>
-<p>${escape(entry.description)}</p>
+<p>${escape(entry.description)} <a href="./${tutorials[id]}.html">查看用法与示例</a></p>
 ${renderMethods(reference.get(id))}</article>`,
   )
   .join('');

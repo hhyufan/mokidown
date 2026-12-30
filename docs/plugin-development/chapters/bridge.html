@@ -1,0 +1,29 @@
+<p>优先用 <code>plugin(view(...))</code>。需要对接现有消息处理器时，可直接使用底层客户端。以下视图接口需要 ui.customEditors。</p>
+<h2 id="native">区分模型和事件</h2>
+<pre data-file="src/index.ts">import { plugin, ui } from '@mokidown/sdk'
+
+export default plugin(({ api }) =&gt; api.customEditors.registerView({
+  id: 'notes.reader', extensions: ['mnote'],
+  render({ content }) {
+    return { blocks: [ui.markdown(content ?? '', { linkActionId: 'visit' })] }
+  },
+  onAction({ documentId, actionId, value }) {
+    console.log(documentId, actionId, value)
+  },
+}))</pre>
+<p>registerView 封装首帧和过期结果处理。手动管理时先 <code>onDidReceiveMessage</code>，再 <code>register({ id, kind: 'ui', extensions })</code>。收到 viewReady 后按 <code>viewId</code> 和 <code>documentId</code> 调用 <code>setViewModel(viewId, documentId, { blocks })</code>。按钮点击会发出 uiAction，读取 actionId 与 value 或 payload。关闭后更新返回 false，停止时调用 <code>remove(id)</code>。</p>
+<h2 id="html">隔离 HTML 消息</h2>
+<pre data-file="src/message.ts">api.customEditors.onDidReceiveMessage(({ viewId, documentId, payload }) =&gt; {
+  if (viewId !== 'notes.chart' || payload !== 'ready') return
+  return api.customEditors.postMessage({ viewId, documentId, payload: { count: 3 } })
+})</pre>
+<p>通过 <code>register</code> 提交 kind 为 html、包含页面源码的 html 字段。页面先调用 <code>window.mokidownView.onMessage</code> 监听 mokidown:view-message，再用 <code>window.mokidownView.postMessage('ready')</code> 发出就绪通知。宿主同步主题和配置，页面只读取公开变量。接收数据要校验结构。省略 documentId 将向本插件所有同名已挂载视图广播。</p>
+<h2 id="versions">检查运行时能力</h2>
+<pre data-file="src/compat.ts">const context = await api.context()
+const supported = await api.capabilities.get()
+if (await api.capabilities.has('markdown.syntax')) {
+  console.log(await api.markdown.languages())
+}</pre>
+<p><code>api.sdkVersion</code> 是构建时版本，context.sdkVersion 是宿主版本。旧入口 definePlugin 仍可用，协议 apiVersion 保持 1。新功能按能力名检测，旧宿主回退到原有界面块。createPluginClient(port) 用于自管 MessagePort 的集成或测试。常规插件直接使用激活回调收到的客户端，避免重复订阅。低层 rpc 仍受相同的权限检查。</p>
+<h2 id="events">停止订阅</h2>
+<p>监听打开文件用 <code>api.on('didOpen', handler)</code>。文档集合改变用 <code>api.editor.onDidChangeDocuments</code>，正文变化用 <code>api.editor.onDidChangeContent</code> 接收 documentIds，再按需读取快照。订阅立即返回取消函数，可交给 <code>api.onDispose</code>。用 <code>api.signal</code> 终止异步工作。手动创建的客户端最终调用 <code>api.dispose()</code>。</p>

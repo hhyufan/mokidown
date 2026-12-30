@@ -1,0 +1,25 @@
+<p>先确认数据属于哪一层。插件偏好保存在公开配置，索引缓存放入插件存储，项目文件保存在用户授权目录。对外请求经宿主配置的服务地址发送。</p>
+<h2 id="config">公开配置和私有缓存</h2>
+<pre data-file="src/settings.ts">const settings = await api.configuration.get()
+api.configuration.onDidChange(next =&gt; console.log(next))
+await api.configuration.update({ compact: true })
+
+const cached = await api.storage.get('index')
+if (cached === undefined) await api.storage.set('index', [])
+const keys = await api.storage.keys()
+if (keys.includes('obsolete')) await api.storage.delete('obsolete')</pre>
+<p>先在清单 configuration.fields 声明布尔字段 compact，再更新该字段。配置读取会排除密钥等受保护的字段。storage 需要同名权限。插件要按工作区隔离缓存时，可以将 <code>(await api.context()).workspaceId</code> 拼到键名中。</p>
+<h2 id="workspace">核对磁盘版本后写入</h2>
+<pre data-file="src/save.ts">const files = await api.workspace.list()
+const path = 'notes/summary.md'
+const before = await api.workspace.read(path)
+if (before.content !== null &amp;&amp; before.checksum) {
+  await api.workspace.write(path, before.content + '\n完成', before.checksum)
+}</pre>
+<p>在插件设置选择工作区，申请 workspace.read 和 workspace.write。使用相对路径。新建文件时省略校验值，覆盖时传入磁盘 checksum。删除使用 <code>api.workspace.delete(path, expectedHash)</code>，应先让用户明确选择目标。遇到版本冲突先重新读取并展示差异。对未保存的缓冲区使用 <a href="./editor.html">editor.editDocument</a>。</p>
+<h2 id="request">请求已配置的 JSON 服务</h2>
+<pre data-file="src/request.ts">const { status, data } = await api.net.request('/summary', {
+  method: 'POST', body: { title: '周报' },
+})
+if (status &gt;= 200 &amp;&amp; status &lt; 300) console.log(data)</pre>
+<p>需要 network 权限。以单个斜线开头的路径相对配置的服务目录解析。宿主管理凭据，插件不要把密钥写进源码、存储或日志。请求和响应各限 4 MiB，最长等待 30 秒。重定向、无效 JSON 或网络错误会拒绝请求，HTTP 业务错误还需判断 status。</p>

@@ -4,11 +4,14 @@ import { JSDOM } from 'jsdom';
 import Prism from 'prismjs';
 import loadLanguages from 'prismjs/components/index.js';
 import { codeIcons } from '../docs/plugin-development/code-icons.js';
-import { categories, guides } from '../docs/plugin-development/component-guides.js';
+import { categories as widgets, guides } from '../docs/plugin-development/component-guides.js';
+import { drawings } from '../docs/plugin-development/drawing-guides.js';
+
+const categories = { ...widgets, 宿主绘制: { ...widgets.宿主绘制, ...drawings } };
 import { SDK_VERSION } from '../shared/plugin-api.mjs';
 import { SITE_URL } from '../src/configs/repository.js';
 
-loadLanguages(['bash', 'json', 'typescript', 'tsx']);
+loadLanguages(['bash', 'json', 'typescript', 'tsx', 'markdown']);
 const signatureGrammar = Prism.languages.extend('typescript', {
   'sdk-type': /\b[A-Z]\w*\b/,
   'sdk-root': /^sdk\b/,
@@ -68,6 +71,9 @@ const groups = [
       ['editor', '文档与选区'],
       ['ui', '状态栏与差异操作'],
       ['lifecycle', '生命周期'],
+      ['resources', '目录、存储与请求'],
+      ['integrations', '图片、任务与版本'],
+      ['bridge', '视图通信与兼容'],
     ],
   ],
   [
@@ -75,6 +81,11 @@ const groups = [
     'layout',
     [
       ['views', '自定义视图'],
+      ['file-view', '从扩展名到预览'],
+      ['presentation', '文件筛选与行尾'],
+      ['locations', '工作台插槽'],
+      ['drawing', '薄涂、蒙版与高亮'],
+      ['syntax', 'Markdown 语法与分析'],
       ['blocks', '文档界面块'],
       ['styles', 'Markdown 样式'],
     ],
@@ -123,6 +134,7 @@ function apiNav(article, escape) {
         'editor.selection',
         'editor.edit',
         'editor.diff',
+        'markdown.syntax',
         'languages.register',
         'ui.customEditors',
       ],
@@ -144,6 +156,7 @@ function apiNav(article, escape) {
       [
         'commands.register',
         'ui.status',
+        'ui.slots',
         'ui.filePresentation',
         'ui.files',
         'ui.notifications',
@@ -202,7 +215,11 @@ function componentNav(current) {
           '</div>' +
           Object.entries(items)
             .map(([key, g]) =>
-              htmlLink('component-' + key, g.title + ' <span>' + key + '</span>', current === key),
+              htmlLink(
+                'component-' + key,
+                g.title + ' <span>' + (g.name || key) + '</span>',
+                current === key,
+              ),
             )
             .join(''),
       )
@@ -395,7 +412,7 @@ export async function publishPages({ source, publish, rendered, escape }) {
               '.html"><strong>' +
               d.title +
               ' <code>' +
-              key +
+              (d.name || key) +
               '</code></strong><span>' +
               escape(d.description.split('。')[0]) +
               '</span>' +
@@ -413,14 +430,16 @@ export async function publishPages({ source, publish, rendered, escape }) {
     article:
       '<article class="guide"><h1>组件总览</h1><p>插件可以使用 ' +
       Object.keys(guides).length +
-      ' 个宿主组件。选择一个组件查看交互预览、可编辑的 TSX 示例、属性和操作回调。</p>' +
+      ' 个 TSX 组件和 ' +
+      Object.keys(drawings).length +
+      ' 个宿主绘制示例。选择一项查看实际效果、配置和交互数据。</p>' +
       listing +
       '</article>',
     outline: catalog.map(([group], i) => ['group-' + i, group]),
   });
   for (const [group, items] of catalog) {
     for (const [name, d] of Object.entries(items)) {
-      const title = d.title + ' ' + name;
+      const title = d.title + ' ' + (d.name || name);
       search.push([group, title, './component-' + name + '.html', d.description]);
       await emit({
         slug: 'component-' + name,
@@ -429,11 +448,17 @@ export async function publishPages({ source, publish, rendered, escape }) {
         group,
         description: d.description,
         article: '<div id="catalog-entry" data-name="' + name + '"></div>',
-        outline: [
-          ['demo', '交互示例'],
-          ['props', '属性'],
-          ['events', '操作回调'],
-        ],
+        outline: d.name
+          ? [
+              ['demo', '渲染预览'],
+              ['props', '接入代码'],
+              ['events', '使用说明'],
+            ]
+          : [
+              ['demo', '交互示例'],
+              ['props', '属性'],
+              ['events', '操作回调'],
+            ],
       });
     }
   }

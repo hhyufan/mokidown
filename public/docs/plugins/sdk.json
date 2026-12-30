@@ -1,6 +1,6 @@
 {
   "name": "@mokidown/sdk",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "apiVersion": 1,
   "module": "./sdk.mjs",
   "types": "./sdk.d.ts",
@@ -31,6 +31,7 @@
     "ColoredOptionDropdown",
     "Compact",
     "Dropdown",
+    "DyeText",
     "Empty",
     "FloatingSurface",
     "Image",
@@ -44,6 +45,7 @@
     "PluginBadge",
     "Popover",
     "PreviewGroup",
+    "ScrollArea",
     "SearchHighlight",
     "Segmented",
     "SegmentedSwitch",
@@ -212,6 +214,23 @@
       ]
     },
     {
+      "id": "markdown.syntax",
+      "title": "Markdown 语法与分析",
+      "description": "复用当前宿主的分段、语法树、大纲、折叠与代码语言目录。",
+      "methods": [
+        {
+          "path": "markdown.analyze",
+          "signature": "analyze(text: string): Promise<MarkdownAnalysis>",
+          "doc": "使用宿主解析器返回顶层 mdast 节点、目录、折叠区间和围栏。行号从 1 开始，每次最多 512 Ki 个 UTF-16 码元。"
+        },
+        {
+          "path": "markdown.languages",
+          "signature": "languages(): Promise<string[]>",
+          "doc": "返回当前宿主 Prism 已注册的预览语言和别名。图表与知识树由独立渲染器处理。"
+        }
+      ]
+    },
+    {
       "id": "languages.register",
       "permission": "languages",
       "title": "自定义语言与高亮",
@@ -235,6 +254,36 @@
       "title": "自定义文档视图",
       "description": "为指定扩展名注册沙箱化或宿主原生组件视图，支持双向消息、图片画廊与主题同步。",
       "methods": [
+        {
+          "path": "ui.palette",
+          "signature": "readonly palette: Readonly< Record< | 'black' | 'white' | 'red' | 'crimson' | 'coral' | 'tomato' | 'amber' | 'orange' | 'gold' | 'yellow' | 'lime' | 'green' | 'emerald' | 'teal' | 'cyan' | 'aqua' | 'sky' | 'blue' | 'royalblue' | 'navy' | 'indigo' | 'purple' | 'violet' | 'magenta' | 'fuchsia' | 'pink' | 'hotpink' | 'rose' | 'brown' | 'gray' | 'grey' | 'silver', string > >",
+          "doc": "薄涂、徽章与选项共用的宿主颜色名称，渲染时解析。"
+        },
+        {
+          "path": "ui.highlight",
+          "signature": "highlight(token: string, color: HighlightColor, fontStyle?: string): LanguageTokenRule",
+          "doc": "为语言分词标记构造一条浅深主题配色规则。具体色值由宿主解析。"
+        },
+        {
+          "path": "ui.dye",
+          "signature": "dye(parts: ReadonlyArray<{ text: string; kind?: string }>, marks: Record<string, PluginDyeLegendItem>): { text: string; tokens: Array<{ text: string; dye?: string }>; legend: PluginDyeLegendItem[] }",
+          "doc": "将有序文本片段转换为代码块的文本和薄涂标记，按色表顺序返回已用图例，未匹配的片段保留原文。"
+        },
+        {
+          "path": "ui.empty",
+          "signature": "empty(description: string, options?: { title?: string; art?: PluginThemedArt; actions?: PluginUiBlock[] }): Extract<PluginUiBlock, { type: 'empty' }>",
+          "doc": "生成可带双主题插图和操作按钮的空状态块。"
+        },
+        {
+          "path": "ui.mask",
+          "signature": "mask(label: string, source?: string): { src: ''; redactedLabel: string; redactedColorSource?: string }",
+          "doc": "生成图库遮罩字段，清空 src。省略 source 时不加载图片，指定时仅显示模糊缩略图。"
+        },
+        {
+          "path": "ui.markdown",
+          "signature": "markdown(text: string, options?: { linkActionId?: string }): Extract<PluginUiBlock, { type: 'markdown' }>",
+          "doc": "使用宿主预览的 Markdown 语法和当前样式渲染只读内容。普通链接可回传地址，代码不会执行。"
+        },
         {
           "path": "ui.components",
           "signature": "readonly components: readonly UiComponentName[]",
@@ -396,6 +445,24 @@
       ]
     },
     {
+      "id": "ui.slots",
+      "permission": "ui.slots",
+      "title": "界面插槽",
+      "description": "在文件列表、编辑区和状态栏放置宿主控件，按插件和文档管理显示范围。",
+      "methods": [
+        {
+          "path": "slots.set",
+          "signature": "set(id: string, slot: PluginSlot): Promise<boolean>",
+          "doc": "按标识新增或整体替换一个控件组。校验失败保留原组，目标文档已关闭时返回 false。"
+        },
+        {
+          "path": "slots.remove",
+          "signature": "remove(id: string): Promise<boolean>",
+          "doc": "移除当前插件的控件组，不影响命令注册。"
+        }
+      ]
+    },
+    {
       "id": "ui.status",
       "permission": "ui.statusBar",
       "title": "状态与任务",
@@ -526,6 +593,11 @@
           "path": "theme.get",
           "signature": "get(): Promise<PluginTheme>",
           "doc": "取得当前主题，可用于首次渲染。"
+        },
+        {
+          "path": "theme.tokens",
+          "signature": "tokens(): Promise<Record<string, string>>",
+          "doc": "读取当前宿主公共 CSS 变量快照，键带双短横线。原生组件直接继承样式，无需调用。"
         },
         {
           "path": "theme.onDidChange",

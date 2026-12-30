@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工作台插槽 · MokiDown 插件开发</title>
+<meta name="description" content="在文件树上方放一个筛选开关，在编辑区底部放复查按钮，或给特定文档追加状态。插槽由工作台定位，插件只提交控件和命令。">
+<link rel="icon" href="./app-icon.png">
+<!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
+<style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
+<script src="./docs-theme.js?v=3073f038874b"></script>
+<link rel="stylesheet" href="./plugin-docs.css?v=34f15e8f72c3">
+<script src="./plugin-docs.js?v=3acaaa511c58" defer></script>
+
+</head>
+<body data-page="locations">
+<a class="skip-link" href="#content">跳到正文</a>
+<header class="docs-header">
+  <div class="header-inner">
+    <button id="menu-toggle" class="icon-button mobile-menu" data-tooltip aria-label="展开目录" aria-expanded="false" aria-controls="sidebar"><svg aria-hidden="true" class="glyph glyph-menu" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+    <a class="brand" href="./index.html"><img src="./brand.webp" alt="MokiDown" width="145" height="35"><span>插件开发</span></a>
+    <nav class="top-links" aria-label="文档分类"><a href="./index.html" aria-current="page">开发指南<span class="tab-marker" aria-hidden="true"></span></a><a href="./components.html">组件</a><a href="./api.html">API 参考</a></nav>
+    <div class="doc-search" id="doc-search" role="search">
+      <button id="search-open" data-tooltip class="icon-button" type="button" aria-label="搜索文档" aria-controls="search-panel" aria-expanded="false"><svg aria-hidden="true" class="glyph glyph-search" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg></button>
+      <div class="search-input">
+        <svg aria-hidden="true" class="glyph glyph-search" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg>
+        <input type="search" id="docs-search" role="combobox" aria-label="搜索文档" aria-controls="search-results" aria-expanded="false" aria-autocomplete="list" aria-keyshortcuts="Control+k Meta+k /" placeholder="搜索文档" autocomplete="off" spellcheck="false">
+        <kbd>Ctrl K</kbd>
+        <button id="search-clear" data-tooltip type="button" aria-label="清空搜索" hidden><svg aria-hidden="true" class="glyph glyph-close" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6 18 18M18 6 6 18"/></svg></button>
+        <button id="search-close" type="button">取消</button>
+      </div>
+      <div id="search-panel" hidden>
+        <div class="search-scopes" role="group" aria-label="搜索范围">
+          <button type="button" data-scope="all" aria-pressed="true">全部</button>
+          <button type="button" data-scope="guide" aria-pressed="false">指南</button>
+          <button type="button" data-scope="component" aria-pressed="false">组件</button>
+          <button type="button" data-scope="api" aria-pressed="false">API</button>
+          <span id="search-count" role="status"></span>
+        </div>
+        <div id="search-results" role="listbox" aria-label="搜索结果"></div>
+        <div id="search-empty" hidden><svg aria-hidden="true" class="glyph glyph-search" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6"/></svg><strong>没有匹配的结果</strong><span>试试更短的关键词，或切换搜索范围。</span></div>
+        <div class="search-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd>选择<kbd>↵</kbd>打开<kbd>Esc</kbd>收起</div>
+      </div>
+      <template id="search-icons"><svg aria-hidden="true" class="glyph glyph-start" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1Zm0 0v14"/></svg><svg aria-hidden="true" class="glyph glyph-package" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 20V12M3 7l9 5 9-5M7.5 4.5l9 5"/></svg><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg><svg aria-hidden="true" class="glyph glyph-enter" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 5v8a2 2 0 0 1-2 2H4m6-6-6 6 6 6"/></svg></template>
+    </div>
+    <div class="tools">
+      <button id="theme-toggle" class="icon-button" aria-label="切换深浅主题" data-tooltip><svg aria-hidden="true" class="glyph glyph-sun" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><svg aria-hidden="true" class="glyph glyph-moon" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 13a9 9 0 0 1-10-10A9.3 9.3 0 1 0 21 13Z"/></svg></button>
+      <a class="icon-button" href="https://github.com/hhyufan/mokidown-plugins" target="_blank" rel="noopener" aria-label="官方插件仓库" data-tooltip><svg aria-hidden="true" class="glyph glyph-github" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="currentColor"><path d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.1 9 7.5 10.5.55.1.75-.24.75-.53v-2.06c-3.07.67-3.72-1.3-3.72-1.3-.5-1.3-1.22-1.64-1.22-1.64-1-.68.08-.67.08-.67 1.1.08 1.69 1.14 1.69 1.14.98 1.7 2.58 1.21 3.21.92.1-.72.39-1.21.7-1.5-2.45-.28-5.02-1.24-5.02-5.5 0-1.22.43-2.22 1.14-3-.11-.28-.49-1.42.11-2.96 0 0 .93-.3 3.03 1.14a10.27 10.27 0 0 1 5.51 0c2.1-1.44 3.03-1.14 3.03-1.14.6 1.54.22 2.68.11 2.96.72.78 1.14 1.78 1.14 3 0 4.27-2.58 5.21-5.03 5.49.4.34.75 1.02.75 2.06v3.06c0 .3.2.64.76.53A11.09 11.09 0 0 0 23 12.1C23 6 18.1 1 12 1Z"/></svg></a>
+    </div>
+  </div>
+</header>
+<div class="docs-layout">
+  <aside class="docs-sidebar" id="sidebar" aria-label="文档导航">
+    <nav class="mobile-sections" aria-label="分类"><a href="./index.html" aria-current="page">开发指南<span class="tab-marker" aria-hidden="true"></span></a><a href="./components.html">组件</a><a href="./api.html">API 参考</a></nav>
+    <nav class="side-nav"><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-start" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1Zm0 0v14"/></svg>开始使用</div><a href="./index.html">创建第一个插件</a><a href="./scaffold.html">脚手架与模板</a><a href="./structure.html">项目结构</a><a href="./manifest.html">清单与权限</a><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>插件开发</div><a href="./commands.html">命令与事件</a><a href="./editor.html">文档与选区</a><a href="./ui.html">状态栏与差异操作</a><a href="./lifecycle.html">生命周期</a><a href="./resources.html">目录、存储与请求</a><a href="./integrations.html">图片、任务与版本</a><a href="./bridge.html">视图通信与兼容</a><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-layout" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18v16H3zM3 9h18M10 9v11"/></svg>界面与样式</div><a href="./views.html">自定义视图</a><a href="./file-view.html">从扩展名到预览</a><a href="./presentation.html">文件筛选与行尾</a><a href="./locations.html" aria-current="page">工作台插槽</a><a href="./drawing.html">薄涂、蒙版与高亮</a><a href="./syntax.html">Markdown 语法与分析</a><a href="./blocks.html">文档界面块</a><a href="./styles.html">Markdown 样式</a><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-package" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 20V12M3 7l9 5 9-5M7.5 4.5l9 5"/></svg>发布与维护</div><a href="./distribution.html">打包与分发</a><a href="./troubleshooting.html">排查问题</a></nav>
+    <div class="sdk-version"><svg aria-hidden="true" class="glyph glyph-package" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 20V12M3 7l9 5 9-5M7.5 4.5l9 5"/></svg> SDK 2.1.0</div>
+  </aside>
+  <button id="scrim" aria-label="关闭目录" hidden></button>
+  <main id="content" tabindex="-1">
+    <div class="crumbs"><a href="./index.html">开发指南</a><svg aria-hidden="true" class="glyph glyph-next" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg>界面与样式</div>
+    <article class="guide"><h1>工作台插槽</h1><p>在文件树上方放一个筛选开关，在编辑区底部放复查按钮，或给特定文档追加状态。插槽由工作台定位，插件只提交控件和命令。</p>
+<h2 id="positions">选择插入位置</h2>
+<table><thead><tr><th>position</th><th>适合放置的内容</th></tr></thead><tbody>
+<tr><td>explorer.top</td><td>侧栏文件区域上方的过滤条件</td></tr>
+<tr><td>editor.top</td><td>编辑区域顶部的文档操作</td></tr>
+<tr><td>editor.bottom</td><td>编辑区域下方的复查按钮、统计和提示</td></tr>
+<tr><td>status.left</td><td>底部状态栏左侧的工作区状态</td></tr>
+<tr><td>status.right</td><td>底部状态栏右侧的文档状态</td></tr>
+</tbody></table>
+<h2 id="command">从插槽调用命令</h2>
+<p>声明 <code>ui.slots</code>、<code>commands</code> 和 <code>ui.notifications</code>。先注册命令，再设置插槽。点击按钮后命令收到 <code>type</code>、<code>actionId</code>、<code>slotId</code>，还可能有 <code>documentId</code> 和 <code>value</code>。</p>
+<div class="code-block"><div class="code-header"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"></path></svg><span>src/index.ts</span><button data-copy="" aria-label="复制代码" data-tooltip=""><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div><pre data-file="src/index.ts"><code><span class="token keyword">import</span> <span class="token punctuation">{</span> command<span class="token punctuation">,</span> plugin<span class="token punctuation">,</span> ui <span class="token punctuation">}</span> <span class="token keyword">from</span> <span class="token string">'@mokidown/sdk'</span>
+
+<span class="token keyword">export</span> <span class="token keyword">default</span> <span class="token function">plugin</span><span class="token punctuation">(</span>
+  <span class="token function">command</span><span class="token punctuation">(</span><span class="token string">'notes.review'</span><span class="token punctuation">,</span> <span class="token string">'复查'</span><span class="token punctuation">,</span> <span class="token punctuation">(</span><span class="token punctuation">{</span> api <span class="token punctuation">}</span><span class="token punctuation">)</span> <span class="token operator">=&gt;</span> api<span class="token punctuation">.</span>notifications<span class="token punctuation">.</span><span class="token function">show</span><span class="token punctuation">(</span><span class="token string">'已复查'</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+  <span class="token keyword">async</span> <span class="token punctuation">(</span><span class="token punctuation">{</span> api <span class="token punctuation">}</span><span class="token punctuation">)</span> <span class="token operator">=&gt;</span> <span class="token punctuation">{</span>
+    <span class="token keyword">await</span> api<span class="token punctuation">.</span>slots<span class="token punctuation">.</span><span class="token function">set</span><span class="token punctuation">(</span><span class="token string">'notes.tools'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+      position<span class="token operator">:</span> <span class="token string">'editor.bottom'</span><span class="token punctuation">,</span>
+      items<span class="token operator">:</span> <span class="token punctuation">[</span>
+        ui<span class="token punctuation">.</span><span class="token function">component</span><span class="token punctuation">(</span><span class="token string">'Tag'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span> text<span class="token operator">:</span> <span class="token string">'草稿'</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+        ui<span class="token punctuation">.</span><span class="token function">component</span><span class="token punctuation">(</span><span class="token string">'Button'</span><span class="token punctuation">,</span> <span class="token punctuation">{</span> id<span class="token operator">:</span> <span class="token string">'notes.review'</span><span class="token punctuation">,</span> label<span class="token operator">:</span> <span class="token string">'复查'</span> <span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+      <span class="token punctuation">]</span><span class="token punctuation">,</span>
+    <span class="token punctuation">}</span><span class="token punctuation">)</span>
+  <span class="token punctuation">}</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span></code></pre></div>
+<p><a href="./component-block-slots.html">试用五个位置</a>。每组 1 至 6 个控件。展示可用 Text、Tag、PluginBadge、TaskRing、DyeText。Button、Select、Switch、Segmented 需要命令 ID 与 label。切换后用相同插槽 ID 提交新的 checked 或 value。整组校验通过后才会替换，不接收任意样式、子树或事件函数。</p>
+<h2 id="scope">限定到标签</h2>
+<p>在 position 同级传 <code>documentId</code> 即可限定到一个标签。切走后隐藏，关闭后自动清理。多个标签同时提供工具时，为每个标签分配独立的插槽 ID。主动撤下调用 <code>api.slots.remove('notes.tools')</code>。仅显示状态栏文本和命令可用 <a href="./ui.html">statusBar.set</a>。</p>
+<p>在自定义预览内部，页头用 <code>header.controls</code>，小节右侧用 <code>section.extra</code>，空状态用 <code>empty.actions</code>，底部图例用 <code>legend</code>。单个文件的右侧装饰见<a href="./presentation.html">文件筛选与行尾</a>。</p>
+</article>
+    <nav class="pager" aria-label="章节翻页"><a href="./presentation.html"><svg aria-hidden="true" class="glyph glyph-arrow" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12h16m-6-6 6 6-6 6"/></svg><span><small>上一章</small>文件筛选与行尾</span></a><a href="./drawing.html"><svg aria-hidden="true" class="glyph glyph-arrow" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12h16m-6-6 6 6-6 6"/></svg><span><small>下一章</small>薄涂、蒙版与高亮</span></a></nav>
+  </main>
+  <aside class="page-contents" aria-label="章节提纲">
+    <div class="outline-title"><svg aria-hidden="true" class="glyph glyph-toc" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/></svg>本页目录</div>
+    <nav id="page-outline"><a href="#positions">选择插入位置</a><a href="#command">从插槽调用命令</a><a href="#scope">限定到标签</a></nav>
+    <div class="related">
+      <a href="https://github.com/hhyufan/create-mokidown-plugin" target="_blank" rel="noopener"><svg aria-hidden="true" class="glyph glyph-terminal" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 5 7 7-7 7m9 0h7"/></svg>官方脚手架 <svg aria-hidden="true" class="glyph glyph-external" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+      <a href="https://github.com/hhyufan/mokidown-plugins" target="_blank" rel="noopener"><svg aria-hidden="true" class="glyph glyph-github" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="currentColor"><path d="M12 1C5.9 1 1 6 1 12.1c0 4.9 3.1 9 7.5 10.5.55.1.75-.24.75-.53v-2.06c-3.07.67-3.72-1.3-3.72-1.3-.5-1.3-1.22-1.64-1.22-1.64-1-.68.08-.67.08-.67 1.1.08 1.69 1.14 1.69 1.14.98 1.7 2.58 1.21 3.21.92.1-.72.39-1.21.7-1.5-2.45-.28-5.02-1.24-5.02-5.5 0-1.22.43-2.22 1.14-3-.11-.28-.49-1.42.11-2.96 0 0 .93-.3 3.03 1.14a10.27 10.27 0 0 1 5.51 0c2.1-1.44 3.03-1.14 3.03-1.14.6 1.54.22 2.68.11 2.96.72.78 1.14 1.78 1.14 3 0 4.27-2.58 5.21-5.03 5.49.4.34.75 1.02.75 2.06v3.06c0 .3.2.64.76.53A11.09 11.09 0 0 0 23 12.1C23 6 18.1 1 12 1Z"/></svg>插件源码 <svg aria-hidden="true" class="glyph glyph-external" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+    </div>
+  </aside>
+</div>
+</body>
+</html>

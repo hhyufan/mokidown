@@ -1,0 +1,33 @@
+<p>让 <code>.mnote</code> 新文件先进入源码编辑，再次打开时直接显示正文。先用脚手架创建 starter 项目，在现有清单里保留入口和版本，合并下面两项。</p>
+<h2 id="manifest">声明文件类型</h2>
+<pre data-file="manifest.json" data-lang="json">{
+  "fileExtensions": ["mnote"],
+  "permissions": ["ui.customEditors", "editor.read"]
+}</pre>
+<p>扩展名不带点。<code>fileExtensions</code> 描述插件处理的文件，<code>view.extensions</code> 决定使用哪个预览。源码着色和行尾内容分别由语言注册和文件展示回调控制。增减权限后重新连接开发服务。</p>
+<h2 id="view">渲染当前标签的内容</h2>
+<pre data-file="src/index.ts">import { plugin, ui, view } from '@mokidown/sdk'
+
+export default plugin(view({
+  id: 'notes.preview',
+  title: '笔记',
+  extensions: ['mnote'],
+  newFileMode: 'edit',
+  defaultMode: 'preview',
+  async render({ api }, { content, documentId }) {
+    const text = content ?? (await api.editor.getDocument(documentId))?.content
+    if (!text?.trim()) return ui.empty('写下第一段内容后再预览')
+    return ui.markdown(text)
+  },
+}))</pre>
+<p>试着在 <code>example.mnote</code> 输入一级标题和一条任务。切换到预览，检查标题和复选框，再切换应用主题。<code>content</code> 为空字符串时保留这个空文档。只有缺少字段时才读取对应的标签快照，避免切换标签后串屏。</p>
+<h2 id="update">让操作回写源码</h2>
+<p>为按钮指定 <code>id</code>，在 <code>actions</code> 对象中声明同名处理方法。需要改动文件时再申请 <code>editor.write</code>，通过 <a href="./editor.html">editDocument</a> 读取最新正文并生成编辑范围。若只改了筛选条件，保留文档，调用 <code>api.customEditors.refreshView('notes.preview', documentId)</code> 重建视图即可。</p>
+<h2 id="case">阅读 .naiv5 实现</h2>
+<p>打开 <a href="https://github.com/hhyufan/novelaiv5-prompt/tree/main/src">示例插件源码</a>，沿一次打开文件的过程阅读下表。迁移到自己的格式时，替换扩展名、字段解析和业务规则，保留宿主绘制路径。</p>
+<table><thead><tr><th>入口</th><th>输入与输出</th></tr></thead><tbody>
+<tr><td>presentation.ts</td><td>将 naiv5 注册给图标、语言和文件展示服务。配置改变后刷新列表和已打开的视图。</td></tr>
+<tr><td>language.mjs</td><td>用 Monarch 识别命令、权重等词法单元，用<a href="./drawing.html">高亮角色</a>选择主题前景。</td></tr>
+<tr><td>parser.mjs</td><td>解析字段、分级和搜索规则，决定哪些片段需要薄涂，哪些图片需要遮罩。</td></tr>
+<tr><td>preview.ts 和 view.ts</td><td>把解析结果组合为界面块、图例和操作，交给宿主渲染。每个标签分别保存筛选状态。</td></tr>
+</tbody></table>
