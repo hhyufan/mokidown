@@ -1,3 +1,4 @@
+@use 'sass:meta';
 @use './control-surfaces';
 @use './editor-widgets';
 @use './fold-control' as fold;
@@ -338,96 +339,7 @@ body {
   background: var(--selection-bg);
 }
 
-// scrollbar-color 只能离散切换，改用注册的颜色变量实现渐变。
-@property --moki-scrollbar-color {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: transparent;
-}
-
-:root {
-  --moki-scrollbar-size: 6px;
-  --moki-scrollbar-radius: 3px;
-  --moki-scrollbar-thumb: rgba(64, 145, 255, 0.25);
-  --moki-scrollbar-thumb-hover: rgba(64, 145, 255, 0.42);
-  --moki-scrollbar-thumb-active: rgba(64, 145, 255, 0.55);
-  --moki-scrollbar-track: transparent;
-  --moki-scrollbar-fade-in: 100ms;
-  --moki-scrollbar-fade-out: 800ms;
-}
-
-html[data-theme='dark'] {
-  // 深色底上同样的透明度偏淡，蓝要更实一点才立得住。
-  --moki-scrollbar-thumb: rgba(64, 145, 255, 0.42);
-  --moki-scrollbar-thumb-hover: rgba(64, 145, 255, 0.6);
-  --moki-scrollbar-thumb-active: rgba(64, 145, 255, 0.72);
-}
-
-@media (hover: hover) {
-  * {
-    --moki-scrollbar-color: transparent;
-    transition: --moki-scrollbar-color var(--moki-scrollbar-fade-out) linear;
-  }
-
-  *:hover {
-    --moki-scrollbar-color: var(--moki-scrollbar-thumb);
-    transition-duration: var(--moki-scrollbar-fade-in);
-  }
-}
-
-* {
-  // 逐个元素重置颜色，避免嵌套的滚动容器继承外层的悬停状态。
-  --moki-scrollbar-color: transparent;
-  scrollbar-width: thin;
-  scrollbar-color: var(--moki-scrollbar-color) var(--moki-scrollbar-track);
-}
-
-@media (hover: none) {
-  * {
-    --moki-scrollbar-color: var(--moki-scrollbar-thumb);
-  }
-}
-
-// 标准滚动条样式的优先级高于 WebKit 按钮规则。
-// 在 Chromium 和 WebView2 中恢复默认值，让自定义样式能隐藏滚动条箭头。
-@supports selector(::-webkit-scrollbar) {
-  * {
-    scrollbar-width: auto;
-    scrollbar-color: auto;
-  }
-}
-
-::-webkit-scrollbar {
-  width: var(--moki-scrollbar-size);
-  height: var(--moki-scrollbar-size);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--moki-scrollbar-color);
-  border-radius: var(--moki-scrollbar-radius);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--moki-scrollbar-thumb-hover);
-}
-
-::-webkit-scrollbar-thumb:active {
-  background: var(--moki-scrollbar-thumb-active);
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
+@include meta.load-css('./scrollbars');
 
 // 虚拟列表自行绘制滑块，只限制滚动条的厚度，保留原有的滚动偏移和拖动计算。
 // 隐藏时滚动条仍可缩到零尺寸。
@@ -470,13 +382,6 @@ html[data-theme='dark'] {
     transition-duration: var(--moki-scrollbar-fade-in);
   }
   @media (hover: none) { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --moki-scrollbar-fade-in: 0ms;
-    --moki-scrollbar-fade-out: 0ms;
-  }
 }
 
 /* 主题切换时，涟漪扩散，日月图标交替淡入淡出。
