@@ -32,6 +32,7 @@ pub(crate) struct SharedLogEntry {
     native_id: Option<u64>,
 }
 
+/// 构造单条日志记录。
 fn one() -> u64 {
     1
 }
@@ -50,6 +51,7 @@ pub(crate) struct SharedLogSnapshot {
 }
 
 impl SharedLogs {
+    /// 复制当前日志缓冲内容。
     fn snapshot(&self) -> SharedLogSnapshot {
         SharedLogSnapshot {
             version: self.version,
@@ -57,6 +59,7 @@ impl SharedLogs {
         }
     }
 
+    /// 将日志追加到有界缓冲。
     fn record(&mut self, mut entry: SharedLogEntry) {
         if let Some(id) = entry.native_id {
             // 多个 WebView 轮询同一条原生日志，只接收一次；清空后也不重放。
@@ -140,10 +143,12 @@ pub(crate) struct NativeLogEntry {
 struct RuntimeLogger(Mutex<VecDeque<NativeLogEntry>>);
 
 impl log::Log for RuntimeLogger {
+    /// 筛选需要保留的日志级别。
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
         metadata.level() <= log::Level::Warn
     }
 
+    /// 接收运行时日志并记录有效内容。
     fn log(&self, record: &log::Record<'_>) {
         if !self.enabled(record.metadata()) {
             return;
@@ -177,6 +182,7 @@ impl log::Log for RuntimeLogger {
         });
     }
 
+    /// 满足日志接口的同步刷新约定。
     fn flush(&self) {}
 }
 
@@ -205,6 +211,7 @@ mod tests {
     use super::*;
     use log::{Level, Log, Record};
 
+    /// 验证环形缓冲只保留有限的警告与错误。
     #[test]
     fn captures_warnings_and_errors_in_a_bounded_ring() {
         let logger = RuntimeLogger(Mutex::new(VecDeque::new()));

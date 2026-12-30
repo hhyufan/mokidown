@@ -28,6 +28,7 @@ use windows::{
 struct PreviewPane(HWND);
 
 impl PreviewPane {
+    /// 为网页预览创建原生子窗口。
     fn new(parent: HWND) -> windows::core::Result<Self> {
         unsafe {
             CreateWindowExW(
@@ -50,6 +51,7 @@ impl PreviewPane {
 }
 
 impl Drop for PreviewPane {
+    /// 销毁会话所属的子窗口。
     fn drop(&mut self) {
         unsafe {
             let _ = DestroyWindow(self.0);
@@ -97,6 +99,7 @@ pub(crate) struct Appearance {
 }
 
 impl Appearance {
+    /// 同步网页控件的明暗偏好。
     fn apply_theme(self, controller: &ICoreWebView2Controller) -> windows::core::Result<()> {
         let scheme = if self.dark_theme {
             COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK
@@ -113,6 +116,7 @@ impl Appearance {
         }
     }
 
+    /// 为预览设置底色和背景。
     fn apply_background(self, controller: &ICoreWebView2Controller) -> windows::core::Result<()> {
         let channel = if self.dark_theme { 24 } else { 255 };
         let color = COREWEBVIEW2_COLOR {
@@ -130,6 +134,7 @@ impl Appearance {
 }
 
 impl Bounds {
+    /// 使网页控件适配客户区。
     fn fit_client(self, size: tauri::PhysicalSize<u32>) -> Self {
         let Some(client) = self.client else {
             return self;
@@ -155,10 +160,12 @@ impl Bounds {
         }
     }
 
+    /// 判断当前预览区域是否可见。
     fn is_visible(self) -> bool {
         self.visible && self.width > 0 && self.height > 0
     }
 
+    /// 应用预览区域的位置和尺寸变化。
     fn apply(
         self,
         pane: HWND,
@@ -261,6 +268,7 @@ struct Session {
 }
 
 impl Session {
+    /// 按激活顺序拒绝过期请求。
     fn accept_activation(&mut self, activation: u64) -> bool {
         if activation < self.activation {
             return false;
@@ -280,6 +288,7 @@ struct Host {
 
 thread_local! { static HOST: RefCell<Host> = RefCell::new(Host::default()); }
 
+/// 发送浏览器调试协议请求并异步接收结果。
 fn devtools(
     view: &ICoreWebView2,
     method: &str,
@@ -298,6 +307,7 @@ fn devtools(
     }
 }
 
+/// 刷新当前页面的主题和背景。
 fn update_appearance(
     id: &str,
     send_image: bool,
@@ -349,6 +359,7 @@ fn update_appearance(
     )
 }
 
+/// 仅返回当前导航对应的版本号。
 fn current_revision(id: &str, navigation_id: u64) -> Option<u64> {
     HOST.with(|host| {
         host.borrow()
@@ -361,6 +372,7 @@ fn current_revision(id: &str, navigation_id: u64) -> Option<u64> {
     })
 }
 
+/// 标记页面内容已准备就绪。
 fn content_ready(id: &str, navigation_id: u64) {
     if let Some(revision) = current_revision(id, navigation_id) {
         send(
@@ -373,6 +385,7 @@ fn content_ready(id: &str, navigation_id: u64) {
     }
 }
 
+/// 在显示页面前准备预览外观。
 fn prepare_appearance(
     view: &ICoreWebView2,
     id: &str,
@@ -418,11 +431,13 @@ fn prepare_appearance(
     })
 }
 
+/// 解析并限制可预览的网址。
 fn web_url(value: &str) -> Option<reqwest::Url> {
     let url = reqwest::Url::parse(value).ok()?;
     (matches!(url.scheme(), "http" | "https") && url.host().is_some()).then_some(url)
 }
 
+/// 校验调用方来自编辑器窗口。
 fn editor_only(webview: &Webview) -> Result<(), String> {
     if webview.label() == "main" && webview.window().label() == "main" {
         Ok(())
@@ -431,6 +446,7 @@ fn editor_only(webview: &Webview) -> Result<(), String> {
     }
 }
 
+/// 向前端发送预览会话事件。
 fn send(id: &str, event: PreviewEvent) {
     let channel = HOST.with(|host| {
         host.borrow()
@@ -443,6 +459,7 @@ fn send(id: &str, event: PreviewEvent) {
     }
 }
 
+/// 移除会话并关闭网页控件。
 fn close(id: &str) {
     let session = HOST.with(|host| host.borrow_mut().sessions.remove(id));
     if let Some(controller) = session
@@ -455,6 +472,7 @@ fn close(id: &str) {
     }
 }
 
+/// 将预览失败报告给调用方。
 fn fail(id: &str, message: impl ToString) {
     send(
         id,
@@ -465,6 +483,7 @@ fn fail(id: &str, message: impl ToString) {
     close(id);
 }
 
+/// 发布当前导航对应的页面状态。
 unsafe fn publish_page(
     id: &str,
     view: &ICoreWebView2,
@@ -514,6 +533,7 @@ unsafe fn publish_page(
     Ok(())
 }
 
+/// 配置预览控制器与事件监听。
 unsafe fn configure(
     id: &str,
     controller: &ICoreWebView2Controller,
@@ -699,6 +719,7 @@ unsafe fn configure(
     Ok(view)
 }
 
+/// 在父窗口中异步创建网页控制器。
 fn create_controller(environment: &ICoreWebView2Environment, id: String) {
     let Some(parent) = HOST.with(|host| {
         host.borrow()
@@ -756,6 +777,7 @@ fn create_controller(environment: &ICoreWebView2Environment, id: String) {
     }
 }
 
+/// 在浏览器环境就绪后继续初始化。
 fn environment_ready(result: Result<ICoreWebView2Environment, String>) {
     let ids = HOST.with(|host| {
         let mut host = host.borrow_mut();
@@ -771,6 +793,7 @@ fn environment_ready(result: Result<ICoreWebView2Environment, String>) {
     }
 }
 
+/// 启动指定页面的原生预览。
 fn start(id: String, session: Session, profile: std::path::PathBuf) {
     let (environment, create) = HOST.with(|host| {
         let mut host = host.borrow_mut();
@@ -1036,6 +1059,7 @@ pub fn native_web_preview_hide(
         .map_err(|error| error.to_string())
 }
 
+/// 隐藏原生预览以免遮挡其他标签。
 fn hide(id: &str, activation: u64) {
     let view = HOST.with(|host| {
         let mut host = host.borrow_mut();
@@ -1192,6 +1216,7 @@ mod tests {
         },
     };
 
+    /// 构造测试用壁纸。
     fn test_wallpaper() -> Arc<str> {
         // 两个像素的 24 位 BMP 图像，左侧为品红色，右侧为绿色。
         let mut bmp = [0u8; 62];
@@ -1207,6 +1232,7 @@ mod tests {
         base64::engine::general_purpose::STANDARD.encode(bmp).into()
     }
 
+    /// 采集预览窗口中的测试像素。
     unsafe fn probe_pixels(parent: HWND) -> (u32, u32) {
         SetWindowPos(
             parent,
@@ -1236,6 +1262,7 @@ mod tests {
         (left, right)
     }
 
+    /// 核对实际颜色与预期颜色。
     fn assert_color(pixel: u32, expected: u32) {
         for shift in [0, 8, 16] {
             assert!(
@@ -1245,6 +1272,7 @@ mod tests {
         }
     }
 
+    /// 等待测试导航结束。
     fn wait_for_navigation(events: &mpsc::Receiver<Value>) -> Value {
         let deadline = Instant::now() + Duration::from_secs(20);
         while Instant::now() < deadline {
@@ -1266,6 +1294,7 @@ mod tests {
         panic!("WebView2 navigation timed out");
     }
 
+    /// 验证顶层预览可加载拒绝嵌入的页面。
     #[test]
     #[ignore = "requires a Windows desktop session with the WebView2 runtime"]
     fn loads_top_level_page_with_frame_blocking_headers() {

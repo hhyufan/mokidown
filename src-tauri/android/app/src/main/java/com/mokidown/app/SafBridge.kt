@@ -24,6 +24,7 @@ class SafBridge(private val host: MainActivity) {
     // Picker requests and replies are both handled on the UI thread.
     private var pickerRequest: Pair<Long, JavaScriptReplyProxy>? = null
 
+    /** 接收网页端的文件操作并分派选择器请求。 */
     fun attach(webView: WebView) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
         val appOrigins = setOf("http://tauri.localhost", "https://tauri.localhost")
@@ -64,6 +65,7 @@ class SafBridge(private val host: MainActivity) {
         }
     }
 
+    /** 匹配待处理请求后回传选择结果。 */
     fun resolvePicker(id: Long, uri: String?) {
         val (pendingId, reply) = pickerRequest ?: return
         if (id != pendingId) return
@@ -71,20 +73,24 @@ class SafBridge(private val host: MainActivity) {
         respond(reply, id, uri)
     }
 
+    /** 清空未完成的选择并释放桥接资源。 */
     fun close() {
         pickerRequest = null
         io.shutdownNow()
     }
 
+    /** 按请求标识回传结果或错误。 */
     private fun respond(reply: JavaScriptReplyProxy, id: Long, result: Any? = null, error: String? = null) {
         val response = JSONObject().put("id", id).put("result", result ?: JSONObject.NULL)
         if (error != null) response.put("error", error)
         reply.postMessage(response.toString())
     }
 
+    /** 安全读取数组中可选的字符串参数。 */
     private fun JSONArray.stringOrNull(index: Int): String? =
         if (isNull(index)) null else getString(index)
 
+    /** 按方法名分派后台文件操作。 */
     private fun dispatch(method: String, args: JSONArray): Any? = when (method) {
         "listPersistedUris" -> listPersistedUris()
         "releaseUri" -> releaseUri(args.getString(0))
@@ -102,6 +108,7 @@ class SafBridge(private val host: MainActivity) {
         else -> error("Unknown Android SAF operation")
     }
 
+    /** 请求系统打开外部地址。 */
     private fun openExternal(rawUrl: String): Boolean {
         val uri = Uri.parse(rawUrl)
         if (uri.scheme !in setOf("https", "http", "mailto")) return false
@@ -346,6 +353,7 @@ class SafBridge(private val host: MainActivity) {
         }
     }
 
+    /** 删除内容地址对应的文档。 */
     fun deleteUri(uriStr: String): Boolean {
         return try {
             DocumentsContract.deleteDocument(host.contentResolver, Uri.parse(uriStr))
@@ -409,9 +417,11 @@ class SafBridge(private val host: MainActivity) {
     // 内部工具
     // ---------------------------------------------------------------------
 
+    /** 将失败原因封装为可传输的错误。 */
     private fun errorJson(message: String): String =
         JSONObject().put("ok", false).put("message", message).toString()
 
+    /** 解析选择器接受的字符串数组。 */
     private fun parseStringArray(json: String?): Array<String> {
         if (json.isNullOrBlank()) return arrayOf("*/*")
         return try {
@@ -441,6 +451,7 @@ class SafBridge(private val host: MainActivity) {
      * still returns the root id, so list/create operations would keep acting
      * on the workspace root. Prefer the concrete document id when present.
      */
+    /** 区分文档树与单个文档并取出标识。 */
     private fun documentIdForTreeOrDocument(uri: Uri): String {
         return try {
             DocumentsContract.getDocumentId(uri)
@@ -462,6 +473,7 @@ class SafBridge(private val host: MainActivity) {
         }
     }
 
+    /** 尝试交给系统文档查看器。 */
     private fun tryOpenDocumentView(uri: Uri): Boolean {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, host.contentResolver.getType(uri) ?: "*/*")
@@ -477,6 +489,7 @@ class SafBridge(private val host: MainActivity) {
         }.getOrDefault(false)
     }
 
+    /** 请求系统从指定文档树打开。 */
     private fun tryOpenDocumentTreeAt(uri: Uri): Boolean {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             putExtra("android.provider.extra.INITIAL_URI", uri)
@@ -514,6 +527,7 @@ class SafBridge(private val host: MainActivity) {
         return null
     }
 
+    /** 由文件名推测媒体类型。 */
     private fun guessMime(name: String): String {
         val dot = name.lastIndexOf('.')
         if (dot < 0) return "application/octet-stream"

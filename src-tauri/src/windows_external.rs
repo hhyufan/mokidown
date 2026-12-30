@@ -24,6 +24,7 @@ use windows_sys::Win32::{
     System::Threading::{GetCurrentProcess, OpenProcessToken},
 };
 
+/// 判断当前进程是否已提升权限。
 fn is_elevated() -> io::Result<bool> {
     unsafe {
         let mut token = 0;
@@ -48,11 +49,13 @@ fn is_elevated() -> io::Result<bool> {
     }
 }
 
+/// 解释系统打开操作的失败代码。
 fn shell_error(step: &str) -> impl FnOnce(Error) -> Error + '_ {
     move |error| Error::new(error.code(), format!("{step}: {error}"))
 }
 
 // 通过交互会话中的资源管理器访问桌面，沿用登录用户的默认浏览器设置和权限。
+/// 获取登录用户的桌面外壳。
 fn desktop_shell() -> windows::core::Result<IShellDispatch2> {
     unsafe {
         let shell: IShellDispatch = CoCreateInstance(&Shell, None, CLSCTX_INPROC_SERVER)
@@ -83,6 +86,7 @@ fn desktop_shell() -> windows::core::Result<IShellDispatch2> {
     }
 }
 
+/// 验证能定位交互式桌面外壳。
 #[cfg(test)]
 #[test]
 #[ignore = "requires the interactive Windows Explorer desktop"]

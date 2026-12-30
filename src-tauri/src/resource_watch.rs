@@ -22,6 +22,7 @@ pub(crate) fn forget_window(label: &str) {
         .retain(|(owner, _), _| owner != label);
 }
 
+/// 忽略纯访问事件并提取受影响的资源名，重扫时返回空列表。
 fn changes(directory: &str, event: Event) -> Option<ResourcesChanged> {
     let rescan = event.need_rescan();
     if !rescan && matches!(event.kind, EventKind::Access(_)) {
@@ -78,6 +79,7 @@ mod tests {
     use super::*;
     use notify::event::{ModifyKind, RenameMode};
 
+    /// 验证替换两端与原位写入均可触发通知。
     #[test]
     fn both_ends_of_replacement_and_in_place_updates_are_reported() {
         let event = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))

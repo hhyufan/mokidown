@@ -25,6 +25,7 @@ pub fn install(
     result.map_err(|error| format!("无法安装到 {}：{error}", directory.display()))
 }
 
+/// 部署安装包中的应用文件。
 #[cfg(target_os = "macos")]
 fn install_payload(
     app: &tauri::AppHandle,
@@ -74,6 +75,7 @@ fn install_payload(
     Ok(destination)
 }
 
+/// 判断已有目录是否属于本应用。
 #[cfg(target_os = "macos")]
 fn is_mokidown_bundle(path: &Path) -> bool {
     path.join("Contents/MacOS/mokidown").is_file()
@@ -87,6 +89,7 @@ fn is_mokidown_bundle(path: &Path) -> bool {
             })
 }
 
+/// 部署当前平台的安装载荷。
 #[cfg(target_os = "linux")]
 fn install_payload(
     app: &tauri::AppHandle,
@@ -129,6 +132,7 @@ fn install_payload(
     Ok(executable)
 }
 
+/// 转义桌面入口文件中的文本。
 #[cfg(target_os = "linux")]
 fn desktop_string(value: &str) -> String {
     value
@@ -138,6 +142,7 @@ fn desktop_string(value: &str) -> String {
         .replace('\t', "\\t")
 }
 
+/// 为桌面启动命令转义可执行文件路径。
 #[cfg(target_os = "linux")]
 fn desktop_exec_path(path: &Path) -> String {
     // 先转义 Exec 引号内的特殊字符和字段码前缀 %，再按桌面文件的字符串规则转义。

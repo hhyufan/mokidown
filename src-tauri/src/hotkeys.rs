@@ -33,6 +33,7 @@ pub enum HotkeyProbeResult {
 }
 
 impl From<HotkeyAvailability> for HotkeyProbeResult {
+    /// 将热键探测结果转换为前端响应。
     fn from(value: HotkeyAvailability) -> Self {
         match value {
             HotkeyAvailability::Available => HotkeyProbeResult::Available,

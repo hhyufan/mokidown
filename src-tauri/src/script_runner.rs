@@ -71,6 +71,7 @@ pub(super) fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     command
 }
 
+/// 判断程序能否执行。
 fn executable(path: &Path) -> bool {
     // Windows 应用执行别名是零字节的占位文件，运行时可能打开 Microsoft Store。
     fs::metadata(path)
@@ -93,12 +94,14 @@ fn launcher_names(directory: &Path, name: &str) -> Vec<PathBuf> {
     }
 }
 
+/// 列出系统搜索目录。
 fn path_dirs() -> Vec<PathBuf> {
     std::env::var_os("PATH")
         .map(|paths| std::env::split_paths(&paths).collect())
         .unwrap_or_default()
 }
 
+/// 在候选路径查找运行时。
 fn runtime_in(directory: &Path, name: &str) -> Option<PathBuf> {
     launcher_names(directory, name)
         .into_iter()
@@ -283,6 +286,7 @@ fn scan_jdk_roots(roots: &[PathBuf], candidates: &mut Vec<PathBuf>) {
     }
 }
 
+/// 生成编译缓存指纹。
 fn fingerprint(source: &str) -> String {
     format!("{:x}", Sha256::digest(source.as_bytes()))
 }
@@ -347,6 +351,7 @@ pub(super) fn find_lsp_java(min: u32, max: u32) -> Result<PathBuf, String> {
         format!("语言服务需要 JDK {min}–{max}，请安装兼容的 JDK。脚本运行可以继续使用其他 JDK 版本。"))
 }
 
+/// 匹配程序扩展名。
 fn has_extension(path: Option<&str>, extension: &str) -> bool {
     path.map(Path::new)
         .and_then(Path::extension)
@@ -565,6 +570,7 @@ type SdkStamp = Vec<Option<std::time::SystemTime>>;
 static SDK_CACHE: Lazy<Mutex<HashMap<PathBuf, (SdkStamp, DotnetSdk)>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
+/// 查找可用的 .NET SDK。
 fn dotnet_sdk(runtime: &Path) -> Result<DotnetSdk, String> {
     let root = java_environment_path(runtime)
         .parent()
@@ -650,6 +656,7 @@ fn dotnet_sdk(runtime: &Path) -> Result<DotnetSdk, String> {
     Ok(sdk)
 }
 
+/// 提取可排序的版本号。
 fn numeric_version(version: &str) -> Option<[u32; 3]> {
     let mut parts = version.split(['.', '-']);
     Some([
@@ -659,6 +666,7 @@ fn numeric_version(version: &str) -> Option<[u32; 3]> {
     ])
 }
 
+/// 准备 Roslyn 编译工具。
 fn prepare_roslyn(
     runtime: &Path,
     compiler: &RoslynCompiler,
@@ -756,6 +764,7 @@ fn sibling_tool(tool: &Path, name: &str) -> Option<PathBuf> {
         .find(|candidate| executable(candidate))
 }
 
+/// 取得工具名主体。
 fn tool_stem(path: &Path) -> String {
     path.file_stem()
         .and_then(|stem| stem.to_str())
@@ -815,6 +824,7 @@ fn find_java(kotlinc: &Path) -> Result<PathBuf, String> {
     Err("运行 Kotlin 需要 Java：未找到 JDK，请设置 JAVA_HOME，或安装 JDK 后重试。".into())
 }
 
+/// 按 Java 环境定位工具。
 fn java_environment_path(java: &Path) -> PathBuf {
     let java = fs::canonicalize(java).unwrap_or_else(|_| java.to_path_buf());
     // canonicalize 会给 Windows 路径加上扩展前缀。
@@ -832,6 +842,7 @@ fn java_environment_path(java: &Path) -> PathBuf {
     java
 }
 
+/// 准备 Kotlin 的 Java 环境。
 fn kotlin_java_environment(command: &mut Command, java: &Path) -> Result<(), String> {
     let java = java_environment_path(java);
     let bin = java.parent().ok_or("Java 路径无效")?;
@@ -892,6 +903,7 @@ fn source_stem(request: &ScriptRequest, extension: &str) -> String {
         .to_string()
 }
 
+/// 校验语言标识符。
 fn is_identifier(word: &str) -> bool {
     word.chars()
         .next()
@@ -899,6 +911,7 @@ fn is_identifier(word: &str) -> bool {
         && !is_java_keyword(word)
 }
 
+/// 识别 Java 保留字。
 fn is_java_keyword(word: &str) -> bool {
     matches!(
         word,
@@ -962,6 +975,7 @@ fn is_java_keyword(word: &str) -> bool {
 
 /// 取出 Java 源码顶层（花括号深度 0）的单词，已剔除注释与字符串字面量。
 fn top_level_words(source: &str) -> Vec<String> {
+    /// 收集待分析的名称片段。
     fn flush(word: &mut String, depth: i32, words: &mut Vec<String>) {
         // 包名与限定名（com.example）里的点属于同一个单词，但结尾的
         // 点（import java.util.*）要丢掉。
@@ -1091,6 +1105,7 @@ struct PreparedRun {
     compiled_cache: Option<(PathBuf, String)>,
 }
 
+/// 仅在内容变化时写文件。
 fn write_if_changed(path: &Path, content: &str) -> Result<(), String> {
     if fs::read_to_string(path).ok().as_deref() != Some(content) {
         fs::write(path, content).map_err(|error| error.to_string())?;
@@ -1098,6 +1113,7 @@ fn write_if_changed(path: &Path, content: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 准备执行快照与运行命令。
 fn prepare(request: &ScriptRequest, cache: &Path) -> Result<PreparedRun, String> {
     let (runtime, runtime_args) = find_runtime(&request.language, request.runtime_path.as_deref())?;
     fs::create_dir_all(cache).map_err(|error| error.to_string())?;
@@ -1554,6 +1570,7 @@ impl ProcessTree {
 }
 #[cfg(windows)]
 impl Drop for ProcessTree {
+    /// 终止任务并关闭句柄。
     fn drop(&mut self) {
         self.terminate();
         unsafe {
@@ -1583,11 +1600,13 @@ impl ProcessTree {
 }
 #[cfg(not(windows))]
 impl Drop for ProcessTree {
+    /// 离开作用域后终止进程树。
     fn drop(&mut self) {
         self.terminate();
     }
 }
 
+/// 构造脚本会话事件。
 fn event(request: &ScriptRequest, kind: &str, text: String) -> ScriptEvent {
     ScriptEvent {
         run_id: request.run_id.clone(),
@@ -1599,6 +1618,7 @@ fn event(request: &ScriptRequest, kind: &str, text: String) -> ScriptEvent {
     }
 }
 
+/// 持续转发脚本输出。
 fn stream(
     mut reader: impl Read + Send + 'static,
     request: ScriptRequest,
@@ -1695,6 +1715,7 @@ fn run_phase(
     result
 }
 
+/// 执行脚本并报告退出状态。
 fn execute(
     request: &ScriptRequest,
     cache: &Path,
@@ -1831,6 +1852,7 @@ mod tests {
     use super::*;
     use std::slice::from_ref;
 
+    /// 验证 Rust 构建不覆盖源码。
     #[test]
     fn builds_rust_commands_without_overwriting_source() {
         let root = tempfile::tempdir().unwrap();
@@ -1858,6 +1880,7 @@ mod tests {
         assert!(prepare(&req, &cache).unwrap().compile.is_some());
     }
 
+    /// 验证中文输出与编译错误。
     #[test]
     #[ignore = "requires locally installed rustc and a native linker"]
     fn rust_outputs_unicode_and_compile_errors() {
@@ -1870,6 +1893,7 @@ mod tests {
         assert!(stderr.contains("does_not_exist"));
     }
 
+    /// 验证快照支持相对模块和标准输入。
     #[test]
     #[ignore = "requires locally installed rustc and a native linker"]
     fn rust_relative_modules_use_unsaved_snapshot_and_stdin() {
@@ -1902,6 +1926,7 @@ mod tests {
         assert!(String::from_utf8_lossy(&output.stdout).contains("42 输入🦀"));
         assert_eq!(fs::read_to_string(&original).unwrap(), "original");
     }
+    /// 构造脚本测试请求。
     fn request(language: &str, source: &str) -> ScriptRequest {
         ScriptRequest {
             run_id: "test".into(),
@@ -1913,6 +1938,7 @@ mod tests {
         }
     }
     // 计时覆盖与 F5 相同的准备、编译、输出转发和进程树回收；只在 release 手动运行。
+    /// 测量发布版快捷运行耗时。
     #[test]
     #[ignore = "release performance benchmark; requires all local runtimes"]
     fn release_f5_timings() {
@@ -1995,6 +2021,7 @@ mod tests {
             fs::write(path, serde_json::to_string_pretty(&rows).unwrap()).unwrap();
         }
     }
+    /// 执行测试脚本并收集事件。
     fn run(language: &str, source: &str) -> (Option<i32>, String, String) {
         let cache = tempfile::tempdir().unwrap();
         let events = Arc::new(Mutex::new(Vec::new()));
@@ -2017,6 +2044,7 @@ mod tests {
         };
         (result, output("stdout"), output("stderr"))
     }
+    /// 验证脚本中文输出与错误。
     #[test]
     #[ignore = "requires locally installed Node.js"]
     fn javascript_outputs_unicode_and_errors() {
@@ -2028,6 +2056,7 @@ mod tests {
         assert!(stdout.contains("中文"));
         assert!(stderr.contains("error"));
     }
+    /// 验证 Python 无缓冲执行。
     #[test]
     #[ignore = "requires locally installed Python"]
     fn python_runs_unbuffered() {
@@ -2035,6 +2064,7 @@ mod tests {
         assert_eq!(code, Some(0));
         assert!(stdout.contains("Python 中文"));
     }
+    /// 验证 C# 顶层语句。
     #[test]
     #[ignore = "requires locally installed .NET SDK"]
     fn csharp_supports_top_level_statements() {
@@ -2046,6 +2076,7 @@ mod tests {
         assert!(stdout.contains('5'));
         assert!(stdout.contains("C# 中文"));
     }
+    /// 验证并发编译的项目隔离。
     #[test]
     #[ignore = "requires locally installed .NET SDK"]
     fn simultaneous_csharp_blocks_use_independent_projects() {
@@ -2086,6 +2117,7 @@ mod tests {
             2
         );
     }
+    /// 验证编译缓存复用与失效。
     #[test]
     #[ignore = "requires locally installed .NET SDK"]
     fn csharp_reuses_successful_build_and_invalidates_changed_or_failed_source() {
@@ -2141,6 +2173,7 @@ mod tests {
         assert_eq!(restored.0, Some(0), "{}", restored.1);
         assert!(restored.1.contains("42"));
     }
+    /// 验证可取消无限循环。
     #[test]
     #[ignore = "requires locally installed Node.js"]
     fn cancellation_stops_an_infinite_script() {
@@ -2162,6 +2195,7 @@ mod tests {
         .unwrap();
         assert!(started.elapsed() < Duration::from_secs(5));
     }
+    /// 验证无换行提示即时输出。
     #[test]
     #[ignore = "requires locally installed Python"]
     fn stdin_prompts_stream_without_a_newline() {
@@ -2185,11 +2219,13 @@ mod tests {
             Some(0)
         );
     }
+    /// 验证拒绝无效运行时。
     #[test]
     fn rejects_invalid_runtime_paths() {
         assert!(find_runtime("python", Some("relative/python.exe")).is_err());
         assert!(find_runtime("ruby", None).is_err());
     }
+    /// 验证环境目录优先和回退。
     #[test]
     fn environment_homes_precede_path_and_invalid_homes_fall_back() {
         let root = tempfile::tempdir().unwrap();
@@ -2211,6 +2247,7 @@ mod tests {
         let selected = environment_runtime(&["java"], &[home], from_ref(&path)).unwrap();
         assert_eq!(selected.0.parent().unwrap(), path);
     }
+    /// 验证 Kotlin 安装目录优先。
     #[test]
     fn kotlin_home_precedes_path() {
         let root = tempfile::tempdir().unwrap();
@@ -2225,6 +2262,7 @@ mod tests {
         let selected = environment_runtime(&["kotlinc"], &[], from_ref(&path)).unwrap();
         assert_eq!(selected.0.parent().unwrap(), path);
     }
+    /// 验证便携工具链识别。
     #[cfg(windows)]
     #[test]
     fn system_scan_finds_portable_jdk_and_kotlin_installations() {
@@ -2258,6 +2296,7 @@ mod tests {
             &bin.join("kotlinc.bat")
         );
     }
+    /// 验证快照保留原件与相对导入。
     #[test]
     #[ignore = "requires locally installed Python"]
     fn snapshots_preserve_the_original_and_relative_imports() {
@@ -2296,6 +2335,7 @@ mod tests {
                 .to_string_lossy()
                 .starts_with(".moki-run-")));
     }
+    /// 验证子进程不阻塞退出。
     #[test]
     #[ignore = "requires locally installed Node.js"]
     fn descendants_cannot_keep_output_pipes_open_after_exit() {
@@ -2311,12 +2351,14 @@ mod tests {
         assert_eq!(code, Some(0), "{stderr}");
         assert!(started.elapsed() < Duration::from_secs(5));
     }
+    /// 取得测试命令参数列表。
     fn args_of(command: &Command) -> Vec<String> {
         command
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect()
     }
+    /// 验证 Java 包名与入口类识别。
     #[test]
     fn detects_java_main_class_and_package() {
         assert_eq!(
@@ -2360,6 +2402,7 @@ mod tests {
             (None, Some("中文类".into()))
         );
     }
+    /// 验证 Java 编译运行命令。
     #[test]
     fn builds_java_compile_and_run_commands() {
         let cache = tempfile::tempdir().unwrap();
@@ -2397,6 +2440,7 @@ mod tests {
         fs::write(project.join("classes").join("Main.class"), b"stub").unwrap();
         assert!(prepare(&request, cache.path()).unwrap().compile.is_none());
     }
+    /// 验证编译器与开发目录配置。
     #[test]
     fn accepts_javac_or_a_jdk_directory_as_the_java_runtime() {
         let cache = tempfile::tempdir().unwrap();
@@ -2433,6 +2477,7 @@ mod tests {
                 .join(cache_key_for("java", &java, None))
         ));
     }
+    /// 验证 Java 中文输出。
     #[test]
     #[ignore = "requires locally installed JDK"]
     fn java_runs_a_source_file_with_utf8_output() {
@@ -2443,6 +2488,7 @@ mod tests {
         assert_eq!(code, Some(0), "{stderr}");
         assert!(stdout.contains("Java 中文"), "{stdout}");
     }
+    /// 验证指定编译器时仍能启动。
     #[test]
     #[ignore = "requires locally installed JDK"]
     fn java_runs_when_the_runtime_points_at_javac() {
@@ -2468,6 +2514,7 @@ mod tests {
         );
         assert!(output.lock().unwrap().contains("中文 ok"));
     }
+    /// 验证 Kotlin 主函数执行。
     #[test]
     #[ignore = "requires locally installed Kotlin compiler"]
     fn kotlin_runs_a_main_function() {
@@ -2475,6 +2522,7 @@ mod tests {
         assert_eq!(code, Some(0), "stdout: {stdout}\nstderr: {stderr}");
         assert!(stdout.contains("Kotlin 中文"), "{stdout}");
     }
+    /// 验证 Kotlin 编译运行参数。
     #[test]
     fn builds_kotlin_compile_and_run_commands() {
         let cache = tempfile::tempdir().unwrap();
@@ -2513,6 +2561,7 @@ mod tests {
         assert!(run_args[jar_index + 1].ends_with("app.jar"));
         assert!(run_args.iter().any(|arg| arg.ends_with("app.jar")));
     }
+    /// 验证脚本跳过独立编译。
     #[test]
     fn kotlin_scripts_run_without_a_compile_step() {
         let cache = tempfile::tempdir().unwrap();
@@ -2535,6 +2584,7 @@ mod tests {
             .get_envs()
             .any(|(key, value)| key == "JAVA_HOME" && value.is_some()));
     }
+    /// 验证脚本编码和标准输入。
     #[test]
     #[ignore = "requires locally installed Kotlin compiler and JDK"]
     fn kotlin_script_supports_utf8_and_stdin() {
@@ -2560,6 +2610,7 @@ mod tests {
         assert_eq!(result, Some(0), "{}", output.lock().unwrap());
         assert!(output.lock().unwrap().contains("你好 中文"));
     }
+    /// 验证 Roslyn 控制台配置。
     #[test]
     #[ignore = "requires locally installed .NET SDK"]
     fn roslyn_preserves_console_project_defaults_and_utf8_input() {
@@ -2599,6 +2650,7 @@ Console.WriteLine(typeof(Program).Assembly.GetName().Version);
         assert!(text.contains("1.0.0.0"));
     }
 
+    /// 验证缓存保留声明并正确失效。
     #[test]
     #[ignore = "requires locally installed Kotlin compiler and JDK"]
     fn kotlin_script_cache_preserves_declarations_errors_and_invalidations() {
@@ -2675,6 +2727,7 @@ Console.WriteLine(typeof(Program).Assembly.GetName().Version);
         assert!(!text.contains("42"));
     }
 
+    /// 验证首次编译创建可复用归档。
     #[test]
     #[ignore = "requires locally installed Kotlin compiler and JDK"]
     fn kotlin_cold_compile_creates_a_jar_before_cache_reuse() {
@@ -2712,6 +2765,7 @@ Console.WriteLine(typeof(Program).Assembly.GetName().Version);
         assert!(prepare(&req, &cache).unwrap().compile.is_none());
     }
 
+    /// 验证缓存脚本可被终止。
     #[test]
     #[ignore = "requires locally installed Kotlin compiler and JDK"]
     fn kotlin_cached_script_can_be_stopped() {

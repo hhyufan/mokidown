@@ -53,6 +53,7 @@ pub(crate) fn prepare_editor_resize(window: &tauri::WebviewWindow<Wry>) {
         WM_NCDESTROY, WM_SIZE, WM_STYLECHANGING, WS_CLIPCHILDREN,
     };
 
+    /// 先调整容器再更新网页尺寸。
     unsafe extern "system" fn resize_container_first(
         host: HWND,
         message: u32,
@@ -153,6 +154,7 @@ pub(crate) fn prepare_editor_resize(window: &tauri::WebviewWindow<Wry>) {
     }
 }
 
+/// 关闭编辑器内不需要的浏览器界面。
 #[cfg(windows)]
 fn disable_browser_ui(controller: ICoreWebView2Controller) -> Result<()> {
     // Tauri 在控件所属的 UI 线程上调用此函数。禁用浏览器快捷键后，

@@ -26,6 +26,7 @@ struct Changes {
 }
 
 impl Changes {
+    /// 推进预览版本并记录变更路径。
     fn record(&mut self, paths: impl IntoIterator<Item = String>) {
         self.revision += 1;
         for path in paths {
@@ -57,6 +58,7 @@ struct PreviewServer {
 }
 
 impl Drop for PreviewServer {
+    /// 唤醒阻塞中的服务以便退出。
     fn drop(&mut self) {
         self.server.unblock();
     }
@@ -73,6 +75,7 @@ pub struct PreviewLocation {
     revision: u64,
 }
 
+/// 校验预览请求来自允许的窗口。
 fn check_window(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == "main" {
         Ok(())
@@ -81,6 +84,7 @@ fn check_window(window: &WebviewWindow) -> Result<(), String> {
     }
 }
 
+/// 验证预览会话标识的格式。
 fn valid_id(id: &str) -> bool {
     (24..=80).contains(&id.len())
         && id
@@ -88,10 +92,12 @@ fn valid_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
 
+/// 提取指定的请求头。
 fn header(name: &str, value: &str) -> Header {
     Header::from_bytes(name.as_bytes(), value.as_bytes()).expect("static HTTP header")
 }
 
+/// 解析预览根目录内的资源位置。
 fn asset_path(root: &Path, relative: &str) -> Option<PathBuf> {
     let decoded = percent_decode_str(relative).decode_utf8().ok()?;
     if decoded.contains(['\\', '\0']) {
@@ -113,6 +119,7 @@ fn asset_path(root: &Path, relative: &str) -> Option<PathBuf> {
     target.starts_with(root).then_some(target)
 }
 
+/// 为预览响应生成所需的头字段。
 fn response_headers(content_type: &str) -> Vec<Header> {
     vec![
         header("Content-Type", content_type),
@@ -122,6 +129,7 @@ fn response_headers(content_type: &str) -> Vec<Header> {
     ]
 }
 
+/// 向预览客户端返回文本响应。
 fn respond_text(request: Request, body: String, content_type: &str, status: u16) {
     let mut response = Response::from_string(body).with_status_code(status);
     for item in response_headers(content_type) {
@@ -130,6 +138,7 @@ fn respond_text(request: Request, body: String, content_type: &str, status: u16)
     let _ = request.respond(response);
 }
 
+/// 将实时刷新支持注入预览内容。
 fn render_html(source: &str, id: &str, port: u16, revision: u64) -> String {
     let script =
         format!("<script data-revision=\"{revision}\" src=\"http://127.0.0.1:{port}/__moki_livereload.js?session={id}&amp;revision={revision}\"></script>");
@@ -137,6 +146,7 @@ fn render_html(source: &str, id: &str, port: u16, revision: u64) -> String {
     format!("{source}\n{script}")
 }
 
+/// 处理预览页面和本地资源请求。
 fn serve(request: Request, state: &PreviewServer) {
     let host = request
         .headers()
@@ -294,6 +304,7 @@ fn serve(request: Request, state: &PreviewServer) {
     }
 }
 
+/// 根据会话定位预览服务。
 fn find_server(
     servers: &mut Vec<Arc<PreviewServer>>,
     port: u16,
@@ -349,6 +360,7 @@ fn find_server(
     Ok(state)
 }
 
+/// 更新未保存的页面源码和资源根目录。
 fn update(
     id: String,
     source: String,
@@ -549,6 +561,7 @@ pub fn stop_all() {
 mod tests {
     use super::*;
 
+    /// 验证未保存源码、资源范围和预览版本切换。
     #[test]
     fn preview_serves_unsaved_html_scoped_assets_and_new_revisions() {
         let folder = tempfile::tempdir().unwrap();

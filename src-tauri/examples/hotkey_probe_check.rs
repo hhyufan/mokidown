@@ -10,6 +10,7 @@
 
 include!("../src/hotkeys_core.rs");
 
+/// 在支持的平台上运行热键注册探测。
 #[cfg(target_os = "windows")]
 fn main() {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -81,6 +82,7 @@ fn main() {
     println!("热键探测逻辑验证通过");
 }
 
+/// 处理当前平台无法探测热键的情况。
 #[cfg(not(target_os = "windows"))]
 fn main() {
     println!("该验证工具只在 Windows 上有意义");

@@ -22,6 +22,7 @@ class MainActivity : TauriActivity() {
 
     private val safBridge: SafBridge by lazy { SafBridge(this) }
 
+    /** 初始化活动和文件选择回调。 */
     override fun onCreate(savedInstanceState: Bundle?) {
         // 恢复活动重建前未完成的回调 ID，避免 picker 返回后找不到对应 promise
         if (savedInstanceState != null) {
@@ -70,6 +71,7 @@ class MainActivity : TauriActivity() {
         super.onCreate(savedInstanceState)
     }
 
+    /** 在活动重建前保留必要的会话状态。 */
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putLong(KEY_FOLDER_CB, pendingFolderCb)
         outState.putLong(KEY_FILE_CB, pendingFileCb)
@@ -77,11 +79,13 @@ class MainActivity : TauriActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    /** 为新建的网页视图安装文件桥接。 */
     override fun onWebViewCreate(webView: WebView) {
         super.onWebViewCreate(webView)
         safBridge.attach(webView)
     }
 
+    /** 随活动销毁关闭文件桥接。 */
     override fun onDestroy() {
         safBridge.close()
         super.onDestroy()
@@ -91,6 +95,7 @@ class MainActivity : TauriActivity() {
     // 给 SafBridge 调用的入口（必须切到 UI 线程；bridge 自己跑在 binder 线程）
     // ---------------------------------------------------------------------
 
+    /** 从初始位置发起目录选择。 */
     fun launchPickFolder(callbackId: Long, initialUri: String?) {
         pendingFolderCb = callbackId
         runOnUiThread {
@@ -103,6 +108,7 @@ class MainActivity : TauriActivity() {
         }
     }
 
+    /** 限制选择器可打开的文件类型。 */
     fun launchPickFile(callbackId: Long, mimeTypes: Array<String>) {
         pendingFileCb = callbackId
         runOnUiThread {
@@ -115,6 +121,7 @@ class MainActivity : TauriActivity() {
         }
     }
 
+    /** 用建议文件名和媒体类型请求创建文档。 */
     @Suppress("UNUSED_PARAMETER")
     fun launchCreateFile(callbackId: Long, suggestedName: String, mimeType: String) {
         pendingCreateCb = callbackId

@@ -35,6 +35,7 @@ struct StartupInfo {
     directory: String,
 }
 
+/// 将安装状态发送给前端。
 fn emit(app: &tauri::AppHandle, stage: &str, percent: u8) {
     let _ = app.emit(
         "install-progress",
@@ -45,12 +46,14 @@ fn emit(app: &tauri::AppHandle, stage: &str, percent: u8) {
     );
 }
 
+/// 定位当前用户的数据目录。
 fn local_data_directory() -> Option<PathBuf> {
     dirs::data_local_dir()
         .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
         .filter(|path| path.is_absolute())
 }
 
+/// 生成默认安装位置。
 fn default_directory() -> Option<PathBuf> {
     #[cfg(windows)]
     return local_data_directory().map(|path| path.join("mokidown"));
@@ -100,6 +103,7 @@ fn installer_workspace() -> Result<tempfile::TempDir, String> {
     ))
 }
 
+/// 将内嵌安装载荷暂存到磁盘。
 #[cfg(windows)]
 fn stage_payload(root: &Path) -> Result<tempfile::TempDir, String> {
     let payload = installer_payload()?;
@@ -112,6 +116,7 @@ fn stage_payload(root: &Path) -> Result<tempfile::TempDir, String> {
     Ok(stage)
 }
 
+/// 获取当前安装器携带的载荷。
 fn installer_payload() -> Result<&'static [u8], String> {
     if PAYLOAD.is_empty() {
         return Err("当前开发构建未包含安装文件，请运行 npm run installer:bundle".into());
@@ -119,6 +124,7 @@ fn installer_payload() -> Result<&'static [u8], String> {
     Ok(PAYLOAD)
 }
 
+/// 构造静默安装命令行。
 #[cfg(windows)]
 fn silent_payload_command(stage: &tempfile::TempDir) -> Command {
     let mut command = Command::new(stage.path().join("setup.exe"));
@@ -130,6 +136,7 @@ fn silent_payload_command(stage: &tempfile::TempDir) -> Command {
     command
 }
 
+/// 探测 WebView2 运行环境。
 #[cfg(windows)]
 fn webview2_available() -> std::io::Result<bool> {
     use std::io::ErrorKind;
@@ -161,6 +168,7 @@ fn webview2_available() -> std::io::Result<bool> {
     probe_error.map_or(Ok(false), Err)
 }
 
+/// 调用随包提供的安装程序。
 #[cfg(windows)]
 fn run_embedded_installer(root: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
@@ -202,6 +210,7 @@ fn run_embedded_installer(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// 在界面无法启动时显示系统错误。
 fn show_startup_error(error: &str) {
     eprintln!("MokiDown Setup: {error}");
     #[cfg(windows)]
@@ -226,6 +235,7 @@ fn show_startup_error(error: &str) {
     }
 }
 
+/// 检查进程完整性级别是否过低。
 #[cfg(windows)]
 fn is_low_integrity_process() -> bool {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
@@ -315,6 +325,7 @@ fn read_reg_default(hive: &str) -> Option<String> {
     None
 }
 
+/// 读取注册表项的默认值。
 #[cfg(not(windows))]
 fn read_reg_default(_hive: &str) -> Option<String> {
     None
@@ -344,6 +355,7 @@ fn updater_directory() -> Option<PathBuf> {
         .or_else(previous_install_directory)
 }
 
+/// 排除无法安全用于安装的目录。
 fn validate_directory(value: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(value);
     if !path.is_absolute()
@@ -362,6 +374,7 @@ fn validate_directory(value: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// 核查用户选择的目标路径。
 fn check_install_directory(path: &Path) -> Result<(), String> {
     std::fs::create_dir_all(path)
         .and_then(|_| tempfile::NamedTempFile::new_in(path))
@@ -369,6 +382,7 @@ fn check_install_directory(path: &Path) -> Result<(), String> {
         .map_err(|error| format!("无法写入安装目录 {}：{error}", path.display()))
 }
 
+/// 读取后台安装进度。
 #[cfg(windows)]
 fn read_progress(app: &tauri::AppHandle, file: &std::path::Path, previous: &mut String) {
     if let Ok(content) = std::fs::read_to_string(file) {
@@ -441,6 +455,7 @@ async fn install_application(
     result
 }
 
+/// 执行 Windows 安装流程。
 #[cfg(windows)]
 fn install_windows(
     app: &tauri::AppHandle,
@@ -519,6 +534,7 @@ fn launch_application(
     Ok(())
 }
 
+/// 准备运行环境并启动安装窗口。
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
 
@@ -617,6 +633,7 @@ mod tests {
 
     const ROOT: &str = if cfg!(windows) { "C:/" } else { "/" };
 
+    /// 验证拒绝相对路径和卷根目录。
     #[test]
     fn rejects_relative_paths_and_volume_roots() {
         for value in ["", "mokidown", "./mokidown", ROOT] {
@@ -624,6 +641,7 @@ mod tests {
         }
     }
 
+    /// 验证拦截上级路径和控制字符。
     #[test]
     fn rejects_parent_components_and_control_characters() {
         for suffix in ["apps/../mokidown", "apps/应用\n目录", "apps/\tmokidown"] {
@@ -632,6 +650,7 @@ mod tests {
         }
     }
 
+    /// 验证静默安装参数拒绝驱动器相对路径和引号。
     #[cfg(windows)]
     #[test]
     fn rejects_drive_relative_paths_and_quotes_in_nsis_destination() {

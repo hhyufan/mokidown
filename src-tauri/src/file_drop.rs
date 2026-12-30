@@ -19,15 +19,18 @@ pub(crate) enum Transfer {
     },
 }
 
+/// 编码带终止符的 Windows 宽字符串。
 #[cfg(windows)]
 fn wide(path: &Path) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
     path.as_os_str().encode_wide().chain(Some(0)).collect()
 }
 
+/// 比较源路径和目标路径的卷。
 #[cfg(windows)]
 fn same_volume(source: &Path, destination: &Path) -> io::Result<bool> {
     use windows::{core::PCWSTR, Win32::Storage::FileSystem::GetVolumePathNameW};
+    /// 提取路径所在的卷标识。
     fn volume(path: &Path) -> io::Result<String> {
         let mut root = vec![0; 32768];
         unsafe { GetVolumePathNameW(PCWSTR(wide(path).as_ptr()), &mut root) }
@@ -41,12 +44,14 @@ fn same_volume(source: &Path, destination: &Path) -> io::Result<bool> {
     Ok(volume(source)? == volume(destination)?)
 }
 
+/// 按当前平台判断能否同卷移动。
 #[cfg(unix)]
 fn same_volume(source: &Path, destination: &Path) -> io::Result<bool> {
     use std::os::unix::fs::MetadataExt;
     Ok(fs::metadata(source)?.dev() == fs::metadata(destination)?.dev())
 }
 
+/// 在目标不存在时移动条目。
 #[cfg(windows)]
 fn move_entry(source: &Path, target: &Path) -> io::Result<()> {
     use windows::{
@@ -63,6 +68,7 @@ fn move_entry(source: &Path, target: &Path) -> io::Result<()> {
     .map_err(|error| io::Error::from_raw_os_error(error.code().0 & 0xffff))
 }
 
+/// 执行平台对应的文件移动。
 #[cfg(not(windows))]
 fn move_entry(source: &Path, target: &Path) -> io::Result<()> {
     if target.symlink_metadata().is_ok() {
@@ -71,6 +77,7 @@ fn move_entry(source: &Path, target: &Path) -> io::Result<()> {
     fs::rename(source, target)
 }
 
+/// 复制文件或递归复制目录内容。
 fn copy_contents(source: &Path, target: &Path) -> io::Result<()> {
     let metadata = source.symlink_metadata()?;
     #[cfg(windows)]
@@ -97,6 +104,7 @@ fn copy_contents(source: &Path, target: &Path) -> io::Result<()> {
     }
 }
 
+/// 按拖放操作选择移动或复制。
 fn transfer(
     source: &Path,
     directory: &Path,
@@ -210,6 +218,7 @@ pub(crate) fn shell_drag(
     };
     struct Ole;
     impl Drop for Ole {
+        /// 释放拖放操作持有的系统资源。
         fn drop(&mut self) {
             unsafe { OleUninitialize() };
         }
@@ -243,6 +252,7 @@ pub(crate) fn shell_drag(
     }
 }
 
+/// 隐藏系统拖放缩略图。
 #[cfg(windows)]
 fn hide_shell_thumbnail(
     object: &windows::Win32::System::Com::IDataObject,
@@ -290,6 +300,7 @@ fn hide_shell_thumbnail(
 mod tests {
     use super::*;
 
+    /// 验证目录移动保留内容且不会覆盖目标。
     #[test]
     fn moving_a_directory_keeps_its_contents_and_refuses_to_overwrite() -> io::Result<()> {
         let root = tempfile::tempdir()?;
@@ -325,6 +336,7 @@ mod tests {
         Ok(())
     }
 
+    /// 验证复制后源文件依然存在。
     #[test]
     fn copying_a_file_preserves_the_source() -> io::Result<()> {
         let root = tempfile::tempdir()?;

@@ -24,6 +24,7 @@ pub fn configure(compiler: &mut Command) -> Result<(), String> {
     Ok(())
 }
 
+/// 查找可用的 MSVC 构建环境。
 fn discover() -> Result<HashMap<String, String>, String> {
     let mut installations = vec![];
     for variable in ["ProgramFiles(x86)", "ProgramFiles"] {

@@ -74,6 +74,7 @@ pub(super) fn listen(listener: TcpListener, state: Weak<PreviewServer>) {
 }
 
 #[allow(clippy::result_large_err)] // tungstenite 的握手回调固定返回 ErrorResponse。
+/// 处理实时刷新客户端的连接。
 fn connection(stream: TcpStream, state: Weak<PreviewServer>) {
     // listener 是非阻塞的，accept 出来的 stream 会继承该标志；握手必须改回阻塞读。
     let _ = stream.set_nonblocking(false);
@@ -219,6 +220,7 @@ fn connection(stream: TcpStream, state: Weak<PreviewServer>) {
     let _ = socket.close(None);
 }
 
+/// 返回连接被拒绝的响应。
 fn reject() -> tungstenite::handshake::server::ErrorResponse {
     tungstenite::http::Response::builder()
         .status(403)

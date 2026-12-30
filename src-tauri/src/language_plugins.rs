@@ -112,6 +112,7 @@ pub(super) fn lifecycle(id: &str) -> Result<Arc<Mutex<()>>, String> {
     Ok(lock)
 }
 struct Job(String);
+/// 登记插件操作和取消标记。
 fn operation(id: &str) -> Result<Job, String> {
     if !valid_id(id) {
         return Err("Invalid plugin ID".into());
@@ -124,10 +125,12 @@ fn operation(id: &str) -> Result<Job, String> {
     Ok(Job(id.into()))
 }
 impl Drop for Job {
+    /// 任务结束后移除插件操作记录。
     fn drop(&mut self) {
         JOBS.lock().unwrap().remove(&self.0);
     }
 }
+/// 校验用于安装目录的插件标识。
 fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 100
@@ -139,6 +142,7 @@ fn valid_id(id: &str) -> bool {
         && !id.contains("..")
         && !["con", "prn", "aux", "nul", "com1", "lpt1"].contains(&id.to_lowercase().as_str())
 }
+/// 检查包内相对路径。
 fn relative(path: &str) -> bool {
     !path.is_empty()
         && Path::new(path)
@@ -147,6 +151,7 @@ fn relative(path: &str) -> bool {
         && !path.contains('\\')
         && !path.contains(':')
 }
+/// 校验下载地址使用安全传输。
 fn https(url: &str) -> Result<tauri::Url, String> {
     let url = tauri::Url::parse(url).map_err(|error| error.to_string())?;
     if url.scheme() != "https" || url.host_str().is_none() {
@@ -225,6 +230,7 @@ pub fn validate(manifest: &PluginManifest) -> Result<(), String> {
     }
     Ok(())
 }
+/// 定位语言插件安装根目录。
 fn root(app: &AppHandle) -> Result<PathBuf, String> {
     let root = crate::editor_data_dir(app)
         .map_err(|error| error.to_string())?
@@ -252,6 +258,7 @@ pub(super) fn normal_path(path: PathBuf) -> PathBuf {
 }
 #[derive(Clone)]
 struct Reporter(Option<AppHandle>);
+/// 向前端发送安装进度。
 fn progress(app: &Reporter, id: &str, phase: &str, percent: Option<u64>, text: &str) {
     let Some(app) = &app.0 else {
         return;
@@ -261,6 +268,7 @@ fn progress(app: &Reporter, id: &str, phase: &str, percent: Option<u64>, text: &
         json!({"id":id, "phase":phase, "percent":percent, "text":text}),
     );
 }
+/// 创建插件下载客户端。
 fn client() -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
         .user_agent("MDE-Language-Plugins/1.0")
@@ -276,6 +284,7 @@ fn client() -> Result<reqwest::blocking::Client, String> {
         .build()
         .map_err(|error| error.to_string())
 }
+/// 读取远端文本资源。
 fn text(client: &reqwest::blocking::Client, url: &str) -> Result<String, String> {
     https(url)?;
     let response = client
@@ -293,6 +302,7 @@ fn text(client: &reqwest::blocking::Client, url: &str) -> Result<String, String>
     }
     Ok(result)
 }
+/// 检查当前安装是否已被取消。
 fn cancelled(cancel: &AtomicBool) -> Result<(), String> {
     if cancel.load(Ordering::SeqCst) {
         Err("Installation cancelled".into())
@@ -306,6 +316,7 @@ fn cancelled(cancel: &AtomicBool) -> Result<(), String> {
 /// 已下载，界面上就只看到"1 MB"，看不出还要下多久。小于 1 MB 用 KB，避免小文件
 /// 被整数除法显示成 "0 MB"。
 fn size_text(received: u64, total: Option<u64>) -> String {
+    /// 把下载字节数格式化为易读单位。
     fn amount(bytes: u64) -> String {
         if bytes < 1024 * 1024 {
             format!("{:.0} KB", bytes as f64 / 1024.0)
@@ -439,6 +450,7 @@ fn download(
     }
     Err(last_error)
 }
+/// 解压并校验安装包路径。
 fn unpack(
     archive: &Path,
     format: &str,
@@ -519,6 +531,7 @@ fn unpack(
     }
     Ok(())
 }
+/// 定位可启动的服务程序。
 fn executable(directory: &Path, name: &str) -> Option<PathBuf> {
     let suffixes: &[&str] = if cfg!(windows) {
         &[".exe", ".cmd", ".bat", ""]
@@ -530,6 +543,7 @@ fn executable(directory: &Path, name: &str) -> Option<PathBuf> {
         .map(|suffix| directory.join(format!("{name}{suffix}")))
         .find(|path| path.is_file())
 }
+/// 查找指定的安装文件。
 fn locate(directory: &Path, name: &str) -> Option<PathBuf> {
     if let Some(path) = executable(directory, name) {
         return Some(path);
@@ -541,6 +555,7 @@ fn locate(directory: &Path, name: &str) -> Option<PathBuf> {
         .filter(|entry| entry.path().is_dir())
         .find_map(|entry| executable(&entry.path(), name))
 }
+/// 调用语言插件安装工具。
 fn run_installer(
     mut cmd: std::process::Command,
     app: &Reporter,
@@ -620,6 +635,7 @@ fn run_installer(
     }
     Ok(())
 }
+/// 从发行版中选择平台资源。
 fn release_asset<'a>(recipe: &'a InstallRecipe, target: &str) -> Result<&'a str, String> {
     if recipe.assets.is_empty() {
         return Ok(&recipe.asset);
@@ -631,6 +647,7 @@ fn release_asset<'a>(recipe: &'a InstallRecipe, target: &str) -> Result<&'a str,
         .ok_or_else(|| format!("No language-server release for {target}"))
 }
 
+/// 将服务二进制文件安装到目标位置。
 fn install_binary(archive: &Path, directory: &Path, executable: &str) -> Result<(), String> {
     if !relative(executable) {
         return Err("Invalid executable path".into());
@@ -645,6 +662,7 @@ fn install_binary(archive: &Path, directory: &Path, executable: &str) -> Result<
     Ok(())
 }
 
+/// 确定当前原生平台的目标标识。
 fn native_target() -> Result<String, String> {
     let architecture = match std::env::consts::ARCH {
         "x86_64" => "x86_64",
@@ -660,6 +678,7 @@ fn native_target() -> Result<String, String> {
     };
     Ok(format!("{architecture}-{system}"))
 }
+/// 按包类型部署语言服务。
 fn install_payload(
     manifest: &PluginManifest,
     directory: &Path,
@@ -866,6 +885,7 @@ fn install_payload(
     }
     Ok((command_path.to_string_lossy().into_owned(), args, version))
 }
+/// 读取已安装插件的元数据。
 fn read_installed(directory: &Path) -> Result<InstalledPlugin, String> {
     serde_json::from_slice(
         &fs::read(directory.join("plugin.json")).map_err(|error| error.to_string())?,
@@ -1053,6 +1073,7 @@ pub async fn set_language_plugin_enabled(
     .await
     .map_err(|error| error.to_string())?
 }
+/// 移除受管理的插件目录。
 fn remove_package(root: &Path, id: &str) -> Result<(), String> {
     if !valid_id(id) {
         return Err("Invalid plugin ID".into());
@@ -1098,6 +1119,7 @@ pub async fn uninstall_language_plugin(app: AppHandle, id: String) -> Result<(),
 mod tests {
     use super::*;
 
+    /// 验证下载加速前缀保留原始地址。
     #[test]
     fn accelerator_prefix_wraps_the_original_github_url() {
         let mut recipe = InstallRecipe {
@@ -1128,6 +1150,7 @@ mod tests {
         );
     }
 
+    /// 验证已知总量时的下载进度。
     #[test]
     fn download_size_text_shows_total_when_known() {
         // 知道总量：给出"已下载 / 总量"，界面上才看得出还要下多久。
@@ -1144,6 +1167,7 @@ mod tests {
         assert_eq!(size_text(0, Some(900 * 1024)), "0 KB / 900 KB");
     }
 
+    /// 验证 Marksman 平台资源选择和安装。
     #[test]
     fn marksman_platform_assets_and_binary_installation() {
         let catalog: Vec<PluginManifest> =
@@ -1177,6 +1201,7 @@ mod tests {
         );
         assert!(install_binary(&source, temporary.path(), "../escape").is_err());
     }
+    /// 验证外部程序路径不带扩展前缀。
     #[test]
     #[cfg(windows)]
     fn external_program_paths_have_no_verbatim_prefix() {
@@ -1190,6 +1215,7 @@ mod tests {
         );
     }
 
+    /// 验证联网安装、启动和卸载。
     #[test]
     #[ignore = "downloads and executes upstream language servers; requires their runtimes"]
     fn online_install_launch_and_uninstall() {
@@ -1450,6 +1476,7 @@ mod tests {
             );
         }
     }
+    /// 核对目录覆盖的语言与定义有效性。
     #[test]
     fn catalog_is_valid_and_contributes_all_requested_languages() {
         let catalog: Vec<PluginManifest> =
@@ -1474,6 +1501,7 @@ mod tests {
             assert!(languages.contains(language));
         }
     }
+    /// 验证卸载范围局限于目标包。
     #[test]
     fn uninstall_is_confined_to_one_managed_package() {
         let temporary = tempfile::tempdir().unwrap();
@@ -1486,6 +1514,7 @@ mod tests {
         assert!(!root.join("example.go").exists());
         assert!(root.join("example.rust").exists());
     }
+    /// 验证卸载等待启动任务结束后再清理。
     #[test]
     fn uninstall_waits_for_inflight_start_before_stopping_and_removing() {
         use std::sync::{atomic::AtomicUsize, mpsc};
@@ -1513,6 +1542,7 @@ mod tests {
         assert_eq!(session_count.load(Ordering::SeqCst), 0);
         assert!(!root.join("race.rust").exists());
     }
+    /// 验证解压拒绝上级路径并保留正常文件。
     #[test]
     fn zip_extraction_rejects_parent_paths_and_extracts_files() {
         let temporary = tempfile::tempdir().unwrap();

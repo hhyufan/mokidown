@@ -25,12 +25,14 @@ pub enum TerminalEvent {
     Exit { code: Option<u32> },
 }
 
+/// 限制终端命令的调用窗口。
 fn check_window(window: &WebviewWindow) -> Result<(), String> {
     (window.label() == "main")
         .then_some(())
         .ok_or_else(|| "The terminal is only available in the main editor".into())
 }
 
+/// 换算伪终端的行列尺寸。
 fn size(cols: u16, rows: u16) -> PtySize {
     PtySize {
         cols: cols.clamp(2, 1000),
@@ -40,6 +42,7 @@ fn size(cols: u16, rows: u16) -> PtySize {
     }
 }
 
+/// 选择可用的命令解释器。
 fn shell() -> CommandBuilder {
     #[cfg(windows)]
     let mut command = {
@@ -59,6 +62,7 @@ fn shell() -> CommandBuilder {
     command
 }
 
+/// 把子进程纳入统一回收范围。
 fn attach_tree(child: &(dyn Child + Send + Sync)) -> Result<ProcessTree, String> {
     #[cfg(windows)]
     {
@@ -76,10 +80,12 @@ fn attach_tree(child: &(dyn Child + Send + Sync)) -> Result<ProcessTree, String>
     }
 }
 
+/// 从注册表取出并移除会话。
 fn take_session(id: &str) -> Option<Arc<Session>> {
     TERMINALS.lock().unwrap().remove(id)
 }
 
+/// 查找仍然有效的终端会话。
 fn session(id: &str) -> Result<Arc<Session>, String> {
     TERMINALS
         .lock()
@@ -89,6 +95,7 @@ fn session(id: &str) -> Result<Arc<Session>, String> {
         .ok_or_else(|| "Terminal session has ended".into())
 }
 
+/// 启动伪终端并接收输出。
 fn start(
     id: String,
     cwd: Option<PathBuf>,
@@ -174,6 +181,7 @@ fn start(
     Ok(())
 }
 
+/// 关闭终端并释放子进程。
 fn close(id: &str) {
     if let Some(session) = take_session(id) {
         session.process_tree.terminate();
@@ -268,10 +276,12 @@ mod tests {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
+    /// 验证输入、缩放和退出时的输出排空。
     #[test]
     fn shell_accepts_input_resizes_and_drains_output_on_exit() {
         struct Shutdown;
         impl Drop for Shutdown {
+            /// 释放会话拥有的系统资源。
             fn drop(&mut self) {
                 stop_all();
             }

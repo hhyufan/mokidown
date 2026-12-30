@@ -1,3 +1,4 @@
+/// 为安装器生成 Tauri 构建资源。
 fn main() {
     // 按编译目标选择安装内容，交叉编译时宿主机平台可能不同。
     let target = std::env::var("CARGO_CFG_TARGET_OS").unwrap();

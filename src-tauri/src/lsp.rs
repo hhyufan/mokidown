@@ -96,6 +96,7 @@ pub(super) fn find_server(name: &str) -> Result<PathBuf, String> {
     Err(format!("Executable {name} is not installed or on PATH. Manage services in Settings → Language Services."))
 }
 
+/// 确定语言服务工作区。
 fn workspace(file: &Path, language: &str) -> (PathBuf, bool) {
     let parent = file.parent().unwrap_or(file);
     find_workspace(parent, language, parent.ancestors())
@@ -158,6 +159,7 @@ fn find_workspace<'a>(
     (parent.to_path_buf(), true)
 }
 
+/// 将文件路径编码为文档地址。
 fn file_uri(path: &Path) -> Result<String, String> {
     tauri::Url::from_file_path(path)
         .map(|uri| uri.to_string())
@@ -182,6 +184,7 @@ pub(super) fn configure_kotlin(
     configure_kotlin_classpath(cmd, server, cache).map(Some)
 }
 
+/// 写入 Kotlin 项目类路径配置。
 fn configure_kotlin_classpath(
     cmd: &mut Command,
     server: &Path,
@@ -256,6 +259,7 @@ fn configure_kotlin_classpath(
     Ok(directory)
 }
 
+/// 查找 Kotlin 全局依赖路径。
 fn kotlin_global_classpath() -> Option<PathBuf> {
     let root = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -399,6 +403,7 @@ pub(super) fn read_message(input: &mut impl BufRead) -> Result<Option<Value>, St
         .map_err(|error| error.to_string())
 }
 
+/// 向前端转交语言服务事件。
 fn emit(app: &AppHandle, id: &str, kind: &str, message: Value) {
     let _ = app.emit(
         "lsp-message",
@@ -415,6 +420,7 @@ pub async fn start_lsp(app: AppHandle, request: StartRequest) -> Result<Started,
         .await
         .map_err(|error| error.to_string())?
 }
+/// 准备工作区并启动语言服务会话。
 fn start(app: &AppHandle, request: StartRequest) -> Result<Started, String> {
     if cfg!(target_os = "android") {
         return Err("Local LSP is available on desktop only".into());
@@ -541,6 +547,7 @@ fn start(app: &AppHandle, request: StartRequest) -> Result<Started, String> {
     })
 }
 
+/// 创建语言服务子进程。
 #[allow(clippy::too_many_arguments)]
 fn spawn(
     app: &AppHandle,
@@ -706,6 +713,7 @@ pub(super) fn stop_plugin(plugin_id: &str) {
 mod tests {
     use super::*;
     use std::io::Cursor;
+    /// 验证协议长度使用 UTF-8 字节数且支持连续消息。
     #[test]
     fn framing_uses_utf8_bytes_and_handles_multiple_messages() {
         let message = json!({"jsonrpc":"2.0", "method":"test", "params":"中文🦀"});
@@ -717,6 +725,7 @@ mod tests {
         assert_eq!(read_message(&mut input).unwrap().unwrap()["id"], 1);
         assert!(read_message(&mut input).unwrap().is_none());
     }
+    /// 验证拒绝无效帧和过大帧。
     #[test]
     fn rejects_invalid_or_unbounded_frames() {
         for bytes in [
@@ -729,6 +738,7 @@ mod tests {
             assert!(read_message(&mut Cursor::new(bytes)).is_err());
         }
     }
+    /// 验证项目根目录与独立文件识别。
     #[test]
     fn discovers_project_root_and_detached_files() {
         let directory = tempfile::tempdir().unwrap();
@@ -742,6 +752,7 @@ mod tests {
         );
         assert!(file_uri(&file).unwrap().starts_with("file:///"));
     }
+    /// 验证按 Marksman 配置或 Git 根确定工作区。
     #[test]
     fn markdown_workspace_uses_marksman_config_or_git_root() {
         let directory = tempfile::tempdir().unwrap();
@@ -768,6 +779,7 @@ mod tests {
             (directory.path().join("notes"), false)
         );
     }
+    /// 验证标准库版本匹配并转义路径。
     #[test]
     fn kotlin_classpath_contains_matching_stdlib_and_quotes_paths() {
         let directory = tempfile::tempdir().unwrap();
@@ -825,6 +837,7 @@ mod tests {
         drop(private);
         assert!(!private_path.exists());
     }
+    /// 验证自定义类路径可标记 Kotlin 项目。
     #[test]
     fn kotlin_custom_classpath_is_a_project_marker() {
         let directory = tempfile::tempdir().unwrap();

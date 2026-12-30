@@ -57,6 +57,7 @@ pub(crate) struct Comparison {
     modified: String,
 }
 
+/// 定位可用的 Git 程序。
 fn executable(configured: &str) -> Result<PathBuf, String> {
     let name = if cfg!(windows) { "git.exe" } else { "git" };
     let configured = configured.trim();
@@ -92,6 +93,7 @@ fn executable(configured: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| "gitNotFound".into())
 }
 
+/// 执行仓库内的 Git 操作。
 fn git<I, S>(exe: &Path, root: Option<&Path>, args: I) -> Result<Output, String>
 where
     I: IntoIterator<Item = S>,
@@ -103,6 +105,7 @@ where
         .map_err(|error| error.to_string())
 }
 
+/// 构造指定工作目录的 Git 命令。
 fn git_command(exe: &Path, root: Option<&Path>) -> Command {
     let mut command = process::hidden(exe);
     command
@@ -133,6 +136,7 @@ fn git_command(exe: &Path, root: Option<&Path>) -> Command {
     command
 }
 
+/// 取得成功命令的标准输出。
 fn stdout(result: Output) -> Result<Vec<u8>, String> {
     if result.status.success() {
         Ok(result.stdout)
@@ -157,6 +161,7 @@ fn worktree_root(directory: &Path) -> Option<&Path> {
     None
 }
 
+/// 定位工作区对应的仓库根路径。
 fn repository_root(exe: &Path, directory: &str) -> Result<PathBuf, String> {
     let directory = Path::new(directory);
     // 打开 .git、.git/hooks 等位置时仍然属于外层工作树，不能把 .git 当根。
@@ -174,6 +179,7 @@ fn repository_root(exe: &Path, directory: &str) -> Result<PathBuf, String> {
     Ok(PathBuf::from(root.trim_end_matches(['\n', '\r'])))
 }
 
+/// 识别 GitHub 远程仓库地址。
 fn github_remote(executable: &Path, root: &Path) -> Option<String> {
     let output = git(
         executable,
@@ -195,6 +201,7 @@ fn github_remote(executable: &Path, root: &Path) -> Option<String> {
     Some(format!("https://github.com/{path}"))
 }
 
+/// 读取暂存区与工作区变更。
 fn changes(exe: &Path, root: &Path) -> Result<Vec<Change>, String> {
     let list = stdout(git(
         exe,
@@ -210,6 +217,7 @@ fn changes(exe: &Path, root: &Path) -> Result<Vec<Change>, String> {
     parse_changes(&list)
 }
 
+/// 解析独立状态和重命名来源。
 fn parse_changes(list: &[u8]) -> Result<Vec<Change>, String> {
     let mut entries = list
         .split(|byte| *byte == 0)
@@ -259,6 +267,7 @@ fn parse_changes(list: &[u8]) -> Result<Vec<Change>, String> {
     Ok(changes)
 }
 
+/// 限制大小后读取原始对象字节。
 fn blob_bytes(exe: &Path, root: &Path, spec: &str, limit: u64) -> Result<Option<Vec<u8>>, String> {
     let resolved = git(
         exe,
@@ -285,6 +294,7 @@ fn blob_bytes(exe: &Path, root: &Path, spec: &str, limit: u64) -> Result<Option<
     Ok(Some(bytes))
 }
 
+/// 将版本对象解码为可比较文本。
 fn blob_text(
     exe: &Path,
     root: &Path,
@@ -363,6 +373,7 @@ pub(crate) async fn git_reference_text(
     .await
 }
 
+/// 取得指定版本的文件内容。
 fn blob(exe: &Path, root: &Path, spec: &str, optional: bool) -> Result<String, String> {
     match blob_text(exe, root, spec)? {
         Some(text) => Ok(text.content),
@@ -371,6 +382,7 @@ fn blob(exe: &Path, root: &Path, spec: &str, optional: bool) -> Result<String, S
     }
 }
 
+/// 读取工作区当前文本。
 fn working_text(root: &Path, path: &str) -> Result<String, String> {
     let path = Path::new(path);
     if !path
@@ -396,6 +408,7 @@ fn working_text(root: &Path, path: &str) -> Result<String, String> {
         .map_err(|error| error.kind.into())
 }
 
+/// 将阻塞仓库操作移出异步执行线程。
 async fn background<T: Send + 'static>(
     run: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
@@ -565,6 +578,7 @@ pub(crate) async fn git_workspace_diff(
     .await
 }
 
+/// 按原文件格式编码替换文本。
 fn replacement_bytes(
     content: &str,
     text: Option<&text_file::TextDocument>,
@@ -588,6 +602,7 @@ fn replacement_bytes(
     Ok(bytes)
 }
 
+/// 将编辑结果应用到工作区文件。
 fn apply_worktree_text(
     exe: &Path,
     root: &Path,
@@ -638,6 +653,7 @@ fn apply_worktree_text(
 struct IndexLock(Option<PathBuf>);
 
 impl Drop for IndexLock {
+    /// 清理本次操作的临时文件。
     fn drop(&mut self) {
         if let Some(path) = &self.0 {
             let _ = fs::remove_file(path);
@@ -645,6 +661,7 @@ impl Drop for IndexLock {
     }
 }
 
+/// 仅更新暂存区中的文本版本。
 fn apply_index_text(
     exe: &Path,
     root: &Path,
@@ -870,6 +887,7 @@ pub(crate) async fn git_workspace_switch(
     .await
 }
 
+/// 提交已暂存的变更。
 fn commit(exe: &Path, root: &Path, reference: &str) -> Result<String, String> {
     let object_id = matches!(reference.len(), 40 | 64)
         && reference.bytes().all(|byte| byte.is_ascii_hexdigit());
@@ -1055,6 +1073,7 @@ struct FileRevision {
     commit_time: u64,
 }
 
+/// 追踪指定文件的历史版本。
 fn file_revisions(
     exe: &Path,
     root: &Path,
@@ -1239,6 +1258,7 @@ pub(crate) async fn git_file_history(
 mod tests {
     use super::*;
 
+    /// 验证重命名来源与独立暂存状态。
     #[test]
     fn status_preserves_rename_sources_and_independent_index_changes() {
         let entries =
@@ -1253,6 +1273,7 @@ mod tests {
         assert_eq!(entries[3].code, '?');
     }
 
+    /// 验证读取两个二进制版本无需访问工作区。
     #[test]
     fn git_images_preserve_binary_head_and_index_without_reading_worktree() {
         let Ok(exe) = executable("") else { return };
@@ -1294,6 +1315,7 @@ mod tests {
         assert_eq!(read(Some(hash.trim())), read(Some("HEAD")));
     }
 
+    /// 验证三层文本可独立比较。
     #[test]
     fn git_compares_head_index_and_working_tree_independently() {
         let Ok(exe) = executable("") else { return };
@@ -1475,6 +1497,7 @@ mod tests {
         assert!(run(vec!["status", "--porcelain"]).is_empty());
     }
 
+    /// 验证分叉分支和重命名前的历史读取。
     #[test]
     fn compares_diverged_branches_and_reads_history_across_a_rename() {
         let Ok(exe) = executable("") else { return };

@@ -79,11 +79,13 @@ mod windows_clipboard {
     struct OpenClipboardGuard;
 
     impl Drop for OpenClipboardGuard {
+        /// 释放系统剪贴板的占用。
         fn drop(&mut self) {
             unsafe { CloseClipboard() };
         }
     }
 
+    /// 申请打开系统剪贴板。
     fn open(owner: HWND) -> io::Result<OpenClipboardGuard> {
         for attempt in 0..3 {
             if attempt > 0 {
@@ -99,6 +101,7 @@ mod windows_clipboard {
     struct ClipboardBuffer(HGLOBAL);
 
     impl ClipboardBuffer {
+        /// 为待写入内容分配系统内存。
         fn new(bytes: &[u8]) -> io::Result<Self> {
             unsafe {
                 let handle = GlobalAlloc(GMEM_MOVEABLE, bytes.len());
@@ -116,6 +119,7 @@ mod windows_clipboard {
             }
         }
 
+        /// 将数据所有权交给剪贴板。
         fn publish(mut self, format: u32) -> io::Result<()> {
             if unsafe { SetClipboardData(format, self.0 as _) } == 0 {
                 return Err(io::Error::last_os_error());
@@ -127,6 +131,7 @@ mod windows_clipboard {
     }
 
     impl Drop for ClipboardBuffer {
+        /// 释放尚未移交的本地内存。
         fn drop(&mut self) {
             if !self.0.is_null() {
                 unsafe { GlobalFree(self.0) };
@@ -220,6 +225,7 @@ mod windows_clipboard {
         })
     }
 
+    /// 提取已复制文件的路径列表。
     fn read_paths() -> Vec<String> {
         // CF_HDROP 由剪贴板持有，此处不能释放。
         let drop = unsafe { GetClipboardData(CF_HDROP) };
@@ -240,6 +246,7 @@ mod windows_clipboard {
             .collect()
     }
 
+    /// 提取剪贴板中的网页片段。
     fn read_html() -> String {
         let name: Vec<u16> = "HTML Format\0".encode_utf16().collect();
         let format = unsafe { RegisterClipboardFormatW(name.as_ptr()) };
@@ -262,6 +269,7 @@ mod windows_clipboard {
         .unwrap_or_default()
     }
 
+    /// 按指定格式访问剪贴板数据。
     fn with_format<T>(format: u32, read: impl FnOnce(&[u8]) -> Option<T>) -> Option<T> {
         if format == 0 {
             return None;
@@ -287,6 +295,7 @@ mod windows_clipboard {
         }
     }
 
+    /// 读取图片格式的剪贴板内容。
     fn read_image() -> Option<(&'static str, Vec<u8>)> {
         let png = unsafe { RegisterClipboardFormatW(PNG_NAME.as_ptr()) };
         with_format(png, |bytes| {
@@ -302,6 +311,7 @@ mod windows_clipboard {
         })
     }
 
+    /// 为设备无关位图补齐 BMP 文件头。
     fn dib_as_bmp(dib: &[u8]) -> Option<Vec<u8>> {
         let word = |start| {
             Some(u16::from_le_bytes(

@@ -26,6 +26,7 @@ impl StartupGate {
 mod tests {
     use super::*;
 
+    /// 验证交接只调度一次且失败可重试。
     #[test]
     fn schedules_a_single_handover_and_allows_retry_after_failure() {
         let mut state = StartupGate::default();
@@ -38,6 +39,7 @@ mod tests {
         assert!(!state.schedule());
     }
 
+    /// 验证文件启动时跳过启动页仍需交接。
     #[test]
     fn file_launch_skips_splash_without_bypassing_the_workspace_handover() {
         let mut gate = StartupGate::default();

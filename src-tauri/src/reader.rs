@@ -15,27 +15,35 @@ mod android_window_shim {
 
     /// 为 Android 编译提供的桌面窗口操作占位接口，不在移动端执行独立阅读器窗口逻辑。
     pub trait DesktopWindow {
+        /// 移动端忽略桌面关闭请求。
         fn close(&self) -> Result<(), tauri::Error> {
             Ok(())
         }
+        /// 移动端跳过独立窗口显示。
         fn show(&self) -> Result<(), tauri::Error> {
             Ok(())
         }
+        /// 移动端跳过独立窗口隐藏。
         fn hide(&self) -> Result<(), tauri::Error> {
             Ok(())
         }
+        /// 移动端无需切换桌面焦点。
         fn set_focus(&self) -> Result<(), tauri::Error> {
             Ok(())
         }
+        /// 移动端忽略恢复最小化请求。
         fn unminimize(&self) -> Result<(), tauri::Error> {
             Ok(())
         }
+        /// 移动端忽略任务栏设置。
         fn set_skip_taskbar(&self, _skip: bool) -> Result<(), tauri::Error> {
             Ok(())
         }
+        /// 移动端跳过窗口最小尺寸设置。
         fn set_min_size<S>(&self, _size: Option<S>) -> Result<(), tauri::Error> {
             Ok(())
         }
+        /// 移动端跳过桌面定位。
         fn set_position<P: Into<tauri::Position>>(&self, _position: P) -> Result<(), tauri::Error> {
             Ok(())
         }
@@ -45,42 +53,60 @@ mod android_window_shim {
 
     /// 为 Android 上的构建器补齐桌面窗口配置方法，忽略仅适用于桌面的参数。
     pub trait DialogTitle {
+        /// 接收桌面窗口标题选项。
         fn title<T: Into<String>>(self, _title: T) -> Self;
+        /// 接收窗口内容尺寸选项。
         fn inner_size(self, _width: f64, _height: f64) -> Self;
+        /// 接收最小窗口尺寸选项。
         fn min_inner_size(self, _width: f64, _height: f64) -> Self;
+        /// 接收系统边框选项。
         fn decorations(self, _value: bool) -> Self;
+        /// 接收窗口阴影选项。
         fn shadow(self, _value: bool) -> Self;
+        /// 接收初始焦点选项。
         fn focused(self, _value: bool) -> Self;
+        /// 接收任务栏可见性选项。
         fn skip_taskbar(self, _value: bool) -> Self;
+        /// 接收窗口初始显示选项。
         fn visible(self, _value: bool) -> Self;
+        /// 接收桌面窗口位置选项。
         fn position(self, _x: f64, _y: f64) -> Self;
     }
 
     impl<'a, R: Runtime, M: Manager<R>> DialogTitle for WebviewWindowBuilder<'a, R, M> {
+        /// 忽略标题并返回移动端构建器。
         fn title<T: Into<String>>(self, _title: T) -> Self {
             self
         }
+        /// 忽略桌面内容区尺寸。
         fn inner_size(self, _width: f64, _height: f64) -> Self {
             self
         }
+        /// 忽略桌面最小窗口尺寸。
         fn min_inner_size(self, _width: f64, _height: f64) -> Self {
             self
         }
+        /// 保留系统默认边框行为。
         fn decorations(self, _value: bool) -> Self {
             self
         }
+        /// 忽略桌面投影配置。
         fn shadow(self, _value: bool) -> Self {
             self
         }
+        /// 保留系统焦点管理。
         fn focused(self, _value: bool) -> Self {
             self
         }
+        /// 跳过桌面任务栏配置。
         fn skip_taskbar(self, _value: bool) -> Self {
             self
         }
+        /// 保留移动端默认可见性。
         fn visible(self, _value: bool) -> Self {
             self
         }
+        /// 忽略桌面窗口坐标。
         fn position(self, _x: f64, _y: f64) -> Self {
             self
         }
@@ -173,6 +199,7 @@ struct ReaderBuildPermit<'a>(&'a AtomicBool);
 
 #[cfg(any(windows, test))]
 impl<'a> ReaderBuildPermit<'a> {
+    /// 原子占用窗口创建名额。
     fn acquire(flag: &'a AtomicBool) -> Option<Self> {
         flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .ok()
@@ -182,11 +209,13 @@ impl<'a> ReaderBuildPermit<'a> {
 
 #[cfg(any(windows, test))]
 impl Drop for ReaderBuildPermit<'_> {
+    /// 释放窗口创建标记以允许重试。
     fn drop(&mut self) {
         self.0.store(false, Ordering::Release);
     }
 }
 
+/// 确定阅读器偏好的存储位置。
 fn preference_path(_app: &AppHandle) -> Result<std::path::PathBuf, String> {
     #[cfg(all(windows, debug_assertions))]
     let directory = crate::webview_defaults::development_profile("editor");
@@ -409,6 +438,7 @@ pub async fn open_reader_window(
     acquire_reader(&app, document, x, y)
 }
 
+/// 丢弃已预热的阅读窗口。
 fn discard_prepared_reader(app: &AppHandle, token: &str) {
     let label = app
         .state::<ReaderState>()
@@ -440,6 +470,7 @@ fn discard_prepared_reader(app: &AppHandle, token: &str) {
     }
 }
 
+/// 创建待命窗口使用的空文档。
 fn idle_document(x: f64, y: f64) -> ReaderDocument {
     ReaderDocument {
         id: "reader-idle".into(),
@@ -459,6 +490,7 @@ fn idle_document(x: f64, y: f64) -> ReaderDocument {
     }
 }
 
+/// 确保有可复用的待命阅读器。
 #[cfg(windows)]
 fn ensure_idle_reader(app: &AppHandle, source: &WebviewWindow) -> Result<(), String> {
     let state = app.state::<ReaderState>();
@@ -498,6 +530,7 @@ fn ensure_idle_reader(app: &AppHandle, source: &WebviewWindow) -> Result<(), Str
     Ok(())
 }
 
+/// 为阅读请求取得可用窗口。
 fn acquire_reader(
     app: &AppHandle,
     document: ReaderDocument,
@@ -621,6 +654,7 @@ pub async fn prepare_drag_preview(app: AppHandle, window: WebviewWindow) -> Resu
     Ok(())
 }
 
+/// 准备拖动过程中的预览窗口。
 #[cfg(windows)]
 fn ensure_drag_preview(app: &AppHandle, source: &WebviewWindow) -> Result<WebviewWindow, String> {
     if let Some(preview) = app.get_webview_window("drag-preview") {
@@ -1056,6 +1090,7 @@ pub fn close_drag_preview(app: AppHandle, token: String) {
     close_preview_for_token(&app, &token);
 }
 
+/// 仅关闭属于本次拖动的预览。
 fn close_preview_for_token(app: &AppHandle, token: &str) {
     let state = app.state::<ReaderState>();
     let hide_preview = {
@@ -1204,6 +1239,7 @@ pub async fn reader_ready(
     Ok(None)
 }
 
+/// 确保主窗口可用。
 fn ensure_main(app: &AppHandle) -> Result<WebviewWindow, String> {
     if let Some(main) = app.get_webview_window("main") {
         return Ok(main);
@@ -1352,6 +1388,7 @@ pub fn route_associated_paths(app: &AppHandle, paths: Vec<String>) {
 mod reader_lock_tests {
     use super::*;
 
+    /// 验证并发预热无需等待窗口构建完成。
     #[test]
     fn concurrent_window_warmup_does_not_wait_on_the_builder() {
         let state = ReaderState::default();
@@ -1363,6 +1400,7 @@ mod reader_lock_tests {
         assert!(ReaderBuildPermit::acquire(&state.idle_building).is_some());
     }
 
+    /// 验证创建失败后可以重试。
     #[test]
     fn failed_window_creation_releases_the_build_reservation() {
         let building = AtomicBool::new(false);

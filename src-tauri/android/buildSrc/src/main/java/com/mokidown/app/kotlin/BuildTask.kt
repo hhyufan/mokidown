@@ -13,6 +13,7 @@ open class BuildTask : DefaultTask() {
     @Input
     var release: Boolean? = null
 
+    /** 为当前 Android 构建任务调用原生构建工具。 */
     @TaskAction
     fun assemble() {
         val tauriRoot = rootDirRel ?: throw GradleException("Missing Tauri root")

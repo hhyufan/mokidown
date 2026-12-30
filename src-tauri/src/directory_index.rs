@@ -36,6 +36,7 @@ struct IndexState {
 }
 
 impl IndexState {
+    /// 按代次启动目录索引并处理旧任务。
     fn begin(
         &mut self,
         generation: u64,
@@ -57,6 +58,7 @@ impl IndexState {
         Ok(())
     }
 
+    /// 记录关闭代次以拒绝迟到的打开请求。
     fn close(&mut self, generation: u64, id: &str) {
         // 关闭请求可能比异步打开更早到达，仍需记录代次，防止迟到的打开请求重建索引。
         if generation > self.generation
@@ -114,11 +116,13 @@ pub(crate) struct Entry {
 
 impl std::ops::Deref for Entry {
     type Target = FileInfo;
+    /// 访问守卫持有的索引内容。
     fn deref(&self) -> &Self::Target {
         &self.info
     }
 }
 
+/// 检查子目录的可访问状态。
 fn inspect_directory(path: &Path) -> (String, Option<String>) {
     match fs::read_dir(path).and_then(|mut entries| entries.next().transpose()) {
         Ok(None) => ("empty".into(), None),
@@ -128,6 +132,7 @@ fn inspect_directory(path: &Path) -> (String, Option<String>) {
 }
 
 impl Entry {
+    /// 在目录项中附带子目录探测结果。
     fn new(info: FileInfo) -> Self {
         let (directory_state, directory_error) = if info.is_dir {
             let (state, error) = inspect_directory(Path::new(&info.path));
@@ -145,6 +150,7 @@ impl Entry {
 }
 
 // 直接比较连续数字表示的大小，避免将长数字串解析为整数时溢出。
+/// 按数字片段比较自然顺序。
 fn natural(left: &str, right: &str) -> Ordering {
     let (a, b) = (left.as_bytes(), right.as_bytes());
     let (mut i, mut j) = (0, 0);
@@ -182,6 +188,7 @@ fn natural(left: &str, right: &str) -> Ordering {
 }
 
 impl Sort {
+    /// 按所选字段和方向排列目录项。
     fn compare(self, a: &Entry, b: &Entry) -> Ordering {
         let folders = b.info.is_dir.cmp(&a.info.is_dir);
         if folders != Ordering::Equal {
@@ -209,17 +216,20 @@ struct Head {
     sort: Sort,
 }
 impl PartialEq for Head {
+    /// 判断排序项是否等价。
     fn eq(&self, other: &Self) -> bool {
         self.cmp(other) == Ordering::Equal
     }
 }
 impl Eq for Head {}
 impl PartialOrd for Head {
+    /// 复用完整排序规则比较两项。
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 impl Ord for Head {
+    /// 确定归并堆中条目的先后次序。
     fn cmp(&self, other: &Self) -> Ordering {
         self.sort
             .compare(&other.entry, &self.entry)
@@ -227,6 +237,7 @@ impl Ord for Head {
     }
 }
 
+/// 检测索引任务是否已被取消。
 fn check_cancelled(cancelled: &AtomicBool) -> Result<(), String> {
     if cancelled.load(AtomicOrdering::Relaxed) {
         Err("Directory indexing cancelled".into())
@@ -235,6 +246,7 @@ fn check_cancelled(cancelled: &AtomicBool) -> Result<(), String> {
     }
 }
 
+/// 从索引文件读取单条记录。
 fn read_entry(reader: &mut impl BufRead) -> Result<Option<Entry>, String> {
     let mut line = String::new();
     if reader.read_line(&mut line).map_err(|e| e.to_string())? == 0 {
@@ -249,6 +261,7 @@ fn read_entry(reader: &mut impl BufRead) -> Result<Option<Entry>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// 将目录项写入索引流。
 fn write_entry(writer: &mut impl Write, info: &Entry) -> Result<u64, String> {
     let record = serde_json::to_vec(info).map_err(|e| e.to_string())?;
     writer
@@ -258,6 +271,7 @@ fn write_entry(writer: &mut impl Write, info: &Entry) -> Result<u64, String> {
     Ok(record.len() as u64 + 1)
 }
 
+/// 排序并写出一批目录记录。
 fn write_chunk(path: &Path, chunk: &mut Vec<Entry>, sort: Sort) -> Result<(), String> {
     chunk.sort_unstable_by(|a, b| sort.compare(a, b));
     let mut writer = BufWriter::new(File::create(path).map_err(|e| e.to_string())?);
@@ -267,6 +281,7 @@ fn write_chunk(path: &Path, chunk: &mut Vec<Entry>, sort: Sort) -> Result<(), St
     writer.flush().map_err(|e| e.to_string())
 }
 
+/// 归并已排序的临时分块。
 fn merge(
     runs: &[PathBuf],
     output: &Path,
@@ -295,6 +310,7 @@ fn merge(
     writer.flush().map_err(|e| e.to_string())
 }
 
+/// 为目录构建可分页查询的索引。
 fn build(
     cache: &Path,
     entries: impl Iterator<Item = Result<FileInfo, String>>,
@@ -374,6 +390,7 @@ fn build(
 }
 
 impl Snapshot {
+    /// 查找指定文件在索引中的位置。
     fn locate(&self, path: &str, cancelled: &AtomicBool) -> Result<Option<usize>, String> {
         let mut reader = BufReader::new(
             File::open(self.directory.path().join("data")).map_err(|e| e.to_string())?,
@@ -389,6 +406,7 @@ impl Snapshot {
         Ok(None)
     }
 
+    /// 按页读取有上限的目录项。
     fn page(&self, offset: usize, limit: usize) -> Result<Vec<Entry>, String> {
         let count = limit.min(PAGE_SIZE).min(self.total.saturating_sub(offset));
         if count == 0 {
@@ -420,6 +438,7 @@ impl Snapshot {
     }
 }
 
+/// 收集目录列表所需的文件信息。
 fn directory_entries(
     path: &Path,
 ) -> Result<impl Iterator<Item = Result<FileInfo, String>>, String> {
@@ -597,12 +616,14 @@ pub(crate) fn close_directory_index(
 mod tests {
     use super::*;
 
+    /// 创建用于目录索引测试的文件树。
     fn fixture() -> TempDir {
         let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("target");
         fs::create_dir_all(&parent).unwrap();
         tempfile::tempdir_in(parent).unwrap()
     }
 
+    /// 验证展开前就能获知子目录状态。
     #[test]
     fn parent_snapshot_contains_child_directory_states_before_expanding_children() {
         let root = fixture();
@@ -634,6 +655,7 @@ mod tests {
         assert_eq!(state, "unreadable");
         assert!(error.is_some());
     }
+    /// 验证项目子目录不会使上级索引失效。
     #[test]
     fn project_children_do_not_invalidate_parent_or_file_browser() {
         let mut scopes = HashMap::<String, IndexState>::new();
@@ -654,6 +676,7 @@ mod tests {
         assert!(!root.load(AtomicOrdering::Relaxed));
         assert_eq!(scopes.get("").unwrap().job.as_ref().unwrap().id, "root");
     }
+    /// 验证乱序请求无法替换较新的目录。
     #[test]
     fn out_of_order_opens_and_closes_cannot_replace_a_newer_directory() {
         let mut state = IndexState::default();
@@ -675,6 +698,7 @@ mod tests {
             .is_err());
         assert!(state.job.is_none());
     }
+    /// 构造参与排序的测试条目。
     fn entry(number: usize) -> FileInfo {
         FileInfo {
             name: format!("note{number}.md"),
@@ -686,6 +710,7 @@ mod tests {
             modified_ms: number as u64 * 1000,
         }
     }
+    /// 创建按名称排序的测试条件。
     fn name_sort() -> Sort {
         Sort {
             field: Field::Name,
@@ -693,6 +718,7 @@ mod tests {
         }
     }
 
+    /// 验证正反排序均保持目录优先和自然顺序。
     #[test]
     fn natural_names_and_folders_first_in_both_directions() {
         assert_eq!(natural("note2", "note10"), Ordering::Less);
@@ -722,6 +748,7 @@ mod tests {
         }
     }
 
+    /// 验证多轮外排后的随机访问和分页上限。
     #[test]
     fn external_sort_multiple_passes_random_access_and_page_limit() {
         let count = CHUNK_SIZE * (MERGE_WIDTH + 1) + 17;
@@ -746,6 +773,7 @@ mod tests {
         assert!(!path.exists());
     }
 
+    /// 覆盖空目录、取消操作和元数据排序。
     #[test]
     fn empty_cancelled_and_metadata_sorts() {
         let cache = fixture();
@@ -782,6 +810,7 @@ mod tests {
         }
     }
 
+    /// 验证跨页定位和取消行为。
     #[test]
     fn locates_off_page_results_and_honors_cancellation() {
         let cache = fixture();

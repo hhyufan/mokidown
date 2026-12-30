@@ -53,6 +53,7 @@ pub struct SearchResponse {
     skipped_files: usize,
 }
 
+/// 统一检索文本格式。
 fn normalized(text: &str, sensitive: bool) -> String {
     let text = text.replace('\\', "/");
     if sensitive {
@@ -62,6 +63,7 @@ fn normalized(text: &str, sensitive: bool) -> String {
     }
 }
 
+/// 按顺序查找不连续的字符。
 fn subsequence(text: &str, query: &str) -> bool {
     let mut chars = text.chars();
     query
@@ -69,6 +71,7 @@ fn subsequence(text: &str, query: &str) -> bool {
         .all(|wanted| chars.by_ref().any(|c| c == wanted))
 }
 
+/// 计算文件名和路径的匹配分数。
 fn file_score(name: &str, relative: &str, query: &str, sensitive: bool) -> Option<u32> {
     let name = normalized(name, sensitive);
     let path = normalized(relative, sensitive);
@@ -93,6 +96,7 @@ fn file_score(name: &str, relative: &str, query: &str, sensitive: bool) -> Optio
 }
 
 // UTF-8、带 BOM 的 UTF-16 文本可搜索；二进制与大文件跳过并计数。
+/// 读取可参与检索的文本。
 fn read_text(path: &Path) -> Option<String> {
     if fs::metadata(path).ok()?.len() > 5 * 1024 * 1024 {
         return None;
@@ -108,6 +112,7 @@ fn read_text(path: &Path) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+/// 仅读取文件头用于格式判定。
 fn read_header_text(path: &Path) -> Option<String> {
     use std::io::Read;
     let mut file = fs::File::open(path).ok()?;
@@ -124,6 +129,7 @@ fn read_header_text(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
+/// 匹配额外登记的扩展名。
 fn has_extra_extension(name: &str, options: &SearchOptions) -> bool {
     if options.extra_extensions.is_empty() {
         return false;
@@ -139,6 +145,7 @@ fn has_extra_extension(name: &str, options: &SearchOptions) -> bool {
     })
 }
 
+/// 按文件头规则识别候选文件。
 fn header_matches(path: &Path, query: &str, case_sensitive: bool) -> bool {
     let Some(header) = read_header_text(path) else {
         return false;
@@ -148,6 +155,7 @@ fn header_matches(path: &Path, query: &str, case_sensitive: bool) -> bool {
 }
 
 // 保存大小写折叠后的字节位置到原文位置的映射，列号使用 Monaco 的 UTF-16 单位。
+/// 定位文本中的匹配区间。
 fn match_range(line: &str, query: &str, sensitive: bool) -> Option<(usize, usize)> {
     if sensitive {
         return line.find(query).map(|start| (start, start + query.len()));
@@ -167,6 +175,7 @@ fn match_range(line: &str, query: &str, sensitive: bool) -> Option<(usize, usize
     Some((offsets[start].0, offsets[start + needle.len() - 1].1))
 }
 
+/// 收集正文中的匹配位置。
 fn content_matches(
     path: &Path,
     text: &str,
@@ -213,6 +222,7 @@ fn content_matches(
     matches
 }
 
+/// 扫描工作区并限制返回结果数。
 fn scan(
     root: &Path,
     query: &str,
@@ -334,6 +344,7 @@ fn scan(
 }
 
 // 文件浏览器按名称逐项匹配，只保留有限条结果，无需像快速打开那样给整个目录排序。
+/// 按名称扫描文件和目录，达到限额后停止。
 fn scan_names(
     root: &Path,
     query: &str,
@@ -460,6 +471,7 @@ pub async fn cancel_search(task_id: String) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// 验证名称检索不误匹配父路径。
     #[test]
     fn explorer_names_include_folders_respect_case_and_do_not_match_parent_paths() {
         let root = tempfile::tempdir().unwrap();
@@ -521,6 +533,7 @@ mod tests {
             1
         );
     }
+    /// 验证隐藏文件、代码与模糊路径检索。
     #[test]
     fn includes_dotfiles_code_and_fuzzy_paths() {
         let root = tempfile::tempdir().unwrap();
@@ -574,6 +587,7 @@ mod tests {
             1
         );
     }
+    /// 验证中文长行和 UTF-16 列坐标。
     #[test]
     fn long_chinese_and_utf16_columns_are_safe() {
         let text = format!("{}😀needle{}", "文".repeat(150), "文".repeat(200));
@@ -588,6 +602,7 @@ mod tests {
         assert!(hits[0].matched_line.as_ref().unwrap().contains("needle"));
         assert_eq!(match_range("İxxNeedle", "needle", false), Some((4, 10)));
     }
+    /// 验证精确命中优先并遵守排除规则。
     #[test]
     fn prioritizes_exact_match_after_limit_and_respects_exclusions() {
         let root = tempfile::tempdir().unwrap();
@@ -650,6 +665,7 @@ mod tests {
         .results
         .is_empty());
     }
+    /// 验证跳过二进制并处理大小写与上限。
     #[test]
     fn skips_binary_and_reports_limit_and_case() {
         let root = tempfile::tempdir().unwrap();
@@ -687,6 +703,7 @@ mod tests {
         );
     }
 
+    /// 验证附加扩展名和文件头匹配来源。
     #[test]
     fn extra_extensions_match_headers_and_report_matched_by_name() {
         let root = tempfile::tempdir().unwrap();

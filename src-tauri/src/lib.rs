@@ -200,10 +200,12 @@ fn detect_line_ending(content: &str) -> String {
     }
 }
 
+/// 将内容摘要编码为十六进制。
 fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
+/// 为原子写入选择独立临时路径。
 fn unique_temp_path(target: &Path) -> Result<PathBuf, String> {
     let parent = target
         .parent()
@@ -219,6 +221,7 @@ fn unique_temp_path(target: &Path) -> Result<PathBuf, String> {
     Ok(parent.join(format!(".{name}.{nonce}.moki-recovery.tmp")))
 }
 
+/// 按平台语义替换原有文件。
 #[cfg(windows)]
 fn replace_existing_file(temp: &Path, target: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
@@ -246,6 +249,7 @@ fn replace_existing_file(temp: &Path, target: &Path) -> Result<(), String> {
     }
 }
 
+/// 将临时文件替换到原路径。
 #[cfg(not(windows))]
 fn replace_existing_file(temp: &Path, target: &Path) -> Result<(), String> {
     fs::rename(temp, target).map_err(|error| format!("atomic replace failed: {error}"))
@@ -312,6 +316,7 @@ struct SettingsDocument {
     content: String,
 }
 
+/// 读取已保存的设置文档。
 fn read_settings_document(path: &Path) -> Result<Option<String>, String> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
@@ -326,6 +331,7 @@ fn read_settings_document(path: &Path) -> Result<Option<String>, String> {
         .map_err(|error| format!("{}: {}", path.display(), error.message))
 }
 
+/// 首次访问时初始化设置文档。
 fn load_or_create_settings_document(
     root: &Path,
     previous_roots: &[PathBuf],
@@ -648,6 +654,7 @@ fn upload_image_blocking(
         .ok_or_else(|| format!("Image upload response {response_path} is not a string"))
 }
 
+/// 定位对应的 JSON 持久化文件。
 fn json_path<'a>(value: &'a serde_json::Value, path: &str) -> Option<&'a serde_json::Value> {
     let mut current = value;
     for segment in path.split('.') {
@@ -717,6 +724,7 @@ async fn write_file_content(
     atomic_write(Path::new(&path), content.as_bytes())
 }
 
+/// 按原编码将编辑内容转换为字节。
 fn encode_file_content(content: &str, target_encoding: &str) -> Result<(Vec<u8>, String), String> {
     let encoding_obj = Encoding::for_label(target_encoding.as_bytes()).unwrap_or(UTF_8);
     let target_upper = target_encoding.to_ascii_uppercase();
@@ -885,6 +893,7 @@ fn capture_history(
     capture_file_history_in(Path::new(file_path), &dir, content, force, restored_from)
 }
 
+/// 在指定存储位置创建文件历史。
 fn capture_file_history_in(
     file_path: &Path,
     dir: &Path,
@@ -902,10 +911,12 @@ fn capture_file_history_in(
     }
 }
 
+/// 向指定目录写入历史快照。
 fn capture_history_in(dir: &Path, content: &str, force: bool) -> Result<bool, String> {
     capture_history_with_source(dir, content, force, None)
 }
 
+/// 为历史记录附带操作来源。
 fn capture_history_with_source(
     dir: &Path,
     content: &str,
@@ -981,6 +992,7 @@ async fn history_list(app: AppHandle, file_path: String) -> Result<Vec<HistoryEn
     list_history_entries(&dir)
 }
 
+/// 读取可用的历史版本列表。
 fn list_history_entries(dir: &Path) -> Result<Vec<HistoryEntry>, String> {
     if !dir.exists() {
         return Ok(Vec::new());
@@ -1123,6 +1135,7 @@ async fn stop_directory_watching(dir_path: String) -> Result<bool, String> {
         .is_some())
 }
 
+/// 定位崩溃恢复数据目录。
 fn recovery_directory(app_handle: &AppHandle) -> Result<PathBuf, String> {
     editor_data_dir(app_handle)
         .map(|path| path.join("recovery"))
@@ -1247,6 +1260,7 @@ async fn clear_recovery_snapshot(app_handle: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// 定位运行诊断日志目录。
 fn diagnostic_directory(app_handle: &AppHandle) -> Result<PathBuf, String> {
     let directory = editor_data_dir(app_handle)
         .map(|path| path.join("diagnostics"))
@@ -1273,6 +1287,7 @@ fn migrate_legacy_diagnostic_logs(directory: &Path) {
     }
 }
 
+/// 轮转日志并控制留存数量。
 fn rotate_diagnostic_logs(directory: &Path) -> Result<(), String> {
     let current = directory.join("moki-0.jsonl");
     if fs::metadata(&current).map(|meta| meta.len()).unwrap_or(0) < DIAGNOSTIC_LOG_LIMIT {
@@ -1818,6 +1833,7 @@ where
     files
 }
 
+/// 提取启动时应打开的文档路径。
 fn launch_markdown_paths() -> Vec<String> {
     let current_dir = std::env::current_dir().ok();
     collect_markdown_paths(std::env::args().skip(1), current_dir.as_deref())
@@ -2009,6 +2025,7 @@ fn migrate_legacy_webview_profile() {
     }
 }
 
+/// 定位开发环境缓存目录。
 #[cfg(all(windows, debug_assertions))]
 fn development_cache_dir() -> PathBuf {
     // 桌面测试的编辑器和预览需要独立的 WebView2 配置。全局指定 WEBVIEW2_USER_DATA_FOLDER 会强制两者共享目录。
@@ -2340,6 +2357,7 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    /// 验证受限文件即使强制保存也不写历史。
     #[test]
     fn blocked_files_never_create_or_update_history_even_for_forced_captures() {
         let root = tempfile::tempdir().unwrap();
@@ -2369,6 +2387,7 @@ mod tests {
         );
     }
 
+    /// 验证文本编码保留和二进制读取拦截。
     #[test]
     fn editor_commands_preserve_text_encoding_and_reject_binary_reads() {
         let root = tempfile::tempdir().unwrap();
@@ -2408,6 +2427,7 @@ mod tests {
         );
     }
 
+    /// 验证打开文件时可强制记录相同内容。
     #[test]
     fn history_open_forces_a_version_even_when_content_is_unchanged() {
         let root = tempfile::tempdir().unwrap();
@@ -2419,6 +2439,7 @@ mod tests {
         assert_eq!(list_history_timestamps(dir).unwrap().len(), 2);
     }
 
+    /// 验证强制快照保留原文并使用独立时间戳。
     #[test]
     fn history_force_preserves_prior_content_and_uses_a_unique_timestamp() {
         let root = tempfile::tempdir().unwrap();
@@ -2441,6 +2462,7 @@ mod tests {
         assert_eq!(list_history_timestamps(dir).unwrap().len(), 3);
     }
 
+    /// 验证强制保存仍遵守历史数量限制。
     #[test]
     fn history_forced_versions_still_obey_the_retention_limit() {
         let root = tempfile::tempdir().unwrap();
@@ -2459,6 +2481,7 @@ mod tests {
         assert!(dir.join("2").exists());
     }
 
+    /// 验证回滚标记在重载后仍存在。
     #[test]
     fn history_rollback_is_forced_and_its_marker_survives_reloading() {
         let root = tempfile::tempdir().unwrap();
@@ -2482,6 +2505,7 @@ mod tests {
         assert!(serialized[2].get("restoredFrom").is_none());
     }
 
+    /// 验证仅增删空行不会改写历史。
     #[test]
     fn history_blank_line_changes_do_not_add_or_rewrite_a_version() {
         let root = tempfile::tempdir().unwrap();
@@ -2509,6 +2533,7 @@ mod tests {
         assert_eq!(list_history_timestamps(dir).unwrap().len(), 3);
     }
 
+    /// 验证迁移设置时不覆盖本地修改。
     #[test]
     fn settings_documents_migrate_into_local_storage_without_overwriting_edits() {
         let temp = tempfile::tempdir().unwrap();
@@ -2536,6 +2561,7 @@ mod tests {
         assert_eq!(fresh.content, "{}");
     }
 
+    /// 验证无效图片写入保留原件且有效字节可替换。
     #[test]
     fn image_overwrite_keeps_original_on_invalid_input_and_replaces_binary_bytes() {
         let root = tempfile::tempdir().unwrap();
@@ -2551,6 +2577,7 @@ mod tests {
         assert_eq!(fs::read(&target).unwrap(), image);
     }
 
+    /// 验证原子替换后文件完整。
     #[test]
     fn atomic_write_replaces_complete_file() {
         let root = std::env::temp_dir().join(format!(
@@ -2569,12 +2596,14 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    /// 验证换行风格识别稳定。
     #[test]
     fn line_ending_detection_is_stable() {
         assert_eq!(detect_line_ending("a\r\nb\r\n"), "CRLF");
         assert_eq!(detect_line_ending("a\nb\n"), "LF");
     }
 
+    /// 验证启动路径过滤、解析与去重。
     #[test]
     fn collect_markdown_paths_filters_resolves_and_dedupes() {
         let root = std::env::temp_dir().join(format!("moki-cli-args-{}", std::process::id()));
@@ -2603,6 +2632,7 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
 
+    /// 验证忽略仅包含空行的变化。
     #[test]
     fn only_blank_line_changes_are_treated_as_unchanged() {
         assert!(same_ignoring_blank_lines("a\nb", "a\n\nb"));

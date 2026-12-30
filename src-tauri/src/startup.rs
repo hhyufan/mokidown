@@ -47,6 +47,7 @@ pub fn is_starting(app: &AppHandle) -> bool {
         .is_some_and(|state| !state.0.lock().unwrap().finished)
 }
 
+/// 从启动页交接到工作区。
 #[cfg(not(target_os = "android"))]
 fn hand_over(app: &AppHandle) -> Result<(), String> {
     let main = app
@@ -132,6 +133,7 @@ pub async fn request_startup_splash(
     Ok(())
 }
 
+/// 请求一次主界面交接。
 #[cfg(not(target_os = "android"))]
 fn request_handover(app: AppHandle) {
     let scheduled = app.state::<StartupState>().0.lock().unwrap().schedule();

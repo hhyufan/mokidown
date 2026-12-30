@@ -1,3 +1,4 @@
+/// 准备桌面应用的构建资源。
 fn main() {
     println!("cargo:rerun-if-changed=icons/");
     // capabilities/ 与 tauri.conf.json 会改变生成的 ACL 权限表，但 tauri-build

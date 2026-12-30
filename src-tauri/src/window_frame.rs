@@ -15,6 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
 
+/// 将最大化窗口限制在可用工作区。
 unsafe fn keep_maximized_window_in_work_area(hwnd: HWND, position: &mut WINDOWPOS) {
     // Tao 在全屏时移除 WS_THICKFRAME。全屏、常规移动和大小调整均交给 Windows
     // 处理，包括仅改变窗口 Z 顺序的操作。
@@ -69,6 +70,7 @@ unsafe fn keep_maximized_window_in_work_area(hwnd: HWND, position: &mut WINDOWPO
     position.cy = height;
 }
 
+/// 处理无边框窗口的系统消息。
 unsafe extern "system" fn window_frame_proc(
     hwnd: HWND,
     message: u32,

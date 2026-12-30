@@ -15,6 +15,7 @@ pub struct LoupePalette {
 }
 
 impl Default for LoupePalette {
+    /// 返回取色浮窗的浅色默认值。
     fn default() -> Self {
         Self {
             surface: [255, 255, 255],
@@ -47,6 +48,7 @@ struct ActiveSession {
 }
 
 impl Drop for ColorPickerState {
+    /// 释放残留的取色会话。
     fn drop(&mut self) {
         if let Ok(mut slot) = self.session.lock() {
             if let Some(session) = slot.take() {
@@ -93,6 +95,7 @@ pub async fn stop_color_pick(
         .map_err(|error| format!("colour picker task failed: {error}"))?
 }
 
+/// 登记新的取色会话。
 fn open_session(
     app: &AppHandle,
     window: &WebviewWindow,
@@ -122,6 +125,7 @@ fn open_session(
     Ok(())
 }
 
+/// 结束当前取色并清理会话。
 fn close_session(app: &AppHandle, owner: &str, session_id: &str) -> Result<(), String> {
     let state = app.state::<ColorPickerState>();
     let mut slot = state
@@ -192,6 +196,7 @@ mod platform {
     }
 
     impl Wallpaper {
+        /// 解码用于浮窗合成的壁纸。
         fn decode(owner: isize, payload: LoupeWallpaper) -> Option<Self> {
             let LoupeWallpaper {
                 width,
@@ -214,6 +219,7 @@ mod platform {
             })
         }
 
+        /// 计算取样区域覆盖的视口。
         fn viewport(&self) -> Option<WallpaperViewport<'_>> {
             let owner = HWND(self.owner as *mut c_void);
             let mut rect = RECT::default();
@@ -251,6 +257,7 @@ mod platform {
     }
 
     impl<'a> WallpaperViewport<'a> {
+        /// 按窗口大小居中裁切壁纸。
         fn new(wallpaper: &'a Wallpaper, rect: RECT) -> Self {
             // 与界面壁纸保持一致，按中心定位并等比缩放到覆盖整个背景。
             let width = f64::from(rect.right - rect.left);
@@ -267,6 +274,7 @@ mod platform {
             }
         }
 
+        /// 按取样位置读取背景像素。
         fn pixel(&self, x: i32, y: i32) -> Option<u32> {
             let rect = self.rect;
             if x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom {
@@ -333,6 +341,7 @@ mod platform {
     }
 
     impl SampleGate {
+        /// 过滤短时间内重复上报的颜色。
         fn accept(&mut self, color: &str, now: Instant) -> bool {
             let same_color = self.last_color.as_deref() == Some(color);
             let soon = self
@@ -374,6 +383,7 @@ mod platform {
         last_render: Instant,
     }
 
+    /// 处理取色放大窗口消息。
     unsafe extern "system" fn loupe_wnd_proc(
         hwnd: HWND,
         msg: u32,
@@ -386,6 +396,7 @@ mod platform {
         unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     }
 
+    /// 为屏幕采样创建位图缓冲。
     fn create_dib(dc: HDC, width: i32, height: i32) -> Option<(HDC, HBITMAP, HGDIOBJ, *mut u32)> {
         let mem_dc = unsafe { CreateCompatibleDC(Some(dc)) };
         if mem_dc.is_invalid() {
@@ -417,6 +428,7 @@ mod platform {
     }
 
     impl MagnifierWindow {
+        /// 创建放大窗口与采样设备上下文。
         fn create(
             screen_dc: HDC,
             palette: LoupePalette,
@@ -495,6 +507,7 @@ mod platform {
             })
         }
 
+        /// 按光标位置重绘放大镜并返回采样色。
         fn update(&mut self, x: i32, y: i32, force: bool) -> Option<String> {
             let now = Instant::now();
             if !force && now.duration_since(self.last_render) < MAGNIFIER_INTERVAL {
@@ -590,6 +603,7 @@ mod platform {
     }
 
     impl Drop for MagnifierWindow {
+        /// 恢复原位图并释放图形资源。
         fn drop(&mut self) {
             unsafe {
                 SelectObject(self.capture_dc, self.capture_old);
@@ -606,6 +620,7 @@ mod platform {
         }
     }
 
+    /// 取得当前位置所在屏幕的边界。
     fn monitor_bounds(x: i32, y: i32) -> RECT {
         let monitor = unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) };
         let mut info = MONITORINFO {
@@ -624,6 +639,7 @@ mod platform {
         }
     }
 
+    /// 在屏幕边缘翻转放大镜位置。
     fn place_loupe(
         x: i32,
         y: i32,
@@ -654,6 +670,7 @@ mod platform {
         (left, top)
     }
 
+    /// 将颜色通道乘以透明度。
     #[inline]
     fn premul(r: u8, g: u8, b: u8, a: u8) -> u32 {
         let alpha = u32::from(a);
@@ -677,6 +694,7 @@ mod platform {
     }
 
     impl LoupeMetrics {
+        /// 按显示密度缩放取色器的逻辑尺寸。
         fn new(dpi: i32) -> Self {
             let dpi = dpi.clamp(96, 288);
             let pixels = |logical| (logical * dpi + 48) / 96;
@@ -687,10 +705,12 @@ mod platform {
             }
         }
 
+        /// 把逻辑长度换算成设备像素。
         fn pixels(self, logical: i32) -> i32 {
             (logical * self.dpi + 48) / 96
         }
 
+        /// 计算放大镜实际宽高。
         fn dimensions(self) -> (i32, i32) {
             let edge = self.pixels(1);
             let width = GRID_CELLS * self.cell_px + 2 * edge;
@@ -698,6 +718,7 @@ mod platform {
         }
     }
 
+    /// 判断像素是否位于圆角区域内。
     fn within_rounded_rect(x: i32, y: i32, w: i32, h: i32, radius: i32) -> bool {
         let dx = (radius - x.min(w - 1 - x)).max(0);
         let dy = (radius - y.min(h - 1 - y)).max(0);
@@ -705,6 +726,7 @@ mod platform {
     }
 
     impl PixelCanvas<'_> {
+        /// 填充圆角背景的可见像素。
         fn fill_rounded_rect(
             &mut self,
             rx: i32,
@@ -725,6 +747,7 @@ mod platform {
             }
         }
 
+        /// 完成当前帧的像素处理。
         fn finish_frame(&mut self, radius: i32, stroke: i32, divider_y: i32, border: u32) {
             let inner_w = self.w - 2 * stroke;
             let inner_h = self.h - 2 * stroke;
@@ -748,6 +771,7 @@ mod platform {
             }
         }
 
+        /// 为选中的取样位置描边。
         fn stroke_rect(&mut self, rx: i32, ry: i32, rw: i32, rh: i32, thickness: i32, pixel: u32) {
             for py in ry.max(0)..(ry + rh).min(self.h) {
                 for px in rx.max(0)..(rx + rw).min(self.w) {
@@ -762,6 +786,7 @@ mod platform {
             }
         }
 
+        /// 在像素缓冲中绘制颜色文本。
         fn draw_text(&mut self, start_x: i32, start_y: i32, pixel_size: i32, text: &str) {
             let step = 6 * pixel_size;
             for (idx, ch) in text.chars().enumerate() {
@@ -793,6 +818,7 @@ mod platform {
         }
     }
 
+    /// 按亮度判断文字所需的对比色。
     fn is_light(pixel: u32) -> bool {
         let red = (pixel >> 16) & 0xff;
         let green = (pixel >> 8) & 0xff;
@@ -800,6 +826,7 @@ mod platform {
         299 * red + 587 * green + 114 * blue >= 150_000
     }
 
+    /// 查找颜色字符的点阵字形。
     fn glyph_for_char(ch: char) -> [u8; 7] {
         match ch {
             '#' => [
@@ -857,6 +884,7 @@ mod platform {
         }
     }
 
+    /// 合成放大像素、中心框与色值文字。
     fn render_loupe_frame(
         canvas: &mut PixelCanvas<'_>,
         metrics: LoupeMetrics,
@@ -1006,6 +1034,7 @@ mod platform {
         }
     }
 
+    /// 检查发起取色的窗口是否仍活动。
     fn owner_is_active(owner: isize) -> bool {
         let window = HWND(owner as *mut c_void);
         unsafe {
@@ -1015,6 +1044,7 @@ mod platform {
         }
     }
 
+    /// 启动原生屏幕取色会话。
     fn run(
         outcomes: Sender<Outcome>,
         ready: Sender<Result<u32, String>>,
@@ -1115,6 +1145,7 @@ mod platform {
         let _ = emitter.join();
     }
 
+    /// 循环取样并向前端发送颜色变化。
     fn emit_loop(app: &AppHandle, owner: &str, session_id: &str, receiver: Receiver<Outcome>) {
         while let Ok(outcome) = receiver.recv() {
             let (event, color) = match outcome {
@@ -1132,6 +1163,7 @@ mod platform {
         }
     }
 
+    /// 拦截选色或取消的鼠标操作。
     unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         if code < 0 {
             return unsafe { CallNextHookEx(None, code, wparam, lparam) };
@@ -1210,6 +1242,7 @@ mod platform {
         unsafe { CallNextHookEx(None, code, wparam, lparam) }
     }
 
+    /// 读取指定屏幕坐标的颜色。
     fn read_color(dc: isize, x: i32, y: i32) -> Option<String> {
         let pixel = unsafe { GetPixel(HDC(dc as *mut _), x, y) };
         if pixel.0 == CLR_INVALID {
@@ -1219,6 +1252,7 @@ mod platform {
         }
     }
 
+    /// 将系统色值转换为十六进制 RGB。
     fn to_hex(pixel: u32) -> String {
         format!(
             "#{:02x}{:02x}{:02x}",
@@ -1228,11 +1262,13 @@ mod platform {
         )
     }
 
+    /// 判断用户是否按下退出键。
     fn escape_pressed() -> bool {
         let state = unsafe { GetAsyncKeyState(VK_ESCAPE.0 as i32) };
         (state as u16 & 0x8000) != 0
     }
 
+    /// 通知取色循环结束。
     fn request_exit(thread_id: u32) {
         let _ = unsafe { PostThreadMessageW(thread_id, WM_QUIT, WPARAM(0), LPARAM(0)) };
     }
@@ -1247,12 +1283,14 @@ mod platform {
         use std::time::{Duration, Instant};
         use windows::Win32::Foundation::RECT;
 
+        /// 验证系统颜色按 RGB 顺序输出。
         #[test]
         fn formats_colorrefs_in_rgb_order() {
             assert_eq!(to_hex(0x0000ff), "#ff0000");
             assert_eq!(to_hex(0x336699), "#996633");
         }
 
+        /// 验证相同颜色只上报一次。
         #[test]
         fn gate_reports_a_colour_once() {
             let mut gate = SampleGate::default();
@@ -1262,6 +1300,7 @@ mod platform {
             assert!(gate.accept("#102030", now + Duration::from_millis(40)));
         }
 
+        /// 验证颜色变化立即上报。
         #[test]
         fn gate_reports_a_colour_change_at_once() {
             let mut gate = SampleGate::default();
@@ -1272,6 +1311,7 @@ mod platform {
             assert!(gate.accept("#ffffff", start + Duration::from_millis(30)));
         }
 
+        /// 验证浮窗不会越过屏幕边缘。
         #[test]
         fn flips_loupe_away_from_monitor_edges() {
             let bounds = RECT {
@@ -1284,6 +1324,7 @@ mod platform {
             assert_eq!(place_loupe(1880, 1040, 150, 180, 22, bounds), (1708, 838));
         }
 
+        /// 验证放大区域与十六进制字形的绘制。
         #[test]
         fn renders_magnifier_pixels_and_hex_glyphs() {
             let src = vec![0x004091ff_u32; (GRID_CELLS * GRID_CELLS) as usize];
@@ -1348,6 +1389,7 @@ mod platform {
             }
         }
 
+        /// 验证壁纸按窗口居中裁切。
         #[test]
         fn centers_and_crops_wallpaper_to_the_window() {
             let wallpaper = Wallpaper {
@@ -1371,6 +1413,7 @@ mod platform {
             assert_eq!(viewport.pixel(-16, 10), None);
         }
 
+        /// 验证常用缩放下的浮窗大小。
         #[test]
         fn keeps_the_loupe_compact_at_common_display_scales() {
             assert_eq!(LoupeMetrics::new(96).dimensions(), (80, 101));

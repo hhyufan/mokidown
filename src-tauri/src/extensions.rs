@@ -12,6 +12,7 @@ use tauri::AppHandle;
 static REQUESTS: once_cell::sync::Lazy<Mutex<HashMap<String, Arc<AtomicBool>>>> =
     once_cell::sync::Lazy::new(|| Mutex::new(HashMap::new()));
 
+/// 将连接失败转成扩展可读的错误。
 fn connection_failure(error: &reqwest::Error, target: &str) -> String {
     use std::error::Error;
     let mut details = String::new();
@@ -54,6 +55,7 @@ fn connection_failure(error: &reqwest::Error, target: &str) -> String {
     format!("{code} [{target}]: {message}")
 }
 
+/// 识别本机服务地址。
 fn is_local_service(url: &reqwest::Url) -> bool {
     let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
     host.eq_ignore_ascii_case("localhost")
@@ -68,6 +70,7 @@ fn is_local_service(url: &reqwest::Url) -> bool {
         }
 }
 
+/// 查找请求使用的凭证。
 fn credential(id: &str) -> Result<keyring::Entry, String> {
     if id.len() > 80
         || !id
@@ -207,6 +210,7 @@ pub async fn extension_http_request(
     result
 }
 
+/// 将工作区路径限制在授权目录内。
 fn resolve_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let root = root
         .canonicalize()
@@ -317,6 +321,7 @@ pub async fn extension_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// 验证本地服务请求绕开外部代理。
     #[test]
     fn local_service_addresses_bypass_external_proxy() {
         for address in [
@@ -333,6 +338,7 @@ mod tests {
             &reqwest::Url::parse("https://example.com").unwrap()
         ));
     }
+    /// 验证允许新建后代路径且禁止越界。
     #[test]
     fn workspace_paths_reject_escape_and_allow_new_descendants() {
         let directory = tempfile::tempdir().unwrap();
@@ -342,6 +348,7 @@ mod tests {
             .unwrap()
             .starts_with(directory.path().canonicalize().unwrap()));
     }
+    /// 验证工作区拒绝符号链接。
     #[cfg(unix)]
     #[test]
     fn workspace_paths_reject_symlinks() {

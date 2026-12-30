@@ -11,6 +11,7 @@ const MAX_MARKDOWN_BYTES: u64 = 64 * 1024 * 1024;
 const HEAD_BYTES: u64 = 8 * 1024;
 pub const UTF8_BOM: &[u8] = b"\xef\xbb\xbf";
 
+/// 按文件类型决定读取上限。
 fn file_read_limit(path: &Path) -> u64 {
     if path
         .extension()
@@ -27,6 +28,7 @@ fn file_read_limit(path: &Path) -> u64 {
     }
 }
 
+/// 使用指定系统代码页解码。
 #[cfg(windows)]
 fn decode_code_page(bytes: &[u8], code_page: u32) -> Option<String> {
     use windows_sys::Win32::Globalization::{MultiByteToWideChar, MB_ERR_INVALID_CHARS};
@@ -48,6 +50,7 @@ fn decode_code_page(bytes: &[u8], code_page: u32) -> Option<String> {
         .flatten()
 }
 
+/// 尝试用系统默认编码解释文本。
 #[cfg(windows)]
 fn decode_system_text(bytes: &[u8], partial: bool) -> Option<(String, String)> {
     let code_page = unsafe { windows_sys::Win32::Globalization::GetACP() };
@@ -64,6 +67,7 @@ fn decode_system_text(bytes: &[u8], partial: bool) -> Option<(String, String)> {
         .map(|content| (content, format!("CP{code_page}")))
 }
 
+/// 处理平台不支持系统编码回退的情况。
 #[cfg(not(windows))]
 fn decode_system_text(bytes: &[u8], partial: bool) -> Option<(String, String)> {
     let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
@@ -144,6 +148,7 @@ impl TextFileError {
     }
 }
 
+/// 将文件读取失败转为调用方错误。
 fn io_error(error: io::Error) -> TextFileError {
     TextFileError {
         kind: if error.kind() == io::ErrorKind::NotFound {
@@ -256,6 +261,7 @@ fn validate_document(content: String, encoding: String) -> Result<TextDocument, 
     Ok(TextDocument { content, encoding })
 }
 
+/// 读取有限字节以防超大文件占用内存。
 fn read_bounded(
     path: &Path,
     limit: u64,
@@ -322,6 +328,7 @@ pub fn encode_utf16(content: &str, little: bool) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    /// 验证带或不带字节序标记都能复用缓冲。
     #[test]
     fn full_utf8_reads_reuse_the_bounded_buffer_with_or_without_bom() {
         let root = tempfile::tempdir().unwrap();
@@ -346,6 +353,7 @@ mod tests {
         }
     }
 
+    /// 验证控制字符比例按 Unicode 字符计算。
     #[test]
     fn control_ratio_uses_unicode_scalars_across_encodings() {
         for (text, binary) in [
@@ -373,6 +381,7 @@ mod tests {
         }
     }
 
+    /// 验证两种解码路径的字节序与回退一致。
     #[test]
     fn full_and_borrowed_decoders_agree_on_boms_and_system_encoding_fallback() {
         let outcome = |result: Result<TextDocument, TextFileError>| {
@@ -397,6 +406,7 @@ mod tests {
         }
     }
 
+    /// 验证有字节序标记仍校验正文。
     #[test]
     fn bom_does_not_bypass_validation() {
         for bytes in [&b"\xef\xbb\xbfhello\0binary"[..], &b"\xff\xfe\0\0"[..]] {
@@ -410,6 +420,7 @@ mod tests {
         );
     }
 
+    /// 验证 UTF-16 往返无字符替换。
     #[test]
     fn utf16_round_trips_without_replacement_characters() {
         for little in [true, false] {
@@ -426,6 +437,7 @@ mod tests {
         }
     }
 
+    /// 验证只有采样前缀允许尾部字符不完整。
     #[test]
     fn only_sampled_heads_allow_incomplete_trailing_characters() {
         let head = b"text \xf0\x9f";
@@ -433,6 +445,7 @@ mod tests {
         assert!(decode(&[UTF8_BOM, head].concat(), false).is_err());
     }
 
+    /// 验证旧代码页往返不发生近似替换。
     #[cfg(windows)]
     #[test]
     fn ansi_code_pages_round_trip_without_best_fit_substitution() {
@@ -444,6 +457,7 @@ mod tests {
         assert!(encode_code_page("日", 1252).is_err());
     }
 
+    /// 验证所有入口拒绝二进制、超限和无效路径。
     #[test]
     fn all_text_readers_reject_binary_large_missing_and_directory_paths() {
         let root = tempfile::tempdir().unwrap();
@@ -470,6 +484,7 @@ mod tests {
         assert_eq!(read(&path).unwrap().content, "");
     }
 
+    /// 验证嵌图文档适用独立上限。
     #[test]
     fn markdown_with_embedded_images_can_exceed_the_general_text_limit() {
         let root = tempfile::tempdir().unwrap();
