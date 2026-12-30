@@ -5,6 +5,22 @@
 <h2 id="permissions">按功能申请权限</h2>
 <ul><li><code>editor.read</code> 读取当前文档的快照。</li><li><code>ui.customEditors</code> 注册摘要预览。</li><li><code>commands</code> 注册复制字符数命令。</li><li><code>ui.statusBar</code> 在底部展示统计结果。</li><li><code>clipboard.write</code> 把用户选择的内容写入剪贴板。</li></ul>
 <p>如果删除了复制功能，同时删掉对应的命令和权限。<code>fileExtensions</code> 限定可处理的文件类型，样式插件可省略。遇到 <code>PERMISSION_DENIED</code> 时，在<a href="./api.html">API 参考</a>里搜索方法名，补齐权限后重新连接开发服务。</p>
+<h2 id="sdk-ui">校验界面定义</h2>
+<p>从 SDK 2.2 开始，清单顶层的 <code>strictSdkUI</code> 默认为 <code>true</code>。运行 <code>npm run check:ui</code> 会读取项目实际安装的 <code>@mokidown/sdk</code> 类型声明，检查 TSX 标签、<code>ui.component</code>、界面块及属性。升级 SDK 后无需修改模板。编辑器安装时会用自己的 SDK 定义复查安装包。</p>
+<p>用 <code>&lt;space&gt;</code> 组合 <code>&lt;button&gt;</code> 和 <code>&lt;text&gt;</code>，或把它们封装为函数组件，直接使用即可。给按钮传入未声明的 <code>style</code>、<code>className</code> 会收到带文件名和行列的 <code>SDK_UI_UNDEFINED</code>。优先选择组件提供的 <code>variant</code>、<code>size</code> 等属性。通过 <a href="./styles.html">Markdown 样式</a> 接口设置的作用域样式按原有权限校验。</p>
+<h3>只给一个定义声明例外</h3>
+<p>如果需要接入自带样式的旧页面，可以在隔离的 HTML 视图定义上一行单独写下指令。下面的注册需要 <code>ui.customEditors</code> 权限。</p>
+<pre data-file="src/legacy.js">// @mokidown-allow-custom-ui
+const panel = {
+  id: 'legacy.panel',
+  kind: 'html',
+  extensions: ['mnote'],
+  html: '&lt;p style="letter-spacing: 1px"&gt;Legacy&lt;/p&gt;'
+}
+await api.customEditors.register(panel)</pre>
+<p>指令必须紧邻对应定义。隔一行、写在字符串中、写在另一个声明上都无效。子节点和相邻控件仍各自检查。动态生成的界面模型会在提交给宿主时再检查。</p>
+<h3>为整个项目关闭检查</h3>
+<p>需要迁移大量自定义界面时，可在 <code>manifest.json</code> 顶层设置 <code>"strictSdkUI": false</code>。只接受布尔值。例外仅放宽界面一致性校验，权限、隔离沙箱、插槽限制与属性过滤始终生效。未实现的原生组件仍然无法渲染，TypeScript 也会继续检查类型。</p>
 <h2 id="settings">让用户配置插件</h2>
 <p>设置字段支持 <code>text</code>、<code>number</code>、<code>boolean</code>、<code>select</code>、<code>url</code>。<code>secret</code> 使用固定键 <code>credential</code>，<code>directory</code> 使用 <code>workspace</code>。访问密钥由宿主保存，已授权目录通过工作区 API 访问。</p>
 <p>使用 <a href="./api.html#cap-configuration.read">configuration</a> 读取设置。一般设置保存后会通知插件。连接地址、工作区或凭据变化会触发插件重启。</p>

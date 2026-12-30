@@ -16,6 +16,12 @@ cd my-plugins/studio
 npm install
 npm run dev</pre>
 <p>本地模板通过相对路径引用 SDK。移动项目后，修正 <code>package.json</code> 中的依赖并重新安装，再让 <code>MOKIDOWN_TOOLS</code> 指向源码中的 <code>scripts</code>。远程模板从 GitHub Release 安装带工具的 SDK，保留锁文件后可用 <code>npm ci</code> 恢复依赖。</p>
+<h2 id="ui-check">在连接编辑器前检查界面</h2>
+<p>所有模板都带有 <code>check:ui</code> 命令。它读取项目中安装的 SDK，检查界面和安装包，不写入发行目录。TypeScript 模板的 <code>check</code> 还会运行 <code>tsc --noEmit</code>。</p>
+<pre data-file="Terminal">npm run check:ui
+npm run check</pre>
+<p><code>dev</code> 启动、热更新和 <code>build</code> 都自动执行同一条规则。试着在 <code>src/summary.tsx</code> 中将 <code>&lt;text&gt;</code> 改成 <code>&lt;unknownText&gt;</code>，同时修改闭合标签。终端会显示文件、行列和组件名。启动失败时不会监听端口，热更新失败时编辑器保留上一次可用的版本。修正标签后保存即可恢复。</p>
+<p>旧项目升级到 SDK 2.2 或更高版本后，可在 <code>package.json</code> 的 <code>scripts</code> 中加上 <code>"check:ui": "mokidown-plugin check"</code>。关于自定义样式和局部指令，请阅读<a href="./manifest.html#sdk-ui">校验界面定义</a>。</p>
 <h2 id="session">开发会话与重载</h2>
 <p>开发服务只接受本机回环地址。连接后宿主定期检测新包，构建失败时继续使用上一次成功的版本。保存代码后没有变化，先检查终端里的构建结果，再确认开发会话仍在连接。</p>
 <p>添加权限后要断开并重新连接。暂停插件会停止轮询，断开会卸载开发实例。安装同 ID 的正式包后，编辑器会保留原有设置并停止开发轮询。</p>

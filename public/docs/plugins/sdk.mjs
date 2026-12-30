@@ -1,3 +1,128 @@
+// plugins/sdk/ui-schema.json
+var ui_schema_default = {
+  components: [
+    "Alert",
+    "AppMark",
+    "AutoComplete",
+    "Button",
+    "Checkbox",
+    "ColorPicker",
+    "ColorPickerPanel",
+    "ColoredOptionDropdown",
+    "Compact",
+    "Dropdown",
+    "DyeText",
+    "Empty",
+    "FloatingSurface",
+    "Image",
+    "Input",
+    "InputNumber",
+    "JsonCodeEditor",
+    "Modal",
+    "NoteMarkColor",
+    "Paragraph",
+    "Password",
+    "PluginBadge",
+    "Popover",
+    "PreviewGroup",
+    "ScrollArea",
+    "SearchHighlight",
+    "Segmented",
+    "SegmentedSwitch",
+    "Select",
+    "Slider",
+    "Space",
+    "StepSlider",
+    "Switch",
+    "Tag",
+    "TaskRing",
+    "TaskStatusIndicator",
+    "Text",
+    "TextArea",
+    "Tooltip",
+    "Tree"
+  ],
+  props: [
+    "id",
+    "label",
+    "text",
+    "title",
+    "description",
+    "placeholder",
+    "value",
+    "checked",
+    "disabled",
+    "loading",
+    "danger",
+    "tone",
+    "variant",
+    "size",
+    "wrap",
+    "vertical",
+    "min",
+    "max",
+    "step",
+    "icon",
+    "src",
+    "maxHeight",
+    "axis",
+    "color",
+    "query",
+    "stage",
+    "options",
+    "nodes"
+  ],
+  blocks: {
+    component: {
+      fields: ["type", "component", "id", "props", "children"],
+      children: ["children"]
+    },
+    markdown: { fields: ["type", "text", "linkActionId"], children: [] },
+    heading: { fields: ["type", "level", "text", "align", "badge"], children: [] },
+    header: { fields: ["type", "title", "tags", "controls"], children: ["controls"] },
+    alert: { fields: ["type", "tone", "message"], children: [] },
+    quote: { fields: ["type", "text", "multiline"], children: [] },
+    section: {
+      fields: ["type", "title", "badge", "extra", "children"],
+      children: ["extra", "children"]
+    },
+    codeBlock: {
+      fields: ["type", "id", "title", "text", "language", "copyable", "tokens"],
+      children: []
+    },
+    inlineCodes: { fields: ["type", "items"], children: [] },
+    tagList: { fields: ["type", "items"], children: [] },
+    filterBar: { fields: ["type", "id", "selected", "options"], children: [] },
+    select: { fields: ["type", "id", "label", "value", "options"], children: [] },
+    button: { fields: ["type", "id", "label", "variant", "icon", "payload"], children: [] },
+    input: { fields: ["type", "id", "label", "value", "placeholder", "rows"], children: [] },
+    textarea: {
+      fields: ["type", "id", "label", "value", "placeholder", "rows"],
+      children: []
+    },
+    imageGallery: {
+      fields: [
+        "type",
+        "id",
+        "items",
+        "emptyText",
+        "captionPlaceholder",
+        "ratingActionId",
+        "captionActionId",
+        "tagAddActionId",
+        "tagRemoveActionId",
+        "deleteActionId",
+        "dropActionId"
+      ],
+      children: []
+    },
+    empty: {
+      fields: ["type", "title", "description", "art", "actions"],
+      children: ["actions"]
+    }
+  }
+};
+
 // plugins/sdk/drawing.mjs
 var palette = Object.freeze(
   Object.fromEntries(
@@ -414,7 +539,7 @@ function view({ render, actions = {}, ...definition }) {
 }
 
 // plugins/sdk/index.mjs
-var SDK_VERSION = "2.1.0";
+var SDK_VERSION = "2.2.0";
 var ui = Object.freeze({
   dye,
   empty,
@@ -427,48 +552,7 @@ var ui = Object.freeze({
     text,
     linkActionId: options.linkActionId
   }),
-  components: Object.freeze([
-    "Alert",
-    "AppMark",
-    "AutoComplete",
-    "Button",
-    "Checkbox",
-    "ColorPicker",
-    "ColorPickerPanel",
-    "ColoredOptionDropdown",
-    "Compact",
-    "Dropdown",
-    "DyeText",
-    "Empty",
-    "FloatingSurface",
-    "Image",
-    "Input",
-    "InputNumber",
-    "JsonCodeEditor",
-    "Modal",
-    "NoteMarkColor",
-    "Paragraph",
-    "Password",
-    "PluginBadge",
-    "Popover",
-    "PreviewGroup",
-    "ScrollArea",
-    "SearchHighlight",
-    "Segmented",
-    "SegmentedSwitch",
-    "Select",
-    "Slider",
-    "Space",
-    "StepSlider",
-    "Switch",
-    "Tag",
-    "TaskRing",
-    "TaskStatusIndicator",
-    "Text",
-    "TextArea",
-    "Tooltip",
-    "Tree"
-  ]),
+  components: Object.freeze(ui_schema_default.components),
   /** 校验组件名并构建宿主可渲染节点。 */
   component(component, props = {}, children) {
     if (!ui.components.includes(component))

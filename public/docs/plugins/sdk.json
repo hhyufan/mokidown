@@ -1,6 +1,6 @@
 {
   "name": "@mokidown/sdk",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "apiVersion": 1,
   "module": "./sdk.mjs",
   "types": "./sdk.d.ts",

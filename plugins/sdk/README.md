@@ -84,3 +84,22 @@ await api.customEditors.setViewModel(viewId, documentId, { blocks });
 - 原生视图沿用宿主组件和 CSS。独立画布可读取 `api.theme.tokens()`，隔离页面会收到主题变量。
 
 参阅[语法与分析](https://www.miaogu.xyz/docs/plugins/syntax.html)、[工作台插槽](https://www.miaogu.xyz/docs/plugins/locations.html)和[宿主绘制示例](https://www.miaogu.xyz/docs/plugins/component-block-legend.html)。
+
+## SDK 界面校验
+
+脚手架的所有模板都注册了 `npm run check:ui`，不生成安装包。开发启动、每次热更新和生产打包自动检查当前工程实际依赖的 SDK 声明。升级 SDK 后重启开发服务即可使用新版本的工具与定义。编辑器安装或重新启用旧包时按宿主版本重新检查。
+
+`manifest.json` 顶层的 `strictSdkUI` 默认为 `true`。使用 SDK 声明的标签、属性、界面块和作用域内的 Markdown 样式不需要例外。自定义组件组合这些控件时也不需要例外。自带样式的隔离 HTML 视图可以只为这一条定义声明例外。
+
+```js
+// @mokidown-allow-custom-ui
+const panel = {
+  id: 'sample.legacy',
+  kind: 'html',
+  extensions: ['mnote'],
+  html: '<p style="letter-spacing: 1px">Legacy</p>',
+};
+await api.customEditors.register(panel);
+```
+
+注释须单独写在定义上一行，不向子节点、相邻定义或其他模块传递。整个插件都需要自定义样式时，可在清单顶层明确写 `"strictSdkUI": false`。关闭规则不会放宽权限、HTML 沙箱或宿主属性过滤，也不会注册未知的原生控件。TypeScript 类型检查仍独立生效。
