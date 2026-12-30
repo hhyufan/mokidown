@@ -4,6 +4,7 @@
  * 本文件实现一个可拖拽、可持久化位置的 Markdown 操作工具栏，负责把用户点击
  * 的格式化动作转换为统一的插入指令，并在桌面与移动端共享同一套交互入口。
  */
+import ToolbarGrip from '@components/ui/ToolbarGrip';
 import { Positioned } from '@components/ui/Primitives';
 import { layout } from '@components/ui/layout';
 import { useState, useCallback, useEffect, useRef } from 'react';
@@ -438,24 +439,13 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
         className={cn('ft', position && 'ft--custom-position', visible && 'ft--show')}
         x={position?.x} y={position?.y}
       >
-        <Tooltip title={t('toolbar.drag')} placement="top" mouseEnterDelay={0.3}>
-          <div
-            className="ft__grip"
-            onPointerDown={handleGripPointerDown}
-            onPointerMove={handleGripPointerMove}
-            onPointerUp={handleGripPointerUp}
-            onPointerCancel={handleGripPointerUp}
-          >
-            <svg viewBox="0 0 16 24" width="10" height="16">
-              <circle cx="5" cy="6" r="1.5" fill="currentColor" />
-              <circle cx="11" cy="6" r="1.5" fill="currentColor" />
-              <circle cx="5" cy="12" r="1.5" fill="currentColor" />
-              <circle cx="11" cy="12" r="1.5" fill="currentColor" />
-              <circle cx="5" cy="18" r="1.5" fill="currentColor" />
-              <circle cx="11" cy="18" r="1.5" fill="currentColor" />
-            </svg>
-          </div>
-        </Tooltip>
+        <ToolbarGrip
+          className="ft__grip"
+          onPointerDown={handleGripPointerDown}
+          onPointerMove={handleGripPointerMove}
+          onPointerUp={handleGripPointerUp}
+          onPointerCancel={handleGripPointerUp}
+        />
         <span className="ft__sep" />
 
         <FtBtn title={t('toolbar.bold')} className="ft__btn" onClick={() => wrap('bold', '**')}>

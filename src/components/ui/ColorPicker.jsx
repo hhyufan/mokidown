@@ -324,6 +324,7 @@ export function ColorPickerPanel({
  * @param {boolean} [props.disabled=false] 禁用按钮和输入框，隐藏调色面板。
  * @param {Array<string|{color:string,labelKey:string}>} [props.presets] 预设颜色，标签使用翻译键，颜色值应唯一。
  * @param {'above'|'below'} [props.placement='below'] 首选弹出方向，空间不足时自动调整。
+ * @param {string} [props.popoverClassName] 用于在预览对话框等独立层级中定位色板。
  * @param {boolean} [props.previewOnPick=false] 是否把屏幕取色的预览值也传给 onChange。
  * @param {string} [props.className] 外层附加类名。
  * @returns {JSX.Element} 颜色输入控件。浮层打开时监听滚动和尺寸变化，关闭或卸载时解除监听。
@@ -337,6 +338,7 @@ export default function ColorPicker({
   disabled = false,
   presets,
   placement = 'below',
+  popoverClassName,
   previewOnPick = false,
   className,
   ...props
@@ -481,7 +483,7 @@ export default function ColorPicker({
         createPortal(
           <div
             ref={popoverRef}
-            className="moki-color-picker__popover"
+            className={cn('moki-color-picker__popover', popoverClassName)}
             role="dialog"
             aria-label={t('colorPicker.openPalette')}
           >
