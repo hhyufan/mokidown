@@ -22,6 +22,7 @@ import {
  */
 function findOpenTab(workspace, path) {
   const state = useEditorStore.getState();
+  /** 规范化插件编辑请求参数。 */
   const normalize = (value) => String(value || '').replace(/\\/g, '/');
   const target = normalize(path);
   const info = getPluginDocuments(state, workspace).find((entry) =>

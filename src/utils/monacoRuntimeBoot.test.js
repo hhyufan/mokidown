@@ -1,6 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const mock = vi.hoisted(() => ({ init: vi.fn(), imported: vi.fn(), component: () => null }));
+const mock = vi.hoisted(() => ({
+  init: vi.fn(),
+  imported: vi.fn(),
+  /** 创建用于探测编辑器运行时启动顺序的组件。 */
+  component: () => null,
+}));
 vi.mock('./monacoShiki', () => ({ initMonacoShiki: mock.init }));
 vi.mock('../components/editor/MonacoEditor', () => {
   mock.imported();

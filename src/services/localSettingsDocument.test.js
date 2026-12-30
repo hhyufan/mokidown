@@ -19,7 +19,9 @@ const original = [useConfigStore, useEditorStore, useThemeStore].map((store) => 
   store,
   store.getState(),
 ]);
+/** 生成用于比对设置变化的配置快照。 */
 const snapshot = () => getLocalSettingsSnapshot({ includeDeviceLocal: true });
+/** 初始化本地设置文档并返回待测操作。 */
 const load = () => loadSettingsDocument('localSettings');
 
 afterEach(() => {

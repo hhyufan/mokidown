@@ -1,5 +1,6 @@
 import { createJSONStorage } from 'zustand/middleware';
 
+/** 比较持久化偏好是否发生变化。 */
 function samePreferences(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
@@ -22,14 +23,17 @@ export function createPreferenceStorage() {
 
   let last;
   return {
+    /** 读取可用的偏好快照。 */
     getItem(name) {
       last = undefined;
       return storage.getItem(name);
     },
+    /** 移除对应偏好记录。 */
     removeItem(name) {
       last = undefined;
       return storage.removeItem(name);
     },
+    /** 按写入顺序保存偏好。 */
     setItem(name, value) {
       if (
         last &&

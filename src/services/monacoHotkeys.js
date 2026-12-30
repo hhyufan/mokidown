@@ -73,6 +73,7 @@ export function configureMonacoHotkeys(monaco, hotkeys, options = {}) {
           id: `${monacoActionId}.moki`,
           label: labels[action.id] ?? action.id,
           // 转发给内置 action，行为与官方实现保持一致（含 undo 栈处理）。
+          /** 将代码编辑器按键交给宿主命令。 */
           run: (editor) => editor.getAction(monacoActionId)?.run(),
           keybindings: [keybinding],
         }));
@@ -91,6 +92,7 @@ export function configureMonacoHotkeys(monaco, hotkeys, options = {}) {
       const command = monaco.editor.addCommand({ id: commandId, run: handler });
       const rule = monaco.editor.addKeybindingRule({ keybinding, command: commandId });
       disposables.push({
+        /** 注销已绑定的快捷键。 */
         dispose: () => {
           rule?.dispose?.();
           command?.dispose?.();

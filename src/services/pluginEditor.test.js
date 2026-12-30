@@ -26,7 +26,10 @@ afterEach(() => {
 });
 it('异步校验期间切换选区或输入时，正文和偏移仍来自同一帧', async () => {
   let range = { from: 0, to: 2 };
-  stop = registerPluginEditor(() => 'doc', vi.fn(), { getSelection: () => range });
+  stop = registerPluginEditor(() => 'doc', vi.fn(), {
+    /** 取出模拟编辑器当前选区供操作或断言使用。 */
+    getSelection: () => range,
+  });
   const selection = getPluginSelection('doc');
   setBuffer('doc', 'updated');
   range = { from: 2, to: 7 };
@@ -117,6 +120,7 @@ it('reads a requested document and guards UTF-16 selection changes with its chec
   });
   const select = vi.fn();
   stop = registerPluginEditor(() => 'doc', vi.fn(), {
+    /** 取出模拟编辑器当前选区供操作或断言使用。 */
     getSelection: () => ({ from: 6, to: 8 }),
     setSelection: select,
   });

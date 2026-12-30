@@ -12,15 +12,21 @@ import { isSafUri, isWebPath } from '@utils/tauriApi';
 export function installReaderFileDrag(container, { onMove, onRelease, onEnd, onError } = {}) {
   if (!window.__TAURI_INTERNALS__) return undefined;
   const windows = /Windows/i.test(navigator.userAgent);
+  /** 判断指针是否拖出阅读窗口。 */
   const outside = ({ x, y }) => x < 0 || y < 0 || x >= innerWidth || y >= innerHeight;
   const stop = installTabStripDrag(container, {
     nativeTracking: windows,
     preventTextSelection: true,
     selector: '[data-reader-path]',
+    /** 取得本次拖动标识。 */
     getId: (row) => row.dataset.readerPath,
+    /** 检查文件能否拖出。 */
     canDrag: (row) => !isSafUri(row.dataset.readerPath) && !isWebPath(row.dataset.readerPath),
+    /** 同步拖动状态。 */
     onDragChange: (id) => { if (!id) onEnd?.(); },
+    /** 更新落点提示。 */
     onDropTarget: () => {},
+    /** 同步标签拖影。 */
     onGhost: (path, ghost, source, geometry) => {
       // 只复制图标和文件名，避免徽标与行内操作一并出现在预览里。
       const preview = buildDragPreview(source);
@@ -57,13 +63,16 @@ export function installReaderFileDrag(container, { onMove, onRelease, onEnd, onE
       });
     },
     onMove,
+    /** 松开时结束跟踪。 */
     onRelease(gesture) {
       if (outside(gesture)) return true;
       onRelease?.(gesture);
       return true;
     },
     // 指针移出窗口后由 Windows 接管拖拽。
+    /** 将文件拆到独立窗口。 */
     onDetach: () => {},
+    /** 取消拖动并还原显示。 */
     onDragCancel: () => { if (windows) void cancelReaderTabDetachWatch().catch(console.error); },
   });
   return stop;

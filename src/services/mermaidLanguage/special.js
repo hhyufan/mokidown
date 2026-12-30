@@ -1,7 +1,10 @@
 // 补充语言服务未覆盖的自由输入位置。即使调用尚未闭合，也优先让解析器处理关键字和符号引用。
+/** 构造特殊图种的插入片段。 */
 const snippet = (label, insertText) => ({ label, insertText, kind: 'snippet' });
+/** 为含空格的名称加引号。 */
 const quoted = (name, end = '') => snippet(name, '"${1:' + name + '}"' + end);
 
+/** 提供 C4 图上下文候选。 */
 function c4(before, closing, doc, from) {
   if (!before) return [snippet('direction', 'direction ${1:LR}')];
   if (/^direction\s+$/.test(before)) {
@@ -50,6 +53,7 @@ function c4(before, closing, doc, from) {
   return slot === (technology ? 3 : 2) ? [quoted('description', end)] : [];
 }
 
+/** 处理试验版 C4 语法。 */
 function c4Beta(before) {
   if (/^style\s+\S+\s+.*\b(?:color|fill|stroke):\s*$/.test(before)) {
     return [snippet('color', '${1:#4080ff}')];
@@ -70,6 +74,7 @@ function c4Beta(before) {
     : [];
 }
 
+/** 分析事件模型图。 */
 function eventModel(before, doc, indent) {
   if (/^(?:tf|rf|timeframe|resetframe)\s+$/.test(before)) {
     // 时间帧与重置帧共用编号，最多三位。沿用最近一次编号的前导零宽度。
@@ -96,6 +101,7 @@ function eventModel(before, doc, indent) {
   return [];
 }
 
+/** 处理价值链地图的语法。 */
 function wardley(before, closing, doc, offset) {
   // 管线出现首个子项前，解析器尚无折叠区间，需从最近的花括号判断坐标维度。
   const brace = doc
@@ -122,6 +128,7 @@ function wardley(before, closing, doc, offset) {
   if (/^note\s+$/.test(before)) return [snippet('text', '"${1:Note}" [${2:0.5}, ${3:0.5}]')];
   const open = /\[\s*$/.test(before);
   const text = before.replace(/\[\s*$/, '').trimEnd();
+  /** 提取图中的坐标参数。 */
   const coords = (label, values) => [
     snippet(label, (open ? '' : '[') + values + (closing === ']' ? '' : ']')),
   ];
@@ -188,6 +195,7 @@ function railroad(type, before, closing, doc, from) {
   return items;
 }
 
+/** 生成特殊图表的结构大纲。 */
 function outline(type, doc, from, indent) {
   if (type === 'treeView') {
     return [

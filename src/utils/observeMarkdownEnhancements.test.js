@@ -6,6 +6,7 @@ it('ignores prose edits and batches only relevant node changes', async () => {
   const frames = new Map(); let next = 0;
   vi.stubGlobal('requestAnimationFrame', (callback) => { frames.set(++next, callback); return next; });
   vi.stubGlobal('cancelAnimationFrame', (id) => frames.delete(id));
+  /** 等待观察器处理完一轮 DOM 变动。 */
   const flush = () => { const callbacks = [...frames.values()]; frames.clear(); callbacks.forEach((callback) => callback()); };
   document.body.innerHTML = '<main><p>prose</p></main>';
   const root = document.querySelector('main');

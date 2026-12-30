@@ -22,6 +22,7 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
 
   // 不带信号的调用沿用同一个 Promise。可取消的视图单独订阅，离开时立即释放回调，
   // 无需等待同一任务的其他视图，也不把已经卸载的视图留在缓存里。
+  /** 等待匹配版本的分析结果。 */
   function waitFor(entry, signal) {
     if (entry.result) {
       entry.promise ??= Promise.resolve(entry.result);
@@ -31,6 +32,7 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
     const promise = new Promise((resolve, reject) => {
       const reader = { resolve, reject, signal };
       if (signal) {
+        /** 移除当前读取请求。 */
         reader.cancel = () => {
           entry.readers.delete(reader);
           // 只撤掉仍在排队的这个版本。已发送的任务可以完成并缓存，避免反复重启线程。
@@ -47,6 +49,7 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
     return promise;
   }
 
+  /** 结算等待中的分析任务。 */
   function settle(entry, result = null, error) {
     if (!entry) return;
     for (const reader of entry.readers) {
@@ -57,6 +60,7 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
     entry.readers.clear();
   }
 
+  /** 关闭后台分析会话。 */
   function stop() {
     clearTimeout(idleTimer);
     if (!worker) return;
@@ -65,6 +69,7 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
     worker = null;
   }
 
+  /** 将线程故障传播给请求方。 */
   function fail(error) {
     stop();
     settle(active, null, error);
@@ -73,6 +78,7 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
     pending.clear();
   }
 
+  /** 保留后续可复用的分析结果。 */
   function remember(entry) {
     cache.delete(entry.documentId);
     if (entry.content.length > maxChars) return;
@@ -87,6 +93,7 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
     }
   }
 
+  /** 完成当前版本分析。 */
   function finish({ data }) {
     if (!active || data?.id !== active.id) return;
     const finished = active;
@@ -125,10 +132,12 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
     else idleTimer = setTimeout(stop, idleMs);
   }
 
+  /** 向线程发送完整文档快照。 */
   function sendFull({ id, content, tabSize, base }) {
     worker.postMessage({ id, content, tabSize, indentOnly: !!base });
   }
 
+  /** 启动一次分析计算。 */
   function run() {
     if (active || !pending.size) return;
     clearTimeout(idleTimer);
@@ -142,8 +151,10 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
       if (!worker) {
         worker = createWorker();
         worker.onmessage = finish;
+        /** 处理分析线程异常。 */
         worker.onerror = (event) =>
           fail(new Error(event.message || 'Markdown analysis worker failed'));
+        /** 处理线程消息解析失败。 */
         worker.onmessageerror = () => fail(new Error('Invalid Markdown analysis response'));
       }
       entry.tabSize ??= useConfigStore.getState().tabSize;
@@ -173,6 +184,7 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
      */
     analyze(documentId, content, tabSize, signal) {
       if (signal?.aborted) return Promise.resolve(null);
+      /** 判断缓存结果是否适用于当前请求。 */
       const matches = (entry) =>
         entry?.content === content && (tabSize == null || entry.tabSize === tabSize);
       const queued = pending.get(documentId);

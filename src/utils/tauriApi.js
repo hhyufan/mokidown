@@ -68,6 +68,7 @@ function resolveAppWindow() {
 export const appWindow = new Proxy(
   {},
   {
+    /** 访问窗口属性时动态绑定到当前桌面窗口。 */
     get(_, prop) {
       const win = resolveAppWindow();
       if (!win) {
@@ -145,6 +146,7 @@ function detectLineEnding(content) {
  */
 const blockedTextFiles = new Set();
 
+/** 把原生读取异常转换为包含路径和错误类型的结果。 */
 function textReadFailure(error, path) {
   const kind = error?.kind || 'unreadable';
   const key =
@@ -194,6 +196,7 @@ export async function readImageFile(path, mimeType) {
   return new Blob([bytes], { type: mimeType || detectedType || '' });
 }
 
+/** 按运行平台从演示存储或本地磁盘读取文本。 */
 async function readTextFile(path) {
   if (webDemo && isWebPath(path)) {
     const record = webFiles.get(normalizeWebPath(path));
@@ -278,6 +281,7 @@ export async function writeFileContent(path, content, { createOnly = false } = {
  * 保存文件并返回统一格式的保存结果。
  */
 export function saveFile(filePath, content, encoding, { operationHeld = false } = {}) {
+  /** 在文件操作队列中执行编码写入并处理结果。 */
   const write = async () => {
     const result = await writeEncodedFile(filePath, content, encoding);
     // 释放队列前登记实际写入的正文。稍后查询的元数据可能属于另一写入者，不能与本次正文配对。
@@ -290,6 +294,7 @@ export function saveFile(filePath, content, encoding, { operationHeld = false } 
   return operationHeld ? write() : withFileOperation(filePath, write);
 }
 
+/** 将正文按指定编码交给原生文件写入接口。 */
 async function writeEncodedFile(filePath, content, encoding) {
   if (webDemo && isWebPath(filePath)) {
     const record = webFiles.get(normalizeWebPath(filePath));

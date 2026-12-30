@@ -20,7 +20,9 @@ async function checkPluginUpdates() {
   }
 }
 
+/** 判断是否仍在执行更新。 */
 const busy = (stage) => ['checking', 'downloading', 'installing', 'restarting'].includes(stage);
+/** 释放下载或安装资源。 */
 const releaseResource = async () => {
   const resource = updateResource;
   updateResource = null;
@@ -99,6 +101,7 @@ const useUpdateStore = create((set, get) => ({
   },
   // 关掉更新这条任务：回到空闲并释放已经拿到的更新资源。
   // 面板是否展开由用户控制，这里不动 open。
+  /** 清除本次更新会话状态。 */
   reset: async () => {
     set({ stage: 'idle', version: '', body: '', error: '', downloaded: 0, total: 0 });
     await releaseResource();

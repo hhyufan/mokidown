@@ -12,6 +12,7 @@ afterEach(() => {
   client.dispose();
   vi.useRealTimers();
 });
+/** 向挂起的 Markdown 分析任务交付测试结果。 */
 const finish = (result) =>
   worker.onmessage({ data: { id: worker.postMessage.mock.calls.at(-1)[0].id, result } });
 

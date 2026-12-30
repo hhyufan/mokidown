@@ -7,6 +7,7 @@ export { getNLSLanguage, getNLSMessages } from 'monaco-editor/esm/vs/nls.js';
 // Monaco 加载各模块时就会生成部分界面文案，同一次启动使用统一的语言。
 const startupLanguage = readInitialLanguage();
 
+/** 查找 Monaco 消息对应的本地化文案。 */
 function translate(message) {
   return startupLanguage === 'zh' && Object.hasOwn(messages, message) ? messages[message] : message;
 }

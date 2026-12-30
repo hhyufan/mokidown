@@ -8,16 +8,24 @@ import usePluginContributions from '@store/usePluginContributions';
 const mocks = vi.hoisted(() => ({ values: new Map(), save: vi.fn(), notify: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-store', () => ({
+  /** 准备插件权限测试需要的隔离模块。 */
   load: async () => ({
+    /** 从插件的模拟存储中读取指定键。 */
     get: (key) => mocks.values.get(key),
+    /** 在模拟存储中更新插件数据。 */
     set: (key, value) => mocks.values.set(key, value),
+    /** 列出当前插件可见的存储键。 */
     keys: async () => [...mocks.values.keys()],
+    /** 移除测试插件指定的存储记录。 */
     delete: async (key) => mocks.values.delete(key),
     save: mocks.save,
   }),
 }));
 vi.mock('@store/useNotificationStore', () => ({
-  default: { getState: () => ({ notify: mocks.notify }) },
+  default: {
+    /** 提供被测模块需要的当前状态快照。 */
+    getState: () => ({ notify: mocks.notify }),
+  },
 }));
 const cleanups = [];
 afterEach(() => {
@@ -28,6 +36,7 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
+/** 为给定权限创建宿主通信桥。 */
 function bridge(permissions = []) {
   vi.stubGlobal('crypto', webcrypto);
   const port = { start: vi.fn(), close: vi.fn(), postMessage: vi.fn() };
@@ -55,6 +64,7 @@ function bridge(permissions = []) {
   return {
     port,
     stop: instance.dispose,
+    /** 发送带权限条件的能力请求。 */
     request: async (method, args = {}) => {
       const requestId = ++id;
       port.onmessage({ data: { id: requestId, method, args } });
@@ -208,8 +218,10 @@ it('自定义视图随文档关闭而释放，切换标签保留模型，迟到�
   const second = { id: 'page:demo', name: 'second.demo' };
   useEditorStore.setState({ tabs: [first, second], activeTabId: first.id });
   const model = { blocks: [{ type: 'header', title: 'Demo' }] };
+  /** 向订阅者投递模拟宿主事件。 */
   const publish = async (documentId) =>
     (await request('customEditor.setViewModel', { viewId, documentId, viewModel: model })).value;
+  /** 取得待核验的编辑器模型集合。 */
   const models = () => usePluginContributions.getState().customEditorModels;
   expect(await publish(first.id)).toBe(false);
   await request('customEditor.register', { id: viewId, extensions: ['demo'], kind: 'ui' });

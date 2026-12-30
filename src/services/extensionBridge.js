@@ -84,13 +84,16 @@ export function createExtensionBridge(entry, port) {
   const { package: pkg, settings } = entry;
   let active = true;
   const pending = new Set();
+  /** 检查桥接会话是否有效。 */
   const check = () => {
     if (!active) throw new Error('Plugin stopped');
   };
+  /** 核对本次请求的插件权限。 */
   const permit = (permission) => {
     check();
     if (!pkg.permissions.includes(permission)) throw new Error(`PERMISSION_DENIED: ${permission}`);
   };
+  /** 经会话端口回传宿主消息。 */
   const send = (message) => {
     if (active) port.postMessage(message);
   };
@@ -114,6 +117,7 @@ export function createExtensionBridge(entry, port) {
     }
   }
 
+  /** 校验并分派扩展端请求。 */
   port.onmessage = ({ data }) => {
     if (!active) return;
     if (data?.type === 'command-result') {

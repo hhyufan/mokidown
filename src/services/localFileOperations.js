@@ -15,6 +15,7 @@ let composingTarget = null;
 export function setLocalFileComposing(target) {
   composingTarget = target;
 }
+/** 判断输入法是否仍在组词。 */
 const isInputComposing = () => composingTarget === true || Boolean(composingTarget?.isConnected);
 
 /**
@@ -22,6 +23,7 @@ const isInputComposing = () => composingTarget === true || Boolean(composingTarg
  * 避免在核对期间切换文件、关闭标签或继续输入时误用旧状态。过期请求返回 null。
  */
 async function inspectFile(path, isCurrent = () => true, tabId, replacement) {
+  /** 匹配本地文件与当前标签。 */
   const matches = (tab) => !tab.image && tab.path === path && (!tabId || tab.id === tabId);
   for (let attempt = 0; attempt < 3; attempt += 1) {
     if (!isCurrent() || !useEditorStore.getState().tabs.some(matches)) return null;
@@ -136,6 +138,7 @@ export function saveExistingFile(
   { replacement, signal } = {},
 ) {
   return withFileOperation(path, async () => {
+    /** 确认请求未取消且输入已结束。 */
     const isCurrent = () =>
       !signal?.aborted &&
       !isInputComposing() &&
@@ -214,6 +217,7 @@ export function saveExistingFile(
 /** 处理用户确认的冲突。与保存共用队列，应用前复查磁盘，避免恢复过时副本。 */
 export function restoreExternalDisk(conflict) {
   const { path, tabId } = conflict;
+  /** 核对最新标签内容是否仍可替换。 */
   const isCurrent = () => {
     const current = useEditorStore.getState().externalFileConflicts.get(path);
     return current?.tabId === tabId;
@@ -273,6 +277,7 @@ export function createFileChangeObserver({
 } = {}) {
   const pending = new Map();
   let disposed = false;
+  /** 合并同路径的外部变化。 */
   const schedule = (event) => {
     if (disposed || !event?.path) return;
     const previous = pending.get(event.path);
@@ -280,7 +285,9 @@ export function createFileChangeObserver({
     // 连续写入时保留第一次事件的截止时间，避免反复延后首次读盘。
     const entry = { deadline: previous?.deadline ?? Date.now() + maxWait };
     pending.set(event.path, entry);
+    /** 只保留当前路径最后一次任务。 */
     const isCurrent = () => !disposed && pending.get(event.path) === entry;
+    /** 重新检查磁盘状态与标签差异。 */
     const check = async (confirmMissing = false) => {
       if (!isCurrent()) return;
       entry.deadline = null;
@@ -290,6 +297,7 @@ export function createFileChangeObserver({
       }
       try {
         const outcome = await reconcileFileChange(event.path, {
+          /** 排除组合输入期间的刷新。 */
           isCurrent: () => isCurrent() && !isComposing(),
           confirmMissing,
         });
@@ -309,6 +317,7 @@ export function createFileChangeObserver({
       Math.min(delay, Math.max(0, entry.deadline - Date.now())),
     );
   };
+  /** 停止调度并清理待处理事件。 */
   schedule.dispose = () => {
     disposed = true;
     pending.forEach((entry) => clearTimeout(entry.timer));

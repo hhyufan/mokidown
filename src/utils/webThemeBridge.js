@@ -16,9 +16,11 @@ export function installWebThemeBridge(enabled = typeof __MOKI_WEB_DEMO__ !== 'un
   if (teardown) return teardown;
   let applying = false;
   let previous = useThemeStore.getState().theme;
+  /** 向父窗口回传主题和对应请求编号。 */
   const notify = (theme, requestId) => {
     if (window.parent !== window) window.parent.postMessage({ type: 'moki:theme-changed', theme, ...(requestId === undefined ? {} : { requestId }) }, '*');
   };
+  /** 校验父窗口发来的主题指令并应用外观。 */
   const handle = (event) => {
     if (event.source !== window.parent) return;
     const data = event.data;
@@ -37,6 +39,7 @@ export function installWebThemeBridge(enabled = typeof __MOKI_WEB_DEMO__ !== 'un
   });
   window.addEventListener('message', handle);
   if (window.parent !== window) window.parent.postMessage({ type: 'moki:theme-ready' }, '*');
+  /** 移除主题消息订阅与外观监听。 */
   teardown = () => { window.removeEventListener('message', handle); stop(); teardown = undefined; };
   return teardown;
 }

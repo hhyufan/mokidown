@@ -26,6 +26,7 @@ async function queueCredentialChange(id, change) {
   let release;
   const done = new Promise(resolve => { release = resolve; });
   credentialChanges.set(id, done);
+  /** 排除同一目标的过期请求。 */
   const isLatest = () => credentialChanges.get(id) === done;
   try {
     if (previous) await previous;
@@ -128,6 +129,7 @@ const useExtensionStore = create(persist((set, get) => ({
     const source = get().developmentSources.find((item) => item.id === id);
     const previous = get().installed.find((item) => item.package.id === id);
     if (!source || !previous?.development || !previous.enabled || connecting.has(source.url)) return;
+    /** 确认扩展会话尚未被替换。 */
     const isCurrent = () =>
       !connecting.has(source.url) &&
       get().developmentSources.some(item => item.token === source.token) &&
@@ -207,6 +209,7 @@ const useExtensionStore = create(persist((set, get) => ({
     if (!target || packageOperations.get(target)?.stage === 'uninstalling') return;
     const task = { id: entry.id, name: entry.name, stage: 'updating' };
     packageOperations.set(target, task);
+    /** 获取当前生效的扩展状态。 */
     const current = () => packageOperations.get(target) === task &&
       get().installed.find(item => item.package === target);
     set({ updateState: task });
@@ -270,6 +273,7 @@ const useExtensionStore = create(persist((set, get) => ({
    * 地址校验、安装或写入失败时抛错。写入期间若记录已更换或有更新的凭据操作，跳过旧配置回写。
    */
   configure: async (id, settings, credential, { merge = false } = {}) => {
+    /** 查找对应的插件清单项。 */
     const findEntry = () => get().installed.find(item => item.package.id === id);
     const target = findEntry();
     if (merge) settings = { ...target?.settings, ...settings };
@@ -279,6 +283,7 @@ const useExtensionStore = create(persist((set, get) => ({
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Invalid service URL');
       settings = { ...settings, endpoint: url.toString().replace(/\/+$/, '') };
     }
+    /** 在最新请求仍有效时应用扩展变更。 */
     const apply = async (isLatest) => {
       if (!target) await get().ensureInstalled(id);
       const current = findEntry();

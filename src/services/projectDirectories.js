@@ -40,11 +40,21 @@ export function projectDirectoryProvider({ sortBy, sortOrder, providers = [] }) 
   return (path) => {
     if (!usesDirectoryIndex(path) || providers.length) {
       let active = true;
-      return { owned: true, close: () => { active = false; }, ready: getDirectoryContents(path).then(async (entries) => {
-        const visible = await presentPluginFiles(entries, providers, () => active);
-        const items = await inspectProjectChildren(sortDirectoryContents(visible, { sortBy, sortOrder }), () => active);
-        return { items, total: items.length };
-      }) };
+      return {
+        owned: true,
+        /** 停用目录加载结果。 */
+        close: () => {
+          active = false;
+        },
+        ready: getDirectoryContents(path).then(async (entries) => {
+          const visible = await presentPluginFiles(entries, providers, () => active);
+          const items = await inspectProjectChildren(
+            sortDirectoryContents(visible, { sortBy, sortOrder }),
+            () => active,
+          );
+          return { items, total: items.length };
+        }),
+      };
     }
     generation = Math.max(generation + 1, Date.now() * 1000);
     const id = `directory-${generation}`;
@@ -52,8 +62,11 @@ export function projectDirectoryProvider({ sortBy, sortOrder, providers = [] }) 
     return {
       id, scope, owned: true, pageSize: 256,
       ready: openDirectoryIndex(id, path, sortBy, sortOrder, scope),
+      /** 按索引分页读取目录。 */
       read: (page) => readDirectoryPage(id, page * 256, 256, scope),
+      /** 查询条目在索引中的位置。 */
       locate: (path) => locateDirectoryEntry(id, path, scope),
+      /** 释放原生目录索引。 */
       close: () => closeDirectoryIndex(id, scope),
     };
   };
@@ -66,7 +79,9 @@ export function projectDirectoryProvider({ sortBy, sortOrder, providers = [] }) 
 export function projectRootSource(snapshot) {
   if (!snapshot) return null;
   return { ...snapshot, owned: false,
+    /** 按快照页大小读取目录页。 */
     read: (page) => readDirectoryPage(snapshot.id, page * snapshot.pageSize, snapshot.pageSize),
+    /** 在复用的目录索引中定位条目。 */
     locate: (path) => locateDirectoryEntry(snapshot.id, path),
   };
 }

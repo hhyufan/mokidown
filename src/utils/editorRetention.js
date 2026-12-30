@@ -5,6 +5,7 @@ import { hasMarkdownUndoStep } from './markdownUndo';
 const previewBudget = { count: 3, characters: 750_000 };
 const modelBudget = { count: 5, characters: 3_000_000 };
 
+/** 按最近使用顺序筛选需要继续驻留的编辑器。 */
 function selectRecent(order, activeId, budget, measure) {
   const kept = new Set();
   let { count, characters } = budget;

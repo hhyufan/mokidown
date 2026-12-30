@@ -27,6 +27,7 @@ export const DEFAULT_QUICK_SNAPSHOT_PREFS = Object.freeze({
   quickAction: 'copy',
 });
 
+/** 筛选快照编辑器的长期偏好。 */
 function pickStudioPrefs(source) {
   const picked = {};
   for (const key of Object.keys(DEFAULT_SNAPSHOT_PREFS)) {
@@ -85,9 +86,11 @@ const useSnapshotStore = create(
     {
       name: 'mokidown-snapshot-prefs',
       storage: createPreferenceStorage(),
+      /** 剔除当前临时快照内容。 */
       partialize: (state) => ({
         quick: state.quick,
       }),
+      /** 把已保存偏好合并到默认配置。 */
       merge: (persisted, current) => {
         const source = persisted && typeof persisted === 'object' ? persisted : {};
         const quick = source.quick && typeof source.quick === 'object' ? source.quick : {};

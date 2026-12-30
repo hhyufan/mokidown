@@ -45,6 +45,7 @@ export function enableRenderedHtmlDragSelection(root) {
   let suppressClick = false;
   let releaseFrame;
 
+  /** 把屏幕坐标转换为可选中的文档位置。 */
   const pointAt = (event, container) => {
     const hit = document.caretRangeFromPoint?.(event.clientX, event.clientY);
     if (hit && container.contains(hit.startContainer)) {
@@ -64,6 +65,7 @@ export function enableRenderedHtmlDragSelection(root) {
     return { node: element, offset: after ? element.childNodes.length : 0 };
   };
 
+  /** 随拖动更新当前文本选区。 */
   const update = (event) => {
     if (!gesture || event.pointerId !== gesture.id) return;
     if (!gesture.dragging && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 3)
@@ -95,6 +97,7 @@ export function enableRenderedHtmlDragSelection(root) {
       .setBaseAndExtent(gesture.start.node, gesture.start.offset, end.node, end.offset);
   };
 
+  /** 从指针按下的位置开始选取文本。 */
   const begin = (event) => {
     window.cancelAnimationFrame(releaseFrame);
     gesture = null;
@@ -189,12 +192,16 @@ export function enableRenderedHtmlDragSelection(root) {
 /** 阻止点击选区内的链接时误跳转。记住按下时的命中结果，兼容点击前选区被折叠的情况，返回解绑函数。 */
 export function guardSelectedMarkdownLinks(root) {
   let selectedAtPointerDown;
+  /** 查找事件目标所属的链接节点。 */
   const findLink = (event) => selectionElement(event.target)?.closest('a[href]');
+  /** 判断当前选区是否包含目标链接。 */
   const selectionIncludes = (link) => Boolean(link && selectedRange(root)?.intersectsNode(link));
+  /** 记录按下时的链接以区分单击与拖选。 */
   const rememberLink = (event) => {
     const link = findLink(event);
     selectedAtPointerDown = selectionIncludes(link) ? link : null;
   };
+  /** 拖选经过链接后阻止误触导航。 */
   const guardClick = (event) => {
     const link = findLink(event);
     if (!link) return;

@@ -30,6 +30,7 @@ const styleValues = {
 };
 
 // ER 图中表示多重性的鱼尾符号（如 ||--o{）也以左花括号结尾，不能把它当成属性块。
+/** 检查是否位于图表成员区。 */
 function inMembers(source, lineStart, isClass) {
   const lines = source.slice(0, lineStart).split('\n');
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -58,6 +59,7 @@ export function completeGraphs(source, offset, header) {
   const line = source.slice(lineStart, offset).trimStart();
   const suffix = source.slice(offset);
   const items = [];
+  /** 加入当前位置适用的候选项。 */
   function offer(prefix, labels, kind, insert = label => label) {
     const from = offset - prefix.length;
     const to = offset + (suffix.match(/^[\w-]+/)?.[0].length ?? 0);
@@ -102,6 +104,7 @@ export function completeGraphs(source, offset, header) {
 }
 
 // 语言服务把 name(type arg) ReturnType 也视为一个成员标记，需结合相邻符号区分方法、参数与返回类型。
+/** 标记成员声明。 */
 function highlightMember(text, start, out) {
   const parts = [...text.matchAll(/<<[^<>]+>>|[\p{L}\p{N}_]+(?:~[^~\n]+~)?(?:\[\])?|[+#~$*():,-]/gu)];
   for (const [i, part] of parts.entries()) {
@@ -120,6 +123,7 @@ function highlightMember(text, start, out) {
 }
 
 // Mermaid 只在双引号处拆分 @{} 元数据。重新扫描完整字段列表，避免把标签中的逗号和冒号当成分隔符。
+/** 对图表元数据着色。 */
 function highlightMetadata(text, start, out) {
   const fields = /"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|[,:{}]|[^\s,:"'{}]+/g;
   for (const part of text.matchAll(fields)) {

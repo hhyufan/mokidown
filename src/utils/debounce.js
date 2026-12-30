@@ -8,6 +8,7 @@
  */
 export function debounce(fn, delay) {
   let timer = null;
+  /** 推迟执行回调并以最后一次调用的参数为准。 */
   const debounced = (...args) => {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
@@ -15,6 +16,7 @@ export function debounce(fn, delay) {
       timer = null;
     }, delay);
   };
+  /** 取消尚未到期的防抖回调。 */
   debounced.cancel = () => {
     if (timer) {
       clearTimeout(timer);
@@ -33,6 +35,7 @@ export function debounce(fn, delay) {
  */
 export function debounceByKey(fn, delay, maxWait = Infinity) {
   const timers = new Map();
+  /** 按文档键重排独立计时器，连续输入时仍遵守最长等待时间。 */
   const debounced = (key, ...args) => {
     const previous = timers.get(key);
     const now = performance.now();
@@ -44,6 +47,7 @@ export function debounceByKey(fn, delay, maxWait = Infinity) {
     }, Math.min(delay, Math.max(0, deadline - now)));
     timers.set(key, { timer, deadline });
   };
+  /** 取消给定键的待执行任务，省略参数时清空全部计时器。 */
   debounced.cancel = (...keys) => {
     for (const key of keys.length ? keys : timers.keys()) {
       clearTimeout(timers.get(key)?.timer);

@@ -13,18 +13,25 @@ import { migrateLegacyBrandKeys } from './storageMigration';
 function createStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
   return {
+    /** 返回内存存储的键数量。 */
     get length() {
       return map.size;
     },
+    /** 按序号取得迁移时遍历的存储键。 */
     key: (index) => Array.from(map.keys())[index] ?? null,
+    /** 按存储键返回用例预设的持久化值。 */
     getItem: (key) => (map.has(key) ? map.get(key) : null),
+    /** 写入模拟本地存储以检查迁移结果。 */
     setItem: (key, value) => {
       map.set(key, String(value));
     },
+    /** 删除迁移完成的旧键。 */
     removeItem: (key) => {
       map.delete(key);
     },
+    /** 清空本次用例的模拟本地存储。 */
     clear: () => map.clear(),
+    /** 导出完整键值用于迁移前后对比。 */
     dump: () => Object.fromEntries(map),
   };
 }
@@ -75,6 +82,7 @@ describe('migrateLegacyBrandKeys', () => {
     expect(migrateLegacyBrandKeys(null)).toBe(0);
     expect(
       migrateLegacyBrandKeys({
+        /** 模拟读取存储长度时的异常边界。 */
         get length() {
           throw new Error('blocked');
         },

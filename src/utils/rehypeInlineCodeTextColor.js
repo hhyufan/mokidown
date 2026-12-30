@@ -1,5 +1,6 @@
 import { normalizeTextColor } from './color';
 
+/** 判断语法树节点是否包含目标样式类。 */
 function hasClass(node, target) {
   const value = node?.properties?.className ?? node?.properties?.class;
   if (Array.isArray(value)) return value.includes(target);
@@ -7,6 +8,7 @@ function hasClass(node, target) {
   return false;
 }
 
+/** 从内联样式提取文字颜色。 */
 function colorFromStyle(style) {
   if (typeof style !== 'string' || !style) return null;
   let dye = null;
@@ -22,6 +24,7 @@ function colorFromStyle(style) {
   return dye || fallback;
 }
 
+/** 读取节点显式声明的前景色。 */
 function textColorOf(node) {
   if (node?.type !== 'element' || node.tagName !== 'span') return null;
   const props = node.properties || {};
@@ -30,14 +33,17 @@ function textColorOf(node) {
   return normalizeTextColor(dataColor || '', true) || colorFromStyle(props.style);
 }
 
+/** 区分行内代码与块级代码内容。 */
 function isInlineCode(node) {
   return node?.type === 'element' && node.tagName === 'code';
 }
 
+/** 识别不影响颜色边界的空白文本。 */
 function isEmptyText(node) {
   return node?.type === 'text' && !node.value;
 }
 
+/** 复制元素并保留其样式属性。 */
 function cloneElement(node, children) {
   const props = node.properties ? { ...node.properties } : {};
   if (Array.isArray(props.className)) props.className = [...props.className];
@@ -49,12 +55,14 @@ function cloneElement(node, children) {
   };
 }
 
+/** 递归检查子树是否设置文字颜色。 */
 function containsTextColor(node) {
   if (textColorOf(node)) return true;
   if (!Array.isArray(node?.children)) return false;
   return node.children.some(containsTextColor);
 }
 
+/** 为跨越代码边界的着色内容建立衔接元素。 */
 function makeBridge(edge, color) {
   return {
     type: 'element',
@@ -68,10 +76,12 @@ function makeBridge(edge, color) {
   };
 }
 
+/** 跳过前导空白找到首个有效节点。 */
 function firstMeaningful(children) {
   return children.find((child) => !isEmptyText(child)) || null;
 }
 
+/** 跳过尾部空白找到最后一个有效节点。 */
 function lastMeaningful(children) {
   for (let i = children.length - 1; i >= 0; i -= 1) {
     if (!isEmptyText(children[i])) return children[i];
@@ -79,6 +89,7 @@ function lastMeaningful(children) {
   return null;
 }
 
+/** 按颜色边界重组行内代码的子节点。 */
 function transformChildren(rawChildren) {
   if (!Array.isArray(rawChildren) || !rawChildren.length) return rawChildren;
 
@@ -94,6 +105,7 @@ function transformChildren(rawChildren) {
     }
     if (textColorOf(child) && Array.isArray(child.children) && child.children.some(isInlineCode)) {
       let buffer = [];
+      /** 将累积的非空内容写入结果并重置缓冲。 */
       const flush = () => {
         if (buffer.length && buffer.some((item) => !isEmptyText(item))) {
           unwrapped.push(cloneElement(child, buffer));

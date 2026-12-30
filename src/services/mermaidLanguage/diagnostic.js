@@ -1,6 +1,7 @@
 import { LineIndex } from '@mermaid-js/core/parser-kit';
 import { diagramStart, preprocess } from '@mermaid-js/core/preprocess';
 
+/** 为无效图表头查找近似写法。 */
 function suggestHeader(source, start, message) {
   // 仅修正图表首词多出的数字后缀。info 解析器只报 Unexpected text，不会列出预期关键字。
   const word = /^[\w-]+/.exec(source.slice(start))?.[0];
@@ -14,6 +15,7 @@ function suggestHeader(source, start, message) {
   return '';
 }
 
+/** 解析旧版图表错误消息。 */
 function legacyDiagnostic(source, lines, rows, match) {
   const line = Number(match[2]);
   const marker = /^[- \t]*(\^+)$/.exec(rows[2] ?? '');
@@ -28,6 +30,7 @@ function legacyDiagnostic(source, lines, rows, match) {
   return { line, message, column: marker[0].indexOf('^') + 1, length: marker[1].length };
 }
 
+/** 提取图表报错位置和原因。 */
 function readDiagnostic(source, lines, error) {
   const raw = String(error?.message ?? '').trim();
   const rows = raw.split(/\r\n?|\n/);

@@ -13,6 +13,7 @@ const blockTags = new Set(`
 // 注释、声明和原始文本块在结束标签所在行终止，原解析器保留该行末尾的空格。
 const endsAtClosingLine = /^ {0,3}<(?:[!?]|(?:pre|script|style|textarea)(?=[ \t\r\n>]))/i;
 
+/** 判断 HTML 片段是否应按块级内容处理。 */
 function isHtmlBlock(value, processor) {
   const tag = /^ {0,3}<([a-z][a-z0-9]*)(?=[ \t\r\n>]|\/>)/i.exec(value);
   if (tag && blockTags.has(tag[1].toLowerCase())) return true;
@@ -64,6 +65,7 @@ export default function remarkMarkdownHtml({ editing = false } = {}) {
   let lineStarts;
   // 只在确实拆分 HTML 时建立行索引。引用和列表中，节点文本已去掉行首标记；
   // Milkdown 的强调标记仍需按原始行首和换行符长度还原 UTF-16 偏移。
+  /** 把重新解析的 HTML 子树位置映射回原始 Markdown。 */
   const rebase = (tree, node, valueLines, firstLine, boundary) => {
     if (!node.position) return;
     if (!sourceLines) {
@@ -71,6 +73,7 @@ export default function remarkMarkdownHtml({ editing = false } = {}) {
       lineStarts = [0];
       for (const match of source.matchAll(/\r\n|\r|\n/g)) lineStarts.push(match.index + match[0].length);
     }
+    /** 将片段中的行列换算为文档中的源位置。 */
     const mapPoint = (point) => {
       const line = firstLine + point.line;
       const globalLine = node.position.start.line + line - 1;
@@ -83,12 +86,14 @@ export default function remarkMarkdownHtml({ editing = false } = {}) {
         : node.position.start.offset + boundary + point.offset;
       return { line: globalLine, column: globalColumn, offset };
     };
+    /** 递归改写子节点的起止坐标。 */
     const walk = (current) => {
       if (current.position) current.position = { start: mapPoint(current.position.start), end: mapPoint(current.position.end) };
       current.children?.forEach(walk);
     };
     walk(tree);
   };
+  /** 按父节点上下文转换混合的 HTML 与 Markdown 内容。 */
   const visit = (parent) => {
     if (!parent.children) return;
     const block = ['root', 'blockquote', 'listItem'].includes(parent.type);
@@ -139,7 +144,9 @@ export default function remarkMarkdownHtml({ editing = false } = {}) {
     lineStarts = undefined;
     visit(tree);
     if (editing) {
+      /** 创建没有子节点的占位段落。 */
       const empty = () => ({ type: 'paragraph', children: [] });
+      /** 规范化容器中的块级和行内子节点。 */
       const normalize = (parent) => {
         if (!parent.children) return;
         const container = ['root', 'blockquote', 'listItem'].includes(parent.type);

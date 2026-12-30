@@ -17,6 +17,7 @@
 /** 光标下最内层的元素，由 pointerover / mouseover 持续更新。 */
 let hoveredElement = null;
 
+/** 记录指针实际悬停的元素以核对提示归属。 */
 function rememberHover(event) {
   const target = event.target;
   hoveredElement = target instanceof Element ? target : null;
@@ -62,6 +63,7 @@ export function dismissStaleTooltips({ doc = document, hovered } = {}) {
  */
 export function installTooltipHygiene(target = window) {
   const doc = target.document;
+  /** 在界面变化后撤下已经失去目标的提示。 */
   const run = () => dismissStaleTooltips({ doc });
   const passive = { capture: true, passive: true };
   doc.addEventListener('pointerover', rememberHover, true);

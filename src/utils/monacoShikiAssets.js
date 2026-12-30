@@ -66,11 +66,13 @@ function shareHighlighter(core) {
   let editorTheme;
   return {
     ...core,
+    /** 切换语法着色所用的明暗主题。 */
     setTheme(theme) {
       const result = core.setTheme(theme);
       editorTheme = theme;
       return result;
     },
+    /** 将源代码解析成带位置信息的着色令牌。 */
     codeToTokens(source, options) {
       try {
         return core.codeToTokens(source, options);
@@ -126,6 +128,7 @@ export function prepareMonacoHighlighting(language = 'markdown') {
       const loaded = new Set(highlighter.getLoadedLanguages());
       const providers = new Set([...ids, ...loaded]);
       const pending = new Map();
+      /** 按需加载尚未注册的语言语法。 */
       const loadLanguage = (name) => {
         const id = names.get(name) ?? name;
         if (!providers.has(id) || loaded.has(id)) return Promise.resolve();
@@ -138,6 +141,7 @@ export function prepareMonacoHighlighting(language = 'markdown') {
         }
         return pending.get(id);
       };
+      /** 预加载 Markdown 围栏中出现的代码语言。 */
       const loadMarkdownFences = (source) => loadFences(source, names, loaded, loadLanguage);
       return { highlighter, adapter, loaded, providers, loadLanguage, loadMarkdownFences };
     })

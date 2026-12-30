@@ -17,6 +17,7 @@ const existing = {
   script: 'old',
 };
 
+/** 生成带版本信息的市场插件包。 */
 function catalogPackage(version, pluginId = id) {
   const body = JSON.stringify({ ...existing, id: pluginId, version, script: 'new' });
   const entry = {
@@ -30,11 +31,16 @@ function catalogPackage(version, pluginId = id) {
 }
 
 // 只模拟传输时机，仍由实际目录校验流程核对插件标识、版本和摘要。
+/** 模拟插件下载并保留请求记录。 */
 function download(version, pluginId) {
   const { pending, body } = catalogPackage(version, pluginId);
   const request = Promise.withResolvers();
   invoke.mockReturnValueOnce(request.promise);
-  return { pending, finish: (status = 200) => request.resolve({ status, body }) };
+  return {
+    pending,
+    /** 完成延迟的更新请求以验证版本竞争。 */
+    finish: (status = 200) => request.resolve({ status, body }),
+  };
 }
 
 beforeEach(() => {

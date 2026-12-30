@@ -1,3 +1,4 @@
+/** 校验状态栏操作标识。 */
 const validId = (value) => typeof value === 'string' && /^[a-z0-9][a-z0-9.-]{1,80}$/i.test(value);
 
 /**

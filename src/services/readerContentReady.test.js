@@ -36,7 +36,9 @@ it('waits for asynchronous Markdown nodes and image decoding before signaling re
 it('does not wait for lazy media outside the visible document', async () => {
   const root = document.createElement('article');
   root.innerHTML = '<div data-reader-pending></div>';
+  /** 限定阅读器首屏的可见范围。 */
   root.getBoundingClientRect = () => ({ top: 0, bottom: 720 });
+  /** 设置首个内容块的排版边界。 */
   root.firstChild.getBoundingClientRect = () => ({ top: 1000, bottom: 1200 });
   await waitForReaderContent(root);
   expect(afterPaint).toHaveBeenCalledTimes(1);
@@ -106,6 +108,7 @@ it('每轮可见性检查只测量一次视口，节点就绪后使用更新的�
     .mockReturnValue({ top: 0, bottom: 200 });
   const images = [...root.querySelectorAll('img')];
   for (const [index, image] of images.entries()) {
+    /** 指定图片相对于首屏的可见位置。 */
     image.getBoundingClientRect = () => ({ top: 150 + index * 50, bottom: 300 });
     image.decode = vi.fn(async () => {});
   }

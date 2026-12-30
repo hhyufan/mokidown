@@ -11,6 +11,7 @@ const DEVICE_LOCAL_STATE = {
   restoreLastSession: true,
 };
 
+/** 恢复各设置仓库的默认状态以隔离快照用例。 */
 function resetSettingsStores() {
   useConfigStore.setState({
     language: 'en',

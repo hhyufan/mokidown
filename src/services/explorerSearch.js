@@ -53,5 +53,12 @@ export function searchExplorerNames(root, query, { caseSensitive = false, recurs
     }
     return { results, truncated: false, skippedFiles };
   })();
-  return { promise, cancel: () => { cancelled = true; if (native) void cancelSearch(id).catch(() => {}); } };
+  return {
+    promise,
+    /** 中止本轮文件检索。 */
+    cancel: () => {
+      cancelled = true;
+      if (native) void cancelSearch(id).catch(() => {});
+    },
+  };
 }

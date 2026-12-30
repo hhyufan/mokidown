@@ -5,14 +5,17 @@ import { completeMermaid, highlightMermaid, prepareMermaid } from './index';
 
 beforeAll(async () => { await prepareMermaid(); });
 
+/** 提取 Mermaid 补全项的显示名称以断言候选集合。 */
 function labels(text) {
   return completeMermaid(text).items.map(item => item.label);
 }
 
+/** 读取图表源码中各片段的语法令牌类型。 */
 function tokenKinds(text) {
   return Object.fromEntries(highlightMermaid(text).map(t => [text.slice(t.from, t.to), t.kind]));
 }
 
+/** 在光标处应用候选文本并返回补全后的图表源码。 */
 function replaceAtCursor(text, label) {
   const source = text.replace('¦', '');
   const { items } = completeMermaid(source, text.indexOf('¦'));

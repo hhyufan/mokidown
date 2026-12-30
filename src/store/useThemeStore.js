@@ -48,6 +48,7 @@ const useThemeStore = create(
     {
       name: 'mokidown-theme',
       // store 回填完成后立即把持久化主题应用到 DOM，避免首屏闪烁。
+      /** 偏好恢复后同步当前主题。 */
       onRehydrateStorage: () => (state) => {
         if (state?.theme) {
           document.documentElement.dataset.theme = state.theme;

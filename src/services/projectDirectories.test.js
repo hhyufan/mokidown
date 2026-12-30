@@ -3,7 +3,10 @@ import { getDirectoryContents } from '@utils/tauriApi';
 import { inspectProjectChildren, projectDirectoryProvider } from './projectDirectories';
 
 vi.mock('@utils/tauriApi', () => ({ getDirectoryContents: vi.fn(), closeDirectoryIndex: vi.fn(), openDirectoryIndex: vi.fn(), readDirectoryPage: vi.fn(), locateDirectoryEntry: vi.fn() }));
-vi.mock('./workspaceFiles', () => ({ usesDirectoryIndex: () => false }));
+vi.mock('./workspaceFiles', () => ({
+  /** 检查项目目录是否通过索引提供查询结果。 */
+  usesDirectoryIndex: () => false,
+}));
 beforeEach(() => vi.clearAllMocks());
 
 it('annotates direct children before publishing a legacy parent listing without mutating it', async () => {

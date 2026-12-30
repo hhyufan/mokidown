@@ -13,6 +13,7 @@ export function installIndentRainbow(editor, monaco) {
   let legacyIds = [];
   let frame = 0;
 
+  /** 向模型应用缩进层级装饰。 */
   const apply = (decorations) => {
     if (collection) {
       collection.set(decorations);
@@ -21,6 +22,7 @@ export function installIndentRainbow(editor, monaco) {
     }
   };
 
+  /** 按可见代码行计算缩进色带。 */
   const paint = () => {
     frame = 0;
     const model = editor.getModel();
@@ -78,6 +80,7 @@ export function installIndentRainbow(editor, monaco) {
     apply(decorations);
   };
 
+  /** 合并滚动和编辑引起的缩进重绘。 */
   const schedule = () => {
     if (frame) return;
     frame = requestAnimationFrame(paint);

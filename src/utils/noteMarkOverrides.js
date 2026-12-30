@@ -8,6 +8,7 @@ export function noteMarkOverrideKey(tab) {
   return tab.path ? `path:${tab.path}` : tab.id ? `tab:${tab.id}` : '';
 }
 
+/** 读取并校验持久化的笔记标记覆盖配置。 */
 function readAll() {
   try {
     const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');

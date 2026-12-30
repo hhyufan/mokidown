@@ -193,6 +193,7 @@ export class ProjectTreeModel {
    */
   load(node) {
     const path = node.file?.path;
+    /** 按路径跟踪目录查询结果供后续刷新。 */
     const track = (result) => {
       if (!path) return;
       const key = explorerPathKey(path);
@@ -338,6 +339,7 @@ export class ProjectTreeModel {
     this.cancelExpansion();
     this.cancelDraft();
     const generation = this.draftGeneration;
+    /** 排除模型销毁或草稿代次过期的异步结果。 */
     const current = () => !this.disposed && generation === this.draftGeneration;
     const position = await this.reveal(file, current);
     if (position == null || !current()) return null;
@@ -406,12 +408,14 @@ export class ProjectTreeModel {
   /** 分页递归展开子目录。用祖先的规范路径检测循环，由操作序号中断已过期的遍历。 */
   async expandDescendants(file) {
     const operation = ++this.expansion;
+    /** 判断异步展开是否仍属于当前展开请求。 */
     const current = () => !this.disposed && operation === this.expansion;
     const position = await this.reveal(file, current);
     if (position == null || !current()) return;
     const row = this.get(position);
     const selected = row.node?.expanded ? row.node : this.toggle(row);
     if (!selected) return;
+    /** 递归展开目录，遇到失效节点或循环路径时停止。 */
     const visit = async (node, ancestors = new Set()) => {
       if (node.loading) await node.ready;
       if (!current() || node.disposed || node.error) return;
@@ -448,6 +452,7 @@ export class ProjectTreeModel {
   ensureRange(start, end, motion) {
     if (this.disposed) return;
     const wanted = new Map();
+    /** 收集父目录尚未加载的待处理行。 */
     const add = (row) => {
       if (!row?.parent?.source || row.parent.items || row.status || row.index >= row.parent.total) return;
       const node = row.parent;

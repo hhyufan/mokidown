@@ -4,10 +4,12 @@
  */
 export function observeMarkdownEnhancements(root, selector, enhance, attributes = []) {
   let frame = null;
+  /** 合并多次文档节点变动触发的增强任务。 */
   const schedule = () => {
     if (frame !== null) return;
     frame = requestAnimationFrame(() => { frame = null; enhance(); });
   };
+  /** 判断新增节点或其后代是否包含需要增强的内容。 */
   const touches = (node) => node instanceof Element
     && (node.matches(selector) || Boolean(node.querySelector(selector)));
   const observer = new MutationObserver((records) => {

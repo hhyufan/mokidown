@@ -3,7 +3,10 @@ import { importWithRetry, isRecoverableImportError } from './lazyWithRetry';
 
 describe('lazyWithRetry', () => {
   it('retries transient dynamic import failures', async () => {
-    const module = { default: () => null };
+    const module = {
+      /** 用空组件表示重试加载成功后取得的模块。 */
+      default: () => null,
+    };
     const importer = vi
       .fn()
       .mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'))

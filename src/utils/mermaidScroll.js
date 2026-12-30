@@ -33,6 +33,7 @@ export function observeMermaidLayout(pane, cancelRestore) {
   const heights = new WeakMap();
   let destination;
   let zoom;
+  /** 释放拖动捕获并清理临时监听。 */
   const release = () => {
     destination = null;
     zoom = null;
@@ -69,6 +70,7 @@ export function observeMermaidLayout(pane, cancelRestore) {
     }
     if (shift) pane.scrollTop += shift;
   });
+  /** 观察图表尺寸变化以刷新滚动状态。 */
   const observe = (node) => {
     if (node.matches('.md-preview__mermaid') && node.closest(blockSelector)) return;
     sizes.observe(node, { box: 'border-box' });
@@ -92,12 +94,14 @@ export function observeMermaidLayout(pane, cancelRestore) {
     subtree: true, childList: true, attributes: true, attributeFilter: ['data-fold-language'],
   });
   panes.set(pane, {
+    /** 将图表视口移至目标位置。 */
     jump(target) {
       cancelRestore();
       if (!pane.querySelector(selector)) return;
       destination = target;
       return () => { if (destination === target) destination = null; };
     },
+    /** 按缩放比例调整图表和当前可视区域。 */
     zoom(diagram, svg, { clientX, clientY }) {
       cancelRestore();
       release();

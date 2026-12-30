@@ -72,6 +72,7 @@ const useScriptStore = create(persist((set, get) => ({
   name: 'mokidown-script-console',
   storage: createPreferenceStorage(),
   
+  /** 提取可持久化的脚本运行偏好。 */
   partialize: (state) => ({ height: state.height, runtimePaths: state.runtimePaths }),
 }));
 

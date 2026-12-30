@@ -12,6 +12,7 @@ it('编辑前文后按章节和列表的身份迁移折叠，展开父级后保�
   const after = extractItems('# 前言\n## 说明\n' + original);
   const collapsed = remapOutlineCollapse(before, after, { 0: true, 1: true });
   expect(collapsed).toEqual({ 2: true, 3: true });
+  /** 提取大纲中应对用户可见的标题。 */
   const visible = (state) =>
     outlineRows(after, state)
       .filter((row) => !row.hidden)

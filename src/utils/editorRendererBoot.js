@@ -19,11 +19,17 @@ export const isMarkdownTab = (tab) => Boolean(
   (isMarkdownPath(tab.path) || isMarkdownPath(tab.name) || /^(?:md|markdown|mdx)$/i.test(tab.ext)),
 );
 
+/** 按需载入 Markdown 渲染器。 */
 const loadMarkdownPreview = () => importWithRetry(() => import('../components/editor/MarkdownPreview'));
+/** 按需载入树形文档编辑器。 */
 const loadTreeEditor = () => importWithRetry(() => import('../components/editor/TreeEditor'));
+/** 为 HTML 文件准备页面预览组件。 */
 const loadHtmlPreview = () => importWithRetry(() => import('../components/editor/HtmlFilePreview'));
+/** 在打开媒体文件时载入对应预览组件。 */
 const loadMediaPreview = () => importWithRetry(() => import('../components/editor/MediaFilePreview'));
+/** 按需获取插件提供的文档视图宿主。 */
 const loadPluginCustomEditor = () => importWithRetry(() => import('../components/editor/PluginCustomEditorView'));
+/** 在进入设置时加载设置页组件。 */
 const loadSettingsPage = () => importWithRetry(() => import('../components/overlays/SettingsModal'));
 
 export const MarkdownPreview = lazy(loadMarkdownPreview);

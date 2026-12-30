@@ -39,6 +39,7 @@ it.each([
   expect(plainTextAnalysis(paragraph.repeat(128) + text)).toBeNull();
 });
 
+/** 根据 Markdown 测试文本生成行级预览计划。 */
 function plan(source) {
   return textPreviewPlan(source, parseMarkdownAnalysis(source).blocks);
 }

@@ -167,6 +167,7 @@ export function startEditorSessionTracking() {
     if (state.activeTabId !== previous.activeTabId) flushEditorSession();
   });
   const unsubscribeViews = subscribeDocumentViewState(scheduleEditorSession);
+  /** 页面隐藏时同步编辑会话状态。 */
   const onVisibility = () => {
     if (document.visibilityState === 'hidden') flushEditorSession();
   };

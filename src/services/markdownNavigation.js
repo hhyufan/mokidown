@@ -36,6 +36,7 @@ export function requestMarkdownLineJump(tabId, line) {
   });
 }
 
+/** 解析链接中的行号提示。 */
 function lineHint(hash, anchor) {
   const image = anchor.querySelector('img');
   return (
@@ -53,6 +54,7 @@ function lineHint(hash, anchor) {
   );
 }
 
+/** 判断目标文件是否有独立预览。 */
 function hasDedicatedPreview(tab) {
   return (
     isMarkdownTab(tab) ||
@@ -71,6 +73,7 @@ function hasDedicatedPreview(tab) {
 export async function openMarkdownLink({ path, hash }, anchor, openFileFromPath) {
   const hint = lineHint(hash, anchor);
   const request = ++latestLink;
+  /** 检查导航期间目标标签是否仍有效。 */
   const isCurrent = () => request === latestLink;
   const stop = useEditorStore.subscribe((next, previous) => {
     if (

@@ -19,13 +19,17 @@ const filenames = {
   servicePlugins: 'service-plugin-sources.jsonc',
   localSettings: 'local-settings.jsonc',
 };
+/** 生成对应设置的存储键。 */
 const storageKey = (kind) => `mokidown-document:${kind}`;
+/** 选择读取和保存设置的入口。 */
 const endpoint = (value) =>
   /^https?:\/\//i.test(value || '') || /:[0-9]+(?:\/|$)/.test(value || '');
+/** 将设置表示为可编辑文件。 */
 const asFile = (value) => `${JSON.stringify(value, null, 2)}\n`;
 let imageHostRule = null;
 const pending = new Map();
 
+/** 构造首次打开时的设置内容。 */
 function initialContent(kind) {
   const config = useConfigStore.getState();
   switch (kind) {
@@ -176,6 +180,7 @@ export function loadSettingsDocument(
   directory = useConfigStore.getState().settingsDocumentDirectory,
 ) {
   const initialDirectory = useConfigStore.getState().settingsDocumentDirectory;
+  /** 判断设置请求是否仍指向当前文档。 */
   const isCurrent = () => initialDirectory === useConfigStore.getState().settingsDocumentDirectory;
   const request = JSON.stringify([kind, directory]);
   if (pending.has(request)) return pending.get(request).task;

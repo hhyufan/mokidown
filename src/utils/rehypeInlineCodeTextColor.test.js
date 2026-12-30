@@ -5,6 +5,7 @@ import remarkRehype from 'remark-rehype';
 import rehypeRaw from 'rehype-raw';
 import rehypeInlineCodeTextColor from './rehypeInlineCodeTextColor';
 
+/** 将 Markdown 转成 HTML 语法树以核对代码与文字颜色边界。 */
 function renderHast(markdown) {
   const processor = unified()
     .use(remarkParse)

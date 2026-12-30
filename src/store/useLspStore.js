@@ -12,7 +12,9 @@ export const LANGUAGE_PLUGIN_CATALOG = bundledCatalog;
 let subscription;
 let refreshing;
 const toggling = new Set();
+/** 判断原生语言服务是否可用。 */
 function desktop() { return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__); }
+/** 连接语言服务状态事件。 */
 async function events() {
   if (!subscription) subscription = listen('language-plugin-progress', ({ payload }) => {
     // 用户主动取消的安装会以 "Installation cancelled" 的错误收尾，那是预期结果。
@@ -149,6 +151,7 @@ const useLspStore = create(persist((set, get) => ({
     if (toggling.has(id)) return;
     toggling.add(id);
     const previous = get().installed.find((plugin) => plugin.manifest.id === id)?.enabled;
+    /** 将服务变化应用到当前状态。 */
     const apply = (enabled) => set((state) => ({
       installed: state.installed.map((plugin) => plugin.manifest.id === id ? { ...plugin, enabled } : plugin),
       revision: state.revision + 1,
@@ -176,6 +179,8 @@ const useLspStore = create(persist((set, get) => ({
         statuses: { ...state.statuses, [id]: { status: 'idle', message: '' } }, revision: state.revision + 1 }));
     } catch (error) { set((state) => ({ operations: { ...state.operations, [id]: { phase: 'error', text: String(error?.message || error) } }, revision: state.revision + 1 })); }
   },
-}), { name: 'mokidown-language-plugins', storage: createPreferenceStorage(), partialize: ({ enabled, catalog, sources, externalConfigLoaded, preferred, githubAccelerator }) => ({ enabled, ...(!externalConfigLoaded && { catalog, sources }), preferred, githubAccelerator }) }));
+}), { name: 'mokidown-language-plugins', storage: createPreferenceStorage(),
+  /** 保留可跨会话恢复的语言设置。 */
+  partialize: ({ enabled, catalog, sources, externalConfigLoaded, preferred, githubAccelerator }) => ({ enabled, ...(!externalConfigLoaded && { catalog, sources }), preferred, githubAccelerator }) }));
 export default useLspStore;
 if (import.meta.hot) import.meta.hot.dispose(() => { subscription?.then((stop) => stop()); });

@@ -11,6 +11,7 @@ const headers = new Map();
 const decodeUtf8 = new TextDecoder();
 const encodeUtf8 = new TextEncoder();
 
+/** 读取文件头供插件识别类型。 */
 async function readHeader(file, tab) {
   if (tab) {
     const target = new Uint8Array(HEADER_BYTES);
@@ -46,6 +47,7 @@ export async function presentPluginFiles(files, providers, isCurrent = () => tru
   const byId = new Map(tabs.map((tab) => [tab.id, tab]));
   const byPath = new Map(tabs.filter((tab) => tab.path).map((tab) => [explorerPathKey(tab.path), tab]));
   const currentHeaders = new Map();
+  /** 复用同一文件的头部读取结果。 */
   const getHeader = (file) => {
     const path = explorerPathKey(file.path || '');
     const key = path || file.tabId;

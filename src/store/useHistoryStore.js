@@ -24,6 +24,7 @@ function comparisonIdentity(sourceTabId, external) {
   return `${sourceTabId}|${external?.originalPath ?? ''}|${external?.modifiedPath ?? ''}|${external?.gitEdit?.layer ?? ''}|${external?.gitReference ?? ''}`;
 }
 
+/** 按文档类型选择对比模式。 */
 function viewModeFor(external) {
   if (external?.imageComparison) return 'pair';
   return external &&
@@ -199,6 +200,7 @@ const createHistoryState = (set, get) => ({
     if (!file && path && openFile && tab?.builtin === 'diff') {
       return openFile(path, name, {
         replaceComparisonId: comparison.tabId,
+        /** 验证对比请求仍属于当前标签。 */
         isCurrent: () => get().comparisons[comparison.tabId] === comparison,
       }).then((opened) => {
         if (opened) get().discardComparisons([comparison.tabId]);

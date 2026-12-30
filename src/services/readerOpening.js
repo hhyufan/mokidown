@@ -7,12 +7,15 @@ import { invoke } from '@utils/tauriInvoke';
 export function afterPaint(signal) {
   return new Promise((resolve, reject) => {
     let frame;
+    /** 清理打开动画的资源。 */
     const stop = () => {
       cancelAnimationFrame(frame);
       clearTimeout(timeout);
       signal?.removeEventListener('abort', abort);
     };
+    /** 标记窗口打开流程完成。 */
     const done = () => { stop(); resolve(); };
+    /** 中止等待中的打开操作。 */
     const abort = () => { stop(); reject(new DOMException('Aborted', 'AbortError')); };
     // 调用 reader_present 之前，隐藏的 WebView 可能降低动画帧频率。
     const timeout = setTimeout(done, 250);
@@ -22,14 +25,17 @@ export function afterPaint(signal) {
   });
 }
 
+/** 播放阅读窗口入场过渡。 */
 async function animate(element, keyframes, duration, signal, retainFinal = false) {
   signal?.throwIfAborted();
   if (!element) return;
+  /** 交接到已就绪的阅读内容。 */
   const finish = () => { if (retainFinal) Object.assign(element.style, keyframes.at(-1)); };
   if (!element.animate || !duration) { finish(); return; }
   const animation = element.animate(keyframes, {
     duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards',
   });
+  /** 取消当前窗口过渡。 */
   const abort = () => animation.cancel();
   signal?.addEventListener('abort', abort, { once: true });
   try {

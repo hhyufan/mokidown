@@ -29,6 +29,7 @@
   let wallpaper;
   let wallpaperVersion = 0;
 
+  /** 根据当前主题和壁纸定位更新预览背景。 */
   function updateWallpaper(theme) {
     if (!wallpaper) return;
     const { host, canvas, mask, placement } = wallpaper;
@@ -43,6 +44,7 @@
     mask.style.backgroundColor = mix(theme === 'dark' ? '#181818' : '#fff', settings[theme]);
   }
 
+  /** 为预览创建隔离的壁纸容器和绘制画布。 */
   function createWallpaper() {
     const host = document.createElement('div');
     host.inert = true;
@@ -58,17 +60,22 @@
     return { host, canvas, mask };
   }
 
+  /** 在嵌入模式下向父窗口发送预览事件。 */
   const send = (data) => { if (!native) window.parent.postMessage(data, '*'); };
+  /** 只接受可用的网页链接地址。 */
   const httpUrl = (value) => {
     try {
       const url = new URL(value, document.baseURI);
       return ['http:', 'https:'].includes(url.protocol) ? url : null;
     } catch { return null; }
   };
+  /** 按权重混合前景与背景分量。 */
   const mix = (color, percent) => `color-mix(in srgb, ${color} ${percent}%, transparent)`;
+  /** 判定颜色是否为透明背景。 */
   const clearColor = (color) => color === 'transparent' || color === 'rgba(0, 0, 0, 0)';
   const rgb = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/;
 
+  /** 提取用于亮度分析的颜色通道。 */
   function colorChannels(color) {
     const match = color.match(rgb);
     if (match) return [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4] ?? 1)];
@@ -83,6 +90,7 @@
     return [r, g, b, alpha / 255];
   }
 
+  /** 由通道值估算页面背景明暗。 */
   function brightness(color, minAlpha = 0) {
     const channels = colorChannels(color);
     if (!channels || channels[3] < minAlpha) return null;
@@ -91,6 +99,7 @@
   }
 
   // 与透明度处理分开。只同步通用的明暗模式，不改写站点自定义主题名或持久化偏好。
+  /** 同步编辑器的主题设置到预览页面。 */
   function applyEditorTheme() {
     const theme = settings?.editorTheme;
     const html = document.documentElement;
@@ -141,6 +150,7 @@
     return { theme, scheme, canvasScheme };
   }
 
+  /** 为文档或影子根建立可复用的观察范围。 */
   function observeScope(root) {
     if (scopes.has(root)) return scopes.get(root);
     const sheet = new CSSStyleSheet();
@@ -151,6 +161,7 @@
     return scope;
   }
 
+  /** 判断节点是否位于浮层内部。 */
   function insideOverlay(element) {
     for (let owner = element.parentElement || element.getRootNode().host; owner;
       owner = owner.parentElement || owner.getRootNode().host) {
@@ -159,8 +170,10 @@
     return false;
   }
 
+  /** 识别需要保留可读背景的悬浮面板。 */
   function isFloatingPanel(element, style) {
     if (style.boxShadow === 'none' && (style.backdropFilter === 'none' || style.borderRadius === '0px')) return false;
+    /** 根据计算样式判断元素的定位方式。 */
     const positioned = (computed) => (computed.position === 'fixed' || computed.position === 'absolute')
       && Number(computed.zIndex) > 0;
     // 自定义弹窗常由全屏外层负责定位和层叠，内层卡片单独绘制阴影与背景。
@@ -171,6 +184,7 @@
     return width > 0 && height > 0 && (width < innerWidth - 2 || height < innerHeight - 2);
   }
 
+  /** 为浮层选取足以遮住底层文字的背景色。 */
   function opaqueOverlayColor(color, theme) {
     const channels = colorChannels(color);
     if (!channels || channels[3] === 1) return '';
@@ -180,6 +194,7 @@
     return `rgb(${opaque.join(', ')})`;
   }
 
+  /** 读取目标节点实际使用的样式与背景色。 */
   function sample(element, theme, canvasScheme) {
     if (!element.style || /^(SCRIPT|STYLE|LINK|META)$/.test(element.tagName)) return;
     const scope = observeScope(element.getRootNode());
@@ -202,6 +217,7 @@
     const color = transition?.effect?.getKeyframes().at(-1)?.backgroundColor || style.backgroundColor;
     const isRoot = element === document.documentElement;
     const isBody = element === document.body;
+    /** 降低大块实色背景对壁纸的遮挡。 */
     const soften = (value) => mix(value, 38);
     const wash = native && isRoot && (!wallpaper || wallpaper.host.hidden)
       ? mix(theme === 'dark' ? '#181818' : '#fff', settings[theme]) : '';
@@ -230,6 +246,7 @@
     scope.dirty = true;
   }
 
+  /** 在动画帧中集中处理已标记的预览区域。 */
   function flush() {
     frame = 0;
     const work = pending.has(document) ? [[document, true]] : [...pending];
@@ -246,6 +263,7 @@
         reportedTheme = { theme, scheme };
         send({ type: 'mokidown:preview-scheme', theme, scheme });
       }
+      /** 逐个采样未处理的元素并跳过壁纸容器。 */
       const visit = (element) => {
         if (element === wallpaper?.host || visited.has(element) || !element.isConnected) return;
         visited.add(element);
@@ -279,6 +297,7 @@
     }
   }
 
+  /** 把变化区域加入待采样集合并预约刷新。 */
   function queue(root, deep = true) {
     if (!settings?.enabled || !root) return;
     pending.set(root, pending.get(root) || deep);
@@ -298,6 +317,7 @@
     }
   });
 
+  /** 断开观察器并清除排队中的样式处理。 */
   function reset() {
     observer.disconnect();
     cancelAnimationFrame(frame);
@@ -317,6 +337,7 @@
     send({ type: 'mokidown:preview-contextmenu', x: event.clientX, y: event.clientY });
   }, true);
 
+  /** 按网页是否自管背景决定是否启动颜色采样。 */
   function applySettings(next) {
     // 自管透明背景的页面不做逐元素采样，避免重建覆盖样式表时中断跨文档过渡。
     const sampleSurfaces = !next.selfStyled && typeof CSSStyleSheet.prototype.replaceSync === 'function';
@@ -331,6 +352,7 @@
     reportPage(true);
   }
   if (native) {
+    /** 从原生预览接收外观、位置和壁纸资源。 */
     window.__mokiSetNativePreview = async (appearance, placement, image) => {
       wallpaper ||= createWallpaper();
       wallpaper.placement = placement;
@@ -368,6 +390,7 @@
     if (event.source === window.parent && event.data?.type === 'mokidown:preview-theme') applySettings(event.data);
   });
 
+  /** 将页面标题和当前地址报告给宿主。 */
   function reportPage(force = false) {
     if (!settings) return;
     const links = [...(document.head?.querySelectorAll('link[rel][href]') || [])];
@@ -379,6 +402,7 @@
     reportedPage = next;
   }
 
+  /** 把需要接管的页面链接交给应用导航。 */
   function followLink(event) {
     if (!settings?.captureLinks || !event.isTrusted || event.defaultPrevented || event.button > 1) return;
     const anchor = event.composedPath().find((element) => element.matches?.('a[href]'));
@@ -403,6 +427,7 @@
   window.navigation?.addEventListener('currententrychange', () => reportPage());
 
   const openWindow = window.open;
+  /** 拦截新窗口请求并转交可处理的目标地址。 */
   window.open = function (url, target, features) {
     const destination = typeof url === 'string' && url.trim() ? httpUrl(url) : null;
     if (settings?.captureLinks && destination && navigator.userActivation?.isActive
@@ -423,7 +448,9 @@
     if (event.target?.tagName === 'IFRAME' && settings) event.target.contentWindow?.postMessage(settings, '*');
   }, true);
 
+  /** 等到页面就绪后初始化预览桥接。 */
   const ready = () => send({ type: 'mokidown:preview-ready' });
+  /** 监听站点图标变更以更新标签页。 */
   const observeIcons = () => {
     if (!document.head) return;
     new MutationObserver(() => reportPage()).observe(document.head, {

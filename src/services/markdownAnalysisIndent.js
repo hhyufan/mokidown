@@ -22,8 +22,11 @@ export function markdownIndentRanges(model) {
 export function markdownIndentRangesFromText(content, tabSize) {
   const lines = content.split(/\r\n|\r|\n/);
   return markdownIndentRanges({
+    /** 提供缩进分析所需的编辑选项。 */
     getOptions: () => ({ tabSize }),
+    /** 返回分析文本总行数。 */
     getLineCount: () => lines.length,
+    /** 按模型行号读取文本。 */
     getLineContent: (line) => lines[line - 1],
   });
 }

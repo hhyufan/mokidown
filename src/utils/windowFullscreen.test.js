@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createFullscreenController } from './windowFullscreen';
 
+/** 模拟可查询和切换全屏状态的原生窗口。 */
 function nativeWindow(maximized) {
   const state = { maximized, fullscreen: false, height: maximized ? 1040 : 800 };
   const handle = {

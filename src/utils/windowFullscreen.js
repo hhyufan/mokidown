@@ -6,6 +6,7 @@
 export function createFullscreenController(windowHandle) {
   let pending = null;
   let restoreMaximized = false;
+  /** 合并尚未完成的全屏切换请求，避免连续点击反复翻转。 */
   const toggle = () => {
     if (pending) return pending;
     pending = (async () => {

@@ -52,9 +52,11 @@ const INTERACTIVE_SELECTOR = [
 let windowFullscreen = false;
 let fullscreenWatchInstalled = false;
 
+/** 监听全屏变化以决定是否允许拖动窗口。 */
 function installFullscreenWatch() {
   if (fullscreenWatchInstalled || !appWindow) return;
   fullscreenWatchInstalled = true;
+  /** 查询桌面窗口的最新全屏状态。 */
   const refresh = () => {
     appWindow
       .isFullscreen?.()

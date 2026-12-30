@@ -3,6 +3,7 @@ import * as operations from './editorBufferCore';
 
 // Vite 的新模块无法替换已挂载组件持有的函数引用。开发模式把这些调用转发到最新实现，
 // 原来的缓冲区和订阅由实现模块保留。生产环境直接导出原函数，不经过转发。
+/** 保留热更新前的缓冲区引用并把操作转发给最新实现。 */
 function liveOperations(data) {
   data.current = operations;
   return Object.fromEntries(

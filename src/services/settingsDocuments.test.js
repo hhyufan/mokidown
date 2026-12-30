@@ -281,6 +281,7 @@ it('本地设置写入失败不改变主题、字号或布局，重试成功后�
     useEditorStore.getState().markTabDirty(path);
     readFileContent.mockResolvedValue({ success: true, content: previous });
     saveFile.mockResolvedValueOnce({ success: false }).mockResolvedValueOnce({ success: true });
+    /** 提交设置文档以验证持久化和配置回写。 */
     const save = () => saveExistingFile(path, content, undefined, path);
     expect(await save()).toMatchObject({ success: false });
     expect(saveFile).toHaveBeenCalledOnce();

@@ -33,6 +33,7 @@ export function subscribeDocumentViewState(listener) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+/** 读取视图提供者的当前标签和光标滚动快照。 */
 function capture(provider) {
   try {
     const id = provider.getId();

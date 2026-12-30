@@ -48,6 +48,7 @@ export function createSnapshotMonaco(
   host.classList.add(scope);
   host.style.setProperty('--snapshot-indent-opacity', dark ? '0.12' : '0.1');
   let editor;
+  /** 释放截图专用编辑器及其临时资源。 */
   const dispose = () => {
     editor?.dispose();
     model.dispose();
@@ -172,6 +173,7 @@ export function createSnapshotMonaco(
 }
 
 // 分批绘制 Monaco 的可见行。按真实 DOM 位置定位每个词元，保留制表符、换行缩进与空白标记的宽度。
+/** 将 Monaco 的可见排版绘制到导出画布。 */
 export function paintSnapshotMonaco(
   ctx,
   host,
@@ -215,6 +217,7 @@ export function paintSnapshotMonaco(
 
   const hostRect = host.getBoundingClientRect();
   const range = document.createRange();
+  /** 按 DOM 中的颜色和对齐方式绘制文本片段。 */
   const paintText = (element, rowTop, rightAligned = false) => {
     const content = element.textContent;
     if (!content.trim()) return;
@@ -241,8 +244,10 @@ export function paintSnapshotMonaco(
     editor.setScrollTop(pageTop, monaco.editor.ScrollType.Immediate);
     editor.render(true);
     const actualScrollTop = editor.getScrollTop();
+    /** 将行的屏幕纵坐标换算为画布坐标。 */
     const rowTop = (element) =>
       Math.round(element.getBoundingClientRect().top - hostRect.top + actualScrollTop);
+    /** 判断文本行是否落在当前截图页内。 */
     const isOnPage = (top) => top >= pageTop && top < pageTop + pageHeight;
     for (const row of host.querySelectorAll('.view-lines .view-line')) {
       const top = rowTop(row);

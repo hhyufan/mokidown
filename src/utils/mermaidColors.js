@@ -37,6 +37,7 @@ export function isDarkPaper(color) {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 128;
 }
 
+/** 调整图形样式中的前景色以适应当前明暗背景。 */
 function adaptStyleTone(colors, isDark) {
   if (isDarkPaper(colors.bg) === isDark) return null;
 

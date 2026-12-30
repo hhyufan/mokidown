@@ -25,6 +25,7 @@ beforeEach(() => {
 });
 afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals(); });
 
+/** 等待阅读器完成一轮绘制。 */
 async function paint() {
   for (let i = 0; i < 2; i++) {
     const batch = frames.splice(0);

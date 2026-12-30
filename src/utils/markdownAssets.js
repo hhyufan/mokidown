@@ -40,6 +40,7 @@ function windowsPathToFileUrl(value) {
  */
 export function rehypeNormalizeImageSrc() {
   return (tree) => {
+    /** 遍历文档资源节点并解析引用地址。 */
     const visit = (node) => {
       if (!node) return;
       if (node.type === 'element' && node.tagName === 'img' && typeof node.properties?.src === 'string') {
@@ -340,6 +341,7 @@ export function watchMarkdownImage(address, documentPath, receive) {
 export function createMarkdownImageHydrator(container, documentPath) {
   const active = new Map();
 
+  /** 重新加载受文件变更影响的本地资源。 */
   function refresh() {
     const images = new Set(container.querySelectorAll('.milkdown-editor img[src]'));
     for (const [img, stop] of active) {
@@ -376,6 +378,7 @@ export function createMarkdownImageHydrator(container, documentPath) {
     }
   }
 
+  /** 释放资源监听器与临时地址。 */
   function dispose() {
     for (const stop of active.values()) stop();
     active.clear();

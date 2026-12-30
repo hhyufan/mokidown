@@ -4,6 +4,7 @@ import { matchesHotkey } from '@hooks/useHotkeys';
 const histories = new Map();
 const maxGroups = 100;
 const maxSourceCharacters = 4 * 1024 * 1024;
+/** 计算对应历史记录所占的源文本长度。 */
 const sourceLength = (value) => typeof value === 'string' ? value.length : 0;
 
 /**
@@ -61,6 +62,7 @@ export function markdownUndoStep(tabId, direction, current) {
         expected: direction < 0 ? entry.after : entry.before,
         expectedMissing: direction > 0 && entry.beforeMissing,
         remove: direction < 0 && entry.beforeMissing,
+        /** 在编辑器成功应用撤销或重做后推进历史游标。 */
         commit: () => { history.index = index; },
       };
     }

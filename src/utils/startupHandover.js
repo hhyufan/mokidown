@@ -7,6 +7,7 @@ export function announceMainWindowReady(preparation) {
   if (!bridge?.invoke) return () => {};
   let cancelled = false;
   let sent = false;
+  /** 仅向原生窗口发送一次首屏就绪通知。 */
   const send = () => {
     if (cancelled || sent) return;
     sent = true;
@@ -19,6 +20,7 @@ export function announceMainWindowReady(preparation) {
   return () => { cancelled = true; };
 }
 
+/** 检查目标元素是否位于可见视口。 */
 function inViewport(element) {
   const box = element.getBoundingClientRect();
   return box.width > 0 && box.height > 0 && box.right > 0 && box.bottom > 0 &&
@@ -26,7 +28,9 @@ function inViewport(element) {
     (element.checkVisibility?.({ visibilityProperty: true }) ?? true);
 }
 
+/** 等待首屏仍在加载的内容就绪。 */
 function waitForPendingContent() {
+  /** 列出首屏可见的待加载节点。 */
   const pending = () => Array.from(document.querySelectorAll('[data-startup-pending]')).some(inViewport);
   if (!pending()) return Promise.resolve();
   return new Promise((resolve) => {
@@ -41,6 +45,7 @@ function waitForPendingContent() {
   });
 }
 
+/** 等待图片解码完成且不让损坏的图片阻塞启动。 */
 const decode = (image) => image.decode?.().catch(() => {});
 
 /**

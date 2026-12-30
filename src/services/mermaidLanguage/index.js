@@ -23,6 +23,7 @@ const headers = [
     'railroad-peg', 'json', 'yaml'].flatMap(name => [name, name + '-beta']),
 ];
 
+/** 生成图表语法信息。 */
 function describe(source) {
   const pre = preprocess(source);
   const start = diagramStart(source, pre);
@@ -48,6 +49,7 @@ export function prepareMermaid(sources) {
   return service.preload({ types: [...types] });
 }
 
+/** 捕获本次语言分析所需状态。 */
 function snapshot(text, header) {
   // 服务会按 URI 缓存最近一次快照。取得独立快照后立即关闭，避免保留旧语法树或让相邻代码块共享符号。
   const doc = service.update('mermaid', header === 'gantt' ? maskGanttPrefixes(text) : text);
@@ -55,6 +57,7 @@ function snapshot(text, header) {
   return doc;
 }
 
+/** 生成图表高亮分词。 */
 function tokens(doc) {
   return doc.semanticTokens().map(({ range: { start: from, end: to }, type }) => ({
     from, to, kind: type,
@@ -120,6 +123,7 @@ export function highlightMermaid(source) {
   return spans;
 }
 
+/** 构造结构相关的补全项。 */
 function structureItems(source, offset, header) {
   const line = source.slice(source.lastIndexOf('\n', offset - 1) + 1, offset);
   const yaml = header.startsWith('yaml');

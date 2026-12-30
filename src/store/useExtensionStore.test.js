@@ -9,7 +9,11 @@ afterEach(() => { useExtensionStore.setState({ installed: [], pendingUpdates: []
 it('installs an official package from the shipped asset without GitHub or native network requests', async () => {
   const descriptor = OFFICIAL_EXTENSIONS[0];
   const text = readFileSync(resolve(import.meta.dirname, '../../public', descriptor.bundledUrl), 'utf8');
-  const fetchAsset = vi.fn(async () => ({ ok: true, text: async () => text }));
+  const fetchAsset = vi.fn(async () => ({
+    ok: true,
+    /** 返回远程资源清单的测试文本。 */
+    text: async () => text,
+  }));
   vi.stubGlobal('fetch', fetchAsset); vi.stubGlobal('crypto', webcrypto);
   await useExtensionStore.getState().ensureInstalled(descriptor.id);
   expect(fetchAsset).toHaveBeenCalledTimes(1);
@@ -25,7 +29,14 @@ it('retains a running installed version when an update fails verification', asyn
   useExtensionStore.getState().install({ format:'mokidown-extension-v1',id:descriptor.id,name:'Existing',version:'1.0.0',permissions:[],fileExtensions:[],script:'old' });
   useExtensionStore.getState().toggle(descriptor.id,true);
   const previous = useExtensionStore.getState().installed[0];
-  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,text:async()=>'{"bad":true}'})));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({
+      ok: true,
+      /** 返回结构不合法的清单以验证更新失败处理。 */
+      text: async () => '{"bad":true}',
+    })),
+  );
   await expect(useExtensionStore.getState().updatePlugin(descriptor)).rejects.toThrow();
   expect(useExtensionStore.getState().installed[0]).toBe(previous);
   expect(previous.enabled).toBe(true);
@@ -86,7 +97,12 @@ for (const source of ['old package', 'missing asset', 'fetch failure']) {
     useExtensionStore.setState((state) => ({ installed: state.installed.map((item) => ({ ...item, enabled: true, settings: { endpoint: 'https://service.example', workspace: '/notes' } })) }));
     vi.stubGlobal('fetch', vi.fn(async () => {
       if (source === 'fetch failure') throw new Error('Unavailable');
-      return { ok: source !== 'missing asset', status: 404, text: async () => oldText };
+      return {
+        ok: source !== 'missing asset',
+        status: 404,
+        /** 模拟读取仍可使用的旧版资源文本。 */
+        text: async () => oldText,
+      };
     }));
     vi.mocked(invoke).mockResolvedValue({ status: 200, body: currentText });
     await useExtensionStore.getState().updatePlugin(descriptor);
@@ -102,7 +118,14 @@ it('retains the enabled package and settings when neither source matches the cat
   useExtensionStore.getState().install(JSON.parse(oldText));
   useExtensionStore.getState().toggle(descriptor.id, true);
   const previous = useExtensionStore.getState().installed[0];
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, text: async () => oldText })));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({
+      ok: true,
+      /** 在回退路径中返回旧版插件清单。 */
+      text: async () => oldText,
+    })),
+  );
   vi.mocked(invoke).mockResolvedValue({ status: 200, body: oldText });
   await expect(useExtensionStore.getState().updatePlugin(descriptor)).rejects.toThrow('PLUGIN_CHECKSUM_MISMATCH');
   expect(useExtensionStore.getState().installed[0]).toBe(previous);

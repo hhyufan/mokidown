@@ -18,10 +18,13 @@ it('真实服务器验证脚本可在 Node 中直接加载路径工具，无需 
   expect(paths.markdownDirectoryItems).toBeTypeOf('function');
 });
 
+/** 为路径补全准备文档位置及工作区上下文。 */
 function context(prefix, suffix = ')') {
   const source = `[Read](${prefix}${suffix}`;
   return markdownLinkContext(
-    { getValue: () => source },
+    {
+      /** 读取模拟文本模型当前持有的内容。 */
+      getValue: () => source },
     { lineNumber: 1, column: 8 + prefix.length },
   );
 }
@@ -103,6 +106,8 @@ it('registers clickable relative file links without treating code examples or ex
     'file:///C:/workspace/parent.md',
   ]);
   expect(
-    markdownLinkContext({ getValue: () => '`[code](./`' }, { lineNumber: 1, column: 11 }),
+    markdownLinkContext({
+      /** 读取模拟文本模型当前持有的内容。 */
+      getValue: () => '`[code](./`' }, { lineNumber: 1, column: 11 }),
   ).toBeNull();
 });

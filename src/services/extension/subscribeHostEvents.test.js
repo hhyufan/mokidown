@@ -9,10 +9,18 @@ const events = vi.hoisted(() => ({
   state: { tabs: [{ id: 'a', name: 'A' }], activeTabId: 'a' },
 }));
 vi.mock('@store/useEditorStore', () => ({
-  default: { getState: () => events.state, subscribe: events.documents },
+  default: {
+    /** 提供被测模块需要的当前状态快照。 */
+    getState: () => events.state,
+    subscribe: events.documents,
+  },
 }));
 vi.mock('@store/useThemeStore', () => ({
-  default: { getState: () => ({ theme: 'light' }), subscribe: events.theme },
+  default: {
+    /** 提供被测模块需要的当前状态快照。 */
+    getState: () => ({ theme: 'light' }),
+    subscribe: events.theme,
+  },
 }));
 vi.mock('@utils/editorBuffer', () => ({ subscribe: events.buffers }));
 afterEach(() => {
@@ -20,6 +28,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** 模拟宿主事件订阅并保留回调供用例触发。 */
 function listen(permissions) {
   for (const subscribe of [events.documents, events.theme, events.buffers]) {
     subscribe.mockReturnValue(events.stop);

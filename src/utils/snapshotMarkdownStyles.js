@@ -20,6 +20,7 @@ const codeFonts = [
 ];
 const fontDataUrls = new Map();
 
+/** 把字体文件读取成快照可嵌入的数据地址。 */
 async function fontDataUrl(url) {
   if (!fontDataUrls.has(url)) {
     const load = fetch(url).then(async (response) => {
@@ -27,7 +28,9 @@ async function fontDataUrl(url) {
       const bytes = await response.blob();
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
+        /** 返回已编码的字体内容。 */
         reader.onload = () => resolve(reader.result);
+        /** 将字体读取失败传递给调用方。 */
         reader.onerror = () => reject(reader.error);
         reader.readAsDataURL(bytes);
       });
@@ -42,6 +45,7 @@ async function fontDataUrl(url) {
   }
 }
 
+/** 将所需字体资源嵌入离屏文档的样式。 */
 async function embedFont([family, weight, style, url]) {
   const dataUrl = await fontDataUrl(url);
   return dataUrl
@@ -49,6 +53,7 @@ async function embedFont([family, weight, style, url]) {
     : '';
 }
 
+/** 提取数学公式导出需要的排版规则。 */
 async function mathStyles() {
   const { default: css } = await import('katex/dist/katex.min.css?inline');
   const fontUrl = /url\(["']?([^"'()]+\.woff2)["']?\)/g;

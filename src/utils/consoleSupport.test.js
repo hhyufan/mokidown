@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import useLspStore from '@store/useLspStore';
 import { consoleAvailable, hasCodeEditor, supportsConsoleForTab } from './consoleSupport';
 
+/** 重置语言服务状态以隔离控制台用例。 */
 function resetLsp() {
   useLspStore.setState({
     enabled: true, catalog: [], sources: [], preferred: {}, installed: [], operations: {},

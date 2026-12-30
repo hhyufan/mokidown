@@ -14,6 +14,7 @@ it('passes the native verdict through unchanged', async () => {
 it('never reports "available" when probing is impossible', async () => {
   // 浏览器 / macOS / Linux 返回 unsupported 时必须原样透出：这是“不知道”，
   // 不是“可用”。调用方据此只说“无法验证”。
+  /** 将按键组合送入快捷键探测器并收集匹配结果。 */
   const probe = async () => ({ status: 'unsupported', platform: 'web' });
   expect(await probeHotkeyAvailability('Ctrl+KeyS', probe)).toEqual({
     status: 'unsupported',

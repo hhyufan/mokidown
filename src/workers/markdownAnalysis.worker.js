@@ -5,6 +5,7 @@ import { parseParagraphEdit, plainTextAnalysis, textPreviewPlan } from './textPr
 
 // 一次解析同时计算大纲和折叠，只把紧凑的结果传回主线程。
 // 脚注预览仍使用当前版本的原文，主线程已有该字符串。
+/** 在工作线程处理正文分析或增量编辑并按请求编号回传。 */
 self.onmessage = ({ data: { id, content = '', tabSize, indentOnly, edit, text } }) => {
   if (edit) {
     self.postMessage({ id, paragraph: parseParagraphEdit(text, edit) });

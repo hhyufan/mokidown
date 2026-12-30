@@ -42,6 +42,7 @@ export function isSafUri(value) {
   return typeof value === 'string' && value.startsWith(SAF_SCHEME);
 }
 
+/** 向 Android 文件桥发送带标识的请求。 */
 function request(method, ...args) {
   const bridge = getBridge();
   if (!bridge) return Promise.reject(new Error('AndroidSaf bridge unavailable'));
@@ -49,6 +50,7 @@ function request(method, ...args) {
   if (!connection) {
     connection = { id: 0, pending: new Map() };
     connections.set(bridge, connection);
+    /** 用响应标识结算对应文件操作。 */
     bridge.onmessage = ({ data }) => {
       const response = parseJson(data);
       const entry = connection.pending.get(response?.id);

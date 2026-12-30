@@ -3,12 +3,14 @@ import { ganttPrefixes } from './mermaidGantt';
 import { attrs, paint, rectBounds, svgMark } from './mermaidSvgTheme';
 
 // 部分风格用开放的排线路径模拟填充，直接填色会将子路径闭合为实心三角形。
+/** 按标记原有纹理和透明度应用预设色。 */
 function pigment(mark, color, opacity = .78) {
   const hatch = mark.getAttribute('fill') === 'none';
   if (hatch) attrs(mark, { stroke: color, 'stroke-opacity': opacity });
   else if (mark.getAttribute('fill')?.startsWith('#')) attrs(mark, { fill: color });
 }
 
+/** 调整绘图区底色与数据标记的对比度。 */
 function plot(root, t) {
   const { preset, contrast, style } = t;
   const paper = preset.serif || preset.technical;
@@ -81,6 +83,7 @@ function plot(root, t) {
   paint(root, '.gantt-section-label', { fill: t.key, 'font-weight': 650 });
 }
 
+/** 按分组为泳道分配稳定的预设颜色。 */
 function lanes(root, t) {
   const colors = new Map();
   root.querySelectorAll('g[data-id^="lane:"]').forEach((lane, index) => {

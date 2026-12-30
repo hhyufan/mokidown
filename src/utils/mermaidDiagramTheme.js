@@ -7,6 +7,7 @@ import { paintPresetDetails } from './mermaidPresetDetails';
 /** 支持 SVG 二次着色的图表声明。首个捕获组用于选择绘制函数，兼容带 -beta 后缀的名称。 */
 export const CUSTOM_DIAGRAM = /^(railroad(?:-ebnf|-abnf|-peg)?|swimlane|treeView|usecase|wardley|treemap|xychart|block|architecture|erDiagram|flowchart-elk|venn|info|classDiagram|stateDiagram|sequenceDiagram|zenuml|journey|gantt|timeline|packet|kanban|quadrantChart|requirementDiagram|eventmodeling|ishikawa|sankey|pie|radar|mindmap|cynefin)(?:-beta)?\b/i;
 
+/** 调整铁路图线条和节点的主题色。 */
 function railroad(root, t) {
   paint(root, 'text', { fill: t.ink });
   paint(root, '.railroad-rule-name', { fill: t.key, 'font-weight': 700 });
@@ -19,6 +20,7 @@ function railroad(root, t) {
   paint(root, '.railroad-end circle', { fill: t.key });
 }
 
+/** 处理泳道和用例分组的背景及连线。 */
 function lanesAndUseCases(root, t) {
   paint(root, 'text, .nodes', { fill: t.ink });
   paint(root, '.edgePaths', { stroke: t.line, 'stroke-width': t.stroke });
@@ -46,6 +48,7 @@ function lanesAndUseCases(root, t) {
   sharedFrame(root, lanes, cells.map(rectBounds), t);
 }
 
+/** 为树状结构分配分层配色。 */
 function tree(root, t) {
   paint(root, '.treeView-node-line', { stroke: t.border, 'stroke-linecap': 'round', 'stroke-width': t.stroke });
   const labels = [...root.querySelectorAll('.treeView-node-label')];
@@ -72,6 +75,7 @@ function tree(root, t) {
   });
 }
 
+/** 调整沃德利地图节点、轴线与标注。 */
 function wardley(root, t) {
   paint(root, '.wardley-background', { fill: 'none' });
   paint(root, '.wardley-axes line, .wardley-link', { stroke: t.line, 'stroke-width': t.stroke });
@@ -113,6 +117,7 @@ function wardley(root, t) {
   }
 }
 
+/** 设置卡片的背景、边框和文字颜色。 */
 function cards(root, t) {
   const rounded = { rx: t.radius, ry: t.radius };
   const outline = { stroke: t.border, 'stroke-width': t.stroke };
@@ -163,6 +168,7 @@ function cards(root, t) {
   }
 }
 
+/** 同步平面坐标图的轴线与数据系列颜色。 */
 function xyChart(root, t) {
   paint(root, '.xychart-grid', { stroke: t.rule, 'stroke-dasharray': '3 5' });
   paint(root, '.xychart-axis-line, .xychart-tick', { stroke: t.border });
@@ -202,6 +208,7 @@ function xyChart(root, t) {
   }
 }
 
+/** 为维恩图交集保留透明的分组填充。 */
 function venn(root, t) {
   root.querySelectorAll('.venn-circle').forEach((set, i) => {
     const color = t.color(i);
@@ -211,6 +218,7 @@ function venn(root, t) {
   paint(root, '.venn-intersection text', { fill: t.ink });
 }
 
+/** 从主题生成可区分的数据系列色板。 */
 function seriesColors(root, t, kind) {
   const palette = new Map();
   const selector = {
@@ -250,6 +258,7 @@ function seriesColors(root, t, kind) {
   paint(root, '.sankey-link', { 'stroke-opacity': .36 });
 }
 
+/** 补充各类图表的 MokiDown 主题细节。 */
 function mokiDetails(root, t, kind, id) {
   paint(root, 'text:not(.pie-slice-label)', { fill: t.ink });
   paint(root, 'text[class$="-title"]', { fill: t.ink, 'font-weight': 650 });

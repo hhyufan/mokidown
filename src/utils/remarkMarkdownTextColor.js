@@ -4,6 +4,7 @@ const OPEN_SPAN_RE = /^<span(\s+[^>]*)?>$/i;
 const CLOSE_SPAN_RE = /^<\/span\s*>$/i;
 const ATTR_RE = /([a-zA-Z_:][\w:.-]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
+/** 解析文字颜色标记中的 HTML 属性。 */
 function parseAttributes(raw = '') {
   const attrs = new Map();
   ATTR_RE.lastIndex = 0;
@@ -16,6 +17,7 @@ function parseAttributes(raw = '') {
   return attrs;
 }
 
+/** 从样式声明中取得前景色值。 */
 function extractColorFromStyle(styleText = '') {
   const declarations = styleText
     .split(';')
@@ -125,6 +127,7 @@ export function findEnclosingColorSpan(lineText, startOffset, endOffset = startO
   return best;
 }
 
+/** 把成对的颜色标记及其间文字转为着色节点。 */
 function transformChildren(children) {
   if (!Array.isArray(children) || !children.length) return children;
   const result = [];
@@ -178,6 +181,7 @@ export default function remarkMarkdownTextColor() {
   const toMarkdownExtensions = data.toMarkdownExtensions || (data.toMarkdownExtensions = []);
   toMarkdownExtensions.push({
     handlers: {
+      /** 序列化着色节点时保留内部 Markdown 表达。 */
       mokiTextColor(node, _parent, state, info) {
         const value = state.containerPhrasing(node, {
           ...info,

@@ -65,6 +65,7 @@ it('只为 Markdown 加载基础语法，补齐围栏后与完整加载的配色
     ],
   });
   try {
+    /** 收集浅色主题令牌的颜色结果。 */
     const colors = (rows) =>
       rows.map((line) => line.map(({ content, color, fontStyle }) => [content, color, fontStyle]));
     const after = colors(highlighter.codeToTokens(source, theme).tokens);
@@ -102,6 +103,7 @@ it('先打开其他语言再导出代码和 Markdown 时仍有语法色', async 
   const { tokenizeSnapshotCode } = await import('./snapshotExport');
   resources = await prepareMonacoHighlighting('javascript');
   const python = 'def greet(name):';
+  /** 收集另一组主题或语言对应的令牌颜色。 */
   const colors = (row) => new Set(row.map((token) => token.color)).size;
   const code = await tokenizeSnapshotCode(python, 'py', false);
   expect(colors(code[0])).toBeGreaterThan(1);
@@ -120,7 +122,9 @@ it.each([true, false])('导出相反主题或分词失败后不改变 Monaco 颜
   const monaco = {
     editor: { defineTheme: vi.fn(), create: vi.fn(), setTheme: vi.fn() },
     languages: {
+      /** 提供测试环境中编辑器已注册的语言。 */
       getLanguages: () => [{ id: 'javascript' }],
+      /** 捕获为测试语言注册的分词提供者。 */
       setTokensProvider(_id, value) {
         provider = value;
       },
@@ -129,6 +133,7 @@ it.each([true, false])('导出相反主题或分词失败后不改变 Monaco 颜
   adapter.shikiToMonaco(highlighter, monaco);
   monaco.editor.setTheme(dark ? 'one-dark-pro' : 'one-light');
   const source = 'const name = "Moki"; // hello';
+  /** 对给定内容运行已注册的分词器。 */
   const tokens = () => provider.tokenize(source, provider.getInitialState()).tokens;
   const before = tokens();
   expect(before.length).toBeGreaterThan(3);

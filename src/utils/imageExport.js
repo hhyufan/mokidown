@@ -28,7 +28,9 @@ export function canvasToImageBlob(canvas, type) {
 export function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
+    /** 读取转换完成的图片数据地址。 */
     reader.onload = () => resolve(String(reader.result).split(',', 2)[1]);
+    /** 将文件读取错误转交图片导出流程。 */
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
@@ -60,6 +62,7 @@ export async function saveImageBlob(blob, suggestedName) {
   return { saved: true, path: suggestedName };
 }
 
+/** 把画布像素编码成 Windows 剪贴板所需的 DIB 位图。 */
 function canvasToWindowsDib(canvas) {
   const { width, height } = canvas;
   if (!width || !height || width * height * 4 > 32 * 1024 * 1024) return null;

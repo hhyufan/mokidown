@@ -1,7 +1,9 @@
 const taskPrefix = /^([ \t]*(?:>[ \t]*)*)(?:[-+*]|\d{1,9}[.)])[ \t\u00a0]+\[[ xX\u00a0]\](?:[ \t\u00a0]+|(?=\r?$))/gm;
 const opaqueTypes = new Set(['code', 'inlineCode', 'html', 'yaml', 'toml', 'math', 'inlineMath', 'link', 'image', 'definition']);
 
+/** 从原始列表行补认没有正文的任务项。 */
 function recognizeEmptyTasks(tree, source) {
+  /** 核对尚未识别为任务的列表节点。 */
   function visit(node) {
     if (node.type === 'listItem' && node.checked == null) {
       const paragraph = node.children[0];
@@ -28,11 +30,13 @@ function recognizeEmptyTasks(tree, source) {
  */
 export default function remarkTaskListSpacing() {
   const parse = this.parser;
+  /** 包装 Markdown 解析器以补偿任务标记空格差异。 */
   this.parser = function parseWithTaskSpacing(source, file) {
     const tree = parse.call(this, source, file);
     if (!source.includes('\u00a0')) return recognizeEmptyTasks(tree, source);
 
     const opaque = [];
+    /** 收集代码等不应改写任务空格的源文区间。 */
     function visit(node) {
       if (opaqueTypes.has(node.type) && node.position) {
         opaque.push([node.position.start.offset, node.position.end.offset]);

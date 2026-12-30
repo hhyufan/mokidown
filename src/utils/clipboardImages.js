@@ -5,6 +5,7 @@ import { isImageAddress } from './imageFileTypes';
  * HTML 保留图片下标以便与文件配对，纯文本须每行都是图片地址，避免误吞普通段落。
  */
 export function clipboardImageSources({ text = '', html = '', uriList = '', paths = [], files = [] }) {
+  /** 校验剪贴板中的图片地址，区分已知图像来源和普通文本。 */
   const source = (value, knownImage = false) => {
     const address = value.trim().replace(/^"([^"]+)"$/, '$1');
     if (!address || /[\r\n<>]/.test(address) ||

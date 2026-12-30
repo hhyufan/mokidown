@@ -28,10 +28,12 @@ export function rememberImageBaseline(path, blob) {
   if (group && !group.last && !group.request) group.last = blob;
 }
 
+/** 图片文件变化后请求重新读取。 */
 async function reload(group, reason) {
   const { path } = group;
   const request = ++group.request;
   clearTimeout(group.retry);
+  /** 确认图片请求仍属于当前资源。 */
   const current = () => request === group.request && group.listeners.size > 0;
   try {
     if (reason === 'focus') {

@@ -11,6 +11,7 @@ export const DEFAULT_NOTE_MARKS = Object.freeze(
   DEFAULT_NOTE_MARK_LABEL_KEYS.map((labelKey, index) => {
     const mark = {
       color: ['#ef4444', '#f59e0b', '#3b82f6'][index],
+      /** 在访问标记名称时按当前语言返回译文。 */
       get label() {
         return i18n.t(labelKey);
       },

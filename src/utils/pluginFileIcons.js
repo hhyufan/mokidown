@@ -8,6 +8,7 @@ export function matchPluginFileIcon(fileIcons = [], { extension = '', fileName =
     String(extension || '').trim() ||
     (String(fileName || '').includes('.') ? String(fileName).split('.').pop() : '');
   const normalizedExt = rawExt.replace(/^\./, '').toLowerCase();
+  /** 规范化插件图标的文件匹配条件。 */
   const normalize = (value) => String(value || '').replace(/\\/g, '/').toLowerCase();
   const target = normalize(filePath || fileName);
   return (

@@ -4,6 +4,7 @@ export const codeBlockKey = (documentId, index) => JSON.stringify([documentId, '
 export function rehypeCodeBlockIndexes() {
   return (tree) => {
     let index = 0;
+    /** 遍历语法树收集 Markdown 代码块的源文范围。 */
     const visit = (node) => {
       if (node.tagName === 'pre') node.data = { ...node.data, mokidownBlockIndex: index++ };
       node.children?.forEach(visit);

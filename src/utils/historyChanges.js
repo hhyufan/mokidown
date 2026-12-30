@@ -3,6 +3,7 @@ export const historySourceDiffOptions = {
   maxComputationTime: 5000,
 };
 
+/** 逐段列出所选差异在指定一侧覆盖的行范围。 */
 function* selectedRanges(changes, selection, side) {
   if (!selection || !changes?.length) return;
   const selectedStart = selection.startLineNumber;

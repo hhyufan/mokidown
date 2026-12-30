@@ -49,6 +49,7 @@ function officialThemeSettings(preference, isDark) {
 }
 
 // 跳过已闭合的前置配置、指令和注释，返回第一条图表语句的偏移，转换语法时原样保留前导内容。
+/** 跳过前置配置并识别 Mermaid 图表声明。 */
 function diagramHeader(source) {
   const preamble = source.match(/^\s*---[ \t]*\r?\n(?:[^\n]*\n)*?---[ \t]*(?:\r?\n|$)/)?.[0] ?? '';
   const comments = source.slice(preamble.length).match(/^(?:\s+|%%\{[\s\S]*?\}%%|%%[^\r\n]*)*/)[0];
@@ -163,6 +164,7 @@ function alignGitLabels(root) {
 
 }
 
+/** 将版本图折线的尖角改成圆滑过渡。 */
 function roundGitPoints(points) {
   let path = 'M' + points[0].join(',');
   for (let i = 1; i < points.length - 1; i++) {
@@ -170,6 +172,7 @@ function roundGitPoints(points) {
     const incoming = Math.hypot(at[0] - before[0], at[1] - before[1]);
     const outgoing = Math.hypot(after[0] - at[0], after[1] - at[1]);
     const radius = Math.min(12, incoming / 2, outgoing / 2);
+    /** 沿当前拐点到邻点的方向取指定距离的坐标。 */
     const along = (next, length) => at.map((axis, coord) => axis + (next[coord] - axis) * radius / length).join(',');
     path += radius > 0
       ? ' L' + along(before, incoming) + ' Q' + at.join(',') + ' ' + along(after, outgoing)
@@ -436,6 +439,7 @@ async function renderAgentic(source, id, isDark, { drawingStyle, palette }, sett
       padding: settingsPreview ? 32 : 16,
       layerSpacing: 44,
     } : {}),
+    /** 记录图表配置的诊断信息以便定位渲染错误。 */
     onConfigDiagnostic: () => { ignoredConfig = true; },
   });
   if (ignoredConfig || !receipt.capabilityDecision.accepted) {

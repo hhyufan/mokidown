@@ -22,6 +22,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 const path = 'C:\\notes\\code.js';
 let diskContent;
 let observers;
+/** 创建可由用例手动完成的异步文件操作。 */
 const deferred = () => {
   let resolve;
   const promise = new Promise((done) => {
@@ -133,6 +134,7 @@ describe('local file save/watch coordination', () => {
   it('正文相同也执行明确请求的编码转换，只在写入成功后更新标签', async () => {
     const disk = { success: true, content: 'base', encoding: 'UTF-8-BOM' };
     invoke.mockResolvedValueOnce(disk).mockResolvedValueOnce({ success: false });
+    /** 请求按 UTF-16LE 写入相同正文以校验编码转换。 */
     const convert = () => saveExistingFile(path, 'base', 'UTF-16LE', path);
     expect(await convert()).toMatchObject({ success: false });
     expect(useEditorStore.getState().tabs[0].encoding).toBe('UTF-8');
@@ -167,6 +169,7 @@ describe('local file save/watch coordination', () => {
     setBuffer(path, 'working copy');
     invoke.mockImplementationOnce(async () => ({ success: true, content: diskContent }));
     invoke.mockRejectedValueOnce(new Error('write failed'));
+    /** 提交当前编辑内容以验证文件操作队列顺序。 */
     const save = () =>
       saveExistingFile(path, 'working copy', 'UTF-8', path, 0, { replacement: 'comparison draft' });
     await expect(save()).rejects.toThrow('write failed');
@@ -579,7 +582,11 @@ describe('local file save/watch coordination', () => {
   it('defers external reloads during IME composition and protects the committed word', async () => {
     vi.useFakeTimers();
     let composing = true;
-    const observer = createFileChangeObserver({ delay: 10, isComposing: () => composing });
+    const observer = createFileChangeObserver({
+      delay: 10,
+      /** 由用例控制输入法是否仍处于组合状态。 */
+      isComposing: () => composing,
+    });
     observers.push(observer);
     diskContent = 'external';
     observer({ path });

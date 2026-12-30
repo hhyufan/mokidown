@@ -17,9 +17,11 @@ export function isInSearchRoot(path, root) {
  * 路径包含和分词子序列匹配，同一等级优先较短文件名，无匹配返回 null。
  */
 export function fileSearchScore(name, path, query, caseSensitive = false) {
+  /** 统一路径分隔符并按搜索设置处理大小写。 */
   const normalize = (value) => caseSensitive ? value.replace(/\\/g, '/') : value.replace(/\\/g, '/').toLowerCase();
   name = normalize(name); path = normalize(path); query = normalize(query.trim());
   if (!query) return 0;
+  /** 按字符顺序匹配非连续的搜索词。 */
   const subsequence = (part) => {
     const wanted = [...part];
     let index = 0;
@@ -37,6 +39,7 @@ export function fileSearchScore(name, path, query, caseSensitive = false) {
 }
 
 // 列号以 UTF-16 计算；大小写折叠的长度变化仍映射回原文位置。
+/** 求出正文查询命中的起止区间。 */
 export function textSearchRange(text, query, caseSensitive = false) {
   if (!query) return null;
   if (caseSensitive) {

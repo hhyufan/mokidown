@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event';
 
 const connections = new Map();
 let subscription;
+/** 确保语言服务事件只绑定一次。 */
 async function ensureEvents() {
   if (!subscription)
     subscription = listen('lsp-message', ({ payload }) => {
@@ -93,6 +94,7 @@ export class LspConnection {
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
       const request = { started: false, cancellation: null };
+      /** 结算等待中的语言请求。 */
       const finish = (error, result) => {
         if (!this.pending.delete(id)) return;
         clearTimeout(timer);
@@ -100,6 +102,7 @@ export class LspConnection {
         if (error) reject(error);
         else resolve(result);
       };
+      /** 中止请求并释放对应监听。 */
       const cancel = (reason) => {
         if (!this.pending.has(id)) return;
         finish(new Error(reason));

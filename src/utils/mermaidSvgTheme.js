@@ -23,7 +23,9 @@ export function diagramTheme(colors, style, dark) {
     : ['#3964cc', '#007e75', '#ac5408', '#7943c0', '#b13265'];
   return {
     bg, ink, key, paper, border, radius, moki, contrast, dark, preset, style,
+    /** 按数据序列调整图形的填充与描边。 */
     series: index => standard ? preset.series[index % preset.series.length] : (index === 0 ? key : tint(key, series[index % series.length], .84)),
+    /** 根据序列位置选择图表颜色。 */
     color: (index) => index === 0 || contrast ? key : standard ? preset.series[index % preset.series.length]
       : tint(key, series[index % series.length], moki ? .92 : .55),
     stroke: preset?.stroke ?? 1.4,

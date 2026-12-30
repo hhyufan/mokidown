@@ -61,6 +61,7 @@ const inlineTags = new Map([
   ['delete', 'del'],
 ]);
 
+/** 将行内语法节点转换为带源偏移的预览片段并限制递归深度。 */
 function inlineParts(source, nodes, base, depth = 0) {
   if (depth > 12) return null;
   const parts = [];
@@ -98,6 +99,7 @@ export function textPreviewPlan(source, blocks) {
   return blocks.length < 128 ? null : buildRows(source, blocks);
 }
 
+/** 从块节点生成可渲染的行和标题索引。 */
 function buildRows(source, blocks) {
   const rows = [];
   const headings = [];

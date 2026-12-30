@@ -4,6 +4,7 @@ const cleanupGuard = Symbol.for('mokidown.tauriEventCleanup');
 export function installTauriEventCleanupGuard(bridge = window.__TAURI_EVENT_PLUGIN_INTERNALS__) {
   const unregister = bridge?.unregisterListener;
   if (typeof unregister !== 'function' || bridge[cleanupGuard]) return;
+  /** 释放事件监听时兼容已被原生侧移除的订阅。 */
   bridge.unregisterListener = function unregisterListener(event, id) {
     try {
       unregister.call(this, event, id);

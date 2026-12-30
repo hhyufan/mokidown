@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 const mock = vi.hoisted(() => ({ connections: [], document: null, diagnostics: false, startPromise: null }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('./lspConnection', () => ({ LspConnection: class {
+  /** 保留语言客户端收到的通知、退出回调与配置。 */
   constructor(onNotification, onExit, configuration) {
     Object.assign(this, { onNotification, onExit, configuration, closed: false });
     this.start = vi.fn(async () => mock.startPromise || mock.document || ({ uri: 'file:///test.py', rootUri: 'file:///', filePath: '/test.py' }));
@@ -34,18 +35,43 @@ beforeEach(() => {
   useLspStore.setState({ enabled: true, installed: [{ enabled: true, manifest: { id: 'mde.pyright', languages: ['python'], args: [] } }], preferred: {}, statuses: {}, operations: {} });
   providers = {};
   providerDisposables = [];
-  monaco = { editor: { setModelMarkers: vi.fn() }, MarkerSeverity: { Error: 8, Warning: 4, Info: 2, Hint: 1 },
-    languages: { CompletionItemKind: { Text: 0, Function: 1 }, CompletionItemInsertTextRule: { InsertAsSnippet: 4 } },
-    Uri: { parse: (value) => value } };
+  monaco = {
+    editor: { setModelMarkers: vi.fn() },
+    MarkerSeverity: { Error: 8, Warning: 4, Info: 2, Hint: 1 },
+    languages: {
+      CompletionItemKind: { Text: 0, Function: 1 },
+      CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
+    },
+    Uri: {
+      /** 解析测试模型使用的资源地址。 */
+      parse: (value) => value,
+    },
+  };
   for (const kind of ['CompletionItem', 'Hover', 'Definition', 'Reference', 'DocumentFormattingEdit', 'SignatureHelp', 'Link']) {
     monaco.languages[`register${kind}Provider`] = vi.fn((_language, provider) => {
       providers[kind] = provider;
       const disposable = { dispose: vi.fn() }; providerDisposables.push(disposable); return disposable;
     });
   }
-  model = { uri: { toString: () => 'inmemory://test' }, getLanguageId: () => 'python', getValue: () => 'print("🦀")',
-    onDidChangeContent: (callback) => { changed = callback; return { dispose: vi.fn() }; },
-    isDisposed: () => false, getWordUntilPosition: () => ({ startColumn: 1, endColumn: 3 }) };
+  model = {
+    uri: {
+      /** 为内存模型提供稳定的资源标识。 */
+      toString: () => 'inmemory://test',
+    },
+    /** 返回模型的测试语言标识以选择对应编辑逻辑。 */
+    getLanguageId: () => 'python',
+    /** 读取模拟文本模型当前持有的内容。 */
+    getValue: () => 'print("🦀")',
+    /** 模拟模型正文变化的事件订阅。 */
+    onDidChangeContent: (callback) => {
+      changed = callback;
+      return { dispose: vi.fn() };
+    },
+    /** 模拟调用方检查文档模型是否已释放。 */
+    isDisposed: () => false,
+    /** 返回光标之前参与补全的词及其范围。 */
+    getWordUntilPosition: () => ({ startColumn: 1, endColumn: 3 }),
+  };
   mock.connections.length = 0;
   mock.document = null;
   mock.diagnostics = false;
@@ -53,14 +79,17 @@ beforeEach(() => {
   invoke.mockReset();
 });
 afterEach(() => { binding?.dispose(); binding = null; vi.useRealTimers(); });
+/** 将指定文档注册到模拟语言服务。 */
 async function open() {
   binding = attachMonacoLsp(monaco, model, { name: 'test.py', path: '/test.py' });
   await vi.waitFor(() => expect(useLspStore.getState().statuses['mde.pyright']?.status).toBe('ready'));
   return mock.connections.at(-1);
 }
 it('binds Markdown link completions and publishes missing-reference diagnostics to Problems', async () => {
+  /** 模拟模型切换语言后的语言标识。 */
   model.getLanguageId = () => 'markdown';
   mock.document = { uri: 'file:///C:/notes/readme.md', rootUri: 'file:///C:/notes' };
+  /** 提供用例指定的模型正文读取行为。 */
   model.getValue = () => '# Notes\n\n[[missing]]';
   useLspStore.setState({ installed: [{ enabled: true, manifest: { id: 'mde.marksman', languages: ['markdown'], args: ['server'] } }] });
   binding = attachMonacoLsp(monaco, model, { id: 'readme', name: 'readme.md', path: '/notes/readme.md' });
@@ -78,7 +107,9 @@ it('binds Markdown link completions and publishes missing-reference diagnostics 
 });
 
 it('completes the current directory and makes the accepted Markdown link clickable', async () => {
+  /** 模拟模型切换语言后的语言标识。 */
   model.getLanguageId = () => 'markdown';
+  /** 提供用例指定的模型正文读取行为。 */
   model.getValue = () => '[Read](./)';
   mock.document = { uri: 'file:///C:/notes/sub/main.md', rootUri: 'file:///C:/notes' };
   useLspStore.setState({ installed: [{ enabled: true, manifest: { id: 'mde.marksman', languages: ['markdown'] } }] });
@@ -96,6 +127,7 @@ it('completes the current directory and makes the accepted Markdown link clickab
   expect(result.suggestions.find((item) => item.insertText === './child/').command).toEqual({
     id: 'editor.action.triggerSuggest', title: i18n.t('editor.continuePathSuggest'),
   });
+  /** 提供用例指定的模型正文读取行为。 */
   model.getValue = () => '[Read](./notes.md)';
   expect(await providers.Link.provideLinks(model)).toMatchObject({ links: [{ url: 'file:///C:/notes/sub/notes.md' }] });
 });
@@ -237,6 +269,7 @@ it('pulls fresh diagnostics when a server finishes loading its workspace', async
   expect(monaco.editor.setModelMarkers.mock.calls.at(-1)[2][0].message).toBe('syntax error');
 });
 it('uses backend Rust single-file project configuration instead of a source path as a manifest', async () => {
+  /** 模拟模型切换语言后的语言标识。 */
   model.getLanguageId = () => 'rust';
   useLspStore.setState({ installed: [{ enabled: true, manifest: { id: 'mde.rust', languages: ['rust'] } }] });
   const project = { sysroot: 'C:/Rust', crates: [{ root_module: 'C:/main.rs', edition: '2021', deps: [] }] };

@@ -82,6 +82,7 @@ export function xyBar(root, mark, color, t, horizontal) {
   const base = horizontal ? x + (negative ? width : 0) : y + (negative ? 0 : height);
   const tip = horizontal ? x + (negative ? 0 : width) : y + (negative ? height : 0);
   const a = (horizontal ? y : x) + inset, b = a + span - 2 * inset;
+  /** 按图表横纵方向交换绘制坐标。 */
   const point = (u, v) => horizontal ? `${v},${u}` : `${u},${v}`;
   const corner = tip + Math.sign(base - tip) * r;
   const bar = svgMark(root, 'path', {});

@@ -4,6 +4,7 @@ import remarkParse from 'remark-parse';
 import remarkMath from 'remark-math';
 import remarkMarkdownHtml from './remarkMarkdownHtml';
 
+/** 解析混合 HTML 的 Markdown 文档。 */
 const parse = (text) => {
   const processor = unified().use(remarkParse).use(remarkMath).use(remarkMarkdownHtml);
   return processor.runSync(processor.parse(text), text);
@@ -46,6 +47,7 @@ describe('HTML and Markdown boundaries', () => {
   });
 
   it('不吞掉行内标记、缩进代码或未闭合容器内的文本', () => {
+    /** 取得 HTML 区域之后的节点以核对源位置。 */
     const afterHtml = (suffix) => parse(`<div>一</div>\n<p>二</p>\n${suffix}`).children.slice(2);
     const [inline, heading] = afterHtml('<span>**加粗**</span>\n# 后文');
     expect(inline.type).toBe('paragraph');
@@ -88,6 +90,7 @@ describe('HTML and Markdown boundaries', () => {
 });
 
 describe('editing paragraphs and block boundaries', () => {
+  /** 模拟对嵌套 HTML 内容的编辑。 */
   const edit = (text) => {
     const processor = unified().use(remarkParse).use(remarkMath).use(remarkMarkdownHtml, { editing: true });
     return processor.runSync(processor.parse(text), text);

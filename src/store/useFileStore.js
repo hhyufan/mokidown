@@ -334,6 +334,7 @@ const useFileStore = create(
       name: 'mokidown-files',
       storage: createPreferenceStorage(),
       // 不持久化运行时目录内容和导航栈，只保留需要跨重启延续的用户数据。
+      /** 提取下次启动需要恢复的文件状态。 */
       partialize: (state) => ({
         recentFiles: state.recentFiles,
         bookmarkedPaths: state.bookmarkedPaths,

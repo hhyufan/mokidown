@@ -9,6 +9,7 @@ const diskBaselines = new Map();
 const fileOperations = new Map();
 const pendingMoves = new Set();
 
+/** 判断路径是否在允许范围内。 */
 const within = (key, root) => key === root || key.startsWith(`${root}/`);
 
 /** 不同编辑器实例对同一路径的读写串行执行。移动目录期间，新请求也必须等待路径迁移。 */
@@ -49,6 +50,7 @@ export function withFileMove(paths, operation) {
       before.push(move.done);
   }
   const result = Promise.all(before).then(() => operation());
+  /** 释放文件操作占用的状态。 */
   const release = () => {
     pendingMoves.delete(move);
   };
@@ -57,6 +59,7 @@ export function withFileMove(paths, operation) {
   return result;
 }
 
+/** 剔除无效的数值字段。 */
 function finiteNumber(value, fallback = 0) {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;

@@ -1,6 +1,7 @@
 import { tint } from './mermaidColors';
 import { attrs, markBounds, sharedFrame, svgMark } from './mermaidSvgTheme';
 
+/** 定位矩形树图标签并配置字号、颜色与对齐方式。 */
 function place(text, x, y, size, color, anchor, weight, moki) {
   // 预排版的文字片段使用绝对基线，移动父元素时也要同步更新。
   text.replaceChildren(text.textContent);
@@ -11,6 +12,7 @@ function place(text, x, y, size, color, anchor, weight, moki) {
   text.style.fontVariantNumeric = 'tabular-nums';
 }
 
+/** 按可用矩形空间排布分组和叶子文本。 */
 function layoutLabels(group, box, leaf, color, t, official) {
   const [name, value] = group.querySelectorAll(':scope > text');
   if (!name || !value || group.querySelector('text a, text br')) return;

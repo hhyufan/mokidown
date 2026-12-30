@@ -3,6 +3,7 @@ import { collectTasks } from './taskListTree';
 
 const htmlHeading = /^\s*<h([1-6])(?:\s[^>]*)?>(.*)$/i;
 const htmlLookahead = 10;
+/** 规范化标题文字以便比较锚点。 */
 const normalizeLabel = (text) => text.replace(/\s+/g, ' ').trim();
 
 /**
@@ -11,6 +12,7 @@ const normalizeLabel = (text) => text.replace(/\s+/g, ' ').trim();
  */
 export function resolveOutlineItem(item, previous, current) {
   if (previous === current) return item;
+  /** 匹配候选标题与目标定位信息。 */
   const matches = (entry) =>
     entry.type === item.type && entry.text === item.text &&
     entry.level === item.level && entry.indent === item.indent;
@@ -20,6 +22,7 @@ export function resolveOutlineItem(item, previous, current) {
   return after[before.indexOf(item)] ?? null;
 }
 
+/** 提取节点中的可读标题文本。 */
 function labelOf(node) {
   if (node.type === 'html') return '';
   if (node.type === 'image' || node.type === 'imageReference') return node.alt || '';
@@ -51,12 +54,14 @@ export function extractItems(content, parsedBlocks) {
     ).map(({ node, state }) => [node, state]),
   );
 
+  /** 把标题层级和来源位置写入大纲。 */
   function addHeading(level, text, line, indent) {
     if (!text) return;
     currentHeadingLevel = level;
     items.push({ type: 'heading', level, text, line, ...(indent > 0 ? { indent } : {}) });
   }
 
+  /** 从内联 HTML 中提取标题信息。 */
   function visitHtml(node, indent, start) {
     const lines = node.value.split(/\r\n|\n|\r/);
     for (let i = 0; i < lines.length; i++) {
@@ -88,6 +93,7 @@ export function extractItems(content, parsedBlocks) {
     }
   }
 
+  /** 遍历 Markdown 语法树收集可导航标题。 */
   function visit(nodes, indent, offset) {
     for (const node of nodes) {
       const line = node.position.start.line + offset;

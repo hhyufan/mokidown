@@ -5,6 +5,7 @@ import useProblemsStore, { problemDocumentKey } from '@store/useProblemsStore';
  * @returns {{dispose: Function}} 解除标记和文本监听。仅卸载编辑器时保留已有诊断，等待下次校验替换。
  */
 export function watchMonacoProblems(monaco, editor) {
+  /** 汇总模型诊断并更新问题面板。 */
   const publish = (resource) => {
     const model = monaco.editor.getModel(resource);
     if (!model || model.isDisposed()) return;
@@ -25,5 +26,11 @@ export function watchMonacoProblems(monaco, editor) {
     const document = Object.values(useProblemsStore.getState().documents).find((item) => item.modelUri === model?.uri.toString());
     if (document) useProblemsStore.getState().clearDocument(problemDocumentKey(document));
   });
-  return { dispose() { markers.dispose(); content.dispose(); } };
+  return {
+    /** 取消诊断变化监听。 */
+    dispose() {
+      markers.dispose();
+      content.dispose();
+    },
+  };
 }

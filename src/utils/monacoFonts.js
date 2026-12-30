@@ -13,9 +13,11 @@ export function watchMonacoFonts(monaco, onRemeasure) {
   }
   let disposed = false;
   let frame = 0;
+  /** 合并字体变化触发的编辑器重测请求。 */
   const schedule = () => {
     if (disposed || frame) return;
     let fired = false;
+    /** 在字体就绪后重新测量 Monaco 字符尺寸。 */
     const run = () => {
       fired = true;
       frame = 0;

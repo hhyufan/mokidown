@@ -167,6 +167,7 @@ const createEditorState = (set, get) => ({
        */
       requestKnowledgeJump: (language, index) => {
         const { activeTabId, viewMode } = get();
+        /** 导航到指定文档位置。 */
         const jump = () => {
           const state = get();
           if (state.activeTabId !== activeTabId) return false;
@@ -323,6 +324,7 @@ const createEditorState = (set, get) => ({
         if (tabs.some((tab) => tab.id === id)) {
           const source = tabs.find((tab) => tab.id === sourceTabId);
           const ext = name.includes('.') ? name.split('.').pop() : source?.ext || '';
+          /** 更新目标标签状态。 */
           const update = (list) => list.map((tab) => (tab.id === id ? { ...tab, name, ext } : tab));
           set({
             tabs: update(tabs),
@@ -426,6 +428,7 @@ const createEditorState = (set, get) => ({
           builtin: 'web',
           modified: false,
         };
+        /** 替换当前文档数据。 */
         const replace = (list, entry) => {
           if (existing)
             return replacing && replacing.id !== id
@@ -724,6 +727,7 @@ const createEditorState = (set, get) => ({
         if (conflict && preserveConflict) {
           conflicts.set(path, { ...conflict, path, tabId: path });
         }
+        /** 同步重命名后的标签信息。 */
         const rename = (item) => item.id === tabId
           ? { ...item, id: path, path, name, ext: name.split('.').pop() || '' }
           : item;
@@ -799,6 +803,7 @@ const createEditorState = (set, get) => ({
         const opensComparison = tabRenderList.some(
           (tab) => tab.id === tabId && tab.builtin === 'diff',
         );
+        /** 切换到目标标签。 */
         const activate = () => {
           const { activeTabId, tabRenderList } = get();
           if (tabId === activeTabId) return false;
@@ -981,6 +986,7 @@ const createEditorState = (set, get) => ({
           const tab = tabs.find(({ id }) => id === from);
           if (isMarkdownTab(tab)) void loadMilkdownEditor().catch(() => {});
         }
+        /** 提交本次编辑状态调整。 */
         const apply = () => {
           const state = get();
           const { activeTabId } = state;
@@ -1037,6 +1043,7 @@ const createEditorState = (set, get) => ({
           uiStateUpdatedAt: Date.now(),
         })),
       // 图片默认可直接标注，切换查看模式时不影响 Markdown 的工具栏偏好。
+      /** 切换图片标签编辑工具栏的可见性。 */
       toggleImageToolbar: () =>
         set((s) => ({
           imageToolbarVisible: s.imageToolbarVisible === false,
@@ -1115,6 +1122,7 @@ const useEditorStore = hotData?.editorStore ?? create(
     {
       name: 'mokidown-editor',
       storage: createPreferenceStorage(),
+      /** 仅保留允许持久化的工作区字段。 */
       partialize: (state) => ({
         sidebarVisible: state.sidebarVisible,
         sidebarView: state.sidebarView,

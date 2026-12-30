@@ -4,6 +4,7 @@
  */
 export function collectTasks(root, childrenOf, taskOf) {
   const tasks = [];
+  /** 遍历任务节点并建立父子层级。 */
   function visit(node, parent) {
     const data = taskOf(node);
     const task = data && { ...data, parent, children: [] };
@@ -18,6 +19,7 @@ export function collectTasks(root, childrenOf, taskOf) {
   return tasks;
 }
 
+/** 根据子项完成情况计算任务的三态显示。 */
 function taskState(task) {
   if (!task.children.length) return task.checked ? 'true' : 'false';
   if (task.children.every((child) => child.state === 'true')) return 'true';
@@ -31,6 +33,7 @@ function taskState(task) {
  */
 export function toggleTaskBranch(task, setChecked) {
   const checked = task.state === 'false';
+  /** 将选中的完成状态递归同步到子任务。 */
   function visit(current) {
     current.state = String(checked);
     setChecked(current, checked);

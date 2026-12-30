@@ -38,6 +38,7 @@ export function markdownPairEnabled(value, symbol) {
   return value !== false && (!Array.isArray(value) || value.includes(openByClose.get(symbol) || symbol));
 }
 
+/** 统计标记前的反斜杠以判断是否转义。 */
 function isEscaped(text, offset) {
   let previous = offset;
   while (text[previous - 1] === '\\') previous--;
@@ -128,6 +129,7 @@ export function matchingMarkdownBracket(text, offset, input) {
 // 是正文里的价钱符号，连写到第三枚不再是定界符，正文只剩空白或跨了占位符都不算式子。
 // 收尾那枚的宽度跟着开界符走，所以行内 `$x$` 与单行块级 `$$x$$` 各配各的对。
 // 返回收尾那枚的下标，配不成对给 -1。
+/** 查找与数学公式起始符配对的结束位置。 */
 function mathPairClosing(text, start, width) {
   if (width > 2 || isEscaped(text, start)) return -1;
   if (start > 0 && /[\w:/\\]/.test(text[start - 1])) return -1;
@@ -152,12 +154,14 @@ function mathPairClosing(text, start, width) {
 
 // 在单行源码中返回需要同时删除的两个区间，偏移从零开始。
 // 行内代码按整体跳过，避免误删其中的标点。
+/** 计算成对删除 Markdown 标记所需的编辑范围。 */
 export function markdownPairDeletion(text, offset, key, includeMarkup = true) {
   const target = key === 'Backspace' ? offset - 1 : offset;
   const character = text[target];
   if (!character || text.length > 65536 || (!markdownBrackets.has(character) && !closers.has(character)
     && (!includeMarkup || !/^[*_~`$]$/.test(character)))) return null;
   const brackets = [], marks = new Map();
+  /** 判断删除位置是否命中配对符号并计算两端删除量。 */
   const hit = (open, close, width = 1, remove = 1) => {
     if ((target >= open && target < open + width) || (target >= close && target < close + width)) {
       return [{ from: open + width - remove, to: open + width }, { from: close, to: close + remove }];

@@ -1,7 +1,9 @@
+/** 提取 SVG 路径中的数值坐标。 */
 function parseNumbers(text) {
   return text?.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
 }
 
+/** 测量连线标签占用的矩形区域。 */
 function labelBounds(label) {
   const box = label?.querySelector('rect:not(.edge-label-halo)');
   if (!box) return null;
@@ -58,6 +60,7 @@ function getNodeBox(node) {
   };
 }
 
+/** 更新连线路径并同步相关可见线段。 */
 function setEdgePath(edge, d) {
   edge.setAttribute('d', d);
   // 手绘效果的可见笔画紧跟在标记拓扑关系的边之后，改道时同步更新。
@@ -94,6 +97,7 @@ function parseEdge(edge) {
   };
 }
 
+/** 定位指定连线对应的文字标签。 */
 function findEdgeLabel(root, edgeInfo) {
   const labels = [...root.querySelectorAll('.edge-label[data-from][data-to]')].filter(
     (el) => el.getAttribute('data-from') === edgeInfo.from && el.getAttribute('data-to') === edgeInfo.to,
@@ -105,10 +109,12 @@ function findEdgeLabel(root, edgeInfo) {
   return labels[0];
 }
 
+/** 仅替换路径的起始坐标。 */
 function replacePathStart(d, nx, ny) {
   return d.replace(/^M\s*-?\d+(?:\.\d+)?[\s,]+-?\d+(?:\.\d+)?/, `M${nx},${ny}`);
 }
 
+/** 在保留其余曲段的前提下更新终点。 */
 function replacePathEnd(d, nx, ny) {
   const trimmed = d.trim();
   const lastCmd = trimmed.match(/([MLHV])\s*([^MLHVQCAZ]*)$/i);
@@ -131,6 +137,7 @@ function replacePathEnd(d, nx, ny) {
   return d;
 }
 
+/** 将靠近拐角的端点吸附到节点边界。 */
 function snapCornerEndpoint(box, px, py, axis) {
   if (!box?.isRect || box.rx <= 0 || box.ry <= 0) return { x: px, y: py };
   const { x, y, width, height, rx, ry } = box;
@@ -152,6 +159,7 @@ function snapCornerEndpoint(box, px, py, axis) {
   return { x: px, y: onTop ? y + inset : y + height - inset };
 }
 
+/** 按起终方向构造平滑的 S 形连线。 */
 function buildSCurve(sx, sy, ex, ey) {
   const spanX = Math.abs(ex - sx);
   const spanY = Math.abs(ey - sy);
@@ -168,6 +176,7 @@ function buildSCurve(sx, sy, ex, ey) {
   ].join(' ');
 }
 
+/** 从路径首尾的切线推断端口方向。 */
 function endpointAxis(d, isStart) {
   const trimmed = d.trim();
   if (isStart) {
@@ -195,6 +204,7 @@ function endpointAxis(d, isStart) {
   return 'horizontal';
 }
 
+/** 扩大图表视口以容纳重排后的连线与标签。 */
 function expandSvgBounds(root, minY, maxY) {
   const viewBox = root.getAttribute('viewBox')?.split(/[\s,]+/).map(Number);
   if (!viewBox || viewBox.length !== 4 || !viewBox.every(Number.isFinite)) return;
@@ -323,6 +333,7 @@ export function routeMermaidPreview(root) {
   }
 
   // 2. 相邻层的垂直重叠范围过小时，水平连线可能落在圆角处。将独占该侧的端点移向中线。
+  /** 统计节点指定侧面的水平连线数量。 */
   const horizPortCount = (nodeId, side) => edges.filter((e) => {
     if (e.from === nodeId) return (e.endX >= e.startX ? 'right' : 'left') === side;
     if (e.to === nodeId) return (e.endX >= e.startX ? 'left' : 'right') === side;

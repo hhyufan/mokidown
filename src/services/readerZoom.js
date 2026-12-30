@@ -1,10 +1,12 @@
 const DEFAULT_FONT_SIZE = 14;
 const DEFAULT_LINE_HEIGHT = 24;
 
+/** 限制阅读字号的可用范围。 */
 function clampFontSize(value) {
   return Math.max(10, Math.min(24, value));
 }
 
+/** 生成缩放后的排版设置。 */
 function typographyUpdate(fontSize, lineHeight, nextFontSize) {
   return {
     fontSize: nextFontSize,

@@ -2,9 +2,12 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { ProjectTreeModel, PROJECT_CACHE_PAGES } from './projectTreeModel';
 import { parentDirectory } from './explorerPaths';
 
+/** 构造带子目录信息的测试文件夹。 */
 const folder = (path) => ({ path, name: path.split('/').pop(), is_dir: true });
+/** 构造用于排序和筛选的测试文件条目。 */
 const file = (path) => ({ path, name: path.split('/').pop(), is_dir: false });
 let models;
+/** 创建可控制目录读取过程的项目树模型。 */
 function tree(options = {}) {
   const model = new ProjectTreeModel({ root: folder('/root'), onChange: vi.fn(), ...options });
   models.push(model); return model;
@@ -100,7 +103,9 @@ it('recursively expands selected folders, including already open descendants', a
     '/root/src/one/deep': [file('/root/src/one/deep/end.md')],
     '/root/src/two': [],
   };
-  const model = tree({ items: [folder('/root/src')], openDirectory: (path) => ({ ready: Promise.resolve({ items: listings[path], total: listings[path].length }) }) });
+  const model = tree({ items: [folder('/root/src')],
+    /** 为目录展开请求提供受测试控制的目录内容。 */
+    openDirectory: (path) => ({ ready: Promise.resolve({ items: listings[path], total: listings[path].length }) }) });
   await model.expandDescendants(folder('/root/src'));
   const rows = Array.from({ length: model.count }, (_, index) => model.get(index));
   expect(rows.some((row) => row.file?.path === '/root/src/one/deep/end.md')).toBe(true);
@@ -110,7 +115,9 @@ it('recursively expands selected folders, including already open descendants', a
 
 it('Collapse all cancels a recursive expansion waiting for directory IO', async () => {
   let resolve;
-  const model = tree({ items: [folder('/root/src')], openDirectory: () => ({ ready: new Promise((done) => { resolve = done; }) }) });
+  const model = tree({ items: [folder('/root/src')],
+    /** 为目录展开请求提供受测试控制的目录内容。 */
+    openDirectory: () => ({ ready: new Promise((done) => { resolve = done; }) }) });
   const expanding = model.expandDescendants(folder('/root/src'));
   await vi.waitFor(() => expect(resolve).toBeTypeOf('function'));
   model.collapseAll();
@@ -121,7 +128,9 @@ it('Collapse all cancels a recursive expansion waiting for directory IO', async 
 });
 
 it('stops recursive folder links when their canonical directory repeats', async () => {
-  const model = tree({ items: [folder('/root/src')], openDirectory: (path) => ({ ready: Promise.resolve({
+  const model = tree({ items: [folder('/root/src')],
+    /** 为目录展开请求提供受测试控制的目录内容。 */
+    openDirectory: (path) => ({ ready: Promise.resolve({
     canonicalPath: '/real/src', total: 1, items: [folder(`${path}/link`)],
   }) }) });
   await model.expandDescendants(folder('/root/src'));
@@ -131,7 +140,9 @@ it('stops recursive folder links when their canonical directory repeats', async 
 
 it('empty and pending folders do not introduce placeholder rows', async () => {
   let resolve;
-  const model = tree({ items: [folder('/root/empty')], openDirectory: () => ({ ready: new Promise((done) => { resolve = done; }) }) });
+  const model = tree({ items: [folder('/root/empty')],
+    /** 为目录展开请求提供受测试控制的目录内容。 */
+    openDirectory: () => ({ ready: new Promise((done) => { resolve = done; }) }) });
   const empty = model.toggle(model.get(1));
   expect(model.count).toBe(2);
   resolve({ total: 0, items: [] }); await empty.ready;
@@ -141,7 +152,9 @@ it('empty and pending folders do not introduce placeholder rows', async () => {
 });
 
 it('inserts the filename draft after the selected directory children and expands it first', async () => {
-  const model = tree({ items: [folder('/root/src'), file('/root/z.md')], openDirectory: () => ({ ready: Promise.resolve({
+  const model = tree({ items: [folder('/root/src'), file('/root/z.md')],
+    /** 为目录展开请求提供受测试控制的目录内容。 */
+    openDirectory: () => ({ ready: Promise.resolve({
     total: 2, items: [file('/root/src/a.md'), file('/root/src/b.md')],
   }) }) });
   expect(await model.startDraft(folder('/root/src'))).toBe(4);
@@ -167,7 +180,9 @@ it('places a draft at the root end when no child directory has been selected', a
 
 it('a fresh child result overrides the parent snapshot state after collapsing it', async () => {
   const entry = { ...folder('/root/empty'), directoryState: 'empty' };
-  const model = tree({ items: [entry], openDirectory: () => ({ ready: Promise.resolve({ total: 1, items: [file('/root/empty/new.md')] }) }) });
+  const model = tree({ items: [entry],
+    /** 为目录展开请求提供受测试控制的目录内容。 */
+    openDirectory: () => ({ ready: Promise.resolve({ total: 1, items: [file('/root/empty/new.md')] }) }) });
   expect(model.directoryStateOf(entry)).toBe('empty');
   const node = model.toggle(model.get(1));
   await node.ready;
@@ -178,7 +193,9 @@ it('a fresh child result overrides the parent snapshot state after collapsing it
 it('cancels an empty-folder draft back to a closed empty folder', async () => {
   const entry = { ...folder('/root/empty'), directoryState: 'empty' };
   const close = vi.fn();
-  const model = tree({ items: [entry], openDirectory: () => ({ owned: true, close, ready: Promise.resolve({ total: 0, items: [] }) }) });
+  const model = tree({ items: [entry],
+    /** 为目录展开请求提供受测试控制的目录内容。 */
+    openDirectory: () => ({ owned: true, close, ready: Promise.resolve({ total: 0, items: [] }) }) });
   expect(await model.startDraft(entry)).toBe(2);
   expect(model.get(1).node.expanded).toBe(true);
   model.cancelDraft();
@@ -191,7 +208,9 @@ it('cancels an empty-folder draft back to a closed empty folder', async () => {
 
 it('rolls back a denied new-file target and leaves its error indicator available', async () => {
   const entry = folder('/root/denied'), close = vi.fn();
-  const model = tree({ items: [entry], openDirectory: () => ({ owned: true, close, ready: Promise.reject(new Error('Access denied')) }) });
+  const model = tree({ items: [entry],
+    /** 为目录展开请求提供受测试控制的目录内容。 */
+    openDirectory: () => ({ owned: true, close, ready: Promise.reject(new Error('Access denied')) }) });
   await expect(model.startDraft(entry)).rejects.toThrow('Access denied');
   expect(model.draft).toBeNull(); expect(model.draftSession).toBeNull();
   expect(model.root.branches).toHaveLength(0);
@@ -201,7 +220,9 @@ it('rolls back a denied new-file target and leaves its error indicator available
 
 it('ignores a superseded draft preparation and keeps only the newer draft', async () => {
   const resolvers = [], close = vi.fn(), entry = folder('/root/empty');
-  const model = tree({ items: [entry], openDirectory: () => ({ owned: true, close, ready: new Promise((resolve) => { resolvers.push(resolve); }) }) });
+  const model = tree({ items: [entry],
+    /** 为目录展开请求提供受测试控制的目录内容。 */
+    openDirectory: () => ({ owned: true, close, ready: new Promise((resolve) => { resolvers.push(resolve); }) }) });
   const first = model.startDraft(entry);
   await vi.waitFor(() => expect(resolvers).toHaveLength(1));
   const second = model.startDraft(entry);

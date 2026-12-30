@@ -1,6 +1,8 @@
 import { collectTasks } from './taskListTree';
 
+/** 判断节点是否为给定标签的元素。 */
 const element = (node, tag) => node?.type === 'element' && node.tagName === tag;
+/** 检查输入节点是否为任务复选框。 */
 const checkbox = (node) => element(node, 'input') && node.properties.type === 'checkbox';
 
 /**

@@ -2,6 +2,7 @@ import { commitPrefixes } from '../../utils/mermaidCommitLabels';
 import { prepareGantt } from '../../utils/mermaidGantt';
 
 // 给甘特图解析器传入任务名前缀的等长副本。渲染时可用 #58; 转义冒号，编辑时改用单个全角冒号，避免后续标记和补全偏移错位。
+/** 屏蔽影响甘特图词法识别的前缀。 */
 export const maskGanttPrefixes = source => prepareGantt(source, '：');
 
 const formats = {
@@ -12,11 +13,13 @@ const formats = {
 const intervals = ['day', 'week', 'month', 'hour', 'minute', 'second', 'millisecond'];
 const gitId = /^(?:commit|merge)\b(?:[^"'%]|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*?\bid:\s*(["']?)([a-z]*)$/i;
 
+/** 构造枚举型候选项。 */
 function choices(items, word, offset, suffix = '', kind = 'value') {
   return items.filter(label => label.toLowerCase().startsWith(word.toLowerCase()))
     .map(label => ({ label, kind, insertText: label, from: offset - word.length, to: offset + suffix.length }));
 }
 
+/** 筛选当前位置适用的前缀。 */
 function prefixes(word, offset, rest, bracket, quote) {
   if (quote === '' && /^\s*["']/.test(rest)) return [];
   const suffix = /^[a-z]*/i.exec(rest)[0];
@@ -33,6 +36,7 @@ function prefixes(word, offset, rest, bracket, quote) {
   });
 }
 
+/** 生成带占位的补全片段。 */
 function snippet(label, insertText, offset) {
   return { label, insertText, from: offset, to: offset, kind: 'snippet' };
 }
@@ -47,6 +51,7 @@ const rows = {
   packet: ['+8', '+${1:8}: "${2:Field}"'],
 };
 
+/** 解析看板中的当前行。 */
 function kanbanRow(doc, offset, indent) {
   const column = doc.symbols().find(s => s.kind === 'column' && s.range.start < offset);
   const depth = column && doc.lines().position(column.nameRange.start).column;
@@ -72,6 +77,7 @@ function seriesValues(doc, offset, type, rest) {
 // Mermaid 的桑基图词法器只识别 ASCII 字段。单独收集非英文名称，保留带引号字段中的逗号和双引号转义。
 const sankeyRow = /^(?![ \t]*%%)("(?:[^"\r\n]|"")*"|[^",\r\n]+),("(?:[^"\r\n]|"")*"|[^",\r\n]+),[ \t]*(\d+(?:\.\d+)?)[ \t]*$/dgm;
 
+/** 提取桑基图数据项。 */
 function sankeyItems(source, offset, line, rest) {
   const out = line || rest ? [] : [snippet('source,target,value', '${1:Source},${2:Target},${3:10}', offset)];
   if (!/[\u0080-\uffff]/.test(source)) return out;
@@ -147,6 +153,7 @@ export function completeData(source, offset, diagram, doc) {
 const prefixParts = /^(\[?)([a-z]+)(?:(\()([^()\r\n]+)(\)))?(!)?(:|：|#58;|\])\s*\S/i;
 const partKinds = ['punctuation', 'type', 'punctuation', 'property', 'punctuation', 'operator', 'punctuation'];
 
+/** 标记行首的指令关键字。 */
 function highlightPrefix(text, from, out) {
   const match = prefixParts.exec(text);
   if (!match || !!match[1] !== (match[7] === ']') || !commitPrefixes.includes(match[2].toLowerCase())) return;

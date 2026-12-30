@@ -1,6 +1,8 @@
 // 编辑器和 Node 下的 Marksman 验证脚本共用这组路径转换，界面文案由调用方提供。
 // Marksman 使用相对工作区根目录的路径，编辑器按当前文档寻址。分段编码以保留目录分隔符。
+/** 编码语言服务中的文档路径。 */
 const encodePath = (value) => value.split('/').map(encodeURIComponent).join('/');
+/** 将文档地址还原为本地路径。 */
 const decodePath = (value) => {
   try {
     return decodeURIComponent(value);
@@ -8,6 +10,7 @@ const decodePath = (value) => {
     return value;
   }
 };
+/** 判断当前位置是否处于代码范围。 */
 function insideCode(text) {
   let opened = 0;
   for (const match of text.matchAll(/(?<!\\)`+/g)) {
@@ -163,6 +166,7 @@ export async function markdownDirectoryItems(context, document, readDirectory, c
         (entry.name.toLowerCase().startsWith(decodePath(context.partial).toLowerCase()) ||
           encodeURIComponent(entry.name).toLowerCase().startsWith(context.partial.toLowerCase())),
     );
+    /** 构造 Markdown 路径补全项。 */
     const completion = (path, name, folder) => ({
       label: `${context.directory}${name}${folder ? '/' : ''}`,
       kind: folder ? 19 : 17,

@@ -8,24 +8,30 @@ import { resolveMarkdownAssetPath } from '@utils/markdownAssets';
 const MAX_PLUGIN_IMAGE_BYTES = 16 * 1024 * 1024;
 const PICKER_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'bmp', 'svg'];
 
+/** 将本地资源转换为可显示的数据地址。 */
 function blobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
+    /** 读取完成后返回编码内容。 */
     reader.onload = () => resolve(String(reader.result || ''));
+    /** 资源读取失败时结束等待。 */
     reader.onerror = () => reject(reader.error || new Error('Failed to encode image'));
     reader.readAsDataURL(blob);
   });
 }
 
+/** 提取文档所在目录。 */
 function parentDir(filePath) {
   if (!filePath || typeof filePath !== 'string') return '';
   const idx = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
   return idx >= 0 ? filePath.slice(0, idx) : '';
 }
 
+/** 将图片路径换算为相对文档路径。 */
 function toRelativeDocumentPath(targetPath, documentPath) {
   const docDir = parentDir(documentPath);
   if (!docDir || !targetPath) return targetPath;
+  /** 统一路径分隔符。 */
   const norm = (value) => value.replace(/\\/g, '/').replace(/\/+$/, '');
   const base = norm(docDir);
   const full = norm(targetPath);

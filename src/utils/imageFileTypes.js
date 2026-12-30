@@ -27,8 +27,10 @@ export function isImageAddress(address) {
 }
 
 // 只允许覆盖能保持原格式的静态图片。PNG 的动画控制块一定在第一块 IDAT 之前。
+/** 判断当前图片格式是否支持原图写回。 */
 export function writableImageType(type, bytes) {
   const header = bytes.subarray(0, 21);
+  /** 从图像文件头取出指定位置的格式标识。 */
   const tag = (start, length) => String.fromCharCode(...header.slice(start, start + length));
   if (type === 'image/jpeg' && header[0] === 255 && header[1] === 216) return type;
   if (type === 'image/bmp' && tag(0, 2) === 'BM') return type;

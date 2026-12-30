@@ -11,6 +11,7 @@ beforeAll(async () => {
   });
 });
 
+/** 提取 Mermaid 补全项的显示名称以断言候选集合。 */
 function labels(text) {
   return completeMermaid(text).items.map((item) => item.label);
 }

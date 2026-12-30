@@ -45,6 +45,7 @@ export async function readMenuClipboard() {
     const type = item.types.find((type) => type.startsWith('image/'));
     if (type) files.push(new File([await item.getType(type)], '', { type }));
   }
+  /** 从剪贴板读取可粘贴的纯文本。 */
   const readText = async (type) => {
     const item = items.find((candidate) => candidate.types.includes(type));
     return item ? (await item.getType(type)).text() : '';

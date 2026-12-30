@@ -2,6 +2,7 @@ import { invoke } from '@utils/tauriInvoke';
 import useEditorStore from '@store/useEditorStore';
 import { flushEditorBuffer } from '@utils/editorBuffer';
 
+/** 获取阅读窗口的文档快照。 */
 function getMarkdownDocument(id, anyText = false) {
   flushEditorBuffer(id);
   const store = useEditorStore.getState();
@@ -31,6 +32,7 @@ export async function detachMarkdownTab(id, position = {}) {
   return true;
 }
 
+/** 记录拖动时的窗口预览。 */
 function snapshotGhost(ghost, width, height) {
   const copy = ghost.cloneNode(true);
   const originals = [ghost, ...ghost.querySelectorAll('*')];
@@ -96,6 +98,7 @@ export function buildDragPreview(source, name, ghost = source, geometry = {}) {
 
 // 启动和取消共用串行队列，确保取消请求也覆盖仍在创建的预览。
 let watchQueue = Promise.resolve();
+/** 订阅主窗口发来的阅读命令。 */
 function watchCommand(command, args) {
   const request = watchQueue.then(() => args === undefined ? invoke(command) : invoke(command, args));
   watchQueue = request.catch(() => {});

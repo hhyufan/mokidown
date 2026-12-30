@@ -4,12 +4,15 @@ import { openDirectoryIndex, closeDirectoryIndex, readDirectoryPage, getDirector
 import { DIRECTORY_CACHE_PAGES, ensureDirectoryRange, getIndexedFile, hideMovedExplorerEntry, isMovedExplorerEntry, loadWorkspaceFiles } from './workspaceFiles';
 
 vi.mock('@utils/tauriApi', () => ({
+  /** 在模拟文件系统中区分 Android 授权地址和普通路径。 */
   isSafUri: (path) => path.startsWith('content:'),
   openDirectoryIndex: vi.fn(), closeDirectoryIndex: vi.fn(), readDirectoryPage: vi.fn(), getDirectoryContents: vi.fn(), locateDirectoryEntry: vi.fn(),
 }));
 let frames;
 let frameId;
+/** 等待文件请求相关的微任务完成。 */
 const microtasks = async () => { for (let i = 0; i < 30; i += 1) await Promise.resolve(); };
+/** 推进工作区刷新计时器。 */
 const tick = async () => {
   await microtasks();
   const callbacks = [...frames.values()]; frames.clear();
@@ -34,6 +37,7 @@ it('preserves a local row created during a directory read only when the new snap
   await loadWorkspaceFiles('/notes', { navigate: true });
   let complete;
   openDirectoryIndex.mockImplementationOnce((id) => new Promise((resolve) => {
+    /** 交付模拟文件读取的完成结果。 */
     complete = () => resolve({ id, total: 1, pageSize: 256 });
   }));
   const reload = loadWorkspaceFiles('/notes');
@@ -91,7 +95,9 @@ it('coalesces fast scrolling to the latest viewport while one page is in flight'
 
 it('cancels old builds on navigation and close, and rejects stale pages', async () => {
   let finish;
-  openDirectoryIndex.mockImplementationOnce((id) => new Promise((resolve) => { finish = () => resolve({ id, total: 10, pageSize: 256 }); }));
+  openDirectoryIndex.mockImplementationOnce((id) => new Promise((resolve) => {
+    /** 解除挂起的文件操作以核对并发顺序。 */
+    finish = () => resolve({ id, total: 10, pageSize: 256 }); }));
   const pending = loadWorkspaceFiles('/old', { navigate: true });
   await loadWorkspaceFiles('/notes', { navigate: true });
   finish(); await pending;

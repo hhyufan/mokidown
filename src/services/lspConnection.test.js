@@ -20,6 +20,7 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.useRealTimers();
 });
+/** 创建带受控消息传输的语言服务客户端。 */
 async function client() {
   const connection = new LspConnection();
   clients.push(connection);
@@ -90,6 +91,7 @@ it('cancels requests and releases pending promises on server exit', async () => 
     'slow',
     {},
     {
+      /** 模拟注册语言服务请求取消时的回调。 */
       onCancellationRequested: (callback) => {
         cancel = callback;
         return { dispose };
@@ -110,6 +112,7 @@ it('订阅期间同步取消时释放订阅，不向服务器写入尚未发出�
   const connection = await client();
   const dispose = vi.fn();
   const token = {
+    /** 模拟注册语言服务请求取消时的回调。 */
     onCancellationRequested(callback) {
       callback();
       return { dispose };
@@ -126,6 +129,7 @@ it('注册取消监听失败时移除待处理记录和超时任务', async () =
   const connection = await client();
   vi.useFakeTimers();
   const token = {
+    /** 模拟注册语言服务请求取消时的回调。 */
     onCancellationRequested() {
       throw new Error('disposed');
     },
@@ -143,6 +147,7 @@ it('排队时取消的请求不会发送，已写入的请求只通知服务器�
     'started',
     {},
     {
+      /** 模拟注册语言服务请求取消时的回调。 */
       onCancellationRequested(fn) {
         cancelStarted = fn;
       },
@@ -153,6 +158,7 @@ it('排队时取消的请求不会发送，已写入的请求只通知服务器�
     'queued',
     {},
     {
+      /** 模拟注册语言服务请求取消时的回调。 */
       onCancellationRequested(fn) {
         cancelQueued = fn;
       },

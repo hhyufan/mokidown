@@ -4,8 +4,10 @@ import { settingsDocumentPathKey } from './settingsDocumentPaths';
 
 // 只保留当前文件的上次有效值。界面修改保存在各自的 store 中，配置文件可能长期不变。
 const baselineKey = 'mokidown-local-settings-baseline';
+/** 判断设置值是否为字段映射。 */
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+/** 取得上次已应用的设置快照。 */
 function lastApplied(pathKey) {
   try {
     const entry = JSON.parse(localStorage.getItem(baselineKey));
@@ -19,6 +21,7 @@ function lastApplied(pathKey) {
 }
 
 // 对布局、快捷键等分组逐项比较。只遍历当前版本支持的设置，数组作为单个选项整体更新。
+/** 合并新旧设置字段。 */
 function mergeFields(live, previous, incoming) {
   let result = live;
   for (const key of Object.keys(live)) {
@@ -80,6 +83,7 @@ export function upgradeLocalSettingsDocument(content) {
   if (!isRecord(current)) return null;
   const defaults = getLocalSettingsSnapshot({ includeDeviceLocal: true });
   let changed = false;
+  /** 为缺失的设置补充默认值。 */
   function fillMissing(target, source) {
     for (const [key, value] of Object.entries(source)) {
       if (Object.hasOwn(target, key)) continue;

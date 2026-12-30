@@ -63,6 +63,7 @@ export function completeZenUml(source, offset = source.length) {
   const { probe, symbols, tokens, statements: spans } = parseZenuml(source, { keepTokens: true, probe: offset });
   if (probe.mode !== 'INITIAL' && probe.mode !== 'paren') return [];
   const { start, end, kind, length } = tokens;
+  /** 取得未加工的时序片段。 */
   const raw = i => source.slice(start[i], end[i]);
   const line = source.slice(source.lastIndexOf('\n', offset - 1) + 1, offset);
   const partialArrow = line.match(/-{1,2}$/)?.[0];
@@ -79,9 +80,11 @@ export function completeZenUml(source, offset = source.length) {
       || (kind[i] >= T.Header && !categories.has(kind[i])))) to = end[i];
   }
   const items = new Map();
+  /** 追加识别出的语法项。 */
   function add(label, kind, insertText = label) {
     if (label.toLowerCase().startsWith(prefix)) items.set(label, { label, kind, from, to, insertText });
   }
+  /** 提取时序图参与方。 */
   function participants() {
     for (const { name, range } of symbols) {
       if (range.start !== from) add(name, 'variable', source.slice(range.start, range.end));

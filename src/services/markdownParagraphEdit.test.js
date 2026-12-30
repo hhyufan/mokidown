@@ -5,6 +5,7 @@ import { findParagraphEdit, patchParagraph } from './markdownParagraphEdit';
 
 const original =
   '# 测试\r\n\r\n' + '保存 **正文** 和 `a`。\r\n\r\n'.repeat(143) + '## 结尾\r\n末行';
+/** 把测试 Markdown 解析成段落编辑所需的语法树。 */
 const parse = (source) => textPreviewPlan(source, parseMarkdownAnalysis(source).blocks);
 const rows = parse(original);
 

@@ -14,6 +14,7 @@ const filenames = {
   'local-settings.jsonc': 'localSettings',
 };
 
+/** 从文件路径识别设置文档类型。 */
 const kindFromPath = (path) => {
   const normalized = String(path || '')
     .replaceAll('\\', '/')

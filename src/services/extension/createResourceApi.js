@@ -122,6 +122,7 @@ export function createResourceApi({ pkg, settings, check, permit, pending }) {
       const absolute = `${settings.workspace.replace(/[\\/]+$/, '')}/${path}`;
       // 读取和列目录直接执行。写入和删除则要等同路径的操作及涉及该路径的目录移动结束，
       // 轮到执行时再核对会话和实时缓冲区。磁盘版本由原生端通过 expectedHash 校验。
+      /** 向宿主分派授权资源操作。 */
       const operation = async () => {
         check();
         if (write) {

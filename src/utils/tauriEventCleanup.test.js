@@ -10,7 +10,11 @@ it('unregisters natively when the old WebView listener is already gone', async (
   });
   const invoke = vi.fn().mockResolvedValueOnce(42).mockResolvedValueOnce(undefined);
   vi.stubGlobal('__TAURI_EVENT_PLUGIN_INTERNALS__', { unregisterListener });
-  vi.stubGlobal('__TAURI_INTERNALS__', { transformCallback: () => 1, invoke });
+  vi.stubGlobal('__TAURI_INTERNALS__', {
+    /** 为桌面桥模拟事件回调的注册与编号。 */
+    transformCallback: () => 1,
+    invoke,
+  });
 
   installTauriEventCleanupGuard();
   installTauriEventCleanupGuard();
@@ -25,6 +29,7 @@ it('unregisters natively when the old WebView listener is already gone', async (
 
 it('keeps unexpected listener cleanup errors visible', () => {
   const bridge = {
+    /** 接收原生事件解绑请求，避免测试访问真实窗口。 */
     unregisterListener() { throw new TypeError('unexpected failure'); },
   };
   installTauriEventCleanupGuard(bridge);

@@ -18,16 +18,19 @@ let snapshotRequest = 0;
 let reviewLoading = false;
 let pendingDrafts = [];
 
+/** 识别桌面运行环境。 */
 function isTauriRuntime() {
   return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__);
 }
 
+/** 计算恢复文本的内容摘要。 */
 async function hashText(content) {
   const bytes = new TextEncoder().encode(content || '');
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, '0')).join('');
 }
 
+/** 为未保存文档创建恢复快照。 */
 async function buildSnapshot() {
   const state = useEditorStore.getState();
   const metaById = new Map(state.tabRenderList.map((tab) => [tab.id, tab]));
@@ -67,6 +70,7 @@ async function buildSnapshot() {
   };
 }
 
+/** 合并尚未落盘的同文档草稿。 */
 function mergePendingDrafts(liveDrafts) {
   const merged = new Map(pendingDrafts.map((draft) => [draft.recoveryId, draft]));
   for (const draft of liveDrafts) {
@@ -79,6 +83,7 @@ function mergePendingDrafts(liveDrafts) {
   return [...merged.values()];
 }
 
+/** 将恢复快照加入写入队列。 */
 function queueSnapshot(request, snapshot) {
   writeChain = writeChain.catch(() => {}).then(() => request !== snapshotRequest ? undefined : (
     snapshot.tabs.length > 0
@@ -110,6 +115,7 @@ export async function flushRecoverySnapshot() {
   return queueSnapshot(request, { ...snapshot, tabs: mergePendingDrafts(snapshot.tabs) });
 }
 
+/** 延后保存最新恢复状态。 */
 function scheduleRecoverySnapshot() {
   if (!isTauriRuntime()) return;
   if (timer) clearTimeout(timer);
@@ -132,6 +138,7 @@ export function startRecoveryTracking() {
       scheduleRecoverySnapshot();
     }
   });
+  /** 失焦时及时保存恢复数据。 */
   const handleBlur = () => flushRecoverySnapshot().catch(() => {});
   window.addEventListener('blur', handleBlur);
   return () => {

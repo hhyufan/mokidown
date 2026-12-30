@@ -32,15 +32,19 @@ runtime.findOverlay ??= monaco.editor.onDidCreateEditor?.((editor) => {
   editor.updateOptions({ find: { addExtraSpaceOnTop: false } });
 });
 
+/** 把内置主题别名映射到项目使用的明暗主题。 */
 function normalizeThemeName(name) {
   if ([LIGHT_THEME_NAME, 'vs', 'hc-light'].includes(name)) return LIGHT_THEME_NAME;
   if ([DARK_THEME_NAME, 'vs-dark', 'hc-black'].includes(name)) return DARK_THEME_NAME;
   return readPreferredThemeName();
 }
+/** 在高亮资源就绪前切换到可用的内置主题。 */
 const fallbackSetTheme = (name) => runtime.setTheme(normalizeThemeName(name));
+/** 高亮器尚未就绪时仍允许创建编辑器。 */
 const fallbackCreate = (element, options, overrides) =>
   runtime.create(element, { ...options, theme: normalizeThemeName(options?.theme) }, overrides);
 
+/** 为明暗主题补充光标和选区等界面颜色。 */
 function themeOverrides(dark) {
   const caret = dark ? '#528bff' : '#526fff';
   const selection = dark ? '#67769660' : '#9090963c';
@@ -154,7 +158,9 @@ function markdownProvider(provider, loadMarkdownFences) {
   let changed = false;
   let registration;
   const wrapped = {
+    /** 创建供逐行语法着色使用的初始状态。 */
     getInitialState: () => provider.getInitialState(),
+    /** 使用高亮器为当前行生成令牌与续行状态。 */
     tokenize(line, state) {
       const loading = loadMarkdownFences(line);
       if (loading) {
@@ -206,11 +212,13 @@ export function initMonacoShiki(language) {
       // 先注册全部分词器。首个文档未用到的语法交给 Monaco 在首次使用时加载。
       const shikiLanguages = {
         getLanguages: monaco.languages.getLanguages,
+        /** 注册指定语言的 Monaco 分词提供者。 */
         setTokensProvider(id, original) {
           const provider =
             id === 'markdown' ? markdownProvider(original, loadMarkdownFences) : original;
           if (loaded.has(id)) return monaco.languages.setTokensProvider(id, provider);
           return monaco.languages.registerTokensProviderFactory(id, {
+            /** 按当前高亮主题创建编辑器实例。 */
             async create() {
               try {
                 await loadLanguage(id);
@@ -227,6 +235,7 @@ export function initMonacoShiki(language) {
       shikiToMonaco(
         {
           ...highlighter,
+          /** 列出已就绪且可直接着色的语言。 */
           getLoadedLanguages: () => [...providers],
         },
         { editor: shikiEditor, languages: shikiLanguages },
@@ -240,9 +249,12 @@ export function initMonacoShiki(language) {
         monaco.editor.defineTheme(themeName, withMgtreeRules(themeName, baseTheme));
       }
 
+      /** 规范化外部传入的主题标识。 */
       const normalizeTheme = (name) =>
         highlighter.getLoadedThemes().includes(name) ? name : normalizeThemeName(name);
+      /** 使运行时主题切换同步更新语法着色。 */
       monaco.editor.setTheme = (name) => shikiEditor.setTheme(normalizeTheme(name));
+      /** 在创建编辑器时接入已加载的高亮资源。 */
       monaco.editor.create = (element, options, overrides) =>
         shikiEditor.create(
           element,

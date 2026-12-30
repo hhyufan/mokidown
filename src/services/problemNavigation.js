@@ -10,6 +10,7 @@ let latestTarget;
  */
 export async function jumpToProblem(problem, openFileFromPath) {
   const request = ++latestRequest;
+  /** 查找诊断文件对应的现有标签。 */
   const findTab = () => useEditorStore.getState().tabs.find((tab) => tab.id === problem.tabId
     || Boolean(tab.path && problem.filePath && problemPathKey(tab.path) === problemPathKey(problem.filePath)));
   let tab = findTab();

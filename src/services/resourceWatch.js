@@ -8,6 +8,7 @@ import { isAndroidRuntime } from '@utils/platform';
 const directories = new Map();
 let subscriptions;
 
+/** 按路径通知资源订阅者。 */
 function dispatch({ directory, names }) {
   const group = directories.get(explorerPathKey(directory));
   if (!group) return;
@@ -17,6 +18,7 @@ function dispatch({ directory, names }) {
   }
 }
 
+/** 合并同一资源的连续变化。 */
 function schedule(entry, reason = 'change') {
   if (entry.timer && reason === 'focus') return;
   clearTimeout(entry.timer);
@@ -31,6 +33,7 @@ function schedule(entry, reason = 'change') {
   );
 }
 
+/** 恢复焦点后重新核对订阅资源。 */
 function refresh() {
   if (document.hidden) return;
   for (const group of directories.values()) {
@@ -38,6 +41,7 @@ function refresh() {
   }
 }
 
+/** 连接原生目录变更事件。 */
 function connect() {
   window.addEventListener('focus', refresh);
   document.addEventListener('visibilitychange', refresh);
@@ -56,6 +60,7 @@ function connect() {
   );
 }
 
+/** 按订阅数量启停目录监视。 */
 function setWatching(directory, enabled) {
   return invoke('watch_resource_directory', { directory, enabled }).catch(() => false);
 }
@@ -75,7 +80,12 @@ export function watchResource(path, receive) {
   const key = explorerPathKey(path);
   let group = directories.get(dirKey);
   if (!group) {
-    group = { directory, files: new Map(), keyOf: (name) => explorerPathKey(directory + name) };
+    group = {
+      directory,
+      files: new Map(),
+      /** 生成共享资源监听键。 */
+      keyOf: (name) => explorerPathKey(directory + name),
+    };
     directories.set(dirKey, group);
     subscriptions ??= connect();
     subscriptions.then(() => {

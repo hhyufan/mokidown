@@ -4,7 +4,12 @@ import { presentPluginFiles } from './pluginFilePresentation';
 const mocks = vi.hoisted(() => ({ read: vi.fn(), command: vi.fn() }));
 vi.mock('@utils/tauriApi', () => ({ readFileHead: mocks.read }));
 vi.mock('@utils/pluginBus', () => ({ executePluginCommand: mocks.command }));
-vi.mock('@store/useEditorStore', () => ({ default: { getState: () => ({ tabs: [] }) } }));
+vi.mock('@store/useEditorStore', () => ({
+  default: {
+    /** 提供被测模块需要的当前状态快照。 */
+    getState: () => ({ tabs: [] }),
+  },
+}));
 
 it('reads only matching file headers and removes hidden entries from the virtual list data', async () => {
   const entries = [

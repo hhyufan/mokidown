@@ -2,6 +2,7 @@ import usePluginContributions from '@store/usePluginContributions';
 
 const registeredDisposables = new Map();
 
+/** 将配置中的正则声明恢复为表达式。 */
 function deserializeRegexValue(value) {
   if (value && typeof value === 'object' && !Array.isArray(value) && typeof value.__regex === 'string') {
     const flags = typeof value.flags === 'string' ? value.flags.replace(/[^dgimsuvy]/g, '') : '';
@@ -44,6 +45,7 @@ export function pluginTokenRules(dark) {
   return rules;
 }
 
+/** 编译插件提供的 Monarch 分词规则。 */
 function compileMonarchLanguage(monarch) {
   if (!monarch || typeof monarch !== 'object' || !monarch.tokenizer || typeof monarch.tokenizer !== 'object') {
     return null;
@@ -53,6 +55,7 @@ function compileMonarchLanguage(monarch) {
   return compiled;
 }
 
+/** 将插件配置转为编辑器语言选项。 */
 function compileLanguageConfiguration(config) {
   if (!config || typeof config !== 'object') return null;
   return deserializeRegexValue(config);

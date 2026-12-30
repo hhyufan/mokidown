@@ -4,6 +4,7 @@ import { getFileLanguage } from '@utils/fileLanguage';
 import { completeMermaid, highlightMermaid, prepareMermaid } from './index';
 
 const config = '---\r\ntitle: 中文😀\r\nconfig:\r\n  theme: dark\r\n---\r\n';
+/** 提取 Mermaid 补全项的显示名称以断言候选集合。 */
 const labels = (source, offset) => completeMermaid(source, offset).items.map(item => item.label);
 
 // 和编辑器一样按源码加载语法。单独运行某个图表时，也不依赖前一个用例预先注册语言。

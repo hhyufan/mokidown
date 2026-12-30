@@ -15,6 +15,7 @@ beforeEach(() => {
 });
 afterEach(() => { delete window.__TAURI_INTERNALS__; });
 
+/** 启动测试阅读窗口并收集交接状态。 */
 const open = () => useEditorStore.getState().openFile({ path: '/a.md', name: 'a.md', content: 'disk' });
 
 it('transfers a saved Markdown document and removes its source tab only after creation', async () => {

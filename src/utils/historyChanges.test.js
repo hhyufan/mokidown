@@ -1,11 +1,13 @@
 import { expect, it } from 'vitest';
 import { restoreSelectedHistoryChanges as restore } from './historyChanges';
+/** 构造选区以限定需要处理的历史差异。 */
 const select = (start, end = start, endColumn = 10) => ({
   startLineNumber: start,
   startColumn: 1,
   endLineNumber: end,
   endColumn,
 });
+/** 创建包含新旧行范围的变更记录。 */
 const change = (os, oe, ms, me) => ({
   originalStartLineNumber: os,
   originalEndLineNumber: oe,

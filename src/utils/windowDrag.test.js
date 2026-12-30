@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isWindowDragExcluded } from './windowDrag';
 
+/** 创建带内层子节点的拖动命中目标。 */
 function nestedTarget(className) {
   const panel = document.createElement('div');
   panel.className = className;

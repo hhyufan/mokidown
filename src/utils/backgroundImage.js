@@ -12,14 +12,18 @@ const STORE_NAME = 'images';
  */
 const LEGACY_DB_NAME = 'mde-backgrounds';
 
+/** 打开存放背景图片的本地对象仓库。 */
 function openStore(name) {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(name, 1);
+    /** 首次建库时创建图片记录表。 */
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) db.createObjectStore(STORE_NAME);
     };
+    /** 将已打开的数据库句柄交给背景存储层。 */
     request.onsuccess = () => resolve(request.result);
+    /** 把建库失败原因返回调用方。 */
     request.onerror = () => reject(request.error);
   });
 }
@@ -33,6 +37,7 @@ function openStore(name) {
 function openLegacyStore() {
   return new Promise((resolve) => {
     const request = indexedDB.open(LEGACY_DB_NAME);
+    /** 中止意外创建空旧库的升级事务，避免迁移产生副作用。 */
     request.onupgradeneeded = () => {
       try {
         request.transaction.abort();
@@ -40,24 +45,32 @@ function openLegacyStore() {
         /* 已经无法中止时交给 onerror 分支处理 */
       }
     };
+    /** 连接成功后交付待迁移的数据库实例。 */
     request.onsuccess = () => resolve(request.result);
+    /** 旧库不可读时将其视作没有可迁移的图片。 */
     request.onerror = () => resolve(null);
+    /** 升级被其他页面阻塞时结束等待。 */
     request.onblocked = () => resolve(null);
   });
 }
 
+/** 统计对象仓库中的图片数量以决定是否迁移。 */
 function countImages(db) {
   return new Promise((resolve, reject) => {
     const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).count();
+    /** 读取计数请求返回的图片总数。 */
     request.onsuccess = () => resolve(request.result || 0);
+    /** 将计数错误传递给迁移逻辑。 */
     request.onerror = () => reject(request.error);
   });
 }
 
+/** 批量读取已有背景图片以便迁移。 */
 function readImages(db) {
   return new Promise((resolve, reject) => {
     const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).openCursor();
     const records = [];
+    /** 收集仓库返回的图片记录。 */
     request.onsuccess = () => {
       const cursor = request.result;
       if (!cursor) {
@@ -67,17 +80,22 @@ function readImages(db) {
       records.push([cursor.key, cursor.value]);
       cursor.continue();
     };
+    /** 读取失败时拒绝迁移，避免写入不完整的记录。 */
     request.onerror = () => reject(request.error);
   });
 }
 
+/** 用同一写事务导入旧库图片。 */
 function writeImages(db, records) {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, 'readwrite');
     const store = transaction.objectStore(STORE_NAME);
     for (const [key, value] of records) store.put(value, key);
+    /** 等待整批图片提交后确认迁移成功。 */
     transaction.oncomplete = () => resolve();
+    /** 报告批量导入失败的事务错误。 */
     transaction.onerror = () => reject(transaction.error);
+    /** 事务回滚时拒绝本次导入。 */
     transaction.onabort = () => reject(transaction.error);
   });
 }
@@ -104,6 +122,7 @@ async function copyLegacyImages(target) {
   await writeImages(target, records);
 }
 
+/** 打开背景库并在需要时执行旧数据迁移。 */
 function openDatabase() {
   if (!database) {
     database = openStore(DB_NAME)
@@ -119,13 +138,17 @@ function openDatabase() {
   return database;
 }
 
+/** 按指定访问模式在背景对象仓库运行请求。 */
 async function transact(mode, run) {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, mode);
     const request = run(transaction.objectStore(STORE_NAME));
+    /** 等事务提交后返回请求结果。 */
     transaction.oncomplete = () => resolve(request.result);
+    /** 返回图片存取事务的错误。 */
     transaction.onerror = () => reject(transaction.error);
+    /** 阻止调用方把回滚事务误判为写入成功。 */
     transaction.onabort = () => reject(transaction.error);
   });
 }
@@ -152,10 +175,12 @@ export function validateBackgroundImage(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
     const image = new Image();
+    /** 图片解码完成后交付可用于绘制的元素。 */
     image.onload = () => {
       URL.revokeObjectURL(url);
       resolve();
     };
+    /** 图片无法解码时结束加载并报告错误。 */
     image.onerror = () => {
       URL.revokeObjectURL(url);
       reject(new Error('Invalid image'));

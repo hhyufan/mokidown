@@ -3,9 +3,11 @@ import { pickFile, readFileText, writeFileText } from './androidSaf';
 import { encodeTextBytes, MAX_TEXT_BYTES } from './textFilePolicy';
 
 const bridge = { statUri: vi.fn(), readFile: vi.fn(), writeFile: vi.fn(), pickFile: vi.fn() };
+/** 把测试文本编码成 Android 文件桥接传输的 Base64 内容。 */
 const asBase64 = (bytes) => btoa(String.fromCharCode(...bytes));
 beforeEach(() => {
   window.AndroidSaf = {
+    /** 模拟消息通道发送，供用例检查发出的数据。 */
     postMessage(raw) {
       const { id, method, args } = JSON.parse(raw);
       queueMicrotask(() => this.onmessage({ data: JSON.stringify({ id, result: bridge[method](...args) }) }));

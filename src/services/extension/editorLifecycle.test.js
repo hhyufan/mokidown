@@ -36,6 +36,7 @@ it.each([
     detach = registerPluginEditor(() => tab.id, write, { setSelection: write });
   }
   let active = true;
+  /** 在插件停止后拒绝继续使用文档接口。 */
   const check = () => {
     if (!active) throw new Error('Plugin stopped');
   };
@@ -59,6 +60,7 @@ it.each([
 it('同名 UI 更新保留模型，改为 HTML 时只回收该插件该视图的全部文档模型', async () => {
   useEditorStore.setState({ tabs: [tab, { id: 'background', name: 'second.demo' }] });
   const request = createViewApi({ pkg, permit: vi.fn() });
+  /** 向测试宿主登记编辑器能力以便核对释放。 */
   const register = (patch) => request('customEditor.register', { ...view, ...patch });
   const state = usePluginContributions.getState;
   const model = { blocks: [{ type: 'header', title: 'original' }] };

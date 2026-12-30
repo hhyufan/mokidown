@@ -13,11 +13,20 @@ import { dismissStaleTooltips, installTooltipHygiene } from './tooltipHygiene';
 
 globalThis.React = React;
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key) => key }),
-  initReactI18next: { type: '3rdParty', init: () => {} },
+  /** 为测试组件提供不依赖语言包的翻译入口。 */
+  useTranslation: () => ({
+    /** 以稳定的翻译键或测试文案标识界面元素。 */
+    t: (key) => key,
+  }),
+  initReactI18next: {
+    type: '3rdParty',
+    /** 为测试中的国际化初始化保留兼容入口。 */
+    init: () => {},
+  },
 }));
 afterEach(cleanup);
 
+/** 检查目标提示层是否已隐藏。 */
 const popupHidden = () => {
   const el = document.querySelector('.moki-ui-tooltip');
   if (!el) return true;
@@ -25,6 +34,7 @@ const popupHidden = () => {
   return getComputedStyle(el).display === 'none' || getComputedStyle(el).opacity === '0';
 };
 
+/** 触发悬停并等待提示组件出现。 */
 function openTooltip() {
   render(
     <Tooltip title="提示">

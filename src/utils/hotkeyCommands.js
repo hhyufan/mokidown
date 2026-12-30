@@ -32,14 +32,21 @@ export function dispatchHotkeyCommand(actionId) {
  */
 export function createAppHotkeyHandlers({ toggleSidebar, togglePreview }) {
   return {
+    /** 将保存快捷键转交给当前文件操作。 */
     save: () => dispatchHotkeyCommand('save'),
+    /** 调起文件选择器以打开文档。 */
     openFile: () => dispatchHotkeyCommand('openFile'),
+    /** 打开工作区搜索入口。 */
     search: () => dispatchHotkeyCommand('search'),
+    /** 跳转到设置标签页。 */
     openSettings: () => dispatchHotkeyCommand('openSettings'),
     toggleSidebar,
     togglePreview,
+    /** 切换当前窗口的全屏状态。 */
     toggleFullscreen: () => dispatchHotkeyCommand('toggleFullscreen'),
+    /** 打开快照编辑与导出界面。 */
     captureSnapshot: () => dispatchHotkeyCommand('captureSnapshot'),
+    /** 直接使用当前设置生成快照。 */
     quickSnapshot: () => dispatchHotkeyCommand('quickSnapshot'),
   };
 }

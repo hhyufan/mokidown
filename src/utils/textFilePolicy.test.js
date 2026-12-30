@@ -20,6 +20,7 @@ it('a BOM never exempts the body from binary/encoding checks', () => {
 it.each(['UTF-8', 'UTF-8-BOM', 'UTF-16LE', 'UTF-16BE'])(
   '%s 在 30%% 的二进制阈值上按码点计数，保留普通空白字符',
   (encoding) => {
+    /** 解码给定测试字节并返回文本识别结果。 */
     const decode = (text) => decodeTextBytes(encodeTextBytes(text, encoding)).content;
     const boundary = '😀😀😀😀😀😀😀\x01\x0e\x7f';
     expect(decode(boundary)).toBe(boundary);

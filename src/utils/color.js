@@ -80,16 +80,19 @@ const NAMED_COLORS = Object.freeze({
 const HEX_PATTERN = /^#?([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const FUNCTION_PATTERN = /^(rgba?|hsla?)\(\s*([^)]*)\s*\)$/i;
 
+/** 将颜色分量限制在有效区间。 */
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
+/** 把一个颜色通道补齐为两位十六进制。 */
 function byteToHex(value) {
   return Math.round(clamp(value, 0, 255))
     .toString(16)
     .padStart(2, '0');
 }
 
+/** 拆分 CSS 颜色函数的参数和透明度部分。 */
 function splitTokens(body) {
   return body
     .replace(/\//g, ' ')
@@ -97,6 +100,7 @@ function splitTokens(body) {
     .filter((token) => token.length > 0);
 }
 
+/** 将数值或百分比通道换算为字节。 */
 function parseChannel(token) {
   const text = token.trim();
   const value = Number.parseFloat(text);
@@ -104,6 +108,7 @@ function parseChannel(token) {
   return text.endsWith('%') ? clamp(value / 100, 0, 1) * 255 : clamp(value, 0, 255);
 }
 
+/** 解析透明度并统一到零到一之间。 */
 function parseAlpha(token) {
   if (token === undefined) return 1;
   const text = token.trim();
@@ -113,6 +118,7 @@ function parseAlpha(token) {
   return value > 1 ? clamp(value / 255, 0, 1) : clamp(value, 0, 1);
 }
 
+/** 把带百分号的饱和度或亮度转为比例。 */
 function parsePercent(token) {
   const text = token.trim();
   const value = Number.parseFloat(text.replace(/%$/, ''));
@@ -120,6 +126,7 @@ function parsePercent(token) {
   return clamp(text.endsWith('%') || value > 1 ? value / 100 : value, 0, 1);
 }
 
+/** 按角度单位换算并归一化色相。 */
 function parseHueValue(token) {
   const value = Number.parseFloat(token.trim().replace(/deg$/i, ''));
   if (!Number.isFinite(value)) return null;
@@ -176,6 +183,7 @@ export function hsvToRgb(color) {
   };
 }
 
+/** 将色相、饱和度和亮度换算为三原色通道。 */
 function hslToRgb(hue, saturation, lightness) {
   const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
   const secondary = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
@@ -196,6 +204,7 @@ function hslToRgb(hue, saturation, lightness) {
   ];
 }
 
+/** 展开短十六进制颜色并解析可选透明度。 */
 function parseHex(input) {
   const match = HEX_PATTERN.exec(input);
   if (match === null) return null;
@@ -214,6 +223,7 @@ function parseHex(input) {
   return rgbToHsv(r, g, b, a);
 }
 
+/** 解析 RGB 或 RGBA 函数中的颜色通道。 */
 function parseRgbFunction(body) {
   const tokens = splitTokens(body);
   if (tokens.length !== 3 && tokens.length !== 4) return null;
@@ -227,6 +237,7 @@ function parseRgbFunction(body) {
   return rgbToHsv(r, g, b, a);
 }
 
+/** 解析 HSL 或 HSLA 函数并转换为统一色值。 */
 function parseHslFunction(body) {
   const tokens = splitTokens(body);
   if (tokens.length !== 3 && tokens.length !== 4) return null;

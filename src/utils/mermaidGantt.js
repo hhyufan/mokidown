@@ -15,11 +15,13 @@ export function prepareGantt(source, escapedColon = '#58;') {
     });
 }
 
+/** 识别任务标题前缀并按明暗主题设置标识。 */
 function prefix(text, dark) {
   const match = /^(?:\[([a-z][\w-]*)(?:\([^()]+\))?!?\]|([a-z][\w-]*)(?:\([^()]+\))?!?[:：])\s*(?=\S)/i.exec(text);
   return match && commitDecoration(match[1] || match[2], dark);
 }
 
+/** 在甘特条对应位置绘制任务标记。 */
 function barIcon(bar, decoration, theme) {
   const box = markBounds(bar);
   if (!box) return;

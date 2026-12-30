@@ -36,6 +36,7 @@ export function isLocalWorkspaceCreate({ created, paths }) {
   return paths.every((path) => (localCreates.get(explorerPathKey(path))?.expires ?? 0) > Date.now());
 }
 
+/** 关闭分页读取器。 */
 function disposePageReader() {
   if (pageReader?.frame != null) cancelAnimationFrame(pageReader.frame);
   if (pageReader) pageReader.disposed = true;
@@ -47,6 +48,7 @@ export function usesDirectoryIndex(path) {
   return Boolean(window.__TAURI_INTERNALS__) && !isSafUri(path) && !String(path).startsWith('web:');
 }
 
+/** 释放工作区文件缓存资源。 */
 function release(id) {
   if (id) void closeDirectoryIndex(id).catch(() => {});
 }
@@ -152,6 +154,7 @@ export function getIndexedFile(index, position) {
   return index?.pages.get(Math.floor(position / index.pageSize))?.[position % index.pageSize];
 }
 
+/** 移除指定路径的缓存引用。 */
 function dropPathKey(path) {
   const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '');
   return /^([a-z]:|\/\/)/i.test(normalized) ? normalized.toLowerCase() : normalized;
@@ -182,10 +185,12 @@ export function hideMovedExplorerEntry(path) {
 
 // 每次根据最新视口重新排优先级。先读取可见页，再读渲染缓冲区，最后沿滚动方向预读。
 // 依据实测读盘延迟和逻辑滚动速度限制预读距离。
+/** 计算可见区需要的目录页。 */
 function pagePlan(index, request, latency) {
   const result = [];
   const seen = new Set();
   const lastPage = Math.ceil(index.total / index.pageSize) - 1;
+  /** 将目标页加入读取队列。 */
   const add = (page, visible = false) => {
     if (page >= 0 && page <= lastPage && !seen.has(page) && result.length < DIRECTORY_CACHE_PAGES) {
       seen.add(page);
@@ -207,17 +212,20 @@ function pagePlan(index, request, latency) {
   return result;
 }
 
+/** 判断后台结果是否来自活动读取器。 */
 function isCurrentReader(reader) {
   // 文件树挂载时可以继承现有快照，仅在其他索引正在构建时暂停旧快照的读取。
   return !reader.disposed && useFileStore.getState().directoryIndex?.id === reader.id &&
     (!activeRequest || activeRequest.id === reader.id);
 }
 
+/** 读取最新的分页计划。 */
 function currentPlan(reader) {
   const index = useFileStore.getState().directoryIndex;
   return !reader.disposed && index?.id === reader.id ? pagePlan(index, reader.request, reader.latency) : [];
 }
 
+/** 发布已就绪的目录页。 */
 function publishPages(reader) {
   if (reader.frame != null) return;
   reader.frame = requestAnimationFrame(() => {
@@ -246,6 +254,7 @@ function publishPages(reader) {
   });
 }
 
+/** 按计划调度下一批读取。 */
 function pumpPages(reader) {
   const index = useFileStore.getState().directoryIndex;
   if (!isCurrentReader(reader)) return;

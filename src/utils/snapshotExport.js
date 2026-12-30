@@ -191,6 +191,7 @@ export function getBackdropPreset(id) {
   return SNAPSHOT_BACKDROPS.find((item) => item.id === id) || SNAPSHOT_BACKDROPS[0];
 }
 
+/** 计算自定义卡片背景使用的渐变色标。 */
 function customBackdropStops(customColor, dark) {
   const parsed = parseColor(customColor || '#4091ff', true) || parseColor('#4091ff', true);
   const alpha = parsed.a;
@@ -199,6 +200,7 @@ function customBackdropStops(customColor, dark) {
     : { ...parsed, s: parsed.s * 0.52, v: Math.min(1, parsed.v * 0.35 + 0.65) };
   const startRgb = hsvToRgb(startHsv);
   const endRgb = hsvToRgb(parsed);
+  /** 按透明度将通道值格式化为画布颜色。 */
   const format = ({ r, g, b }) =>
     alpha >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(3))})`;
   return [
@@ -343,6 +345,7 @@ export async function tokenizeSnapshotCode(code, language, dark) {
   const palette = getCardPalette(dark);
   const normalized = String(code || '').replace(/\r\n?/g, '\n');
   const lang = normalizeSnapshotLanguage(language);
+  /** 在语法着色不可用时按行保留纯文本内容。 */
   const plain = () =>
     normalized.split('\n').map((line) => [
       { content: line, color: palette.text, fontStyle: 0 },
@@ -372,6 +375,7 @@ export async function tokenizeSnapshotCode(code, language, dark) {
   }
 }
 
+/** 按给定半径构造卡片圆角矩形路径。 */
 function roundedRectPath(ctx, x, y, width, height, radius) {
   const r = Math.max(0, Math.min(radius, width / 2, height / 2));
   ctx.beginPath();
@@ -383,6 +387,7 @@ function roundedRectPath(ctx, x, y, width, height, radius) {
   ctx.closePath();
 }
 
+/** 把选定的背景样式绘制到画布。 */
 function drawBackdrop(ctx, width, height, backdropId, dark, customColor) {
   const isCustom = backdropId === 'custom';
   const preset = isCustom ? { angle: 135 } : getBackdropPreset(backdropId);
@@ -423,6 +428,7 @@ function drawBackdrop(ctx, width, height, backdropId, dark, customColor) {
   ctx.fillRect(0, 0, width, height);
 }
 
+/** 解码图片并等待其可用于画布绘制。 */
 async function loadDrawableImage(url) {
   if (!url) return null;
   try {
@@ -436,6 +442,7 @@ async function loadDrawableImage(url) {
   }
 }
 
+/** 绘制卡片主体、阴影与边缘。 */
 function drawCardSurface(ctx, cardX, cardY, cardWidth, cardHeight, palette, bgImage, bgOpacity) {
   ctx.fillStyle = palette.surface;
   ctx.fillRect(cardX, cardY, cardWidth, cardHeight);
@@ -466,6 +473,7 @@ function drawCardSurface(ctx, cardX, cardY, cardWidth, cardHeight, palette, bgIm
   ctx.restore();
 }
 
+/** 在窗口标题区绘制 MokiDown 标志。 */
 function drawMokiMark(ctx, cx, cy, radius, accent) {
   ctx.save();
   ctx.beginPath();
@@ -480,6 +488,7 @@ function drawMokiMark(ctx, cx, cy, radius, accent) {
   ctx.restore();
 }
 
+/** 按窗口样式绘制标题与控制点。 */
 function drawCardHeader(
   ctx,
   {
@@ -639,6 +648,7 @@ export async function renderCodeSnapshotCanvas({
       appBackground, cardWidth, scale, title, language, palette, bgImage,
       headerHeight, bodyPadX, bodyPadTop, bodyPadBottom,
       codeHeight: editor.getContentHeight(),
+      /** 按行和颜色令牌绘制代码正文。 */
       paintCode: (ctx, x, y, height) => runtime.paintSnapshotMonaco(ctx, host, editor, x, y, height, {
         indentWidths, indentRainbowStyle, tabSize,
         indentColors: dark ? SNAPSHOT_RAINBOW_COLORS_DARK : SNAPSHOT_RAINBOW_COLORS_LIGHT,
@@ -650,6 +660,7 @@ export async function renderCodeSnapshotCanvas({
   }
 }
 
+/** 将背景、卡片与代码合成为最终快照。 */
 function drawCodeSnapshotCard({
   dark, backdrop, customBackdropColor, padding, radius, shadow, windowStyle, showFileName, showFileType, showWatermark,
   appBackground, cardWidth, scale, title, language, palette, bgImage,
@@ -736,6 +747,7 @@ function drawCodeSnapshotCard({
   return canvas;
 }
 
+/** 对嵌入 SVG 的文本转义 XML 保留字符。 */
 function escapeXml(value) {
   return String(value || '')
     .replace(/&/g, '&amp;')
@@ -744,6 +756,7 @@ function escapeXml(value) {
     .replace(/"/g, '&quot;');
 }
 
+/** 把外部图片改为可独立导出的内联数据。 */
 async function inlineElementImages(clone) {
   const images = [...clone.querySelectorAll('img')];
   await Promise.all(

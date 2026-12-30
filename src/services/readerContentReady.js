@@ -3,6 +3,7 @@ import { afterPaint } from './readerOpening';
 /** 每轮检查共用一次视口测量。首屏仍有待渲染节点时，等布局更新后再筛选图片。 */
 function visibleImages(root) {
   let viewport;
+  /** 检查阅读内容是否已实际显示。 */
   const visible = (element) => {
     viewport ??= root.getBoundingClientRect();
     const box = element.getBoundingClientRect();
@@ -21,6 +22,7 @@ function waitForUpdate(root, signal) {
     observer.observe(root, { subtree: true, childList: true, attributes: true });
     const timer = setTimeout(done, 100);
     signal.addEventListener('abort', done);
+    /** 标记阅读页面可交接。 */
     function done() {
       clearTimeout(timer);
       observer.disconnect();
@@ -40,6 +42,7 @@ export async function waitForReaderContent(root, signal, timeoutMs = 5000) {
   signal?.throwIfAborted();
   // 超时只结束资源等待，文档切换还要取消后续绘制。
   const resources = new AbortController();
+  /** 终止就绪探测。 */
   const stop = () => resources.abort();
   const timeout = setTimeout(stop, timeoutMs);
   signal?.addEventListener('abort', stop, { once: true });

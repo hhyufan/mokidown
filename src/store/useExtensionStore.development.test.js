@@ -5,6 +5,7 @@ import useExtensionStore from './useExtensionStore';
 import { developmentPackageUrl } from '@/services/pluginDevelopment';
 import { invoke } from '@tauri-apps/api/core';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+/** 构造开发服务返回的可热更新插件包。 */
 const pkg = (script = 'one', permissions = ['editor.read']) => {
   const raw = {
     format: 'mokidown-extension-v2',

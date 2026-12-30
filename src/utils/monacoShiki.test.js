@@ -21,7 +21,11 @@ vi.mock('shiki', () => ({
     { id: 'rust', aliases: ['rs'] },
   ],
 }));
-vi.mock('./mgtreeLanguage', () => ({ registerMgtreeLanguage: vi.fn(), treeTokenRules: () => [] }));
+vi.mock('./mgtreeLanguage', () => ({
+  registerMgtreeLanguage: vi.fn(),
+  /** 取得树形语言的着色规则以校验主题覆盖。 */
+  treeTokenRules: () => [],
+}));
 // The standalone editor runtime must not pull in the application's store graph.
 vi.mock('@store/useLspStore', () => {
   throw new Error('Highlighter imported application stores');
@@ -40,8 +44,11 @@ beforeEach(() => {
     'one-dark-pro': { type: 'dark', rules: [], colors: { 'minimap.background': '#282c34' } },
   };
   mock.highlighter = {
+    /** 列出模拟高亮器已加载的主题。 */
     getLoadedThemes: () => Object.keys(themes),
+    /** 列出首次初始化时已加载的语言。 */
     getLoadedLanguages: () => [],
+    /** 返回测试主题定义供 Monaco 转换。 */
     getTheme: (name) => {
       if (!themes[name]) throw new Error(`Theme ${name} not found`);
       return themes[name];
@@ -57,6 +64,7 @@ afterEach(() => vi.restoreAllMocks());
 
 it('prepares the first code language and loads another real grammar on demand', async () => {
   mock.languages.getLanguages.mockReturnValue([{ id: 'javascript' }, { id: 'rust' }]);
+  /** 在用例中切换已经就绪的语法集合。 */
   mock.highlighter.getLoadedLanguages = () => ['javascript'];
   mock.highlighter.loadLanguage = vi.fn().mockResolvedValue(undefined);
   const runtime = await import('./monacoShiki');

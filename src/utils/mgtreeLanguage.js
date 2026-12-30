@@ -37,9 +37,20 @@ export function treeTokenRules(dark) {
 export function registerMgtreeLanguage(monaco) {
   if (monaco.languages.getLanguages().some(({ id }) => id === 'mgtree')) return;
   monaco.languages.register({ id: 'mgtree', extensions: ['.mgtree'], aliases: ['MgTree'] });
-  const state = { clone() { return this; }, equals(other) { return other === this; } };
+  const state = {
+    /** 复制树形语言的分词状态供下一行使用。 */
+    clone() {
+      return this;
+    },
+    /** 比较两份分词状态以判断是否需要继续解析。 */
+    equals(other) {
+      return other === this;
+    },
+  };
   monaco.languages.setTokensProvider('mgtree', {
+    /** 为树形文档第一行创建初始分词状态。 */
     getInitialState: () => state,
+    /** 按树形文档语法返回当前行令牌和后继状态。 */
     tokenize: (line) => ({ tokens: tokenizeTreeLine(line), endState: state }),
   });
   monaco.languages.setLanguageConfiguration('mgtree', {

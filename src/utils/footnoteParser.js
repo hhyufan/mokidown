@@ -1,9 +1,11 @@
 const highlights = new WeakMap();
 
+/** 标记匹配脚注的正文引用范围。 */
 function underlineFootnote(marker) {
   const doc = marker.ownerDocument;
   const bounds = marker.getBoundingClientRect();
   const walker = doc.createTreeWalker(marker, NodeFilter.SHOW_TEXT, {
+    /** 筛除不参与脚注定位的文本节点。 */
     acceptNode: (text) => text.data.trim() && !text.parentElement.closest('.footnote-backref')
       ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT,
   });
@@ -54,6 +56,7 @@ export function jumpToFootnote(target, back) {
   highlights.get(marker)?.();
   marker.setAttribute(attribute, back ? 'reference' : 'definition');
   const overlay = back ? null : underlineFootnote(marker);
+  /** 清除先前为脚注引用设置的高亮。 */
   const clear = () => {
     marker.removeAttribute(attribute);
     marker.removeAttribute('data-footnote-leaving');

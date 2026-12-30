@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 
 const disk = vi.hoisted(() => ({ read: vi.fn(), watch: vi.fn() }));
 vi.mock('@utils/tauriApi', () => ({ readFileContent: disk.read, startFileWatching: disk.watch,
+  /** 在模拟文件系统中区分 Android 授权地址和普通路径。 */
   isSafUri: (path) => path.startsWith('content://'), historyCapture: vi.fn().mockResolvedValue(undefined) }));
 
 
@@ -20,7 +21,9 @@ beforeEach(async () => {
   disk.watch.mockResolvedValue(true);
 });
 afterEach(() => { stop?.(); stop = null; vi.useRealTimers(); });
+/** 写入用于启动恢复的测试会话。 */
 const save = (tabs, activeTabId, views = {}) => localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, tabs, activeTabId, views }));
+/** 构造包含文件元数据的会话标签。 */
 const tab = (path) => ({ id: path, path, name: path.slice(1), ext: 'md' });
 
 it('restores order, current tab and view state while skipping missing files and rereading disk', async () => {

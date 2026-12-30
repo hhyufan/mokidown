@@ -9,6 +9,7 @@ export function mermaidPreviewAt(target) {
     target.closest?.('.milkdown-code-block .preview-panel')?.querySelector(diagramSelector);
 }
 
+/** 将导出的图表 SVG 转成可由图片预览加载的地址。 */
 function svgUrl(markup) {
   return 'data:' + svgType + ';charset=utf-8,' + encodeURIComponent(markup);
 }

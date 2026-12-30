@@ -5,9 +5,15 @@ import { disableBundledLanguageServices, languageSuggestionOptions } from './mon
 beforeEach(() => useLspStore.setState({ enabled: true, installed: [], catalog: [] }));
 
 it('removes built-in semantic providers for plugin languages without disabling highlighting or external links', () => {
+  /** 构造可检查诊断设置的模拟语言默认值。 */
   const defaults = () => ({ modeConfiguration: { completionItems: true, hovers: true, diagnostics: true,
     definitions: true, signatureHelp: true, documentFormattingEdits: true, links: true }, setModeConfiguration: vi.fn() });
-  const javascriptDefaults = { ...defaults(), getDiagnosticsOptions: () => ({}), setDiagnosticsOptions: vi.fn() };
+  const javascriptDefaults = {
+    ...defaults(),
+    /** 返回语言服务当前诊断选项。 */
+    getDiagnosticsOptions: () => ({}),
+    setDiagnosticsOptions: vi.fn(),
+  };
   const services = { typescript: { javascriptDefaults, typescriptDefaults: defaults() }, html: { htmlDefaults: defaults() },
     css: { cssDefaults: defaults(), scssDefaults: defaults(), lessDefaults: defaults() }, json: { jsonDefaults: defaults() } };
   const monaco = { languages: { ...services, setTokensProvider: vi.fn() } };

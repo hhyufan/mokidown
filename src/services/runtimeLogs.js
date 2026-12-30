@@ -15,12 +15,14 @@ let sharedVersion = -1;
 let syncActive = false;
 let logQueue = Promise.resolve();
 
+/** 合并其他窗口的日志快照。 */
 function applySharedLogs(snapshot) {
   if (!snapshot || !Array.isArray(snapshot.entries) || snapshot.version < sharedVersion) return;
   sharedVersion = snapshot.version;
   useRuntimeLogStore.setState({ entries: snapshot.entries });
 }
 
+/** 同步运行日志缓冲。 */
 function synchronize(command, args) {
   if (!syncActive) return;
   // 保持同一窗口的记录/清空顺序，桥接失败不能递归产生新错误日志。
@@ -75,6 +77,7 @@ export async function exportRuntimeLogs(entries) {
   return true;
 }
 
+/** 清理日志中的不可用内容。 */
 function clean(value, length) {
   return String(value || '')
     .slice(0, length)
@@ -85,6 +88,7 @@ function clean(value, length) {
     );
 }
 
+/** 区分正常取消与运行异常。 */
 function isCancellation(value) {
   return (
     /^(?:Canceled|CancellationError|AbortError)$/.test(value?.name || '') ||
@@ -198,16 +202,19 @@ export function reportTauriFailure(command, reason, args) {
  */
 export function installRuntimeLogging() {
   const bootstrap = window.__mokiRuntimeLogs;
+  /** 接收应用初始化早期的日志。 */
   const acceptBootstrapLog = (entry) => queueMicrotask(() => reportRuntimeLog(entry));
   if (bootstrap) {
     bootstrap.accept = acceptBootstrapLog;
     bootstrap.pending.forEach(reportRuntimeLog);
     bootstrap.pending.length = 0;
+    /** 提供启动阶段的日志快照。 */
     bootstrap.export = () => exportRuntimeLogs(useRuntimeLogStore.getState().entries);
   }
   const original = { warn: console.warn, error: console.error };
   const wrapped = {};
   for (const method of ['warn', 'error']) {
+    /** 转发控制台调用并保存日志。 */
     wrapped[method] = (...args) => {
       original[method].apply(console, args);
       const error = args.find((arg) => arg instanceof Error);
@@ -289,6 +296,7 @@ export function startNativeLogPolling() {
   let disposed = false;
   let busy = false;
   let timer;
+  /** 定期读取原生运行日志。 */
   const poll = async () => {
     if (disposed || busy) return;
     busy = true;

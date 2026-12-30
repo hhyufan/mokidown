@@ -2,6 +2,7 @@ const activeStyles = new Map();
 const ROOT = '.md-preview';
 
 // 只在选择器顶层逗号处分隔，保留 :is()、:not() 和字符串内的逗号。
+/** 拆分并列样式选择器。 */
 function splitSelectors(text) {
   const selectors = []; let start = 0, depth = 0, quote = '', escaped = false;
   for (let index = 0; index < text.length; index++) {
@@ -27,6 +28,7 @@ export function scopeMarkdownCss(css) {
   if (/\\|@import|@font-face|url\s*\(|image-set\s*\(|expression\s*\(/i.test(css)) throw new Error('Stylesheets must use local declarations without external resources or escaped tokens');
   const parser = document.createElement('style'); parser.media = 'not all'; parser.textContent = css;
   document.head.append(parser);
+  /** 将插件样式限制在指定作用区域。 */
   const compile = (rules) => Array.from(rules).map((rule) => {
     if (rule.type === 1) {
       if (rule.cssRules?.length) throw new Error('Flatten nested CSS before packaging');

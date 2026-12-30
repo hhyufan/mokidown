@@ -13,6 +13,7 @@ export const toRange = (range) => ({
   startLineNumber: range.start.line + 1, startColumn: range.start.character + 1,
   endLineNumber: range.end.line + 1, endColumn: range.end.character + 1,
 });
+/** 获取语言请求对应的文档内容。 */
 const contents = (value) => (Array.isArray(value) ? value : [value]).filter(Boolean).map((item) => ({
   value: typeof item === 'string' ? item : item.language ? `\`\`\`${item.language}\n${item.value}\n\`\`\`` : item.value,
   isTrusted: false,
@@ -70,13 +71,18 @@ export function attachMonacoLsp(monaco, model, tab) {
   const language = model.getLanguageId();
   const plugin = selectLanguagePlugin(store, language);
   if (!window.__TAURI_INTERNALS__ || !plugin) {
-    return { dispose() {} };
+    return {
+      /** 释放当前模型关联的资源。 */
+      dispose() {},
+    };
   }
   const settings = plugin.manifest;
   const key = plugin.manifest.id;
+  /** 更新语言连接状态。 */
   const setStatus = (status, message) => useLspStore.getState().setStatus(key, status, message);
   const providers = [];
   let disposed = false;
+  /** 停止项目文件监听。 */
   let unwatch = () => {};
   let opened = false;
   let document;
@@ -119,6 +125,7 @@ export function attachMonacoLsp(monaco, model, tab) {
     }
   }, configuration);
 
+  /** 释放语言服务会话绑定。 */
   function dispose(clearProblems = false) {
     if (disposed) return;
     disposed = true;
@@ -131,10 +138,12 @@ export function attachMonacoLsp(monaco, model, tab) {
     setStatus('idle');
   }
 
+  /** 读取服务端声明的同步方式。 */
   function syncKind() {
     const sync = capabilities.textDocumentSync;
     return typeof sync === 'number' ? sync : sync?.change ?? 0;
   }
+  /** 发送尚未同步的文档变更。 */
   function flush() {
     clearTimeout(flushTimer);
     if (!opened || disposed || !changes.length) return changeQueue;
@@ -147,6 +156,7 @@ export function attachMonacoLsp(monaco, model, tab) {
     changeQueue.catch((error) => { if (!disposed) setStatus('error', error.message); });
     return changeQueue;
   }
+  /** 请求当前模型的诊断信息。 */
   function pullDiagnostics() {
     if (!capabilities.diagnosticProvider || disposed) return;
     clearTimeout(diagnosticTimer);
@@ -232,6 +242,7 @@ export function attachMonacoLsp(monaco, model, tab) {
     }
   });
 
+  /** 向语言服务提交编辑请求。 */
   async function request(capability, method, position, extra, token) {
     await ready;
     if (disposed || !opened || connection.closed || !capabilities[capability] || token?.isCancellationRequested) return null;
@@ -241,6 +252,7 @@ export function attachMonacoLsp(monaco, model, tab) {
       ...(position ? { position: toPosition(position) } : {}), ...extra }, token);
     return disposed || requestedVersion !== version || token?.isCancellationRequested ? null : result;
   }
+  /** 丢弃已过期的服务结果。 */
   const guard = (fallback, callback) => async (...args) => {
     if (args[0] !== model || disposed) return fallback;
     try { return await callback(...args); } catch (_) { return fallback; }
@@ -275,6 +287,7 @@ export function attachMonacoLsp(monaco, model, tab) {
       return result ? { contents: contents(result.contents), ...(result.range ? { range: toRange(result.range) } : {}) } : null;
     }),
   }));
+  /** 将定义位置转换为编辑器坐标。 */
   function locations(result) {
     return (Array.isArray(result) ? result : result ? [result] : []).map((location) => ({
       uri: monaco.Uri.parse((location.targetUri || location.uri) === document.uri ? model.uri.toString() : location.targetUri || location.uri),
@@ -298,12 +311,27 @@ export function attachMonacoLsp(monaco, model, tab) {
     provideSignatureHelp: guard(null, async (_model, position, token) => {
       const result = await request('signatureHelpProvider', 'textDocument/signatureHelp', position, {}, token);
       if (!result) return null;
-      return { value: { ...result, activeSignature: result.activeSignature || 0, activeParameter: result.activeParameter || 0,
-        signatures: result.signatures.map((signature) => ({ ...signature, documentation: contents(signature.documentation)[0],
-          parameters: (signature.parameters || []).map((parameter) => ({ ...parameter, documentation: contents(parameter.documentation)[0] })) })) }, dispose() {} };
+      return {
+        value: {
+          ...result,
+          activeSignature: result.activeSignature || 0,
+          activeParameter: result.activeParameter || 0,
+          signatures: result.signatures.map((signature) => ({
+            ...signature,
+            documentation: contents(signature.documentation)[0],
+            parameters: (signature.parameters || []).map((parameter) => ({
+              ...parameter,
+              documentation: contents(parameter.documentation)[0],
+            })),
+          })),
+        },
+        /** 注销语言能力提供器。 */
+        dispose() {},
+      };
     }),
   }));
   return {
+    /** 通知语言服务文档已保存。 */
     async save() {
       await ready;
       const save = typeof capabilities.textDocumentSync === 'object' && capabilities.textDocumentSync.save;
@@ -311,6 +339,7 @@ export function attachMonacoLsp(monaco, model, tab) {
       try { await flush(); await connection.notify('textDocument/didSave', { textDocument: { uri: document.uri }, ...(save.includeText ? { text: model.getValue() } : {}) }); }
       catch (_) { /* 保存已完成，语言服务器停止不影响保存结果。 */ }
     },
+    /** 清理模型监听和连接。 */
     dispose: () => dispose(),
   };
 }

@@ -16,6 +16,7 @@ function alignStructure(root) {
   }
   if (cards.length < 2) return;
   const edges = [];
+  /** 比较两坐标是否在连线对齐容差内。 */
   const near = (a, b) => Math.abs(a - b) < .05;
   for (const edge of root.querySelectorAll('.json-edge')) {
     const d = edge.getAttribute('d');
@@ -87,6 +88,7 @@ export function paintStructure(root, colors, style, dark) {
   paintPresetDetails(root, theme, 'structure');
 }
 
+/** 将关系线端点对齐到结构图节点。 */
 function alignRelations(root) {
   const labels = new Map([...root.querySelectorAll('.edge-label')].map(l => [l.getAttribute('data-edge-id'), l]));
   const links = [...root.querySelectorAll('polyline.edge, path.edge')].map(edge => {
@@ -143,6 +145,7 @@ function alignRelations(root) {
   }
 }
 
+/** 按结构节点的类别选择主题色。 */
 function nodeColor(kind, theme, dark) {
   if (!theme.moki) {
     if (/person/i.test(kind)) return theme.color(1);
@@ -156,6 +159,7 @@ function nodeColor(kind, theme, dark) {
   return theme.key;
 }
 
+/** 为圆柱节点的顶面和柱身应用主题。 */
 function cylinder(root, node, theme, surface, outline, color) {
   const body = node.querySelector('path[data-id$=":surface"]');
   const rim = node.querySelector('ellipse[data-id$=":database-rim"]');

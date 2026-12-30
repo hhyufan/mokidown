@@ -31,6 +31,7 @@ export function getScriptLanguage(name = '') {
 let subscription;
 const blockRuns = new Map();
 const pendingInputs = new Map();
+/** 接收并分发对应脚本的输出。 */
 function receiveOutput(payload) {
   const key = blockRuns.get(payload.runId);
   if (key) {
@@ -38,6 +39,7 @@ function receiveOutput(payload) {
     if (payload.kind === 'exit') blockRuns.delete(payload.runId);
   } else useScriptStore.getState().receive(payload);
 }
+/** 向指定运行实例传入文本。 */
 async function writeInput(runId, text, receive, isCurrent) {
   if (pendingInputs.has(runId)) return false;
   const events = [];
@@ -55,6 +57,7 @@ async function writeInput(runId, text, receive, isCurrent) {
     events.forEach(receiveOutput);
   }
 }
+/** 复用脚本执行事件订阅。 */
 async function ensureEvents() {
   if (!subscription) {
     subscription = listen('script-output', ({ payload }) => {
@@ -72,6 +75,7 @@ async function ensureEvents() {
  * 启动方法只等待宿主接收请求，进程输出与退出由事件回传。停止或写入输入时须匹配当前运行实例。
  */
 export const scriptRunner = {
+  /** 启动当前代码块。 */
   async runBlock({ key, language, source, filePath, fileName }) {
     const store = useCodeBlockRunStore.getState();
     if (isBlockRunning(store.blocks[key]?.status)) return;
@@ -91,6 +95,7 @@ export const scriptRunner = {
       blockRuns.delete(runId);
     }
   },
+  /** 终止指定代码块。 */
   async stopBlock(key) {
     const store = useCodeBlockRunStore.getState();
     const current = store.blocks[key];
@@ -103,6 +108,7 @@ export const scriptRunner = {
       if (isBlockRunning(useCodeBlockRunStore.getState().blocks[key]?.status)) store.setStatus(key, runId, status);
     }
   },
+  /** 提交代码块交互输入。 */
   async sendBlockInput(key, text) {
     const store = useCodeBlockRunStore.getState();
     const current = store.blocks[key];
@@ -110,6 +116,7 @@ export const scriptRunner = {
     return writeInput(current.runId, text, (event) => store.receive(key, event),
       () => useCodeBlockRunStore.getState().blocks[key]?.runId === current.runId);
   },
+  /** 执行当前文件。 */
   async runCurrent() {
     const state = useScriptStore.getState();
     if (isScriptRunning(state.status)) { state.setToolTab('output'); return; }
@@ -132,6 +139,7 @@ export const scriptRunner = {
       useScriptStore.getState().receive({ runId, kind: 'exit', exitCode: null });
     }
   },
+  /** 终止当前脚本会话。 */
   async stop() {
     const { runId, status } = useScriptStore.getState();
     if (!runId || !isScriptRunning(status)) return;
@@ -143,6 +151,7 @@ export const scriptRunner = {
       if (current.runId === runId && isScriptRunning(current.status)) useScriptStore.setState({ status });
     }
   },
+  /** 提交当前会话的标准输入。 */
   async sendInput(text) {
     const { runId, status } = useScriptStore.getState();
     if (!runId || status !== 'running') return false;
