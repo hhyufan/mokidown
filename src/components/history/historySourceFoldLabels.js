@@ -1,7 +1,11 @@
 const hiddenLineLabels =
   '.diff-hidden-lines > .center > div:nth-child(2) > span:first-child, .diff-hidden-lines-compact > .text';
 const marginHoverLabels = '[widgetid="editor.contrib.modesGlyphHoverWidget"] .hover-contents p';
+// Monaco 沿用启动时的语言，可能与当前界面不同。只匹配它生成的原生标签，显示文案由应用翻译。
+const nativeHiddenLines = /^(\d+) (?:hidden lines|个隐藏的行)$/;
+const nativeFoldTooltip = /^(?:Fold Unchanged Region|折叠未更改的区域)$/;
 
+/** 本地化源码对比中未修改区域的隐藏行数，缓存计数以支持切换语言。返回手动刷新和销毁接口。 */
 export function mountHistorySourceFoldLabels(container, translate) {
   const overlays = [...container.querySelectorAll('.monaco-editor .overlayWidgets')];
   const counts = new WeakMap();
@@ -11,7 +15,7 @@ export function mountHistorySourceFoldLabels(container, translate) {
       for (const label of overlay.querySelectorAll(hiddenLineLabels)) {
         const text = label.firstChild;
         if (text?.nodeType !== Node.TEXT_NODE || text.nextSibling) continue;
-        const match = /^(\d+) hidden lines$/.exec(text.data);
+        const match = nativeHiddenLines.exec(text.data);
         if (match) counts.set(text, Number(match[1]));
         const count = counts.get(text);
         if (count === undefined) continue;
@@ -19,15 +23,14 @@ export function mountHistorySourceFoldLabels(container, translate) {
         if (text.data !== localized) text.data = localized;
       }
       for (const label of overlay.querySelectorAll(marginHoverLabels)) {
-        if (label.textContent === 'Fold Unchanged Region') {
+        if (nativeFoldTooltip.test(label.textContent)) {
           label.closest('.hover-row')?.setAttribute('data-history-native-fold-tooltip', '');
         }
       }
     }
   };
 
-  // Folding widgets replace their label nodes when the hidden range changes.
-  // Watch the overlay layer so typing and scrolling through code don't trigger a scan.
+  // 折叠范围变化时 Monaco 会替换标签节点。只观察浮层，避免正文输入或滚动触发扫描。
   const observer = new MutationObserver(update);
   for (const overlay of overlays) observer.observe(overlay, { childList: true, subtree: true });
   update();

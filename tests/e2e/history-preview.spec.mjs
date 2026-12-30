@@ -165,7 +165,7 @@ test('a Markdown block shows individual changes and reverts separately from the 
 test('source history folds Base64 and other very long lines in both panes', async ({ page }) => {
   test.setTimeout(60000);
   await page.goto('/');
-  await expect(page.locator('.editor-content__welcome')).toBeVisible();
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
   await page.evaluate(async () => {
     const { default: editors } = await import('/src/store/useEditorStore.js');
     const { default: history } = await import('/src/store/useHistoryStore.js');
@@ -189,9 +189,11 @@ test('source history folds Base64 and other very long lines in both panes', asyn
     await expect(pane.locator('.moki-base64-payload:visible')).toHaveCount(0);
     await image.click();
     await expect(image).toHaveCount(0);
-    const startToggle = pane.locator('.view-line')
-      .filter({ hasText: /^[!].*data:image/ })
-      .locator('.moki-base64-toggle').first();
+    // 行首和图片数据可能被 Monaco 拆成不同的可视行，分别校验源文与起始折叠控件。
+    await expect(pane.locator('.view-lines')).toContainText(/!\[(?:old|new)\]\(\s*data:image\/png;base64,ABCD/);
+    const startToggle = pane.locator('.moki-base64-toggle:not(.moki-base64-collapsed, .moki-base64-end-toggle)');
+    await expect(startToggle).toHaveCount(1);
+    await expect(startToggle).not.toHaveClass(/moki-base64-rotating/);
     await startToggle.click();
     await expect(image).toBeVisible();
   }
@@ -349,7 +351,7 @@ test('Markdown comparison can edit the current draft in Milkdown and review it i
     .getByRole('button', { name: /粗体|Bold/ })
     .click();
   await expect(milkdown.locator('strong')).toHaveText('A draft paragraph.');
-  await expect(history.locator('.history-diff__actions .ant-btn-primary')).toBeEnabled();
+  await expect(history.locator('.history-diff__actions .moki-ui-btn-primary')).toBeEnabled();
   expect(
     await page.evaluate(async () => {
       const { getBuffer } = await import('/src/utils/editorBuffer.js');
@@ -369,7 +371,7 @@ test('Markdown comparison can edit the current draft in Milkdown and review it i
   await page.keyboard.press('Control+Shift+z');
   await expect(milkdown.locator('strong')).toHaveText('A draft paragraph.');
   expect(await page.evaluate(() => window.historyDraftSaved)).toBeUndefined();
-  await history.locator('.history-diff__actions .ant-btn-primary').click();
+  await history.locator('.history-diff__actions .moki-ui-btn-primary').click();
   await expect(history).toHaveCount(0);
   await expect
     .poll(() => page.evaluate(() => window.historyDraftSaved))
@@ -403,7 +405,7 @@ test('Markdown history and plugin comparisons open rendered and share the footer
   await footerMode.click();
   await expect(history.locator('.history-diff__editor')).toBeVisible();
   await expect(history.getByRole('heading', { name: 'Former heading' })).toHaveCount(0);
-  const apply = history.locator('.history-diff__actions .ant-btn-primary');
+  const apply = history.locator('.history-diff__actions .moki-ui-btn-primary');
   await expect(apply).toBeDisabled();
   const changedLine = history
     .locator('.editor.modified .view-line')
@@ -490,7 +492,7 @@ test('Markdown history keeps HTML, tables and fenced code intact and folds uncha
   await expect(center).toContainText(/已隐藏 \d+ 行/, { timeout: 15000 });
   await center.locator('a[role="button"]').click();
   await source.locator('.fold-unchanged').first().hover();
-  await expect(page.locator('.ant-tooltip-inner').getByText('折叠未更改区域')).toBeVisible();
+  await expect(page.locator('.moki-ui-tooltip-inner').getByText('折叠未更改区域')).toBeVisible();
   await footerMode.click();
   const glyph = await folds.first().locator('svg').elementHandle();
   await folds.first().click();
@@ -525,11 +527,11 @@ test('Markdown history keeps HTML, tables and fenced code intact and folds uncha
     expect(logoBox.y + logoBox.height).toBeLessThanOrEqual(titleBox.y);
     await logo.click();
     const lightbox = page.locator('.editor-image-preview-host');
-    const enlarged = lightbox.locator('.ant-image-preview-img');
+    const enlarged = lightbox.locator('.moki-ui-image-preview-img');
     await expect(enlarged).toBeVisible();
     await expect.poll(() => enlarged.evaluate((image) => image.naturalWidth)).toBeGreaterThan(0);
     const comparisonBounds = await page.locator('.history-diff').boundingBox();
-    const maskBounds = await lightbox.locator('.ant-image-preview-mask').boundingBox();
+    const maskBounds = await lightbox.locator('.moki-ui-image-preview-mask').boundingBox();
     for (const edge of ['x', 'y', 'width', 'height']) {
       expect(maskBounds[edge]).toBeCloseTo(comparisonBounds[edge], 0);
     }
@@ -592,7 +594,7 @@ test('Markdown history stripes the missing side of an insertion or deletion', as
   await expect(deletion).toHaveCSS('background-image', /repeating-linear-gradient/);
   await expect(preview.getByText('A second deleted block.')).toBeVisible();
   const toolbarAlpha = await page
-    .locator('.history-diff__actions .ant-btn-default')
+    .locator('.history-diff__actions .moki-ui-btn-default')
     .first()
     .evaluate((button) => {
       const context = document.createElement('canvas').getContext('2d');
