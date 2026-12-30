@@ -5,14 +5,17 @@ import useThemeStore from '@store/useThemeStore';
 import { getBackgroundTransparency } from '@utils/backgroundImage';
 import { hasWorkspaceBackground, selectBackgroundTransparency } from '@utils/workspaceBackground';
 import bridgeScript from '@utils/previewFrameBridge.js?raw';
+import bridgeUrl from '@utils/previewFrameBridge.js?url&no-inline';
 
 export { bridgeScript as previewFrameBridgeScript };
+/** 供受 CSP 限制的同源预览和沙箱 HTML 加载的独立脚本地址。 */
+export const previewFrameBridgeUrl = new URL(bridgeUrl, document.baseURI).href;
 
 /**
  * 每次 iframe 加载或编辑器设置变化后同步配色与链接偏好。
- * 宿主提供画布配色，网页回报自身主题，两者可能不同，壁纸遮罩以网页主题为准。
+ * 配色独立于壁纸开关，网页回报实际使用的配色，以便为固定配色的页面选择可读的遮罩。
  */
-export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transparent = true } = {}) {
+export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transparent = true, selfStyled = false } = {}) {
   const enabled = useConfigStore((state) => transparent && hasWorkspaceBackground(state));
   const transparency = useConfigStore(selectBackgroundTransparency);
   const captureLinks = useConfigStore((state) => state.openLinksInEditor === true);
@@ -27,16 +30,18 @@ export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transpa
     try {
       // 同源页面在普通浏览器中可直接安装脚本，跨域页面由 WebView2 在文档创建时注入。
       const document = frame.contentDocument;
-      if (document && !frame.contentWindow.__mokiPreviewBridge) {
+      if (document && !frame.contentWindow.__mokiPreviewBridge && !document.querySelector('script[data-moki-bridge]')) {
         const script = document.createElement('script');
-        script.textContent = bridgeScript;
+        // 桌面端 CSP 禁止内联脚本。桥接文件就绪后会主动请求当前主题。
+        script.dataset.mokiBridge = '';
+        script.src = previewFrameBridgeUrl;
         (document.head || document.documentElement).append(script);
       }
     } catch { /* 跨域文档仍可通过下方的消息通道接收设置。 */ }
     frame.contentWindow.postMessage({
-      type: 'mokidown:preview-theme', enabled, captureLinks, editorTheme,
+      type: 'mokidown:preview-theme', enabled, captureLinks, editorTheme, selfStyled,
     }, '*');
-  }, [enabled, captureLinks, editorTheme, iframeRef]);
+  }, [enabled, captureLinks, editorTheme, iframeRef, selfStyled]);
   useLayoutEffect(() => {
     sync();
   }, [sync]);
@@ -73,11 +78,14 @@ export default function usePreviewFrame(iframeRef, { onNavigate, onPage, transpa
       window.removeEventListener('message', receive);
     };
   }, [enabled, captureLinks, iframeRef, sync]);
+  const washTheme = selfStyled ? editorTheme : pageTheme;
   return {
+    editorTheme,
+    wallpaperEnabled: enabled,
     syncFrameTheme: sync,
-    wallpaperProps: enabled && pageTheme ? {
-      'data-preview-theme': pageTheme,
-      style: { '--moki-preview-wash': `${getBackgroundTransparency(transparency, pageTheme)}%` },
+    wallpaperProps: enabled && washTheme ? {
+      'data-preview-theme': washTheme,
+      style: { '--moki-preview-wash': `${getBackgroundTransparency(transparency, washTheme)}%` },
     } : {},
   };
 }

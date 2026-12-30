@@ -114,11 +114,12 @@ impl Appearance {
     }
 
     fn apply_background(self, controller: &ICoreWebView2Controller) -> windows::core::Result<()> {
+        let channel = if self.dark_theme { 24 } else { 255 };
         let color = COREWEBVIEW2_COLOR {
             A: if self.enabled { 0 } else { 255 },
-            R: 255,
-            G: 255,
-            B: 255,
+            R: channel,
+            G: channel,
+            B: channel,
         };
         unsafe {
             controller
@@ -317,6 +318,7 @@ fn update_appearance(
         return Ok(());
     };
     let settings = json!({ "enabled": appearance.enabled,
+        "editorTheme": if appearance.dark_theme { "dark" } else { "light" },
         "light": appearance.light.clamp(0.0, 100.0), "dark": appearance.dark.clamp(0.0, 100.0) });
     let placement = json!(placement);
     let image = if send_image {
@@ -623,7 +625,8 @@ unsafe fn configure(
             if let Some(args) = args {
                 args.NavigationId(&mut navigation_id)?;
             }
-            let wallpaper_enabled = HOST.with(|host| {
+            // 关闭壁纸只停用透明背景，页面仍要接收编辑器主题。
+            let ready = HOST.with(|host| {
                 let mut host = host.borrow_mut();
                 let Some(current) = host.sessions.get_mut(&session).filter(|current| {
                     current.navigation_id == navigation_id
@@ -632,9 +635,9 @@ unsafe fn configure(
                     return false;
                 };
                 current.document_ready = true;
-                current.appearance.enabled
+                true
             });
-            if let Some(view) = view.filter(|_| wallpaper_enabled) {
+            if let Some(view) = view.filter(|_| ready) {
                 let _ = prepare_appearance(&view, &session, navigation_id);
             }
             Ok(())
@@ -997,7 +1000,6 @@ pub async fn native_web_preview_layout(
                         let host = host.borrow();
                         let current = host.sessions.get(&id)?;
                         (current.document_ready
-                            && current.appearance.enabled
                             && current.script_context.is_none()
                             && current.navigation_revision == current.revision
                             && changed.is_some())

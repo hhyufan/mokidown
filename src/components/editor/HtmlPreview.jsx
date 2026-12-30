@@ -8,7 +8,7 @@ import useFileStore from '@store/useFileStore';
 import { isAndroidRuntime } from '@utils/platform';
 import { isImeComposing } from '@utils/keyboard';
 import { parsePreviewAddress } from '@utils/previewAddress';
-import usePreviewFrame, { previewFrameBridgeScript } from '@hooks/usePreviewFrame';
+import usePreviewFrame, { previewFrameBridgeScript, previewFrameBridgeUrl } from '@hooks/usePreviewFrame';
 import liveReloadClient from 'livereload-js/dist/livereload.min.js?raw';
 import { htmlPreviewSizingScript } from './htmlPreviewSizing';
 import PreviewAddressButton from './PreviewAddressButton';
@@ -243,6 +243,11 @@ export default function HtmlPreview({
     location.searchParams.set('revision', frame.revision);
     url = location.href;
   }
+  // 不放宽隔离预览的沙箱权限。在宿主无法直接访问的 srcdoc 内加载同一份主题桥。
+  const isolated = !url && (native || isAndroidRuntime());
+  const srcDoc = isolated && frame
+    ? `${frame.html}\n<script data-moki-bridge src="${previewFrameBridgeUrl}"></script>`
+    : frame?.html;
   return (
     <section
       className={`html-preview${compact ? ' html-preview--compact' : ''} ${className}`}
@@ -325,7 +330,7 @@ export default function HtmlPreview({
             title={label}
             className="html-preview__frame"
             src={url}
-            srcDoc={!url ? frame.html : undefined}
+            srcDoc={!url ? srcDoc : undefined}
             onLoad={() => {
               setContentWidth(1280);
               syncFrameTheme();
@@ -336,7 +341,7 @@ export default function HtmlPreview({
             sandbox={
               url
                 ? 'allow-scripts allow-forms allow-same-origin allow-downloads'
-                : native || isAndroidRuntime()
+                : isolated
                   ? 'allow-scripts allow-forms'
                   : 'allow-scripts allow-forms allow-same-origin'
             }

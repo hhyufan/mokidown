@@ -37,6 +37,15 @@ test('HTML files use edit, split and preview modes and refresh unsaved edits', a
   await preview.locator('#count').click();
   await expect(preview.locator('#count')).toHaveText('clicked');
   await page.evaluate(async () => {
+    (await import('/src/store/useConfigStore.js')).default.setState({ backgroundEnabled: false });
+    (await import('/src/store/useThemeStore.js')).default.getState().setTheme('dark');
+  });
+  await expect(preview.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(preview.locator('html')).toHaveCSS('color-scheme', 'dark');
+  await page.evaluate(async () => (await import('/src/store/useThemeStore.js')).default.getState().setTheme('light'));
+  await expect(preview.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(preview.locator('#count')).toHaveText('clicked');
+  await page.evaluate(async () => {
     const { setBuffer } = await import('/src/utils/editorBuffer.js');
     setBuffer('/site/index.html', '<h1>unsaved update</h1>');
   });

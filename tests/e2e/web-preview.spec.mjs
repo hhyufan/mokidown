@@ -356,11 +356,6 @@ test('cross-origin pages and dynamic controls get translucent surfaces without f
   const lightPixel = await readViewportPixel(page, viewport);
   expect(lightPixel[2]).toBeGreaterThan(lightPixel[0]);
 
-  await page.evaluate(async () =>
-    (await import('/src/store/useThemeStore.js')).default.getState().setTheme('dark'),
-  );
-  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
-  await expect(frame).toHaveCSS('color-scheme', 'dark');
   await expect(viewport).toHaveAttribute('data-preview-theme', 'light');
   await expect(viewport).toHaveCSS('--moki-preview-wash', '46%');
   await expect(preview.locator('html')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -395,10 +390,12 @@ test('cross-origin pages and dynamic controls get translucent surfaces without f
     'background-color',
     'rgba(0, 0, 0, 0.35)',
   );
-  await preview.locator('html').evaluate((html) => {
-    html.dataset.theme = 'dark';
-  });
+  await page.evaluate(async () =>
+    (await import('/src/store/useThemeStore.js')).default.getState().setTheme('dark'),
+  );
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
   await expect(frame).toHaveCSS('color-scheme', 'dark');
+  await expect(preview.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(viewport).toHaveAttribute('data-preview-theme', 'dark');
   await expect(viewport).toHaveCSS('--moki-preview-wash', '76%');
   await expect(viewport).toHaveCSS('background-color', 'rgb(24, 24, 24)');
@@ -771,4 +768,26 @@ test('terminal links keep the context menu and support all left-click modifiers'
       window.terminalTrial.commands.some(({ command }) => command === 'open_external'),
     ),
   ).toBe(false);
+});
+
+test('原生网页在无壁纸或仅切换主题时也同步编辑器配色', async ({ page }) => {
+  await page.route('https://preview.example/native-theme', (route) =>
+    route.fulfill({ contentType: 'text/html', body: content }),
+  );
+  await page.goto('https://preview.example/native-theme');
+  await page.evaluate(() => {
+    window.__mokiNativePreview = true;
+  });
+  await page.addScriptTag({ path: bridge });
+  for (const editorTheme of ['dark', 'light', 'dark']) {
+    await page.evaluate(
+      (editorTheme) => window.__mokiSetNativePreview({ enabled: false, editorTheme }),
+      editorTheme,
+    );
+    await expect(page.locator('html')).toHaveAttribute('data-theme', editorTheme);
+    await expect(page.locator('body')).toHaveCSS(
+      'color',
+      editorTheme === 'dark' ? 'rgb(238, 238, 238)' : 'rgb(25, 35, 45)',
+    );
+  }
 });

@@ -90,7 +90,30 @@
     return r * 0.2126 + g * 0.7152 + b * 0.0722;
   }
 
-  /** 优先采用站点声明的主题，缺少明确声明时再根据背景与正文亮度判断。 */
+  // 与透明度处理分开。只同步通用的明暗模式，不改写站点自定义主题名或持久化偏好。
+  function applyEditorTheme() {
+    const theme = settings?.editorTheme;
+    const html = document.documentElement;
+    if (!html || (theme !== 'light' && theme !== 'dark')) return;
+    html.dataset.mokiPreviewTheme = theme;
+    html.style.colorScheme = theme;
+    for (const element of [html, document.body]) {
+      if (!element) continue;
+      for (const attribute of ['data-theme', 'data-bs-theme', 'data-color-mode']) {
+        const value = element.getAttribute(attribute);
+        if ((element === html && attribute === 'data-theme' && value == null)
+          || ['light', 'dark', 'auto', 'system'].includes(value)) {
+          element.setAttribute(attribute, theme);
+        }
+      }
+      if (element === html || element.classList.contains('dark') || element.classList.contains('light')) {
+        element.classList.toggle('dark', theme === 'dark');
+        element.classList.toggle('light', theme === 'light');
+      }
+    }
+  }
+
+  /** 页面只提供固定配色时保留正文与壁纸之间的对比度。 */
   function pageAppearance() {
     const html = document.documentElement;
     const root = getComputedStyle(html);
@@ -101,7 +124,9 @@
     const background = brightness(body.backgroundColor, 0.5) ?? brightness(root.backgroundColor, 0.5);
     const foreground = brightness(body.color);
     let theme;
-    if (explicit === 'light' || explicit === 'dark') theme = explicit;
+    if (settings?.editorTheme && background !== null && foreground !== null
+      && (background < 128) !== (foreground < 128)) theme = background < 128 ? 'dark' : 'light';
+    else if (explicit === 'light' || explicit === 'dark') theme = explicit;
     else if (supported.length === 1) [theme] = supported;
     else if (background !== null) theme = background < 128 ? 'dark' : 'light';
     else if (foreground !== null) theme = foreground > 145 ? 'dark' : 'light';
@@ -293,7 +318,10 @@
   }, true);
 
   function applySettings(next) {
-    settings = typeof CSSStyleSheet.prototype.replaceSync === 'function' ? next : { ...next, enabled: false };
+    // 自管透明背景的页面不做逐元素采样，避免重建覆盖样式表时中断跨文档过渡。
+    const sampleSurfaces = !next.selfStyled && typeof CSSStyleSheet.prototype.replaceSync === 'function';
+    settings = sampleSurfaces ? next : { ...next, enabled: false };
+    applyEditorTheme();
     reportedTheme = undefined;
     if (settings.enabled) {
       observeScope(document);
@@ -306,7 +334,8 @@
     window.__mokiSetNativePreview = async (appearance, placement, image) => {
       wallpaper ||= createWallpaper();
       wallpaper.placement = placement;
-      if (image === undefined && settings?.enabled === appearance.enabled && settings?.light === appearance.light
+      if (image === undefined && settings?.enabled === appearance.enabled && settings?.editorTheme === appearance.editorTheme
+        && settings?.light === appearance.light
         && settings?.dark === appearance.dark) {
         updateWallpaper(reportedTheme?.theme || 'light');
         return;
@@ -402,7 +431,8 @@
     });
     reportPage();
   };
-  window.addEventListener('DOMContentLoaded', ready, { once: true });
+  window.addEventListener('DOMContentLoaded', () => { applyEditorTheme(); ready(); }, { once: true });
+  window.addEventListener('pageshow', (event) => { if (event.persisted) ready(); });
   if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', observeIcons, { once: true });
   else observeIcons();
   ready();
