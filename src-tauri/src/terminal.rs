@@ -17,6 +17,7 @@ struct Session {
     process_tree: ProcessTree,
 }
 
+/// 发给前端终端的原始数据或退出事件。输出保留字节序列，退出码可能不可用。
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum TerminalEvent {
@@ -157,7 +158,7 @@ fn start(
                 })
             {
                 connected = false;
-                // ConPTY shutdown can block until its remaining output is drained.
+                // 关闭 ConPTY 可能要等待剩余输出读完，因此在另一线程中关闭。
                 let id = output_id.clone();
                 thread::spawn(move || close(&id));
             }
@@ -165,8 +166,7 @@ fn start(
     });
     thread::spawn(move || {
         let code = child.wait().ok().map(|status| status.exit_code());
-        // Closing the master releases the ConPTY output pipe. Keep draining
-        // until it closes so the final command's output precedes the exit notice.
+        // 关闭主端后继续读到输出管道关闭，确保最后一条命令的输出先于退出通知到达。
         close(&id);
         let _ = drain.join();
         events(TerminalEvent::Exit { code });
@@ -180,6 +180,7 @@ fn close(id: &str) {
     }
 }
 
+/// 清空终端登记表，释放锁后逐个终止会话所属的进程树。
 pub fn stop_all() {
     let sessions = std::mem::take(&mut *TERMINALS.lock().unwrap());
     for session in sessions.into_values() {
@@ -187,6 +188,8 @@ pub fn stop_all() {
     }
 }
 
+/// 为主编辑器启动交互式终端，按事件通道发送原始输出字节和退出状态。
+/// 工作目录须是已存在的绝对目录，否则尝试使用用户主目录。会话标识不得重复，最多同时打开 16 个终端。
 #[tauri::command]
 pub async fn terminal_start(
     window: WebviewWindow,
@@ -210,6 +213,7 @@ pub async fn terminal_start(
     .map_err(|error| error.to_string())?
 }
 
+/// 将主编辑器传入的文本按 UTF-8 原样写入终端，保留控制字符。单次超过 1 MiB 或会话已结束时返回错误。
 #[tauri::command]
 pub async fn terminal_write(window: WebviewWindow, id: String, data: String) -> Result<(), String> {
     check_window(&window)?;
@@ -228,6 +232,7 @@ pub async fn terminal_write(window: WebviewWindow, id: String, data: String) -> 
     .map_err(|error| error.to_string())?
 }
 
+/// 按字符网格调整主编辑器终端的尺寸，列数限制在 2 至 1000，行数限制在 1 至 1000。会话已结束时返回错误。
 #[tauri::command]
 pub async fn terminal_resize(
     window: WebviewWindow,
@@ -248,6 +253,7 @@ pub async fn terminal_resize(
     .map_err(|error| error.to_string())?
 }
 
+/// 仅允许主编辑器移除终端会话并请求终止整棵进程树。重复关闭已结束的会话仍返回成功。
 #[tauri::command]
 pub async fn terminal_close(window: WebviewWindow, id: String) -> Result<(), String> {
     check_window(&window)?;
@@ -298,7 +304,7 @@ mod tests {
         let expires_at = Instant::now() + timeout;
         let mut output = Vec::new();
         let mut answered_cursor = false;
-        // Wait for the interactive shell to hand input off from its startup code.
+        // 等交互式 shell 完成初始化并显示提示符后再发送输入。
         loop {
             match receive
                 .recv_timeout(expires_at.saturating_duration_since(Instant::now()))
@@ -311,8 +317,8 @@ mod tests {
                 TerminalEvent::Data { bytes } => {
                     output.extend(bytes);
                     if !answered_cursor && output.windows(4).any(|bytes| bytes == b"\x1b[6n") {
-                        // ConPTY waits for the initial cursor report. In the app
-                        // xterm answers this request automatically.
+                        // ConPTY 会等待终端报告初始光标位置。
+                        // 应用中由 xterm 自动应答，这里由测试代为回复。
                         current
                             .writer
                             .lock()

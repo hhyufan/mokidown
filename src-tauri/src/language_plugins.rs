@@ -1,4 +1,4 @@
-//! Data-driven language-service packages, installed privately under MokiDown's data directory.
+//! 按清单管理语言服务插件，安装包存放在 MokiDown 应用数据目录中。
 use crate::{
     atomic_write,
     script_runner::{command, ProcessTree},
@@ -22,6 +22,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter};
 
+/// 语言插件声明，包含语言和扩展名映射、运行要求、默认参数及安装方式。
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginManifest {
@@ -51,6 +52,7 @@ pub struct PluginManifest {
     pub configuration: Value,
     pub install: InstallRecipe,
 }
+/// 获取语言服务程序的配置，按安装类型选择包、下载地址或平台发布资产。
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallRecipe {
@@ -79,6 +81,7 @@ pub struct InstallRecipe {
     #[serde(default)]
     pub accelerator: String,
 }
+/// 本地安装记录，保存清单、启用状态和实际安装的版本、命令及参数。
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstalledPlugin {
@@ -93,8 +96,8 @@ static JOBS: Lazy<Mutex<HashMap<String, Arc<AtomicBool>>>> =
 static LIFECYCLES: Lazy<Mutex<HashMap<String, Weak<Mutex<()>>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
-// Hold this across resolve + spawn, and across disable/uninstall + stop.
-// A server must not appear after stop_plugin has already taken its snapshot.
+/// 按插件标识取得共享的生命周期锁，标识无效时返回错误。调用方负责加锁。
+/// 启动时须覆盖从解析安装记录到登记进程的全过程，停用或卸载时须覆盖会话清理，避免清理后又出现新进程。
 pub(super) fn lifecycle(id: &str) -> Result<Arc<Mutex<()>>, String> {
     if !valid_id(id) {
         return Err("Invalid plugin ID".into());
@@ -151,6 +154,9 @@ fn https(url: &str) -> Result<tauri::Url, String> {
     }
     Ok(url)
 }
+/// 校验语言服务清单及对应安装方式的参数，供目录加载和安装共用。
+/// 每个插件须声明 1 至 64 种语言，启动参数最多 128 个，扩展名必须指向已声明的语言。
+/// 安装来源、可执行文件路径或可选摘要格式不合法时返回错误，此处不下载或校验安装包内容。
 pub fn validate(manifest: &PluginManifest) -> Result<(), String> {
     if !valid_id(&manifest.id)
         || manifest.name.trim().is_empty()
@@ -229,8 +235,8 @@ fn root(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| error.to_string())
 }
 
-// Node/npm, cmd launchers, .NET tools and the JVM do not consistently accept \\?\ paths.
-// Keep canonical identity for checks, but give external programs ordinary absolute paths.
+/// 把 Windows 规范路径中的扩展长度前缀转换为外部工具能识别的盘符或共享路径，其他平台原样返回。
+/// 调用方应先完成路径解析和归属检查。此转换只调整写法，不检查目标是否存在。
 pub(super) fn normal_path(path: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {
@@ -528,7 +534,7 @@ fn locate(directory: &Path, name: &str) -> Option<PathBuf> {
     if let Some(path) = executable(directory, name) {
         return Some(path);
     }
-    // Release archives often contain one top-level directory; only search that level.
+    // 发布包通常带一层顶级目录，只额外搜索这一层。
     fs::read_dir(directory)
         .ok()?
         .flatten()
@@ -734,7 +740,7 @@ fn install_payload(
                 let asset_name = release_asset(recipe, &target)?
                     .replace("{target}", &target)
                     .replace("{archive}", format);
-                // Public release downloads have no unauthenticated API-rate-limit dependency.
+                // 直接下载公开发布文件，避免依赖未认证 API 的请求配额。
                 let release_path = if manifest.version == "latest" {
                     "latest/download".into()
                 } else {
@@ -866,6 +872,7 @@ fn read_installed(directory: &Path) -> Result<InstalledPlugin, String> {
     )
     .map_err(|error| error.to_string())
 }
+/// 根据插件标识和文档语言读取可启动的安装记录。插件忙碌、已禁用、安装记录不可读或语言不匹配时返回错误。
 pub fn resolve(app: &AppHandle, id: &str, language: &str) -> Result<InstalledPlugin, String> {
     if !valid_id(id) {
         return Err("Invalid plugin ID".into());
@@ -879,6 +886,7 @@ pub fn resolve(app: &AppHandle, id: &str, language: &str) -> Result<InstalledPlu
     }
     Ok(plugin)
 }
+/// 枚举本地语言插件安装记录，包含已停用的插件。无法打开根目录时返回错误，跳过名称无效或记录损坏的单项。
 #[tauri::command]
 pub async fn list_language_plugins(app: AppHandle) -> Result<Vec<InstalledPlugin>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -898,6 +906,8 @@ pub async fn list_language_plugins(app: AppHandle) -> Result<Vec<InstalledPlugin
     .await
     .map_err(|error| error.to_string())?
 }
+/// 从 HTTPS 地址读取语言插件目录，最多接收 2 MiB 的 UTF-8 JSON 和 500 条清单。
+/// 逐项校验并检查标识唯一性，任意一项不合法即拒绝整份目录。
 #[tauri::command]
 pub async fn fetch_language_catalog(url: String) -> Result<Vec<PluginManifest>, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -918,6 +928,8 @@ pub async fn fetch_language_catalog(url: String) -> Result<Vec<PluginManifest>, 
     .await
     .map_err(|error| error.to_string())?
 }
+/// 按校验后的清单安装桌面语言插件，向前端报告进度并返回安装记录。已有安装目录时直接读取原记录。
+/// 同一插件只允许一个管理任务。新包在临时目录内安装，写好启用状态和启动参数后才将目录移到正式位置。
 #[tauri::command]
 pub async fn install_language_plugin(
     app: AppHandle,
@@ -961,7 +973,7 @@ pub async fn install_language_plugin(
                 &cancel,
             )?;
             cancelled(&cancel)?;
-            // Rewrite staging paths before committing the entire package atomically.
+            // 把命令和参数中的暂存路径改成最终路径，再整体提交安装目录。
             let staging = temporary.path().to_string_lossy();
             let target = destination.to_string_lossy();
             let plugin = InstalledPlugin {
@@ -1003,17 +1015,21 @@ pub async fn install_language_plugin(
     .await
     .map_err(|error| error.to_string())?
 }
+/// 请求取消指定插件的安装。安装任务在检查点读取标记，此调用不等待任务退出，找不到任务时直接返回。
 #[tauri::command]
 pub fn cancel_language_plugin_install(id: String) {
     if let Some(cancel) = JOBS.lock().unwrap().get(&id) {
         cancel.store(true, Ordering::SeqCst);
     }
 }
+/// 为所有在途插件任务设置取消标记，供应用退出时通知安装流程停止。
 pub(super) fn cancel_all() {
     for cancel in JOBS.lock().unwrap().values() {
         cancel.store(true, Ordering::SeqCst);
     }
 }
+/// 原子更新安装记录中的启用状态，成功后停止该插件已有的语言服务会话，后续由编辑器按需重新连接。
+/// 同一插件已有管理任务或记录读写失败时返回错误。
 #[tauri::command]
 pub async fn set_language_plugin_enabled(
     app: AppHandle,
@@ -1064,6 +1080,8 @@ fn remove_package(root: &Path, id: &str) -> Result<(), String> {
     }
     fs::remove_dir_all(path).map_err(|error| error.to_string())
 }
+/// 先停止插件所属的语言服务，再删除受管目录内的安装包。目录已不存在时视为成功。
+/// 拒绝符号链接、越界路径和并发管理操作。删除失败不会自动重启已经停止的会话。
 #[tauri::command]
 pub async fn uninstall_language_plugin(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1231,7 +1249,7 @@ mod tests {
             if manifest.install.kind == "jdtls" {
                 cmd.arg("-data").arg(root.join("jdt-data"));
             }
-            // Use the same environment and classpath wiring as desktop startup.
+            // 复用桌面端启动 Kotlin 语言服务器时的环境变量和类路径配置。
             let _kotlin_classpath = if manifest.id == "mde.kotlin" {
                 crate::lsp::configure_kotlin(&mut cmd, Path::new(&plugin.command), true, &root)
                     .unwrap()
@@ -1489,7 +1507,7 @@ mod tests {
             remove_package(&root_copy, "race.rust").unwrap();
         });
         waiting.recv_timeout(Duration::from_secs(2)).unwrap();
-        session_count.store(1, Ordering::SeqCst); // The already-resolved server finishes spawning.
+        session_count.store(1, Ordering::SeqCst); // 模拟已选定的语言服务器完成启动。
         drop(starting);
         uninstall.join().unwrap();
         assert_eq!(session_count.load(Ordering::SeqCst), 0);

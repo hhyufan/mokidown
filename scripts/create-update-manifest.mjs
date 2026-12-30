@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** 根据版本、安装器签名和仓库生成桌面更新清单。可指定下载基址，缺省使用对应的 GitHub Release。 */
 export function releaseManifest({
   version,
   signature,

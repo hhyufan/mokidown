@@ -4,6 +4,7 @@ use std::{
     path::{Component, Path},
 };
 
+/// 一次文件拖放的结果。冲突时返回待确认的路径，成功时说明实际执行的是复制还是移动。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase", tag = "status")]
 pub(crate) enum Transfer {
@@ -165,6 +166,9 @@ fn transfer(
     }
 }
 
+/// 将拖入的文件或目录转移到目标目录。可指定单个文件名，禁止将目录放入自身或子目录。
+/// 同卷默认移动，跨卷或显式指定 copy 时先复制到暂存目录。目标已存在时返回冲突，移到原路径时返回未变化。
+/// 成功结果包含目标路径和是否移动。符号链接、无效名称及文件系统操作失败会返回错误。
 #[tauri::command]
 pub(crate) async fn transfer_dropped_entry(
     source: String,
@@ -185,6 +189,8 @@ pub(crate) async fn transfer_dropped_entry(
     .map_err(|error| error.to_string())
 }
 
+/// 在指定 Windows 窗口启动系统文件拖放，使用自定义预览时尝试隐藏系统缩略图。
+/// 调用会等待拖放结束。系统报告移动或源路径已消失时返回 true，复制或未移动时返回 false。
 #[cfg(windows)]
 pub(crate) fn shell_drag(
     handle: isize,
@@ -229,7 +235,7 @@ pub(crate) fn shell_drag(
             DROPEFFECT_COPY | DROPEFFECT_MOVE,
         )
         .map_err(|error| error.to_string())?;
-        // Explorer can complete an optimized move and report no move effect.
+        // 资源管理器优化移动时可能不报告移动效果，还需检查源路径是否已消失。
         Ok(effect.0 & DROPEFFECT_MOVE.0 != 0
             || path
                 .symlink_metadata()
@@ -248,7 +254,7 @@ fn hide_shell_thumbnail(
         UI::Shell::{CLSID_DragDropHelper, IDragSourceHelper, SHDRAGIMAGE},
     };
 
-    // The existing click-through drag preview window supplies the drag image.
+    // 拖拽图像由已有的鼠标穿透预览窗口提供。
     let bitmap_info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
             biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -262,7 +268,7 @@ fn hide_shell_thumbnail(
         ..Default::default()
     };
     let mut pixels = std::ptr::null_mut();
-    // The drag-image helper takes ownership of the HBITMAP.
+    // 位图句柄 HBITMAP 的所有权交给系统拖拽图像助手。
     unsafe {
         let helper: IDragSourceHelper =
             CoCreateInstance(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER)?;

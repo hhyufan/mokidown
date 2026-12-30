@@ -14,6 +14,7 @@ static SHARED_LOGS: Mutex<SharedLogs> = Mutex::new(SharedLogs {
     entries: Vec::new(),
 });
 
+/// 窗口之间同步的日志项，保留重复次数，来自原生层时可携带原始记录编号。
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SharedLogEntry {
@@ -41,6 +42,7 @@ struct SharedLogs {
     entries: Vec<SharedLogEntry>,
 }
 
+/// 一次读取的共享日志列表和版本号，供窗口判断是否需要更新。
 #[derive(Clone, Serialize)]
 pub(crate) struct SharedLogSnapshot {
     version: u64,
@@ -93,11 +95,13 @@ impl SharedLogs {
     }
 }
 
+/// 返回所有窗口共享的日志快照及版本号，最新记录在前，最多保留 200 条。
 #[tauri::command]
 pub(crate) fn shared_runtime_logs() -> SharedLogSnapshot {
     SHARED_LOGS.lock().unwrap().snapshot()
 }
 
+/// 去除重复上报，合并时间相差不超过 5 秒的同级同内容日志。向各窗口广播快照并返回给调用方。
 #[tauri::command]
 pub(crate) fn record_runtime_log(app: AppHandle, entry: SharedLogEntry) -> SharedLogSnapshot {
     let snapshot = {
@@ -110,6 +114,7 @@ pub(crate) fn record_runtime_log(app: AppHandle, entry: SharedLogEntry) -> Share
     snapshot
 }
 
+/// 清空共享日志并广播新版本，保留原生日志游标以免下次轮询重放旧记录。
 #[tauri::command]
 pub(crate) fn clear_runtime_logs(app: AppHandle) -> SharedLogSnapshot {
     let snapshot = {
@@ -122,6 +127,7 @@ pub(crate) fn clear_runtime_logs(app: AppHandle) -> SharedLogSnapshot {
     snapshot
 }
 
+/// 原生层产生的日志项，记录序号、时间、级别、消息和来源模块。
 #[derive(Clone, Serialize)]
 pub(crate) struct NativeLogEntry {
     id: u64,
@@ -174,12 +180,14 @@ impl log::Log for RuntimeLogger {
     fn flush(&self) {}
 }
 
+/// 尝试安装进程级日志记录器，只收集警告和错误。若已有记录器则保留原有配置。
 pub(crate) fn init() {
     if log::set_logger(&LOGGER).is_ok() {
         log::set_max_level(log::LevelFilter::Warn);
     }
 }
 
+/// 按编号递增顺序返回游标之后仍在缓冲区里的原生日志。传入 0 可读取全部留存记录。
 #[tauri::command]
 pub(crate) fn read_runtime_logs(after: u64) -> Vec<NativeLogEntry> {
     LOGGER

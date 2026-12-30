@@ -12,6 +12,7 @@ use std::sync::{
 static TASKS: Lazy<Mutex<HashMap<String, Arc<AtomicBool>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
+/// 文件和正文搜索范围，包含大小写、排除规则、递归及插件扩展名等选项。
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchOptions {
@@ -28,6 +29,7 @@ pub struct SearchOptions {
     extra_extensions: Vec<String>,
 }
 
+/// 一次命中的路径和排序分数。正文匹配可附带行列和片段，文件名匹配无需正文位置。
 #[derive(Serialize)]
 pub struct SearchResult {
     name: String,
@@ -42,6 +44,7 @@ pub struct SearchResult {
     matched_by_name: Option<bool>,
 }
 
+/// 一批搜索结果，并标明结果是否截断以及跳过的文件数。
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResponse {
@@ -129,10 +132,11 @@ fn has_extra_extension(name: &str, options: &SearchOptions) -> bool {
         return false;
     };
     let ext_lower = ext.to_lowercase();
-    options
-        .extra_extensions
-        .iter()
-        .any(|candidate| candidate.trim_start_matches('.').eq_ignore_ascii_case(&ext_lower))
+    options.extra_extensions.iter().any(|candidate| {
+        candidate
+            .trim_start_matches('.')
+            .eq_ignore_ascii_case(&ext_lower)
+    })
 }
 
 fn header_matches(path: &Path, query: &str, case_sensitive: bool) -> bool {
@@ -329,8 +333,7 @@ fn scan(
     Ok(response)
 }
 
-// Explorer filename searches stream entries and keep only a bounded result set.
-// Unlike the ranked quick-open search, there is no need to sort entire folders.
+// 文件浏览器按名称逐项匹配，只保留有限条结果，无需像快速打开那样给整个目录排序。
 fn scan_names(
     root: &Path,
     query: &str,
@@ -410,6 +413,8 @@ fn scan_names(
     Ok(response)
 }
 
+/// 在后台按名称、路径或正文搜索目录。空查询返回空结果，根目录无法读取时返回错误。
+/// 结果上限默认为 100，限定在 1 至 1000 之间，同时返回截断标记和跳过的文件数。
 #[tauri::command]
 pub async fn search_files(
     dir_path: String,
@@ -441,6 +446,7 @@ pub async fn search_files(
     result.map_err(|error| error.to_string())?
 }
 
+/// 按任务标识请求停止扫描，任务不存在时返回假。扫描线程察觉取消后返回已收集的结果。
 #[tauri::command]
 pub async fn cancel_search(task_id: String) -> bool {
     if let Some(flag) = TASKS.lock().unwrap().get(&task_id) {
@@ -696,10 +702,26 @@ mod tests {
             extra_extensions: vec!["demo".into()],
             ..SearchOptions::default()
         };
-        let hits = scan(root.path(), "orchard", false, 20, &options, &AtomicBool::new(false)).unwrap();
+        let hits = scan(
+            root.path(),
+            "orchard",
+            false,
+            20,
+            &options,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
         assert_eq!(hits.results.len(), 2);
-        let by_name = hits.results.iter().find(|r| r.name == "orchard.demo").unwrap();
-        let by_header = hits.results.iter().find(|r| r.name == "alpha.demo").unwrap();
+        let by_name = hits
+            .results
+            .iter()
+            .find(|r| r.name == "orchard.demo")
+            .unwrap();
+        let by_header = hits
+            .results
+            .iter()
+            .find(|r| r.name == "alpha.demo")
+            .unwrap();
         assert_eq!(by_name.matched_by_name, Some(true));
         assert_eq!(by_header.matched_by_name, Some(false));
         assert!(by_name.score < by_header.score);
@@ -709,7 +731,15 @@ mod tests {
             extra_extensions: vec!["demo".into()],
             ..SearchOptions::default()
         };
-        let explorer_hits = scan(root.path(), "river", false, 20, &name_only, &AtomicBool::new(false)).unwrap();
+        let explorer_hits = scan(
+            root.path(),
+            "river",
+            false,
+            20,
+            &name_only,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
         assert_eq!(explorer_hits.results.len(), 1);
         assert_eq!(explorer_hits.results[0].name, "alpha.demo");
         assert_eq!(explorer_hits.results[0].matched_by_name, Some(false));

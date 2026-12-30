@@ -16,8 +16,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
 
 unsafe fn keep_maximized_window_in_work_area(hwnd: HWND, position: &mut WINDOWPOS) {
-    // Tao removes WS_THICKFRAME in fullscreen. Leave that mode and ordinary
-    // movement/resizing to Windows, including moves that only change Z order.
+    // Tao 在全屏时移除 WS_THICKFRAME。全屏、常规移动和大小调整均交给 Windows
+    // 处理，包括仅改变窗口 Z 顺序的操作。
     if position.flags.contains(SWP_NOSIZE)
         || !IsZoomed(hwnd).as_bool()
         || GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_THICKFRAME.0 == 0
@@ -40,8 +40,7 @@ unsafe fn keep_maximized_window_in_work_area(hwnd: HWND, position: &mut WINDOWPO
         right: left + position.cx,
         bottom: top + position.cy,
     };
-    // Use the monitor of the new rectangle, which can differ from the window's
-    // current monitor when maximizing or moving between displays.
+    // 按新的窗口矩形确定目标显示器。最大化或跨屏移动时，目标显示器可能与当前显示器不同。
     let monitor = MonitorFromRect(&proposed, MONITOR_DEFAULTTONEAREST);
     let mut info = MONITORINFO {
         cbSize: std::mem::size_of::<MONITORINFO>() as u32,
@@ -51,8 +50,8 @@ unsafe fn keep_maximized_window_in_work_area(hwnd: HWND, position: &mut WINDOWPO
         return;
     }
 
-    // Tao already limits the WebView client area. Also keep the outer HWND
-    // out of the taskbar's reserved space, which can otherwise be painted black.
+    // Tao 已限制 WebView 的客户区，外层窗口（HWND）也要避开任务栏预留区域，
+    // 否则该区域可能被绘成黑色。
     let work = info.rcWork;
     let x = proposed.left.max(work.left);
     let y = proposed.top.max(work.top);
@@ -88,6 +87,8 @@ unsafe extern "system" fn window_frame_proc(
     result
 }
 
+/// 在主线程配置 Windows 窗框。不透明窗口使用系统圆角和过渡，最大化时避开任务栏。
+/// 透明阅读窗口保留自身的展开动画。系统不支持的外观设置可跳过。
 pub(crate) fn configure(window: &WebviewWindow<Wry>, opaque: bool) {
     let frame_window = window.clone();
     if let Err(error) = window.run_on_main_thread(move || unsafe {
@@ -102,12 +103,11 @@ pub(crate) fn configure(window: &WebviewWindow<Wry>, opaque: bool) {
                 std::mem::size_of::<u32>() as u32,
             )
         };
-        // Opaque windows use system maximize/restore transitions. The
-        // translucent reader already has its own transition from a tab.
+        // 不透明窗口使用系统的最大化和还原动画。半透明阅读器已有从标签展开的动画。
         let _ = set_attribute(DWMWA_TRANSITIONS_FORCEDISABLED, u32::from(!opaque));
         let _ = set_attribute(DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE);
         if opaque {
-            // DWM antialiases these corners and squares them for maximize and snap.
+            // DWM 为圆角做抗锯齿处理，窗口最大化或贴靠时自动改用直角。
             let _ = set_attribute(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND.0 as u32);
             if !SetWindowSubclass(hwnd, Some(window_frame_proc), 0, 0).as_bool() {
                 log::warn!("Could not install the window work-area handler");

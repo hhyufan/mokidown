@@ -1,10 +1,11 @@
-//! Live screen colour sampling and native floating magnifier loupe.
+//! 实时屏幕取色和原生悬浮放大镜，按请求窗口和会话标识回传取色结果。
 
 use std::sync::Mutex;
 
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
+/// 以 RGB 三元组传给原生放大镜的底色和边框色。
 #[derive(Clone, Copy, Deserialize)]
 pub struct LoupePalette {
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -22,6 +23,7 @@ impl Default for LoupePalette {
     }
 }
 
+/// 放大镜合成背景所用的壁纸像素及其宽高，尺寸描述图像本身。
 #[derive(Deserialize)]
 pub struct LoupeWallpaper {
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -32,6 +34,7 @@ pub struct LoupeWallpaper {
     pixels: String,
 }
 
+/// 多个窗口共享的取色会话。保存请求窗口及标识，应用释放状态时停止尚在运行的取色器。
 #[derive(Default)]
 pub struct ColorPickerState {
     session: Mutex<Option<ActiveSession>>,
@@ -53,6 +56,9 @@ impl Drop for ColorPickerState {
     }
 }
 
+/// 为调用窗口启动屏幕取色，放大镜可沿用默认配色或使用传入的主题和壁纸。
+/// 应用同时只允许一个会话。成功仅表示取色器已就绪，预览、选中和取消事件携带会话标识发回原窗口。
+/// 已有活动会话、平台不支持或原生钩子初始化失败时返回错误。
 #[tauri::command]
 pub async fn start_color_pick(
     app: AppHandle,
@@ -74,6 +80,8 @@ pub async fn start_color_pick(
     .map_err(|error| format!("colour picker task failed: {error}"))?
 }
 
+/// 停止调用窗口持有的指定取色会话并等待原生线程退出。
+/// 窗口或会话标识不匹配时直接成功，避免旧窗口的清理请求关闭后续会话。
 #[tauri::command]
 pub async fn stop_color_pick(
     app: AppHandle,
@@ -244,7 +252,7 @@ mod platform {
 
     impl<'a> WallpaperViewport<'a> {
         fn new(wallpaper: &'a Wallpaper, rect: RECT) -> Self {
-            // Match CSS background-position:center and background-size:cover.
+            // 与界面壁纸保持一致，按中心定位并等比缩放到覆盖整个背景。
             let width = f64::from(rect.right - rect.left);
             let height = f64::from(rect.bottom - rect.top);
             let source_w = f64::from(wallpaper.width);
@@ -281,16 +289,19 @@ mod platform {
         Cancelled,
     }
 
+    /// Windows 取色线程及其消息目标。停止会话时通知线程结束并回收线程句柄。
     pub struct Session {
         thread: JoinHandle<()>,
         thread_id: u32,
     }
 
     impl Session {
+        /// 查询取色钩子线程是否已经退出，供新会话判断能否接管取色器。
         pub fn is_finished(&self) -> bool {
             self.thread.is_finished()
         }
 
+        /// 向仍在运行的钩子线程投递退出消息并等待回收。该调用会阻塞，发送失败时写入日志。
         pub fn stop(self) {
             if !self.is_finished() {
                 if let Err(error) =
@@ -343,7 +354,7 @@ mod platform {
         last_emit: None,
     });
 
-    /// 32-bit BGRA surfaces for screen capture and layered loupe rendering.
+    /// 供屏幕捕获和分层放大镜绘制使用的 32 位 BGRA 位图。
     struct MagnifierWindow {
         hwnd: HWND,
         screen_dc: HDC,
@@ -384,7 +395,7 @@ mod platform {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
                 biWidth: width,
-                biHeight: -height, // top-down
+                biHeight: -height, // 负高度表示像素行自上而下排列。
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
@@ -445,7 +456,7 @@ mod platform {
             }
             .ok()?;
 
-            // Best-effort exclusion from desktop capture so BitBlt never samples the loupe.
+            // 尝试从桌面捕获中排除放大镜，避免 BitBlt 取到放大镜自身的像素。
             let _ = unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) };
 
             let (capture_dc, capture_bitmap, capture_old, capture_pixels) =
@@ -491,7 +502,7 @@ mod platform {
             }
             self.last_render = now;
 
-            // Capture the desktop patch centred on (x, y).
+            // 以光标坐标为中心截取放大镜所需的桌面区域。
             let ok = unsafe {
                 BitBlt(
                     self.capture_dc,
@@ -863,11 +874,11 @@ mod platform {
         canvas.dst.fill(0);
 
         let grid_px = GRID_CELLS * cell_px;
-        // Flush the grid against the inner frame so it visually fills the loupe.
+        // 让像素网格贴合内框，避免放大区域与边框之间留白。
         let gx0 = stroke;
         let gy0 = stroke;
 
-        // Paint each magnified pixel cell with a crisp 1px subtle pixel grid.
+        // 用略暗于采样色的 1 像素网格线分隔放大后的像素单元。
         for cy in 0..GRID_CELLS {
             for cx in 0..GRID_CELLS {
                 let raw = src[(cy * GRID_CELLS + cx) as usize];
@@ -895,7 +906,7 @@ mod platform {
             }
         }
 
-        // Highlighted centre reticle over pixel (GRID_HALF, GRID_HALF).
+        // 用准星标出网格中心实际参与取色的像素。
         let cx0 = gx0 + GRID_HALF * cell_px;
         let cy0 = gy0 + GRID_HALF * cell_px;
         canvas.stroke_rect(
@@ -915,7 +926,7 @@ mod platform {
             premul(255, 255, 255, 255),
         );
 
-        // Continue the same frame beneath the grid, with a single shared divider.
+        // 网格下方沿用同一外框，与网格共用一条分隔线。
         let divider_y = gy0 + grid_px;
         let footer_y = divider_y + stroke;
         let [r, g, b] = palette.surface;
@@ -952,6 +963,8 @@ mod platform {
         canvas.finish_frame(metrics.pixels(5), stroke, divider_y, premul(r, g, b, 255));
     }
 
+    /// 启动取色事件转发线程和 Windows 鼠标钩子线程，等待钩子报告就绪后返回会话句柄。
+    /// 壁纸解码失败时省略背景。窗口句柄无效、线程启动失败或钩子未就绪便退出时返回错误。
     pub fn start(
         app: &AppHandle,
         window: &WebviewWindow,
@@ -1045,7 +1058,7 @@ mod platform {
             }
         };
 
-        // Paint the magnifier immediately at the current pointer position.
+        // 首帧直接在当前指针位置显示放大镜，无需等待鼠标移动。
         let mut initial_pt = POINT::default();
         if unsafe { GetCursorPos(&mut initial_pt) }.is_ok() {
             if let Some(hex) = magnifier
@@ -1372,16 +1385,20 @@ mod platform {
     use super::{LoupePalette, LoupeWallpaper};
     use tauri::{AppHandle, WebviewWindow};
 
+    /// 非 Windows 平台的占位会话，保持取色命令和清理路径可跨平台编译。
     pub struct Session;
 
     impl Session {
+        /// 不支持原生取色的平台没有后台任务，始终视为已结束。
         pub fn is_finished(&self) -> bool {
             true
         }
 
+        /// 与原生会话共用清理接口，此平台无需释放取色资源。
         pub fn stop(self) {}
     }
 
+    /// 当前平台没有原生屏幕取色实现，直接返回不支持错误，不创建会话。
     pub fn start(
         _app: &AppHandle,
         _window: &WebviewWindow,

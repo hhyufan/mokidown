@@ -52,8 +52,7 @@ fn shell_error(step: &str) -> impl FnOnce(Error) -> Error + '_ {
     move |error| Error::new(error.code(), format!("{step}: {error}"))
 }
 
-// Use the Explorer desktop in the interactive session so Windows resolves the
-// default browser using the signed-in user's settings and permissions.
+// 通过交互会话中的资源管理器访问桌面，沿用登录用户的默认浏览器设置和权限。
 fn desktop_shell() -> windows::core::Result<IShellDispatch2> {
     unsafe {
         let shell: IShellDispatch = CoCreateInstance(&Shell, None, CLSCTX_INPROC_SERVER)
@@ -97,6 +96,8 @@ fn resolves_interactive_desktop_shell() {
     }
 }
 
+/// 将调用方已校验的地址交给 Windows 默认处理程序。应用以管理员身份运行时，委托当前用户的资源管理器打开。
+/// 权限查询、COM 初始化或系统调用失败时返回错误，成功仅表示打开请求已被接受。
 pub(crate) fn open(url: &str) -> Result<(), String> {
     let elevated = is_elevated().map_err(|error| error.to_string())?;
     unsafe {

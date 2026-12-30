@@ -20,7 +20,7 @@ fn connection_failure(error: &reqwest::Error, target: &str) -> String {
         details.push_str(&current.to_string().to_lowercase());
         source = current.source();
     }
-    // Classify internally; never expose error chains containing URLs or keys.
+    // 只在内部按错误链分类，避免把含地址或密钥的原始错误传回前端。
     let (code, message) = if error.is_timeout() {
         (
             "SERVICE_TIMEOUT",
@@ -79,6 +79,8 @@ fn credential(id: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new("com.mokidown.extensions", id).map_err(|error| error.to_string())
 }
 
+/// 将插件访问密钥写入系统凭据库，同一标识再次写入会更新原值。
+/// 标识仅允许 ASCII 字母、数字、点和连字符，最长 80 字节。标识无效或凭据库拒绝写入时返回错误。
 #[tauri::command]
 pub async fn extension_set_credential(id: String, value: String) -> Result<(), String> {
     credential(&id)?
@@ -86,6 +88,7 @@ pub async fn extension_set_credential(id: String, value: String) -> Result<(), S
         .map_err(|error| error.to_string())
 }
 
+/// 从系统凭据库删除指定插件的密钥。条目已不存在时仍视为成功，其他凭据库错误会返回给调用方。
 #[tauri::command]
 pub async fn extension_delete_credential(id: String) -> Result<(), String> {
     match credential(&id)?.delete_credential() {
@@ -94,12 +97,14 @@ pub async fn extension_delete_credential(id: String) -> Result<(), String> {
     }
 }
 
+/// 插件 HTTP 请求的返回值，保留服务端状态码和字符串正文，交由插件判断业务结果。
 #[derive(Serialize)]
 pub struct HttpResponse {
     status: u16,
     body: String,
 }
 
+/// 标记指定请求已取消，找不到请求时直接成功。正在进行的网络读写可能继续，读取完成后再检查标记。
 #[tauri::command]
 pub async fn extension_cancel_request(request_id: String) -> Result<(), String> {
     if let Some(flag) = REQUESTS.lock().map_err(|e| e.to_string())?.get(&request_id) {
@@ -108,6 +113,9 @@ pub async fn extension_cancel_request(request_id: String) -> Result<(), String> 
     Ok(())
 }
 
+/// 为插件发送 GET、PUT、POST 或 DELETE 请求，返回 HTTP 状态码和 UTF-8 正文。
+/// 只接受不含用户凭据的 HTTP(S) 地址，请求和响应正文各限 4 MiB。指定凭据时由宿主附加令牌并禁止重定向。
+/// 请求标识供取消使用。连接失败、取消、超限或响应编码无效时返回错误，非成功状态码仍作为响应返回。
 #[tauri::command]
 pub async fn extension_http_request(
     url: String,
@@ -152,7 +160,7 @@ pub async fn extension_http_request(
             } else {
                 reqwest::redirect::Policy::limited(5)
             });
-        // Local/LAN office traffic must not be sent to an Internet proxy.
+        // 本机和局域网服务直接连接，避免将内网流量交给外部代理。
         if is_local_service(&parsed) {
             builder = builder.no_proxy();
         }
@@ -230,6 +238,10 @@ fn resolve_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
     Ok(target)
 }
 
+/// 在指定工作区内列目录、读取、写入或删除 UTF-8 文件。路径必须相对根目录，禁止父级跳转和符号链接。
+/// 列目录时跳过点开头的名称和符号链接。读取返回正文及校验值，文件不存在时两者均为空值。
+/// 读写上限为 32 MiB。写入和删除须匹配当前校验值，创建新文件时应省略校验值。
+/// 替换或删除已有文件前按编辑器的历史规则尝试备份，校验不符或历史写入报错会终止操作。
 #[tauri::command]
 pub async fn extension_workspace(
     app: AppHandle,
@@ -292,7 +304,7 @@ pub async fn extension_workspace(
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
-            // Check newly created parents again before the atomic replacement.
+            // 创建父目录后再次核对路径归属，再原子替换目标文件。
             let target = resolve_path(Path::new(&root), &path)?;
             crate::atomic_write(&target, text.as_bytes())?;
         }

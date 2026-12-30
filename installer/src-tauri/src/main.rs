@@ -13,6 +13,7 @@ use tauri::{Emitter, Manager};
 mod unix_install;
 
 const PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload"));
+
 #[derive(Clone)]
 struct InstallState {
     #[cfg(windows)]
@@ -20,15 +21,30 @@ struct InstallState {
     running: Arc<AtomicBool>,
     installed: Arc<Mutex<Option<PathBuf>>>,
 }
+
 #[derive(Clone, serde::Serialize)]
-struct Progress { stage: String, percent: u8 }
-/// 启动时的上下文：是不是被更新器拉起来的，以及该装到哪个目录。
+struct Progress {
+    stage: String,
+    percent: u8,
+}
+
+/// 安装界面初始化时使用的更新标记和建议安装目录。
 #[derive(Clone, serde::Serialize)]
-struct StartupInfo { update: bool, directory: String }
+struct StartupInfo {
+    update: bool,
+    directory: String,
+}
 
 fn emit(app: &tauri::AppHandle, stage: &str, percent: u8) {
-    let _ = app.emit("install-progress", Progress { stage: stage.into(), percent });
+    let _ = app.emit(
+        "install-progress",
+        Progress {
+            stage: stage.into(),
+            percent,
+        },
+    );
 }
+
 fn local_data_directory() -> Option<PathBuf> {
     dirs::data_local_dir()
         .or_else(|| std::env::var_os("LOCALAPPDATA").map(PathBuf::from))
@@ -44,6 +60,7 @@ fn default_directory() -> Option<PathBuf> {
     return local_data_directory().map(|path| path.join("mokidown"));
 }
 
+/// 逐个试写候选目录，避免安装开始后才发现临时目录不可用。
 fn installer_workspace() -> Result<tempfile::TempDir, String> {
     let system_temp = std::env::temp_dir();
     let roots = [
@@ -52,11 +69,15 @@ fn installer_workspace() -> Result<tempfile::TempDir, String> {
             .map(PathBuf::from)
             .filter(|path| path != &system_temp),
         Some(system_temp),
-        // The user's profile may still be writable if both AppData and TEMP are redirected.
+        // 即使 AppData 和 TEMP 都被重定向，用户主目录也可能仍可写。
         dirs::home_dir().map(|path| path.join(".mokidown").join("installer")),
     ];
     let mut errors = Vec::new();
-    for root in roots.into_iter().flatten().filter(|path| path.is_absolute()) {
+    for root in roots
+        .into_iter()
+        .flatten()
+        .filter(|path| path.is_absolute())
+    {
         let workspace = (|| {
             std::fs::create_dir_all(&root)?;
             let workspace = tempfile::Builder::new()
@@ -101,8 +122,7 @@ fn installer_payload() -> Result<&'static [u8], String> {
 #[cfg(windows)]
 fn silent_payload_command(stage: &tempfile::TempDir) -> Command {
     let mut command = Command::new(stage.path().join("setup.exe"));
-    // NSIS unpacks its plugins into TEMP. The wrapper launches the editor
-    // separately from a silent install, with the original environment.
+    // 仅为 NSIS 子进程指定插件解压目录，随后启动编辑器时仍沿用原环境。
     command
         .arg("/S")
         .env("TEMP", stage.path())
@@ -127,7 +147,11 @@ fn webview2_available() -> std::io::Result<bool> {
             .open_subkey_with_flags(key, flags)
             .and_then(|key| key.get_value::<String, _>("pv"))
         {
-            Ok(version) if version.split('.').any(|part| part.parse::<u32>().is_ok_and(|n| n > 0)) => {
+            Ok(version)
+                if version
+                    .split('.')
+                    .any(|part| part.parse::<u32>().is_ok_and(|n| n > 0)) =>
+            {
                 return Ok(true);
             }
             Err(error) if error.kind() != ErrorKind::NotFound => probe_error = Some(error),
@@ -207,8 +231,8 @@ fn is_low_integrity_process() -> bool {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use windows_sys::Win32::{
         Security::{
-            GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation,
-            TokenIntegrityLevel, SECURITY_MAX_SID_SIZE, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+            GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TokenIntegrityLevel,
+            SECURITY_MAX_SID_SIZE, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
         },
         System::{
             SystemServices::SECURITY_MANDATORY_MEDIUM_RID,
@@ -246,124 +270,183 @@ fn is_low_integrity_process() -> bool {
             && *GetSidSubAuthority(sid, u32::from(count - 1)) < SECURITY_MANDATORY_MEDIUM_RID as u32
     }
 }
-/**
- * 是不是被更新器拉起来的。
- *
- * tauri-plugin-updater 在 Windows 上会把 NSIS 那套参数传给它启动的程序，
- * 其中就包含 /UPDATE（见插件 updater.rs 的 WindowsUpdaterType::Nsis 分支）。
- * 我们要把 /UPDATE 继续转发给内嵌的 NSIS，否则 NSIS 会走「先卸载再装」那条路，
- * 而 /UPDATE 的语义是原地升级：不卸载、保留快捷方式、保留开机启动项与安装位置。
- */
+
+/// 识别更新器传入的 /UPDATE。Windows 上还需把此参数转发给内嵌的 NSIS，
+/// 让它原地升级并保留已有快捷方式和开机启动项。
 fn is_update_launch() -> bool {
     std::env::args().any(|arg| arg.eq_ignore_ascii_case("/UPDATE"))
 }
-/**
- * 读注册表里上次的安装位置。
- *
- * Tauri 的 NSIS 模板把安装目录写在 ${MANUPRODUCTKEY}（即 Software\MokiDown\mokidown）
- * 的默认值上，模板里的 RestorePreviousInstallLocation 也是读它。更新时用户装过哪个
- * 目录就以哪个为准，不能让用户重选——重选会装出第二份。
- *
- * 使用原生注册表接口保留中文和空格，不解析命令行工具的本地编码输出。
- */
-/// 读取某个注册表分支下默认值里的安装路径；读不到返回 None。
+
+/// 在指定注册表分支中优先读取卸载项的 InstallLocation，再查旧版产品键的默认值。
+/// 直接调用注册表接口，避免解析命令行输出时丢失中文或空格。
 #[cfg(windows)]
 fn read_reg_default(hive: &str) -> Option<String> {
-    use winreg::{RegKey, enums::{HKEY_CURRENT_USER,HKEY_LOCAL_MACHINE}};
-    let registry=RegKey::predef(if hive=="HKCU" {HKEY_CURRENT_USER} else {HKEY_LOCAL_MACHINE});
-    if let Ok(key)=registry.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\mokidown") {
-        if let Ok(value)=key.get_value::<String,_>("InstallLocation") {
-            let path=value.trim().trim_matches('"');
-            if !path.is_empty() { return Some(path.to_owned()); }
+    use winreg::{
+        enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE},
+        RegKey,
+    };
+    let registry = RegKey::predef(if hive == "HKCU" {
+        HKEY_CURRENT_USER
+    } else {
+        HKEY_LOCAL_MACHINE
+    });
+    if let Ok(key) =
+        registry.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\mokidown")
+    {
+        if let Ok(value) = key.get_value::<String, _>("InstallLocation") {
+            let path = value.trim().trim_matches('"');
+            if !path.is_empty() {
+                return Some(path.to_owned());
+            }
         }
     }
-    for key in ["Software\\hhyufan\\mokidown","Software\\MokiDown\\mokidown"] {
-        if let Ok(key)=registry.open_subkey(key) {
-            if let Ok(value)=key.get_value::<String,_>("") {
-                if !value.is_empty() { return Some(value); }
+    for key in [
+        "Software\\hhyufan\\mokidown",
+        "Software\\MokiDown\\mokidown",
+    ] {
+        if let Ok(key) = registry.open_subkey(key) {
+            if let Ok(value) = key.get_value::<String, _>("") {
+                if !value.is_empty() {
+                    return Some(value);
+                }
             }
         }
     }
     None
 }
+
 #[cfg(not(windows))]
-fn read_reg_default(_hive: &str) -> Option<String> { None }
-/// 依次找 HKCU、HKLM：Tauri 的 NSIS 默认按当前用户安装，所以 HKCU 先。
-fn previous_install_directory() -> Option<PathBuf> {
-    ["HKCU", "HKLM"].iter().find_map(|hive| read_reg_default(hive)).map(PathBuf::from)
+fn read_reg_default(_hive: &str) -> Option<String> {
+    None
 }
-// The running app passes its own location; base64 keeps Unicode and spaces intact
-// through ShellExecute/NSIS command-line quoting. Older clients use the registry.
+
+/// Windows 上优先查当前用户的安装记录，再查系统范围的记录。
+fn previous_install_directory() -> Option<PathBuf> {
+    ["HKCU", "HKLM"]
+        .iter()
+        .find_map(|hive| read_reg_default(hive))
+        .map(PathBuf::from)
+}
+
+/// 从更新参数还原正在运行的应用目录，旧版客户端未传有效路径时回查注册表。
+/// 路径经 Base64 编码，可避免 ShellExecute 和 NSIS 处理引号时破坏中文或空格。
 fn updater_directory() -> Option<PathBuf> {
     use base64::Engine;
-    std::env::args().find_map(|argument| {
-        let encoded = argument.strip_prefix("/MOKI_DIRECTORY=")?;
-        let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(encoded).ok()?;
-        let directory = String::from_utf8(bytes).ok()?;
-        validate_directory(&directory).ok()
-    }).or_else(previous_install_directory)
+    std::env::args()
+        .find_map(|argument| {
+            let encoded = argument.strip_prefix("/MOKI_DIRECTORY=")?;
+            let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(encoded)
+                .ok()?;
+            let directory = String::from_utf8(bytes).ok()?;
+            validate_directory(&directory).ok()
+        })
+        .or_else(previous_install_directory)
 }
-fn validate_directory(value: &str) -> Result<PathBuf,String> {
+
+fn validate_directory(value: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(value);
-    if !path.is_absolute() || path.parent().is_none() || value.contains(char::is_control) || (cfg!(windows) && value.contains('"')) || path.components().any(|c|matches!(c,std::path::Component::ParentDir)) {
+    if !path.is_absolute()
+        || path.parent().is_none()
+        || value.contains(char::is_control)
+        || (cfg!(windows) && value.contains('"'))
+        || path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
         return Err("请选择有效的绝对安装路径".into());
     }
-    if path.is_file() { return Err("安装位置指向一个文件，请选择文件夹".into()); }
+    if path.is_file() {
+        return Err("安装位置指向一个文件，请选择文件夹".into());
+    }
     Ok(path)
 }
+
 fn check_install_directory(path: &Path) -> Result<(), String> {
     std::fs::create_dir_all(path)
         .and_then(|_| tempfile::NamedTempFile::new_in(path))
         .and_then(tempfile::NamedTempFile::close)
         .map_err(|error| format!("无法写入安装目录 {}：{error}", path.display()))
 }
+
 #[cfg(windows)]
 fn read_progress(app: &tauri::AppHandle, file: &std::path::Path, previous: &mut String) {
-    if let Ok(content)=std::fs::read_to_string(file) {
-        // Read complete ASCII records only; NSIS may still be appending a line.
-        if let Some(line)=content.rsplit_once('\n').and_then(|(complete,_)|complete.lines().next_back()) {
-            if line!=previous {
-                if let Some((number,stage))=line.trim().split_once('|') {
-                    if let Ok(percent)=number.parse::<u8>() {
-                        if percent<=100 { emit(app,stage,percent); *previous=line.into(); }
+    if let Ok(content) = std::fs::read_to_string(file) {
+        // NSIS 可能仍在追加内容，只读取最后一条以换行符结尾的完整记录。
+        if let Some(line) = content
+            .rsplit_once('\n')
+            .and_then(|(complete, _)| complete.lines().next_back())
+        {
+            if line != previous {
+                if let Some((number, stage)) = line.trim().split_once('|') {
+                    if let Ok(percent) = number.parse::<u8>() {
+                        if percent <= 100 {
+                            emit(app, stage, percent);
+                            *previous = line.into();
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/// 返回更新标记和建议安装目录。更新时优先沿用客户端传入的位置，
+/// 其次查找已有安装，最后使用平台默认目录。无法确定目录时返回错误。
 #[tauri::command]
-fn startup_info() -> Result<StartupInfo,String> {
+fn startup_info() -> Result<StartupInfo, String> {
     let update = is_update_launch();
-    // 更新时必须沿用上次装的位置；读不到才退回默认目录。
-    let directory = if update { updater_directory().or_else(default_directory) } else { previous_install_directory().or_else(default_directory) };
+    let directory = if update {
+        updater_directory().or_else(default_directory)
+    } else {
+        previous_install_directory().or_else(default_directory)
+    };
     directory
-        .map(|path|StartupInfo{update,directory:path.to_string_lossy().into_owned()})
-        .ok_or_else(||"无法读取当前用户的安装目录".into())
+        .map(|path| StartupInfo {
+            update,
+            directory: path.to_string_lossy().into_owned(),
+        })
+        .ok_or_else(|| "无法读取当前用户的安装目录".into())
 }
+
+/// 校验绝对路径后在后台执行安装，通过 install-progress 事件报告进度。
+/// 同一时间只允许一个安装任务，成功后记录可供启动的应用路径。
 #[tauri::command]
-async fn install_application(app: tauri::AppHandle, state: tauri::State<'_,InstallState>, directory:String) -> Result<(),String> {
-    let folder=validate_directory(&directory)?;
-    if state.running.swap(true,Ordering::SeqCst) { return Err("安装正在进行".into()); }
-    let state=state.inner().clone();
-    let running=state.running.clone();
-    let result=tauri::async_runtime::spawn_blocking(move || {
-        emit(&app,"preparing",3);
+async fn install_application(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, InstallState>,
+    directory: String,
+) -> Result<(), String> {
+    let folder = validate_directory(&directory)?;
+    if state.running.swap(true, Ordering::SeqCst) {
+        return Err("安装正在进行".into());
+    }
+    let state = state.inner().clone();
+    let running = state.running.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        emit(&app, "preparing", 3);
         check_install_directory(&folder)?;
         #[cfg(windows)]
         let executable = install_windows(&app, &state.work_dir, &folder)?;
         #[cfg(not(windows))]
         let executable = unix_install::install(&app, &folder, installer_payload()?)?;
-        *state.installed.lock().map_err(|e|e.to_string())? = Some(executable);
+        *state.installed.lock().map_err(|e| e.to_string())? = Some(executable);
         emit(&app, "complete", 100);
         Ok(())
-    }).await.map_err(|e|e.to_string()).and_then(|result|result);
-    running.store(false,Ordering::SeqCst);
+    })
+    .await
+    .map_err(|e| e.to_string())
+    .and_then(|result| result);
+    running.store(false, Ordering::SeqCst);
     result
 }
 
 #[cfg(windows)]
-fn install_windows(app: &tauri::AppHandle, work_dir: &Path, folder: &Path) -> Result<PathBuf, String> {
+fn install_windows(
+    app: &tauri::AppHandle,
+    work_dir: &Path,
+    folder: &Path,
+) -> Result<PathBuf, String> {
     use std::os::windows::process::CommandExt;
 
     let temp = stage_payload(work_dir)?;
@@ -373,8 +456,10 @@ fn install_windows(app: &tauri::AppHandle, work_dir: &Path, folder: &Path) -> Re
     if is_update_launch() {
         command.arg("/UPDATE");
     }
-    // NSIS requires /D to be last and unquoted.
-    command.raw_arg(format!("/D={}", folder.display())).creation_flags(0x08000000);
+    // NSIS 要求 /D 位于命令行末尾，路径即使包含空格也不能加引号。
+    command
+        .raw_arg(format!("/D={}", folder.display()))
+        .creation_flags(0x08000000);
     let mut child = command.spawn().map_err(|error| error.to_string())?;
     let mut previous = String::new();
     let status = loop {
@@ -385,7 +470,10 @@ fn install_windows(app: &tauri::AppHandle, work_dir: &Path, folder: &Path) -> Re
         std::thread::sleep(std::time::Duration::from_millis(150));
     };
     if !status.success() {
-        return Err(format!("安装未完成（代码 {}）。请先关闭正在运行的 MokiDown，并确认所选目录可写后重试。", status.code().unwrap_or(-1)));
+        return Err(format!(
+            "安装未完成（代码 {}）。请先关闭正在运行的 MokiDown，并确认所选目录可写后重试。",
+            status.code().unwrap_or(-1)
+        ));
     }
     let executable = folder.join("mokidown.exe");
     if !executable.is_file() {
@@ -394,30 +482,43 @@ fn install_windows(app: &tauri::AppHandle, work_dir: &Path, folder: &Path) -> Re
     Ok(executable)
 }
 
+/// 启动本次会话中成功安装的应用，尚未完成安装时返回错误。
+/// macOS 通过 open 打开应用包，Windows 和 Linux 直接启动可执行文件。
 #[tauri::command]
-fn launch_application(state:tauri::State<'_,InstallState>, after_update:Option<bool>)->Result<(),String> {
-    let app=state.installed.lock().map_err(|e|e.to_string())?.clone().ok_or("请先完成安装")?;
+fn launch_application(
+    state: tauri::State<'_, InstallState>,
+    after_update: Option<bool>,
+) -> Result<(), String> {
+    let app = state
+        .installed
+        .lock()
+        .map_err(|e| e.to_string())?
+        .clone()
+        .ok_or("请先完成安装")?;
     #[cfg(target_os = "macos")]
     let mut command = {
         let mut command = Command::new("/usr/bin/open");
         command.arg("-a").arg(app);
-        if after_update.unwrap_or(false) { command.arg("--args"); }
+        if after_update.unwrap_or(false) {
+            command.arg("--args");
+        }
         command
     };
     #[cfg(not(target_os = "macos"))]
-    let mut command=Command::new(app);
-    // 更新流程拉起应用时带上这个标志。主程序据此跳过原生启动动画，
-    // 改在主窗口里播一段工作区入场动画（用户刚看过安装流程，再放一遍开屏是重复的）。
-    // 常量与 src-tauri/src/startup.rs 的 AFTER_UPDATE_FLAG 必须一致。
-    if after_update.unwrap_or(false) { command.arg("--moki-after-update"); }
+    let mut command = Command::new(app);
+    // 主程序据此跳过更新后的原生启动动画，参数须与 src-tauri/src/startup.rs 中的 AFTER_UPDATE_FLAG 一致。
+    if after_update.unwrap_or(false) {
+        command.arg("--moki-after-update");
+    }
     #[cfg(target_os = "macos")]
     if !command.status().map_err(|e| e.to_string())?.success() {
         return Err("无法打开 MokiDown.app".into());
     }
     #[cfg(not(target_os = "macos"))]
-    command.spawn().map_err(|e|e.to_string())?;
+    command.spawn().map_err(|e| e.to_string())?;
     Ok(())
 }
+
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
 
@@ -436,6 +537,7 @@ fn main() -> std::process::ExitCode {
     };
     #[cfg(windows)]
     let runtime = webview2_available();
+    // 仅在确定缺少 WebView2 时直接运行内嵌安装器。探测出错时仍尝试创建窗口。
     #[cfg(windows)]
     if matches!(runtime, Ok(false)) {
         if let Err(error) = run_embedded_installer(workspace.path()) {
@@ -458,8 +560,8 @@ fn main() -> std::process::ExitCode {
         })
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
-            let result = tauri::WebviewWindowBuilder::from_config(app, &window)
-                .and_then(|builder| {
+            let result =
+                tauri::WebviewWindowBuilder::from_config(app, &window).and_then(|builder| {
                     #[cfg(windows)]
                     let builder = builder.data_directory(profile_path);
                     builder.build()
@@ -505,6 +607,36 @@ fn main() -> std::process::ExitCode {
             }
             show_startup_error(&error.to_string());
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_directory;
+
+    const ROOT: &str = if cfg!(windows) { "C:/" } else { "/" };
+
+    #[test]
+    fn rejects_relative_paths_and_volume_roots() {
+        for value in ["", "mokidown", "./mokidown", ROOT] {
+            assert!(validate_directory(value).is_err(), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn rejects_parent_components_and_control_characters() {
+        for suffix in ["apps/../mokidown", "apps/应用\n目录", "apps/\tmokidown"] {
+            let value = format!("{ROOT}{suffix}");
+            assert!(validate_directory(&value).is_err(), "{value:?}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_drive_relative_paths_and_quotes_in_nsis_destination() {
+        for value in [r"C:mokidown", r"\mokidown", r#"C:\apps\moki"down"#] {
+            assert!(validate_directory(value).is_err(), "{value:?}");
         }
     }
 }

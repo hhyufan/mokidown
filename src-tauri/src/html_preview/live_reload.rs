@@ -13,6 +13,7 @@ use tungstenite::{
     Message,
 };
 
+/// 按扩展名判断文件变更是否需要触发网页刷新。忽略大小写，无扩展名或无法按 UTF-8 读取扩展名时跳过。
 pub(super) fn is_web_resource(path: &Path) -> bool {
     path.extension()
         .and_then(|value| value.to_str())
@@ -48,6 +49,8 @@ pub(super) fn is_web_resource(path: &Path) -> bool {
         })
 }
 
+/// 在后台接受预览热重载的 WebSocket 连接，每个连接单独处理。监听线程只持有弱引用，预览服务释放后停止接受连接。
+/// 无法切换到非阻塞模式时记录错误并返回，不影响已有的 HTTP 预览。
 pub(super) fn listen(listener: TcpListener, state: Weak<PreviewServer>) {
     if let Err(error) = listener.set_nonblocking(true) {
         log::error!("HTML live reload listener failed: {error}");
@@ -169,8 +172,7 @@ fn connection(stream: TcpStream, state: Weak<PreviewServer>) {
         }
         if snapshot.0 != seen && settled_at.elapsed() >= Duration::from_millis(120) {
             let mut paths = snapshot.1;
-            // Multiple build output changes need one page refresh. Pure CSS or
-            // image changes are handed to the official client's in-place update.
+            // 将多个构建产物的变化合并为一次页面刷新。仅样式或图片变动时交给客户端局部更新。
             let full_reload = paths
                 .iter()
                 .find(|path| {

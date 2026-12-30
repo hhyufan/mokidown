@@ -1,5 +1,6 @@
 use serde::Serialize;
 
+/// 菜单粘贴使用的剪贴板快照，分别返回文本、文件路径、HTML 和可选图像。
 #[derive(Serialize)]
 pub(crate) struct ClipboardContents {
     text: String,
@@ -15,6 +16,8 @@ struct ClipboardImage {
     content_base64: String,
 }
 
+/// 在后台读取 Windows 剪贴板中的文本和文件路径。启用图片粘贴时还会尝试读取 HTML 和图像。
+/// 平台不支持或无法打开剪贴板时返回错误。
 #[tauri::command]
 pub(crate) async fn read_clipboard_for_paste(
     include_image: bool,
@@ -32,6 +35,7 @@ pub(crate) async fn read_clipboard_for_paste(
     }
 }
 
+/// 仅允许主编辑器将 Base64 编码的 PNG 和可选的 DIB 位图写入系统剪贴板，替换原有内容。
 #[cfg(windows)]
 #[tauri::command]
 pub(crate) async fn write_clipboard_image(
@@ -116,7 +120,7 @@ mod windows_clipboard {
             if unsafe { SetClipboardData(format, self.0 as _) } == 0 {
                 return Err(io::Error::last_os_error());
             }
-            // Windows owns the handle after SetClipboardData succeeds.
+            // SetClipboardData 成功后，句柄交由 Windows 管理。
             self.0 = std::ptr::null_mut();
             Ok(())
         }
@@ -130,6 +134,8 @@ mod windows_clipboard {
         }
     }
 
+    /// 校验编码长度和 PNG 签名后清空剪贴板，再发布可用格式。结构不符的 DIB 会被忽略。
+    /// 任一格式发布成功即返回成功，全部失败时无法恢复原内容。
     pub(super) fn write(owner: HWND, png: &str, bitmap: Option<&str>) -> Result<(), String> {
         let decode = |data: &str, max: usize| {
             if data.len() > max.div_ceil(3) * 4 {
@@ -173,6 +179,8 @@ mod windows_clipboard {
         png.map_err(|error| error.to_string())
     }
 
+    /// 在同一次剪贴板会话中读取各格式。启用图片粘贴时，文件路径和纯文本优先于图像。
+    /// 若没有文件路径，且文本为空或同时含有 HTML，则取出图像并在释放剪贴板后编码为 Base64。
     pub(super) fn read(include_image: bool) -> Result<ClipboardContents, String> {
         let (text, paths, html, image) = {
             let _clipboard = open(0).map_err(|error| error.to_string())?;
@@ -213,7 +221,7 @@ mod windows_clipboard {
     }
 
     fn read_paths() -> Vec<String> {
-        // CF_HDROP belongs to the clipboard, so it must not be freed here.
+        // CF_HDROP 由剪贴板持有，此处不能释放。
         let drop = unsafe { GetClipboardData(CF_HDROP) };
         if drop == 0 {
             return Vec::new();
@@ -258,7 +266,7 @@ mod windows_clipboard {
         if format == 0 {
             return None;
         }
-        // The clipboard stays open throughout. Copy the result before unlocking its buffer.
+        // 读取期间保持剪贴板打开，在解锁缓冲区前复制结果。
         unsafe {
             let handle = GetClipboardData(format);
             if handle == 0 {
@@ -318,8 +326,8 @@ mod windows_clipboard {
                     colors => colors,
                 };
                 let masks = match (header, dword(16)?) {
-                    (40, 3) => 12, // BI_BITFIELDS stores three DWORD masks after this header.
-                    (40, 6) => 16, // BI_ALPHABITFIELDS adds an alpha mask.
+                    (40, 3) => 12, // BI_BITFIELDS 在位图头后存放三个 DWORD 掩码。
+                    (40, 6) => 16, // BI_ALPHABITFIELDS 多一个透明度通道掩码。
                     _ => 0,
                 };
                 header

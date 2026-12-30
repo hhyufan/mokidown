@@ -28,9 +28,7 @@ pub enum HotkeyAvailability {
     Invalid { reason: String },
 }
 
-/// 把前端 `KeyboardEvent.code` 映射为 Windows 虚拟键码。
-///
-/// 只覆盖注册表里实际会用到的按键；返回 `None` 表示无法注册为全局热键。
+/// 将前端 KeyboardEvent.code 转为 Windows 虚拟键码。未收录的主键返回 None，不进行系统注册。
 #[cfg(target_os = "windows")]
 pub fn virtual_key_for_code(code: &str) -> Option<u32> {
     // 字母
@@ -110,10 +108,9 @@ fn allows_without_modifier(code: &str) -> bool {
         .is_some_and(|index| (1..=24).contains(&index))
 }
 
-/// 把归一化键位解析为 Windows 热键描述。
-///
-/// 约定与前端 `utils/keybinding.js` 保持一致：修饰键顺序为 Ctrl / Alt / Shift / Meta，
-/// 主键是 `KeyboardEvent.code`。
+/// 把以加号连接的归一化组合键解析为 Windows 虚拟键码和修饰键掩码。
+/// 主键使用 KeyboardEvent.code，Ctrl 和 Meta 均映射为控制键。只有 F1 到 F24 可单独使用。
+/// 空串、仅含修饰键、主键不支持或缺少修饰键时返回对应的错误原因。
 #[cfg(target_os = "windows")]
 pub fn parse_hotkey(keybinding: &str) -> Result<ParsedHotkey, String> {
     if keybinding.is_empty() {
@@ -123,8 +120,7 @@ pub fn parse_hotkey(keybinding: &str) -> Result<ParsedHotkey, String> {
     let mut code = None;
     for part in keybinding.split('+') {
         match part {
-            // Meta 在 Windows 上落到 Win 键，但语义上更接近“平台主修饰键”；
-            // 前端把 macOS 的 ⌘ 归一化成 Ctrl 保存，这里只需处理 Ctrl。
+            // 配合前端保存跨平台快捷键的约定，Ctrl 和 Meta 在探测时都按控制键处理。
             "Ctrl" | "Meta" => modifiers |= MOD_CONTROL,
             "Alt" => modifiers |= MOD_ALT,
             "Shift" => modifiers |= MOD_SHIFT,
@@ -139,7 +135,8 @@ pub fn parse_hotkey(keybinding: &str) -> Result<ParsedHotkey, String> {
     Ok(ParsedHotkey { vk, modifiers })
 }
 
-/// 尝试注册并立刻注销，返回是否成功以及失败时的错误码。
+/// 用当前线程尝试注册给定虚拟键码和修饰键组合，注册成功后立即请求注销。
+/// 注册失败时返回 Windows 错误码，由上层区分已占用和其他失败。
 #[cfg(target_os = "windows")]
 pub fn try_register(vk: u32, modifiers: u32) -> Result<(), u32> {
     // 使用一个不会与真实快捷键冲突的固定 id：我们只注册一瞬间。
@@ -158,11 +155,8 @@ pub fn try_register(vk: u32, modifiers: u32) -> Result<(), u32> {
     Ok(())
 }
 
-/// 探测一个热键当前是否可用。
-///
-/// 局限（必须如实告知，不能把“探测不到”说成“一定可用”）：`RegisterHotKey`
-/// 只能发现**同样通过该 API 注册**的热键；用低级键盘钩子、驱动或键盘固件实现的
-/// 热键探测不到。
+/// 解析并探测 Windows 快捷键，错误码 1409 表示已被注册，其他注册失败保留原因。
+/// 探测仅反映 RegisterHotKey 的注册结果，无法排除低级键盘钩子、驱动或固件对按键的拦截。
 #[cfg(target_os = "windows")]
 pub fn probe(keybinding: &str) -> HotkeyAvailability {
     let parsed = match parse_hotkey(keybinding) {

@@ -5,6 +5,7 @@ use std::process::Command;
 #[cfg(target_os = "linux")]
 use std::{io::Write, os::unix::fs::PermissionsExt};
 
+/// 在已创建的目标目录内暂存并安装应用，返回 macOS 应用包或 Linux 可执行文件的路径。
 pub fn install(
     app: &tauri::AppHandle,
     directory: &Path,
@@ -18,6 +19,7 @@ pub fn install(
     let result = install_payload(app, &directory, staging.path(), payload);
     #[cfg(target_os = "macos")]
     if result.is_err() && staging.path().join("previous.app").exists() {
+        // 恢复旧应用失败时保留备份，方便用户按错误提示中的路径手动恢复。
         staging.keep();
     }
     result.map_err(|error| format!("无法安装到 {}：{error}", directory.display()))
@@ -53,7 +55,7 @@ fn install_payload(
             fs::rename(staged, &destination)?;
         }
         Ok(metadata) if metadata.is_dir() && is_mokidown_bundle(&destination) => {
-            // Keep the previous app in a sibling directory on the same volume.
+            // 先把旧应用移到同一卷的暂存目录，替换失败时可原路改名恢复。
             let previous = staging.join("previous.app");
             fs::rename(&destination, &previous)?;
             if let Err(error) = fs::rename(staged, &destination) {
@@ -138,6 +140,7 @@ fn desktop_string(value: &str) -> String {
 
 #[cfg(target_os = "linux")]
 fn desktop_exec_path(path: &Path) -> String {
+    // 先转义 Exec 引号内的特殊字符和字段码前缀 %，再按桌面文件的字符串规则转义。
     let path = path
         .to_string_lossy()
         .replace('\\', "\\\\")

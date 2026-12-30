@@ -11,6 +11,7 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
+/// 需要检查的变动层，区分已暂存的索引与工作区文件。
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Layer {
@@ -29,6 +30,7 @@ struct Change {
     mtime: i64,
 }
 
+/// 当前 Git 可执行文件与版本信息，路径不属于仓库时不附带仓库状态。
 #[derive(Serialize)]
 pub(crate) struct Workspace {
     executable: PathBuf,
@@ -47,6 +49,7 @@ struct Repository {
     github: Option<String>,
 }
 
+/// 文件差异视图的左右两份正文，具体版本由发起比较的操作决定。
 #[derive(Serialize)]
 pub(crate) struct Comparison {
     original: String,
@@ -328,6 +331,8 @@ async fn background<T: Send + 'static>(
         .map_err(|error| error.to_string())?
 }
 
+/// 按相对路径读取工作区文本。拒绝越出根目录的父路径，遇到符号链接时返回链接指向的路径。
+/// 文件缺失返回 None，读取或解码失败返回错误。
 #[tauri::command]
 pub(crate) async fn git_workspace_read_worktree(
     directory: String,
@@ -341,6 +346,7 @@ pub(crate) async fn git_workspace_read_worktree(
     .await
 }
 
+/// 判断给定绝对目录是否位于 Git 工作区。找不到 Git 程序时检查上级目录的 .git 标记，仍可显示配置入口。
 #[tauri::command]
 pub(crate) async fn git_workspace_available(directory: String, git_path: String) -> bool {
     background(move || {
@@ -357,7 +363,7 @@ pub(crate) async fn git_workspace_available(directory: String, git_path: String)
                     .any(|parent| parent.join(".git").exists()),
             });
         }
-        // A worktree can still expose Git setup when the executable is missing.
+        // 尚未配置 Git 程序时，工作区仍需显示配置入口。
         Ok(folder
             .ancestors()
             .any(|parent| parent.join(".git").exists()))
@@ -366,6 +372,8 @@ pub(crate) async fn git_workspace_available(directory: String, git_path: String)
     .unwrap_or(false)
 }
 
+/// 读取 Git 版本、仓库根目录、分支引用和各层变更。配置的 Git 路径须为绝对路径。
+/// 目录不在仓库内时仍返回 Git 信息，查询命令失败则返回错误。
 #[tauri::command]
 pub(crate) async fn git_workspace_status(
     directory: String,
@@ -451,6 +459,8 @@ pub(crate) async fn git_workspace_status(
     .await
 }
 
+/// 读取指定变更的两侧文本。暂存区与 HEAD 比较，工作区通常与暂存区比较，冲突时以 HEAD 为基准。
+/// 新增文件的原文和已删除文件的正文用空串表示，找不到对应路径和层级的变更时返回错误。
 #[tauri::command]
 pub(crate) async fn git_workspace_diff(
     directory: String,
@@ -666,6 +676,7 @@ fn apply_index_text(
     Ok(())
 }
 
+/// 应用已保存差异块时的目标状态，区分保留文件内容和移除文件。
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum SavedHunkTarget {
@@ -673,6 +684,8 @@ pub(crate) enum SavedHunkTarget {
     Missing,
 }
 
+/// 按仓库相对路径将文本写入指定层，或按已保存的操作删除目标。内容或存在状态与预期不符时拒绝覆盖。
+/// 工作区通过原子写入更新文件并返回写入后的正文，暂存区在索引锁内更新并返回传入的正文。删除时返回空串。
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn git_workspace_apply(
@@ -703,7 +716,7 @@ pub(crate) async fn git_workspace_apply(
         if remove && (expected_missing || !content.is_empty()) {
             return Err("staleComparison".into());
         }
-        // Replaying a successful hunk may start from a clean, still tracked file.
+        // 重放已应用的差异块时，文件可能仍受版本控制，但已无待处理的变更。
         let tracked_file = if revision.is_some() || saved_hunk_target.is_some() {
             let files = git(
                 &exe,
@@ -750,6 +763,8 @@ pub(crate) async fn git_workspace_apply(
     .await
 }
 
+/// 切换到本地分支，create 为真时先创建分支。拒绝 HEAD、以短横线开头或不符合 Git 规则的名称。
+/// 切换会更新工作区，禁用钩子和远端分支猜测，Git 拒绝切换时返回错误。
 #[tauri::command]
 pub(crate) async fn git_workspace_switch(
     directory: String,
@@ -804,6 +819,7 @@ fn commit(exe: &Path, root: &Path, reference: &str) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&value).trim().to_owned())
 }
 
+/// 分支比较的两端、独有提交数、合并基点、提交图和变动列表。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct BranchComparison {
@@ -816,6 +832,8 @@ pub(crate) struct BranchComparison {
     changes: Vec<Change>,
 }
 
+/// 比较两个完整的本地或远端分支引用，也可传入完整对象标识。无法解析为提交时返回错误。
+/// 返回双方独有的提交数、合并基点、最多 35 条提交的图形日志和包含重命名的文件变更。
 #[tauri::command]
 pub(crate) async fn git_compare_branches(
     directory: String,
@@ -919,6 +937,8 @@ pub(crate) async fn git_compare_branches(
     .await
 }
 
+/// 按两侧各自的版本和路径读取文本，支持跨重命名比较。未指定版本或该版本没有目标文件时以空串代替。
+/// 引用无效、对象大于 20 MiB 或内容不能解码为文本时返回错误。
 #[tauri::command]
 pub(crate) async fn git_compare_revisions(
     directory: String,
@@ -1023,7 +1043,7 @@ fn file_revisions(
                 .filter(|value| !value.is_empty())
                 .unwrap_or_else(|| path.clone());
             let current_path = if status.trim_start().starts_with('R') {
-                // A sibling branch can still use the old name after the rename.
+                // 当前分支重命名后，其他分支仍可能沿用旧路径。
                 if searched.insert(previous_path.clone()) {
                     paths.push(previous_path.clone());
                 }
@@ -1049,6 +1069,7 @@ fn file_revisions(
     Ok(revisions.into_iter().skip(offset).take(51).collect())
 }
 
+/// 按文件返回的历史记录页，提供仓库根路径、可选远程引用和是否还有后续版本。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct FileHistory {
@@ -1060,6 +1081,8 @@ pub(crate) struct FileHistory {
     has_more: bool,
 }
 
+/// 按文件绝对路径跨分支追踪重命名，按提交时间倒序跳过 offset 条记录，返回至多 50 条及是否还有下一页。
+/// 相对路径、非仓库目录或首次查询无历史的未跟踪文件返回 None。
 #[tauri::command]
 pub(crate) async fn git_file_history(
     file: String,

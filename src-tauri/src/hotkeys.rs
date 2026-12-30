@@ -46,9 +46,8 @@ impl From<HotkeyAvailability> for HotkeyProbeResult {
     }
 }
 
-/// 探测一个热键当前是否可用。
-///
-/// @param keybinding 归一化键位，形如 `Ctrl+Shift+Slash`。
+/// 探测归一化快捷键在当前系统的注册状态，例如 Ctrl+Shift+Slash。
+/// Windows 尝试短暂注册并区分可用、已占用和无效，其他平台返回不支持及平台名。
 #[tauri::command]
 pub fn check_hotkey_available(keybinding: String) -> HotkeyProbeResult {
     #[cfg(target_os = "windows")]

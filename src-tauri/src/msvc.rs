@@ -1,10 +1,12 @@
-//! Discover a complete local MSVC environment for rustc launched from the desktop app.
+//! 为桌面应用启动的 rustc 查找本机完整的 MSVC 编译环境。
 use crate::script_runner::command;
 use once_cell::sync::Lazy;
 use std::{collections::HashMap, fs, path::PathBuf, process::Command, sync::Mutex};
 
 static ENVIRONMENT: Lazy<Mutex<Option<HashMap<String, String>>>> = Lazy::new(|| Mutex::new(None));
 
+/// 为给定的 rustc 命令注入本机 MSVC 环境，检测到 Windows GNU 工具链时直接跳过。
+/// 首次探测成功后缓存环境变量，找不到完整工具链时返回错误。
 pub fn configure(compiler: &mut Command) -> Result<(), String> {
     if let Ok(version) = command(compiler.get_program()).arg("-vV").output() {
         if String::from_utf8_lossy(&version.stdout)
@@ -80,7 +82,7 @@ fn discover() -> Result<HashMap<String, String>, String> {
             }
             let batch = batch.to_string_lossy();
             let version = tool.file_name().unwrap().to_string_lossy();
-            // Only the discovered local toolchain path enters cmd, never source or file names.
+            // 只将探测到的本机工具链路径传给 cmd，源码和文件名均不参与命令拼接。
             if batch.contains(['"', '%', '!', '^', '&', '|', '<', '>', '\r', '\n'])
                 || !version
                     .bytes()

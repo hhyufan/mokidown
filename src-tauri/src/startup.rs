@@ -4,9 +4,11 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::startup_gate::StartupGate;
 
+/// 由应用管理的启动状态，串行协调启动画面和主窗口对显示时机的请求。
 pub struct StartupState(Mutex<StartupGate>);
 
 impl StartupState {
+    /// 创建启动状态。通过文件关联启动时跳过动画，仍需等待工作区就绪。
     pub fn new(associated_file_launch: bool) -> Self {
         Self(Mutex::new(StartupGate {
             animation_suppressed: associated_file_launch,
@@ -15,6 +17,7 @@ impl StartupState {
     }
 }
 
+/// 记录启动失败原因，在 Windows 发布版中用系统消息框提示用户。
 #[cfg(all(windows, not(debug_assertions)))]
 pub fn show_startup_error(error: &tauri::Error) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
@@ -38,6 +41,7 @@ pub fn is_after_update_launch() -> bool {
     std::env::args().any(|arg| arg == AFTER_UPDATE_FLAG)
 }
 
+/// 检查工作区是否尚未完成启动交接。未注册启动状态时返回假。
 pub fn is_starting(app: &AppHandle) -> bool {
     app.try_state::<StartupState>()
         .is_some_and(|state| !state.0.lock().unwrap().finished)
@@ -50,8 +54,7 @@ fn hand_over(app: &AppHandle) -> Result<(), String> {
         .ok_or_else(|| "Main window not found".to_string())?;
     main.show().map_err(|error| error.to_string())?;
     main.unminimize().map_err(|error| error.to_string())?;
-    // Remove the always-on-top splash before transferring focus. Showing a
-    // hidden window alone does not restore a minimized window or activate it.
+    // 交接焦点前先移除置顶的启动画面。仅显示窗口无法还原最小化状态或激活窗口。
     if let Some(splash) = app.get_webview_window("splash") {
         let _ = splash.set_always_on_top(false);
         if let Err(error) = splash.close() {
@@ -69,6 +72,7 @@ fn hand_over(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// 在 macOS 上禁用本次启动动画，并尝试关闭已经创建的启动窗口。
 #[cfg(target_os = "macos")]
 pub fn suppress_startup_animation(app: &AppHandle) {
     app.state::<StartupState>()
@@ -81,6 +85,8 @@ pub fn suppress_startup_animation(app: &AppHandle) {
     }
 }
 
+/// 仅允许主窗口请求创建桌面启动画面。更新后启动、动画已禁用或工作区已接管时跳过。
+/// 主线程调度失败会返回错误，建窗失败只记日志。
 #[tauri::command]
 pub async fn request_startup_splash(
     app: AppHandle,
@@ -144,7 +150,8 @@ fn request_handover(app: AppHandle) {
     }
 }
 
-// Slow documents retain the splash until the workspace can hand over.
+// 大文档加载较慢时保留启动画面，避免显示尚未绘制的工作区。
+/// 在桌面端启动一次延迟检查。10 秒后工作区仍未就绪则记录警告，继续等待首帧。
 pub fn install_watchdog(app: &AppHandle) {
     #[cfg(not(target_os = "android"))]
     {
@@ -162,6 +169,8 @@ pub fn install_watchdog(app: &AppHandle) {
     let _ = app;
 }
 
+/// 由启动窗口报告首帧就绪。若仍允许显示启动画面，则先按主题设置背景，再显示窗口。
+/// 其他窗口调用或设置窗口失败时返回错误。
 #[tauri::command]
 pub fn splash_ready(
     app: AppHandle,
@@ -198,6 +207,8 @@ pub fn splash_ready(
     Ok(())
 }
 
+/// 仅允许主窗口报告工作区就绪。桌面端按可选主题设置背景，随后调度显示主窗口和关闭启动画面。
+/// 重复通知不会重复交接，异步交接失败后可再次请求。
 #[tauri::command]
 pub fn main_window_ready(
     app: AppHandle,

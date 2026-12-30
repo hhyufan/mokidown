@@ -1,4 +1,4 @@
-//! Local stdio language servers. No TCP listener or shell command interpolation.
+//! 通过标准输入输出连接本地语言服务，直接传递进程参数，无需监听 TCP 端口或拼接 shell 命令。
 use crate::script_runner::{command, ProcessTree};
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tempfile::TempDir;
 
 const MAX_MESSAGE: usize = 16 * 1024 * 1024;
+/// 语言服务启动参数，用会话标识关联后续消息，并提供文档来源及可选的启动命令。
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartRequest {
@@ -29,6 +30,7 @@ pub struct StartRequest {
     command: Option<String>,
     args: Option<Vec<String>>,
 }
+/// 语言服务启动回执，提供实际的文档和工作区 URI、进程信息及初始化选项。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Started {
@@ -49,6 +51,8 @@ struct Session {
 static SESSIONS: Lazy<Mutex<HashMap<String, Arc<Session>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
+/// 将绝对文件路径或单个命令名解析为语言服务器路径。命令名按 PATH 和常见工具安装目录查找。
+/// Windows 额外尝试 exe、cmd、bat 后缀。带目录的相对路径或找不到的命令会返回错误。
 pub(super) fn find_server(name: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(name.trim().trim_matches('"'));
     if path.is_absolute() {
@@ -94,6 +98,15 @@ pub(super) fn find_server(name: &str) -> Result<PathBuf, String> {
 
 fn workspace(file: &Path, language: &str) -> (PathBuf, bool) {
     let parent = file.parent().unwrap_or(file);
+    find_workspace(parent, language, parent.ancestors())
+}
+
+/// 从近到远查找项目标志。找不到时使用文件所在目录，并标记为单文件模式。
+fn find_workspace<'a>(
+    parent: &Path,
+    language: &str,
+    directories: impl Iterator<Item = &'a Path>,
+) -> (PathBuf, bool) {
     let markers: &[&str] = match language {
         "rust" => &["Cargo.toml", "rust-project.json"],
         "python" => &["pyproject.toml", "pyrightconfig.json", "setup.py"],
@@ -123,7 +136,7 @@ fn workspace(file: &Path, language: &str) -> (PathBuf, bool) {
         "csharp" => &[],
         _ => &["package.json", "tsconfig.json", "jsconfig.json"],
     };
-    for directory in parent.ancestors() {
+    for directory in directories {
         let dotnet = language == "csharp"
             && fs::read_dir(directory).is_ok_and(|entries| {
                 entries.flatten().any(|entry| {
@@ -151,8 +164,8 @@ fn file_uri(path: &Path) -> Result<String, String> {
         .map_err(|_| "Invalid document path".into())
 }
 
-/// The upstream standalone-file resolver searches kotlinc/Maven/Gradle, not its own lib folder.
-/// Supply its matching bundled libraries through a private per-process classpath resolver.
+/// 为 Kotlin 服务子进程选择兼容的 Java 环境。独立文件缺少全局类路径配置时，从服务随附的库生成临时解析器。
+/// 调用方须持有返回的临时目录直至服务退出。项目模式或已有全局配置时返回 None。
 pub(super) fn configure_kotlin(
     cmd: &mut Command,
     server: &Path,
@@ -271,6 +284,9 @@ fn kotlin_global_classpath() -> Option<PathBuf> {
     None
 }
 
+/// 从插件配置生成当前文档的初始化选项，原清单不变。
+/// TypeScript 使用插件随附的 tsserver。Rust 查询工具链的系统根目录，独立文件缺少项目配置时还需 rust-src。
+/// 缺少所需工具、服务文件或标准库源码时返回错误。
 pub(super) fn server_options(
     plugin: &crate::language_plugins::InstalledPlugin,
     file: &Path,
@@ -318,6 +334,8 @@ pub(super) fn server_options(
     Ok(options)
 }
 
+/// 将 JSON 编码为一帧 LSP 消息，按 UTF-8 字节数写入长度头和正文并刷新输出流。
+/// 正文超过 16 MiB 时在写入前返回错误，底层写入及刷新失败也会报告给调用方。
 pub(super) fn write_message(output: &mut impl Write, message: &Value) -> Result<(), String> {
     let bytes = serde_json::to_vec(message).map_err(|error| error.to_string())?;
     if bytes.len() > MAX_MESSAGE {
@@ -330,6 +348,8 @@ pub(super) fn write_message(output: &mut impl Write, message: &Value) -> Result<
         .map_err(|error| error.to_string())
 }
 
+/// 从缓冲输入流读取一帧 LSP 消息，仅在新帧开始前遇到流结束时返回 None。
+/// 头部上限为 8 KiB，正文上限为 16 MiB。长度头缺失、重复或无效，消息截断及 JSON 解析失败都会返回错误。
 pub(super) fn read_message(input: &mut impl BufRead) -> Result<Option<Value>, String> {
     let mut length = None;
     let mut header_size = 0;
@@ -386,6 +406,9 @@ fn emit(app: &AppHandle, id: &str, kind: &str, message: Value) {
     );
 }
 
+/// 在桌面端为指定语言插件启动独立的服务进程，返回文档和工作区 URI、进程标识及初始化信息。
+/// 会话标识须非空且不超过 80 字节，源码不超过 16 MiB。最多同时保留 8 个会话，拒绝重复标识。
+/// 没有可用本地文档路径时创建临时文档。进程消息、日志和退出状态通过 lsp-message 事件回传。
 #[tauri::command]
 pub async fn start_lsp(app: AppHandle, request: StartRequest) -> Result<Started, String> {
     tauri::async_runtime::spawn_blocking(move || start(&app, request))
@@ -476,14 +499,13 @@ fn start(app: &AppHandle, request: StartRequest) -> Result<Started, String> {
         None
     };
     if plugin.manifest.install.kind == "jdtls" {
-        // JDT LS requires a distinct metadata directory for each concurrent server.
+        // 同时运行的 JDT LS 实例必须使用各自独立的元数据目录。
         let metadata = tempfile::Builder::new()
             .prefix("jdt-")
             .tempdir_in(&cache)
             .map_err(|error| error.to_string())?;
         cmd.arg("-data").arg(metadata.path());
-        // Keep metadata alive independently of a virtual source directory.
-        // The monitor owns it below.
+        // 元数据目录的生命周期独立于虚拟源码目录，由下方的进程监控线程持有。
         return spawn(
             app,
             &request.session_id,
@@ -585,7 +607,7 @@ fn spawn(
     let errors_app = app.clone();
     let errors_id = id.to_string();
     thread::spawn(move || {
-        // Chunked reads bound memory even for a server emitting an unterminated log line.
+        // 按块读取日志，避免服务长时间不输出换行时持续占用内存。
         let mut errors = errors;
         let mut buffer = [0; 4096];
         while let Ok(count) = errors.read(&mut buffer) {
@@ -631,6 +653,8 @@ fn spawn(
     })
 }
 
+/// 把一条 JSON 消息写入指定会话的标准输入。同一会话的写入互斥，成功仅表示已写入，协议响应另由事件回传。
+/// 会话已停止、消息超限或管道写入失败时返回错误。
 #[tauri::command]
 pub async fn send_lsp(session_id: String, message: Value) -> Result<(), String> {
     let session = SESSIONS
@@ -645,16 +669,18 @@ pub async fn send_lsp(session_id: String, message: Value) -> Result<(), String> 
     .await
     .map_err(|error| error.to_string())?
 }
+/// 移除指定会话，终止进程树并等待服务主进程退出。已停止或未知的会话标识直接忽略。
 #[tauri::command]
 pub fn stop_lsp(session_id: String) {
     if let Some(session) = SESSIONS.lock().unwrap().remove(&session_id) {
-        // Closing the job/group also terminates the server's children.
+        // 先终止作业或进程组，连同语言服务器启动的子进程一起清理。
         session._tree.terminate();
         let mut child = session.child.lock().unwrap();
         let _ = child.kill();
         let _ = child.wait();
     }
 }
+/// 按当前登记的会话标识逐个停止本地语言服务，供应用退出时释放资源。
 pub fn stop_all() {
     let ids: Vec<_> = SESSIONS.lock().unwrap().keys().cloned().collect();
     for id in ids {
@@ -662,6 +688,7 @@ pub fn stop_all() {
     }
 }
 
+/// 停止指定插件当前登记的全部会话，保留其他插件的进程。停用或卸载时调用方应持有该插件的生命周期锁。
 pub(super) fn stop_plugin(plugin_id: &str) {
     let ids: Vec<_> = SESSIONS
         .lock()
@@ -720,9 +747,15 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         fs::create_dir_all(directory.path().join("notes/sub")).unwrap();
         let file = directory.path().join("notes/sub/readme.md");
+        // 临时目录可能位于仓库内。隔离测试的搜索范围，确保单文件用例没有
+        // 外部 .git 标志。下方两个用例仍走完整的工作区发现路径。
+        let parent = file.parent().unwrap();
+        let ancestors = parent
+            .ancestors()
+            .take_while(|path| path.starts_with(directory.path()));
         assert_eq!(
-            workspace(&file, "markdown"),
-            (file.parent().unwrap().to_path_buf(), true)
+            find_workspace(parent, "markdown", ancestors),
+            (parent.to_path_buf(), true)
         );
         fs::write(directory.path().join(".git"), "gitdir: /worktrees/example").unwrap();
         assert_eq!(

@@ -1,3 +1,4 @@
+/// 记录主窗口接管进度和是否禁用启动动画，防止重复调度或在接管后再次显示启动画面。
 #[derive(Default)]
 pub(crate) struct StartupGate {
     pub(crate) scheduled: bool,
@@ -6,10 +7,12 @@ pub(crate) struct StartupGate {
 }
 
 impl StartupGate {
+    /// 动画未禁用，且主窗口尚未安排或完成接管时，才可显示启动画面。
     pub(crate) fn can_show_splash(&self) -> bool {
         !self.animation_suppressed && !self.scheduled && !self.finished
     }
 
+    /// 标记主窗口即将接管，已安排或已完成时返回假。调度失败后调用方可重置标记重试。
     pub(crate) fn schedule(&mut self) -> bool {
         if self.scheduled || self.finished {
             return false;

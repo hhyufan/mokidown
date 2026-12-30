@@ -17,6 +17,7 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use tempfile::{NamedTempFile, TempDir};
 
+/// 一次脚本执行请求，通过运行标识关联输出与取消操作，可另外指定运行时和缓存键。
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScriptRequest {
@@ -28,6 +29,7 @@ pub struct ScriptRequest {
     cache_key: Option<String>,
 }
 
+/// 脚本进程的输出和结束通知，携带运行标识、耗时以及可选的退出码。
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScriptEvent {
@@ -70,7 +72,7 @@ pub(super) fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
 }
 
 fn executable(path: &Path) -> bool {
-    // Windows App Execution Aliases are zero-byte stubs and can open the Store.
+    // Windows 应用执行别名是零字节的占位文件，运行时可能打开 Microsoft Store。
     fs::metadata(path)
         .map(|meta| meta.is_file() && meta.len() > 0)
         .unwrap_or(false)
@@ -103,7 +105,7 @@ fn runtime_in(directory: &Path, name: &str) -> Option<PathBuf> {
         .find(|candidate| executable(candidate) && (name != "java" || javac_for(candidate).is_ok()))
 }
 
-/// Dedicated homes take precedence over PATH; filesystem discovery is a fallback.
+/// 优先查找各运行环境的专用目录，其次查 PATH，均未命中时由调用方扫描安装目录。
 fn environment_runtime(
     names: &[&str],
     homes: &[PathBuf],
@@ -285,8 +287,9 @@ fn fingerprint(source: &str) -> String {
     format!("{:x}", Sha256::digest(source.as_bytes()))
 }
 
-// Language servers can lag behind the newest JDK supported by the script runner.
-// Inspect the JDK release file instead of blindly selecting the highest installed version.
+// 语言服务支持的 JDK 版本可能落后于脚本所用的版本，二者需分别选择。
+/// 为语言服务选择兼容范围内主版本最高的 Java 启动器，最小值和最大值均包含在内。
+/// 根据 JDK 的 release 文件判断版本，找不到合适的安装时返回错误。
 pub(super) fn find_lsp_java(min: u32, max: u32) -> Result<PathBuf, String> {
     let mut candidates = Vec::new();
     if let Ok((java, _)) = find_runtime("java", None) {
@@ -351,6 +354,8 @@ fn has_extension(path: Option<&str>, extension: &str) -> bool {
         .is_some_and(|value| value.eq_ignore_ascii_case(extension))
 }
 
+/// 按语言查找运行器或编译器，返回可执行文件路径和前置参数。
+/// 非空的自定义路径必须是绝对路径，可指向安装目录、bin 目录或程序本身，配置无效时直接报错。
 pub(super) fn find_runtime(
     language: &str,
     custom: Option<&str>,
@@ -415,7 +420,7 @@ pub(super) fn find_runtime(
             if let Some(runtime) =
                 environment_runtime(names, &[PathBuf::from(home).join(".cargo")], &[])
             {
-                // Explicit CARGO_HOME and PATH still take precedence over the default home.
+                // 显式配置的 CARGO_HOME 和 PATH 优先于默认安装目录。
                 if environment_runtime(names, &homes, &path_dirs).is_none() {
                     return Ok(runtime);
                 }
@@ -438,7 +443,7 @@ pub(super) fn find_runtime(
             if let Some(local) = std::env::var_os("LOCALAPPDATA") {
                 roots.push(PathBuf::from(local).join("Programs/Python"));
             }
-            // Also discover Python beside PATH entries in development-tool folders.
+            // 也在 PATH 各项的同级目录中查找 Python，兼顾集中安装开发工具的情况。
             roots.extend(
                 path_dirs
                     .iter()
@@ -550,6 +555,7 @@ struct DotnetSdk {
     roslyn: Option<RoslynCompiler>,
 }
 
+/// 根据本机 dotnet 和 SDK 为 C# 语言服务选择目标框架。缺少可用的 SDK 时返回错误。
 pub(super) fn lsp_dotnet_framework() -> Result<String, String> {
     let (runtime, _) = find_runtime("csharp", None)?;
     Ok(dotnet_sdk(&runtime)?.framework)
@@ -757,7 +763,7 @@ fn tool_stem(path: &Path) -> String {
         .to_ascii_lowercase()
 }
 
-/// Keep java and javac in the same JDK, including PATH symlinks.
+/// 解析 PATH 中的符号链接，确保 java 和 javac 来自同一个 JDK。
 fn javac_for(java: &Path) -> Result<PathBuf, String> {
     if let Some(sibling) = sibling_tool(java, "javac") {
         return Ok(sibling);
@@ -794,7 +800,7 @@ fn kotlin_compiler(runtime: &Path) -> Result<PathBuf, String> {
     })
 }
 
-/// Kotlin uses the selected Java for both the compiler JVM and the generated program.
+/// Kotlin 编译器和生成的程序共用选定的 Java 运行环境。
 fn find_java(kotlinc: &Path) -> Result<PathBuf, String> {
     if let Ok((java, _)) = find_runtime("java", None) {
         return Ok(java);
@@ -811,8 +817,8 @@ fn find_java(kotlinc: &Path) -> Result<PathBuf, String> {
 
 fn java_environment_path(java: &Path) -> PathBuf {
     let java = fs::canonicalize(java).unwrap_or_else(|_| java.to_path_buf());
-    // canonicalize uses the extended Windows prefix. Batch launchers and JVM
-    // installation lookup require a regular DOS/UNC path instead.
+    // canonicalize 会给 Windows 路径加上扩展前缀。
+    // 批处理启动器和 JVM 安装目录查找都需要常规的 DOS 或 UNC 路径。
     #[cfg(windows)]
     {
         let text = java.to_string_lossy();
@@ -1131,8 +1137,8 @@ fn prepare(request: &ScriptRequest, cache: &Path) -> Result<PreparedRun, String>
         }
         _ => return Err("不支持的脚本类型".into()),
     };
-    // JS/Python snapshots stay beside the original so relative imports work.
-    // The original document is never overwritten by F5. 需要编译的语言（C#/Java/Kotlin）
+    // JS 和 Python 的运行快照与原文件放在同一目录，确保相对导入仍然有效。
+    // 按 F5 运行不会覆盖原文档。需要编译的语言（C#/Java/Kotlin）
     // 把源码与编译产物留在自己的缓存目录里，便于复用。
     let snapshot = if matches!(request.language.as_str(), "csharp" | "java" | "kotlin") {
         None
@@ -1172,7 +1178,7 @@ fn prepare(request: &ScriptRequest, cache: &Path) -> Result<PreparedRun, String>
             let binary = directory.join(if cfg!(windows) { "run.exe" } else { "run" });
             let marker = directory.join("compiled-source.sha256");
             let digest = fingerprint(&request.source);
-            // Recompile files with module/include dependencies; source-only caching would be stale.
+            // 模块或 include 引用的文件可能单独变化，仅凭主文件无法判断缓存是否有效，需重新编译。
             let cacheable = !request
                 .source
                 .split(|character: char| !character.is_alphanumeric() && character != '_')
@@ -1504,14 +1510,17 @@ object MokiKtsLauncher {{
     })
 }
 
+/// Windows 作业对象的所有权凭据，关闭句柄时一并清理作业内仍运行的子进程。
 #[cfg(windows)]
 pub(super) struct ProcessTree(isize);
 #[cfg(windows)]
 impl ProcessTree {
+    /// 把子进程加入 Windows 作业，便于退出时同时结束仍持有管道的后代进程。
     pub(super) fn attach(child: &Child) -> Result<Self, String> {
         use std::os::windows::io::AsRawHandle;
         Self::attach_handle(child.as_raw_handle() as isize)
     }
+    /// 借用有效的进程句柄创建并绑定作业。绑定失败会释放新建的作业，进程句柄仍由调用方管理。
     pub(super) fn attach_handle(handle: isize) -> Result<Self, String> {
         use windows_sys::Win32::{Foundation::CloseHandle, System::JobObjects::*};
         unsafe {
@@ -1536,6 +1545,7 @@ impl ProcessTree {
             Ok(Self(job))
         }
     }
+    /// 请求终止作业中的全部进程，忽略系统返回的失败状态。
     pub(super) fn terminate(&self) {
         unsafe {
             windows_sys::Win32::System::JobObjects::TerminateJobObject(self.0, 1);
@@ -1551,16 +1561,20 @@ impl Drop for ProcessTree {
         }
     }
 }
+/// 独立进程组的组长编号，释放时向该组发送终止信号，避免遗留脚本子进程。
 #[cfg(not(windows))]
 pub(super) struct ProcessTree(u32);
 #[cfg(not(windows))]
 impl ProcessTree {
+    /// 以子进程编号记录待清理的进程组。调用方应在启动时让该进程成为独立的组长。
     pub(super) fn attach(child: &Child) -> Result<Self, String> {
         Ok(Self::for_process_group(child.id()))
     }
+    /// 接管已有进程组的清理职责，参数须为组长的进程编号。对象释放时会终止整个组。
     pub(super) fn for_process_group(pid: u32) -> Self {
         Self(pid)
     }
+    /// 向记录的进程组发送 KILL 信号，组已退出等错误不影响清理。
     pub(super) fn terminate(&self) {
         let _ = command("kill")
             .args(["-KILL", "--", &format!("-{}", self.0)])
@@ -1674,7 +1688,7 @@ fn run_phase(
     if capture_input {
         control.input.lock().unwrap().take();
     }
-    // Close descendants before joining readers, including children holding pipe handles.
+    // 先结束仍持有管道句柄的后代进程，再等待读取线程退出。
     drop(tree);
     let _ = stdout.join();
     let _ = stderr.join();
@@ -1711,6 +1725,8 @@ fn execute(
     result
 }
 
+/// 在桌面端登记后台脚本任务。运行标识须为 1 至 80 个 ASCII 字母、数字或连字符且不能重复，
+/// 源码上限为 10 MiB，最多并行 8 个任务。受理后通过 script-output 事件报告输出、错误和退出状态。
 #[tauri::command]
 pub fn start_script(app: AppHandle, request: ScriptRequest) -> Result<(), String> {
     if cfg!(target_os = "android") {
@@ -1769,6 +1785,7 @@ pub fn start_script(app: AppHandle, request: ScriptRequest) -> Result<(), String
     Ok(())
 }
 
+/// 按运行标识请求取消脚本。返回真表示找到了对应任务，实际退出仍以退出事件为准。
 #[tauri::command]
 pub fn stop_script(run_id: String) -> bool {
     if let Some(control) = RUNS.lock().unwrap().get(&run_id) {
@@ -1778,6 +1795,8 @@ pub fn stop_script(run_id: String) -> bool {
     false
 }
 
+/// 向运行中的程序写入最多 8192 字节的文本，追加换行并刷新标准输入。
+/// 程序尚未启动、已经结束或输入管道关闭时返回错误。
 #[tauri::command]
 pub async fn write_script_input(run_id: String, text: String) -> Result<(), String> {
     if text.len() > 8192 {
@@ -1800,6 +1819,7 @@ pub async fn write_script_input(run_id: String, text: String) -> Result<(), Stri
     .map_err(|error| error.to_string())?
 }
 
+/// 标记所有已登记的脚本任务为已取消，由各执行线程负责结束进程并报告退出。
 pub fn stop_all() {
     for control in RUNS.lock().unwrap().values() {
         control.cancelled.store(true, Ordering::SeqCst);
@@ -1809,6 +1829,7 @@ pub fn stop_all() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::slice::from_ref;
 
     #[test]
     fn builds_rust_commands_without_overwriting_source() {
@@ -1895,7 +1916,9 @@ mod tests {
     #[test]
     #[ignore = "release performance benchmark; requires all local runtimes"]
     fn release_f5_timings() {
-        assert!(!cfg!(debug_assertions), "请使用 cargo test --release");
+        if cfg!(debug_assertions) {
+            panic!("请使用 cargo test --release");
+        }
         let cases = [
             ("C#", "csharp", "cs", "Console.WriteLine(42);", "Console.WriteLine(43);"),
             ("Java", "java", "java", "public class Main { public static void main(String[] a) { System.out.println(42); } }", "public class Main { public static void main(String[] a) { System.out.println(43); } }"),
@@ -2178,14 +2201,14 @@ mod tests {
                 fs::write(launcher_names(&directory, name).remove(0), b"stub").unwrap();
             }
         }
-        let selected = environment_runtime(&["java"], &[home.clone()], &[path.clone()]).unwrap();
+        let selected = environment_runtime(&["java"], from_ref(&home), from_ref(&path)).unwrap();
         assert_eq!(selected.0.parent().unwrap(), home.join("bin"));
         let missing = root.path().join("missing");
-        let selected = environment_runtime(&["java"], &[missing], &[path.clone()]).unwrap();
+        let selected = environment_runtime(&["java"], &[missing], from_ref(&path)).unwrap();
         assert_eq!(selected.0.parent().unwrap(), path);
-        // A JRE without javac must not mask a usable JDK farther along PATH.
+        // 遇到缺少 javac 的 JRE 时，应继续沿 PATH 查找可用的 JDK。
         fs::remove_file(launcher_names(&home.join("bin"), "javac").remove(0)).unwrap();
-        let selected = environment_runtime(&["java"], &[home], &[path.clone()]).unwrap();
+        let selected = environment_runtime(&["java"], &[home], from_ref(&path)).unwrap();
         assert_eq!(selected.0.parent().unwrap(), path);
     }
     #[test]
@@ -2197,9 +2220,9 @@ mod tests {
             fs::create_dir_all(&directory).unwrap();
             fs::write(launcher_names(&directory, "kotlinc").remove(0), b"stub").unwrap();
         }
-        let selected = environment_runtime(&["kotlinc"], &[home.clone()], &[path.clone()]).unwrap();
+        let selected = environment_runtime(&["kotlinc"], from_ref(&home), from_ref(&path)).unwrap();
         assert_eq!(selected.0.parent().unwrap(), home.join("bin"));
-        let selected = environment_runtime(&["kotlinc"], &[], &[path.clone()]).unwrap();
+        let selected = environment_runtime(&["kotlinc"], &[], from_ref(&path)).unwrap();
         assert_eq!(selected.0.parent().unwrap(), path);
     }
     #[cfg(windows)]
@@ -2277,8 +2300,15 @@ mod tests {
     #[ignore = "requires locally installed Node.js"]
     fn descendants_cannot_keep_output_pipes_open_after_exit() {
         let started = Instant::now();
-        let (code, _, _) = run("javascript", "require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {stdio: 'inherit'}); setTimeout(() => process.exit(0), 100);");
-        assert_eq!(code, Some(0));
+        // 测试临时目录可能位于声明 ESM 的工作区。动态导入在两种模块模式下都能启动子进程。
+        let (code, _, stderr) = run(
+            "javascript",
+            r#"import('node:child_process').then(({ spawn }) => {
+                const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });
+                child.once('spawn', () => setTimeout(() => process.exit(0), 100));
+            });"#,
+        );
+        assert_eq!(code, Some(0), "{stderr}");
         assert!(started.elapsed() < Duration::from_secs(5));
     }
     fn args_of(command: &Command) -> Vec<String> {
@@ -2462,7 +2492,7 @@ mod tests {
         let compile_args = args_of(compiler);
         assert!(compile_args.contains(&"-include-runtime".to_string()));
         assert!(compile_args.iter().any(|arg| arg.ends_with("app.jar")));
-        // Compiler and launcher share the selected Java, even when discovery found it outside PATH.
+        // 即使在 PATH 之外找到 Java，编译器和启动器也应使用同一套 Java 环境。
         let selected = find_java(&kotlinc).unwrap();
         assert_eq!(prepared.command.get_program(), selected.as_os_str());
         let selected = java_environment_path(&selected);

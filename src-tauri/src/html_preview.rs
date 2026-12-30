@@ -64,6 +64,7 @@ impl Drop for PreviewServer {
 
 static SERVERS: LazyLock<Mutex<Vec<Arc<PreviewServer>>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
+/// 本地 HTML 服务实际分配的回环地址、端口及内容修订号。请求的端口未必可用。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewLocation {
@@ -132,8 +133,7 @@ fn respond_text(request: Request, body: String, content_type: &str, status: u16)
 fn render_html(source: &str, id: &str, port: u16, revision: u64) -> String {
     let script =
         format!("<script data-revision=\"{revision}\" src=\"http://127.0.0.1:{port}/__moki_livereload.js?session={id}&amp;revision={revision}\"></script>");
-    // The browser inserts a trailing script into the document body for both
-    // complete documents and HTML fragments. Source is served from memory.
+    // 从内存提供预览源码。完整文档和 HTML 片段末尾的脚本都会由浏览器放入正文。
     format!("{source}\n{script}")
 }
 
@@ -497,6 +497,9 @@ fn update(
     })
 }
 
+/// 由主窗口创建或更新本地 HTML 预览，返回回环地址、实际端口和修订号。
+/// 标识须为 24 至 80 个 ASCII 字母、数字或连字符，源码上限 16 MiB。首次创建须提供客户端脚本，默认监听资源变动。
+/// 指定端口不可用时尝试自动分配。同一标识后续复用原服务，仅在源码变化时更新内容并增加修订号。
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn html_preview_update(
@@ -525,6 +528,7 @@ pub async fn html_preview_update(
     .map_err(|error| error.to_string())?
 }
 
+/// 从所有本地预览服务移除指定标识，释放没有其他预览的服务。仅主窗口可调用，标识不存在时也可安全关闭。
 #[tauri::command]
 pub async fn html_preview_close(window: WebviewWindow, id: String) -> Result<(), String> {
     check_window(&window)?;
@@ -536,6 +540,7 @@ pub async fn html_preview_close(window: WebviewWindow, id: String) -> Result<(),
     Ok(())
 }
 
+/// 在应用退出时清空预览服务登记，最后一个强引用释放后停止对应的本地服务。
 pub fn stop_all() {
     SERVERS.lock().unwrap().clear();
 }

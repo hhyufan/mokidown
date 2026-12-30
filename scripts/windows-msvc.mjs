@@ -16,6 +16,7 @@ const directories = (directory) => {
 };
 
 // vswhere's isComplete describes the installer, not the actual C++ toolchain files.
+/** 检查各安装目录中目标架构所需的编译器、链接器、头文件和运行库。优先使用兼容的 v143 工具集，找不到完整工具链时返回 null。 */
 export function findCompleteToolchain(installations, arch = 'x64') {
   const candidates = [];
   for (const installation of installations) {
@@ -39,9 +40,12 @@ export function findCompleteToolchain(installations, arch = 'x64') {
     }
   }
   // VS 2026 的 MSVC 14.51 编译 aws-lc/ring 会失败；跨安装优先选 VS 2022 的 v143 (14.4x)。
-  return candidates.find((candidate) => candidate.version.startsWith('14.4')) || candidates[0] || null;
+  return (
+    candidates.find((candidate) => candidate.version.startsWith('14.4')) || candidates[0] || null
+  );
 }
 
+/** 解析开发者命令行输出的环境变量，保留变量值中的等号。 */
 export function parseDeveloperEnvironment(output) {
   const env = {};
   for (const line of output.split(/\r?\n/)) {
@@ -52,6 +56,7 @@ export function parseDeveloperEnvironment(output) {
   return env;
 }
 
+/** 收集并去重 Visual Studio 候选目录，具体工具链的完整性由 findCompleteToolchain 检查。 */
 export function discoverVisualStudio(env = process.env) {
   const programRoots = [...new Set([env['ProgramFiles(x86)'], env.ProgramFiles].filter(Boolean))];
   const installations = [];
@@ -88,6 +93,7 @@ export function discoverVisualStudio(env = process.env) {
   return [...new Set(installations)];
 }
 
+/** 为 Windows 上的开发和构建命令准备目标架构的 MSVC 环境，其他平台和帮助命令直接返回。 */
 export function initializeMsvc(args, env = process.env) {
   if (
     process.platform !== 'win32' ||
@@ -168,7 +174,8 @@ export function ensureCargoOnPath() {
   const pathValue = process.env.PATH || '';
   if (pathValue.split(';').some((dir) => dir && existsSync(path.join(dir, 'cargo.exe')))) return;
   const candidates = [
-    process.env.RUSTUP_HOME && path.join(process.env.RUSTUP_HOME, 'toolchains', 'stable-x86_64-pc-windows-msvc', 'bin'),
+    process.env.RUSTUP_HOME &&
+      path.join(process.env.RUSTUP_HOME, 'toolchains', 'stable-x86_64-pc-windows-msvc', 'bin'),
     path.join(homedir(), '.rustup', 'toolchains', 'stable-x86_64-pc-windows-msvc', 'bin'),
     'C:\\Env\\rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin',
   ].filter(Boolean);

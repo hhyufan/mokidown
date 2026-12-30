@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow};
 mod android_window_shim {
     use tauri::{Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
 
+    /// 为 Android 编译提供的桌面窗口操作占位接口，不在移动端执行独立阅读器窗口逻辑。
     pub trait DesktopWindow {
         fn close(&self) -> Result<(), tauri::Error> {
             Ok(())
@@ -42,6 +43,7 @@ mod android_window_shim {
 
     impl<R: Runtime> DesktopWindow for WebviewWindow<R> {}
 
+    /// 为 Android 上的构建器补齐桌面窗口配置方法，忽略仅适用于桌面的参数。
     pub trait DialogTitle {
         fn title<T: Into<String>>(self, _title: T) -> Self;
         fn inner_size(self, _width: f64, _height: f64) -> Self;
@@ -88,6 +90,7 @@ mod android_window_shim {
 #[cfg(target_os = "android")]
 use android_window_shim::{DesktopWindow, DialogTitle};
 
+/// 编辑器和阅读器之间交接的文档，可携带未保存正文、编码、换行符和窗口打开信息。
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReaderDocument {
@@ -107,6 +110,7 @@ pub struct ReaderDocument {
     pub prerender: bool,
 }
 
+/// 从拖动预览展开阅读窗口时的初始坐标和预览外观。
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReaderOpening {
@@ -115,6 +119,7 @@ pub struct ReaderOpening {
     pub preview: DragPreview,
 }
 
+/// 标签脱离窗口后提交的文档与落点，用于决定新阅读窗口的位置。
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReaderDetachDrop {
@@ -123,6 +128,7 @@ pub struct ReaderDetachDrop {
     pub y: f64,
 }
 
+/// 标签拖动期间的预览内容、尺寸和指针偏移，令牌用于对应预先准备的阅读器。
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DragPreview {
@@ -147,6 +153,7 @@ pub struct DragPreview {
     pub markup: String,
 }
 
+/// 按窗口管理阅读文档、交接队列、拖动监听和空闲窗口的共享状态。
 #[derive(Default)]
 pub struct ReaderState {
     documents: Mutex<HashMap<String, ReaderDocument>>,
@@ -188,6 +195,7 @@ fn preference_path(_app: &AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(directory.join("associated-open-mode.json"))
 }
 
+/// 读取关联文件的打开偏好。仅显式选择阅读器时返回真，配置缺失、损坏或不可读时使用编辑器。
 pub fn associated_reader_mode(app: &AppHandle) -> bool {
     preference_path(app)
         .ok()
@@ -195,6 +203,7 @@ pub fn associated_reader_mode(app: &AppHandle) -> bool {
         .is_some_and(|value| value == "\"reader\"")
 }
 
+/// 保存关联文件的打开方式。仅接受 reader 或 editor，值未变化时跳过写盘。
 #[tauri::command]
 pub fn set_associated_open_mode(app: AppHandle, mode: String) -> Result<(), String> {
     let value = match mode.as_str() {
@@ -210,6 +219,7 @@ pub fn set_associated_open_mode(app: AppHandle, mode: String) -> Result<(), Stri
     std::fs::write(path, value).map_err(|e| e.to_string())
 }
 
+/// 用原路径作为文档标识，从末级路径提取显示名。此处只构造描述信息，文件内容留待阅读器加载。
 pub fn from_path(path: String) -> ReaderDocument {
     ReaderDocument {
         id: path.clone(),
@@ -223,6 +233,8 @@ pub fn from_path(path: String) -> ReaderDocument {
     }
 }
 
+/// 恢复调用窗口绑定的文档。主窗口会尝试同步打开偏好，首次按阅读模式启动时接收首个文件，
+/// 并为其余文件分别建窗。无需进入阅读模式或没有关联文档时返回 None。
 #[tauri::command]
 pub async fn reader_bootstrap(
     app: AppHandle,
@@ -246,7 +258,7 @@ pub async fn reader_bootstrap(
     if editor || !open_reader {
         return Ok(None);
     }
-    // Keep the primary reader stable across reloads.
+    // 页面重新加载后，主阅读窗口仍打开原先绑定的文档。
     if let Some(document) = app
         .state::<ReaderState>()
         .documents
@@ -278,6 +290,8 @@ pub async fn reader_bootstrap(
     Ok(Some(document))
 }
 
+/// 登记文档并创建隐藏的阅读窗口，返回窗口标签。拖拽展开位置优先于可选的屏幕坐标。
+/// 内嵌正文超过文本上限时拒绝创建，建窗失败则撤销登记。
 pub fn create_reader(
     app: &AppHandle,
     document: ReaderDocument,
@@ -311,8 +325,8 @@ pub fn create_reader(
         .skip_taskbar(document.prerender)
         .visible(false);
         if let Some(opening) = &document.opening {
-            // The transparent drag preview uses the desktop APIs available
-            // outside macOS. Keep the macOS reader on public window APIs.
+            // 仅在 macOS 以外的桌面平台启用透明拖拽预览。
+            // macOS 上的阅读器只使用公开的窗口 API。
             #[cfg(all(desktop, not(target_os = "macos")))]
             {
                 builder = builder.transparent(true);
@@ -360,6 +374,7 @@ pub fn create_reader(
     result
 }
 
+/// 按拖拽令牌优先激活已预渲染的窗口，否则尝试复用空闲阅读器或新建窗口。返回接收文档的窗口标签。
 #[tauri::command]
 pub async fn open_reader_window(
     app: AppHandle,
@@ -465,7 +480,7 @@ fn ensure_idle_reader(app: &AppHandle, source: &WebviewWindow) -> Result<(), Str
         None,
         None,
     )?;
-    // WebView creation may wait on the UI thread. Never hold a state mutex there.
+    // 创建 WebView 可能需要等待 UI 线程，因此创建完成后才能获取状态锁。
     let retained = {
         let mut idle = state.idle_reader.lock().unwrap();
         if idle.is_none() || *idle == idle_snapshot {
@@ -504,7 +519,7 @@ fn acquire_reader(
         .take();
     if let Some(label) = idle {
         if let Some(window) = app.get_webview_window(&label) {
-            // Configure the hidden host before publishing the next session.
+            // 先配置好隐藏的宿主窗口，再发布新会话。
             let configured = (|| {
                 window
                     .set_skip_taskbar(document.prerender)
@@ -554,6 +569,7 @@ fn acquire_reader(
     create_reader(app, document, x, y)
 }
 
+/// 取得调用窗口绑定的文档快照，没有登记时返回 None。
 #[tauri::command]
 pub fn reader_current_document(app: AppHandle, window: WebviewWindow) -> Option<ReaderDocument> {
     app.state::<ReaderState>()
@@ -564,6 +580,7 @@ pub fn reader_current_document(app: AppHandle, window: WebviewWindow) -> Option<
         .cloned()
 }
 
+/// 替换当前阅读器的内存文档，同时清除拖拽展开和预渲染状态。未登记的窗口或超限正文会被拒绝。
 #[tauri::command]
 pub fn reader_replace_document(
     app: AppHandle,
@@ -588,6 +605,7 @@ pub fn reader_replace_document(
     Ok(())
 }
 
+/// 为 Windows 主窗口预先准备隐藏的拖拽预览和空闲阅读器。其他窗口或平台调用时直接返回。
 #[tauri::command]
 pub async fn prepare_drag_preview(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     if window.label() != "main" {
@@ -636,6 +654,8 @@ fn ensure_drag_preview(app: &AppHandle, source: &WebviewWindow) -> Result<Webvie
     Ok(preview)
 }
 
+/// 在 Windows 主窗口启动标签拖出监视，取消同窗口的上一次监视。可选用系统文件拖放。
+/// 成功表示监视已启动，实际拖出结果稍后通知前端。其他平台和子窗口跳过监视。
 #[tauri::command]
 pub async fn begin_reader_tab_detach_watch(
     app: AppHandle,
@@ -658,8 +678,8 @@ pub async fn begin_reader_tab_detach_watch(
             GetCursorPos, SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
         };
 
-        // The invisible resize borders of a frameless window aren't part of
-        // its draggable WebView. Use the same boundary the editor uses.
+        // 无边框窗口用于调整大小的隐形边缘不属于 WebView 的拖拽区域。
+        // 与编辑器保持一致，按客户区边界判断是否拖出。
         let origin = window.inner_position().map_err(|error| error.to_string())?;
         let size = window.inner_size().map_err(|error| error.to_string())?;
         let scale = window.scale_factor().map_err(|error| error.to_string())?;
@@ -761,7 +781,7 @@ pub async fn begin_reader_tab_detach_watch(
                 let mut shell_started = false;
                 let mut released_inside = false;
                 loop {
-                    // Explorer takes pointer capture once the native shell drag starts.
+                    // 系统原生拖拽开始后，资源管理器（Explorer）会接管指针捕获。
                     if (monitor_flag.load(Ordering::Acquire) && !shell_started)
                         || started.elapsed() > Duration::from_secs(120)
                         || unsafe { GetAsyncKeyState(i32::from(VK_ESCAPE)) } < 0
@@ -770,12 +790,12 @@ pub async fn begin_reader_tab_detach_watch(
                         break;
                     }
                     let mut cursor = POINT { x: 0, y: 0 };
-                    // SAFETY: GetCursorPos writes one valid POINT to the supplied pointer.
+                    // SAFETY: 传给 GetCursorPos 的指针指向可写的 POINT 变量。
                     let cursor_valid = unsafe { GetCursorPos(&mut cursor) } != 0;
                     if !cursor_valid {
                         break;
                     }
-                    // SAFETY: GetAsyncKeyState only reads the current left-button state.
+                    // SAFETY: 此处 GetAsyncKeyState 仅读取当前鼠标左键状态。
                     let button_down = unsafe { GetAsyncKeyState(i32::from(VK_LBUTTON)) } < 0;
                     let left = i64::from(origin.x);
                     let top = i64::from(origin.y);
@@ -791,19 +811,19 @@ pub async fn begin_reader_tab_detach_watch(
                         previews.get(&preview_label).is_some_and(|(_, flag)| Arc::ptr_eq(flag, &ready))
                     };
                     if let Some(preview_window) = preview_window.as_ref().filter(|_| has_current_preview) {
-                        // Inside the editor the in-window preview stays above the drop target.
-                        // A slow hidden WebView can still become ready after crossing the edge.
+                        // 在编辑器内，由窗口内的预览浮在放置目标上方。
+                        // 隐藏的 WebView 可能在指针越过窗口边缘后才就绪。
                         let should_show = (outside || shell_started) && !preview_failed
                             && (!shell_started || visible) && ready.load(Ordering::Acquire);
-                        // Keep the grabbed point fixed; the 24px inset leaves room for the shadow.
+                        // 让抓取点始终对准指针，向内留出 24px 显示阴影。
                         let position = (
                             (f64::from(cursor.x) - offset_x - 24.0 * scale).round() as i32,
                             (f64::from(cursor.y) - offset_y - 24.0 * scale).round() as i32,
                         );
                         if should_show && previous_position != Some(position) {
                             if let Some(hwnd) = preview_hwnd {
-                                // SAFETY: the monitor owns this live window until the loop ends.
-                                // Moving the HWND directly avoids a queued WebView/main-thread hop.
+                                // SAFETY: 监视线程在循环结束前一直持有该有效窗口。
+                                // 直接移动 HWND，避免经 WebView 将操作排入主线程队列。
                                 unsafe {
                                     SetWindowPos(
                                         hwnd,
@@ -837,7 +857,7 @@ pub async fn begin_reader_tab_detach_watch(
                             visible = should_show && !preview_failed;
                         }
                     } else {
-                        // The preview is optional. A closed preview must not end the drag.
+                        // 预览是可选的，预览窗口关闭后仍要继续拖拽。
                         visible = false;
                     }
                     if button_down && outside && !shell_started {
@@ -901,7 +921,7 @@ pub async fn begin_reader_tab_detach_watch(
                     if let Some(preview_window) = preview_window { let _ = preview_window.hide(); }
                 }
                 if !handover { discard_prepared_reader(&monitor_app, &token); }
-                // Let the WebView commit in-window drops and tab reordering on pointer-up.
+                // 在窗口内松开指针时，由 WebView 完成放置和标签重排。
                 if !shell_started && !released_inside {
                     let _ = monitor_app.emit_to("main", "reader:native-drag-end", &token);
                 }
@@ -914,7 +934,7 @@ pub async fn begin_reader_tab_detach_watch(
                 }
                 drop(watchers);
                 if handover {
-                    // A failed or stalled reader must not leave an orphaned preview.
+                    // 若阅读器启动失败或卡住，超时后也要清理遗留的预览。
                     std::thread::sleep(Duration::from_secs(10));
                     close_preview_for_token(&monitor_app, &token);
                 }
@@ -926,7 +946,7 @@ pub async fn begin_reader_tab_detach_watch(
                 .lock()
                 .unwrap()
                 .remove(&label);
-            // The closure is dropped on spawn failure; hide the cached preview by label.
+            // 线程创建失败时闭包已释放，改用窗口标签查找并隐藏缓存的预览。
             if let Some(preview) = app.get_webview_window(&failed_preview_label) {
                 let _ = preview.hide();
             }
@@ -953,7 +973,7 @@ pub async fn begin_reader_tab_detach_watch(
                 });
                 match acquire_reader(&warm_app, document, None, None) {
                     Ok(label) => {
-                        // Watcher may have finished while the hidden WebView was being created.
+                        // 创建隐藏的 WebView 期间，拖拽监视线程可能已经结束。
                         let state = warm_app.state::<ReaderState>();
                         let watchers = state.detach_watchers.lock().unwrap();
                         let active = watchers
@@ -989,6 +1009,7 @@ pub async fn begin_reader_tab_detach_watch(
     Ok(())
 }
 
+/// 读取当前窗口登记的拖拽数据，没有对应的预览会话时返回 None。
 #[tauri::command]
 pub fn drag_preview_bootstrap(app: AppHandle, window: WebviewWindow) -> Option<DragPreview> {
     app.state::<ReaderState>()
@@ -999,6 +1020,7 @@ pub fn drag_preview_bootstrap(app: AppHandle, window: WebviewWindow) -> Option<D
         .map(|(preview, _)| preview.clone())
 }
 
+/// 仅在窗口和拖拽令牌均匹配时标记预览就绪，避免迟到的回调显示下一次拖拽的内容。
 #[tauri::command]
 pub fn drag_preview_ready(app: AppHandle, window: WebviewWindow, token: String) {
     if let Some((preview, ready)) = app
@@ -1014,6 +1036,7 @@ pub fn drag_preview_ready(app: AppHandle, window: WebviewWindow, token: String) 
     }
 }
 
+/// 向当前窗口的监视线程发出取消信号，由线程自行结束并清理本次拖拽。
 #[tauri::command]
 pub fn cancel_reader_tab_detach_watch(app: AppHandle, window: WebviewWindow) {
     if let Some(watcher) = app
@@ -1027,6 +1050,7 @@ pub fn cancel_reader_tab_detach_watch(app: AppHandle, window: WebviewWindow) {
     }
 }
 
+/// 隐藏与令牌匹配的预览，回收该次拖拽尚未接管的预渲染阅读器。
 #[tauri::command]
 pub fn close_drag_preview(app: AppHandle, token: String) {
     close_preview_for_token(&app, &token);
@@ -1054,6 +1078,7 @@ fn close_preview_for_token(app: &AppHandle, token: &str) {
     discard_prepared_reader(app, token);
 }
 
+/// 阅读器布局准备结果，指明是否激活展开及展开动画起点相对窗口的偏移。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReaderExpansion {
@@ -1062,6 +1087,8 @@ pub struct ReaderExpansion {
     activated: bool,
 }
 
+/// 显示阅读窗口。请求聚焦时还会清除预渲染状态，并在 Windows 上异步补充空闲窗口。
+/// 显示或聚焦失败时返回窗口错误。
 #[tauri::command]
 pub fn reader_present(app: AppHandle, window: WebviewWindow, focus: bool) -> Result<(), String> {
     window.show().map_err(|error| error.to_string())?;
@@ -1092,6 +1119,8 @@ pub fn reader_present(app: AppHandle, window: WebviewWindow, focus: bool) -> Res
     Ok(())
 }
 
+/// 在显示前准备阅读器布局。预渲染窗口返回未激活状态，Windows 拖出窗口完成定位后返回展开偏移。
+/// 无需展开时返回 None，窗口的实际显示由 reader_present 负责。
 #[tauri::command]
 pub async fn reader_ready(
     app: AppHandle,
@@ -1141,8 +1170,8 @@ pub async fn reader_ready(
                 // 展开锚点就是松手时卡片的左上角，不为容纳整窗而二次平移。
             }
             let hwnd = window.hwnd().map_err(|error| error.to_string())?.0 as isize;
-            // Resize once while hidden; WebView reveals a fixed-size surface.
-            // SAFETY: this reader owns the live HWND.
+            // 趁窗口隐藏时一次调好大小，让 WebView 在固定尺寸的区域内展开。
+            // SAFETY: 当前阅读器持有的 HWND 仍然有效。
             if unsafe {
                 SetWindowPos(
                     hwnd,
@@ -1201,6 +1230,8 @@ fn ensure_main(app: &AppHandle) -> Result<WebviewWindow, String> {
     Ok(main)
 }
 
+/// 先将文档加入交接队列，再创建或唤起主编辑器。已有主窗口处于阅读模式时切换到编辑页面。
+/// 窗口操作失败会返回错误，已入队的文档仍可由编辑器接收。
 pub fn open_in_editor(app: &AppHandle, document: ReaderDocument) -> Result<(), String> {
     let existing = app.get_webview_window("main").is_some();
     let main_is_reader = *app.state::<ReaderState>().main_is_reader.lock().unwrap();
@@ -1228,6 +1259,7 @@ pub fn open_in_editor(app: &AppHandle, document: ReaderDocument) -> Result<(), S
     main.set_focus().map_err(|e| e.to_string())
 }
 
+/// 将当前阅读器的文档交给主编辑器，成功唤起后关闭独立阅读窗口。窗口未绑定文档时返回错误。
 #[tauri::command]
 pub async fn reader_return_to_editor(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     let document = app
@@ -1245,6 +1277,7 @@ pub async fn reader_return_to_editor(app: AppHandle, window: WebviewWindow) -> R
     Ok(())
 }
 
+/// 主窗口一次取走并清空待交接的文档。其他窗口只能得到空列表。
 #[tauri::command]
 pub fn reader_editor_handover(app: AppHandle, window: WebviewWindow) -> Vec<ReaderDocument> {
     if window.label() != "main" {
@@ -1253,6 +1286,7 @@ pub fn reader_editor_handover(app: AppHandle, window: WebviewWindow) -> Vec<Read
     std::mem::take(&mut *app.state::<ReaderState>().handover.lock().unwrap())
 }
 
+/// 移除窗口的文档登记。主窗口退出时一并取消拖拽监视，关闭预览、预渲染和空闲窗口。
 pub fn forget_window(app: &AppHandle, label: &str) {
     app.state::<ReaderState>()
         .documents
@@ -1294,6 +1328,7 @@ pub fn forget_window(app: &AppHandle, label: &str) {
     }
 }
 
+/// 启动完成后按关联偏好逐个打开外部文件，单个文件失败只记录日志。启动期间由引导流程接管。
 pub fn route_associated_paths(app: &AppHandle, paths: Vec<String>) {
     if crate::startup::is_starting(app) {
         return;
@@ -1322,7 +1357,7 @@ mod reader_lock_tests {
         let state = ReaderState::default();
         let permit = ReaderBuildPermit::acquire(&state.idle_building).unwrap();
         assert!(ReaderBuildPermit::acquire(&state.idle_building).is_none());
-        // UI callbacks remain free to access the cache while a builder is pending.
+        // 等待窗口创建完成时，UI 回调仍可访问缓存。
         assert!(state.idle_reader.try_lock().is_ok());
         drop(permit);
         assert!(ReaderBuildPermit::acquire(&state.idle_building).is_some());

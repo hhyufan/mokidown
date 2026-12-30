@@ -1,4 +1,5 @@
 fn main() {
+    // 按编译目标选择安装内容，交叉编译时宿主机平台可能不同。
     let target = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
     let payload_name = match target.as_str() {
         "windows" => "setup.exe",
@@ -17,6 +18,7 @@ fn main() {
     } else if std::env::var("PROFILE").as_deref() == Ok("release") {
         panic!("Missing {payload_name} payload. Build with npm run installer:bundle");
     } else {
+        // 开发时可只调试界面。运行安装命令时由 installer_payload 拒绝空内容。
         std::fs::write(output, []).unwrap();
     }
     println!("cargo:rerun-if-changed=../../src-tauri/windows/as-invoker.manifest");

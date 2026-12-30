@@ -1,5 +1,4 @@
-//! Disk-backed, naturally sorted directory snapshots. Neither enumeration,
-//! sorting nor random page reads require retaining the directory in RAM.
+//! 在磁盘上构建按自然顺序排列的目录快照。枚举、排序和随机翻页都无需将整个目录常驻内存。
 use crate::FileInfo;
 use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
@@ -19,10 +18,9 @@ use tempfile::TempDir;
 const CHUNK_SIZE: usize = 4096;
 const MERGE_WIDTH: usize = 32;
 const PAGE_SIZE: usize = 256;
-// The default scope is the file browser. Project trees give each expanded
-// directory its own scope, so loading children never invalidates their parent.
+// 文件浏览器使用默认作用域。项目树为每个展开的目录分配独立作用域，加载子目录时不会让父目录索引失效。
 static ACTIVE: Lazy<Mutex<HashMap<String, IndexState>>> = Lazy::new(|| Mutex::new(HashMap::new()));
-// Only one build performs disk IO at a time; superseded builds exit promptly.
+// 同一时间只允许一个构建任务读写磁盘，过期任务在检查点退出。
 static BUILD_LOCK: Mutex<()> = Mutex::new(());
 
 struct Job {
@@ -60,7 +58,7 @@ impl IndexState {
     }
 
     fn close(&mut self, generation: u64, id: &str) {
-        // Retain a tombstone even if close arrives before its async open command.
+        // 关闭请求可能比异步打开更早到达，仍需记录代次，防止迟到的打开请求重建索引。
         if generation > self.generation
             || (generation == self.generation && self.job.as_ref().is_some_and(|job| job.id == id))
         {
@@ -77,6 +75,7 @@ struct Snapshot {
     total: usize,
 }
 
+/// 目录分页快照的句柄和范围。前端按此快照的页大小取数，规范路径用于区分目录。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct IndexInfo {
@@ -99,6 +98,7 @@ struct Sort {
     descending: bool,
 }
 
+/// 分页中的一条文件记录。子目录附带探测到的可读状态和失败原因，内部排序键不发送给前端。
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Entry {
@@ -144,7 +144,7 @@ impl Entry {
     }
 }
 
-// Compare digit runs by magnitude, without parsing potentially overflowing integers.
+// 直接比较连续数字表示的大小，避免将长数字串解析为整数时溢出。
 fn natural(left: &str, right: &str) -> Ordering {
     let (a, b) = (left.as_bytes(), right.as_bytes());
     let (mut i, mut j) = (0, 0);
@@ -430,7 +430,7 @@ fn directory_entries(
                 Ok(entry) => entry,
                 Err(error) => return Some(Err(error.to_string())),
             };
-            // Keep denied metadata rows so unreadable folders are not omitted.
+            // 无法读取元数据的条目也要保留，避免不可读目录从文件树中消失。
             let kind = entry.file_type().ok()?;
             let metadata = entry.metadata().ok();
             let modified = metadata
@@ -454,6 +454,9 @@ fn directory_entries(
         }))
 }
 
+/// 为指定作用域下的目录直接子项构建排序快照，返回索引标识、总数、页容量和规范路径。
+/// 排序字段支持 name、size、time，顺序支持 asc、desc。新请求的代次须严格递增，会取消同一作用域的旧任务。
+/// 排序参数无效、请求过期或目录及索引缓存读写失败时返回错误。
 #[tauri::command]
 pub(crate) async fn open_directory_index(
     _app: AppHandle,
@@ -527,6 +530,8 @@ pub(crate) async fn open_directory_index(
     .map_err(|e| e.to_string())?
 }
 
+/// 按从零起算的条目偏移读取指定索引，每次最多返回一页，超出末尾时返回空列表。
+/// 作用域和索引标识必须与打开时一致，快照尚未就绪或已被替换时返回过期错误。
 #[tauri::command]
 pub(crate) async fn read_directory_page(
     id: String,
@@ -547,6 +552,8 @@ pub(crate) async fn read_directory_page(
         .map_err(|e| e.to_string())?
 }
 
+/// 在排序快照中按完整路径字符串精确查找，返回从零起算的条目位置，便于直接跳转到对应页。
+/// 未找到时返回 None。索引过期、扫描被取消或快照读取失败时返回错误。
 #[tauri::command]
 pub(crate) async fn locate_directory_entry(
     id: String,
@@ -570,6 +577,8 @@ pub(crate) async fn locate_directory_entry(
         .map_err(|e| e.to_string())?
 }
 
+/// 关闭指定作用域的索引并取消仍在执行的构建。忽略旧代次及同代不同标识的请求。
+/// 即使关闭先于对应的打开命令到达，也会保留较新的代次以阻止过期结果重新生效。
 #[tauri::command]
 pub(crate) fn close_directory_index(
     id: String,
