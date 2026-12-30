@@ -1,26 +1,59 @@
 import { explorerPathKey } from '@utils/pathUtils';
 
 /**
- * Local working-copy guard.
- *
- * A filesystem watcher event is only a hint. Conflict decisions are made from
- * three text versions: the last disk snapshot observed by this process, the
- * current editor buffer, and the current disk contents.
+ * 本地工作副本的版本和操作队列。文件监听只提示需要复查，判断冲突要比较
+ * 最近一次已知的磁盘正文、当前编辑缓冲区、当前磁盘正文三个版本。
  */
 
 const diskBaselines = new Map();
 const fileOperations = new Map();
+const pendingMoves = new Set();
 
-/** Serialize disk reads and writes for a path across every editor/hook instance. */
+const within = (key, root) => key === root || key.startsWith(`${root}/`);
+
+/** 不同编辑器实例对同一路径的读写串行执行。移动目录期间，新请求也必须等待路径迁移。 */
 export function withFileOperation(path, operation) {
   const key = explorerPathKey(path);
-  const previous = fileOperations.get(key) || Promise.resolve();
-  const result = previous.catch(() => {}).then(operation);
-  const settled = result.then(() => {}, () => {});
+  const before = [];
+  if (fileOperations.has(key)) before.push(fileOperations.get(key));
+  for (const move of pendingMoves) {
+    if (move.roots.some((root) => within(key, root))) before.push(move.done);
+  }
+  const result = Promise.all(before).then(() => operation());
+  const settled = result.then(
+    () => {},
+    () => {},
+  );
   fileOperations.set(key, settled);
   settled.then(() => {
     if (fileOperations.get(key) === settled) fileOperations.delete(key);
   });
+  return result;
+}
+
+/**
+ * 等源和目标树下的读写结束，再执行原生移动和内存路径迁移。
+ * 在等待前同步登记占用，避免慢盘写入在改名后重新创建旧目录。
+ * 回调内不能等待同一路径的队列，也不应包含冲突选择等用户交互。
+ * @param {string[]} paths 本次操作可能影响的文件或目录路径。
+ * @param {() => Promise<unknown>} operation 包含状态迁移的单次磁盘操作。
+ */
+export function withFileMove(paths, operation) {
+  const roots = paths.map(explorerPathKey).filter(Boolean);
+  const before = [];
+  for (const [key, done] of fileOperations) {
+    if (roots.some((root) => within(key, root))) before.push(done);
+  }
+  for (const move of pendingMoves) {
+    if (roots.some((a) => move.roots.some((b) => within(a, b) || within(b, a))))
+      before.push(move.done);
+  }
+  const result = Promise.all(before).then(() => operation());
+  const release = () => {
+    pendingMoves.delete(move);
+  };
+  const move = { roots, done: result.then(release, release) };
+  pendingMoves.add(move);
   return result;
 }
 
@@ -29,22 +62,19 @@ function finiteNumber(value, fallback = 0) {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
-/** Normalize desktop, watcher and Android metadata into one shape. */
+/** 统一桌面、监听器和 Android 的文件元数据，修改时间一律用毫秒。 */
 export function normalizeFileMetadata(metadata = {}) {
-  const preciseModified = metadata.modifiedMs
-    ?? metadata.modified_ms
-    ?? metadata.modifiedAt
-    ?? metadata.modified_at;
+  const preciseModified =
+    metadata.modifiedMs ?? metadata.modified_ms ?? metadata.modifiedAt ?? metadata.modified_at;
   const legacySeconds = metadata.modified;
   return {
-    modifiedAt: preciseModified != null
-      ? finiteNumber(preciseModified)
-      : finiteNumber(legacySeconds) * 1000,
+    modifiedAt:
+      preciseModified != null ? finiteNumber(preciseModified) : finiteNumber(legacySeconds) * 1000,
     size: finiteNumber(metadata.size),
   };
 }
 
-/** Remember a disk version after open, reload, acknowledgement or save. */
+/** 打开、重载、确认外部版本或保存后，记住本次磁盘正文。 */
 export function rememberDiskBaseline(path, content, metadata = {}) {
   if (!path || typeof content !== 'string') return null;
   const snapshot = {
@@ -56,14 +86,17 @@ export function rememberDiskBaseline(path, content, metadata = {}) {
   return snapshot;
 }
 
+/** 读取该路径上一次确认的磁盘版本。没有记录时返回 null。 */
 export function getDiskBaseline(path) {
   return path ? diskBaselines.get(path) || null : null;
 }
 
+/** 文件不再使用时释放内存中的磁盘正文。 */
 export function forgetDiskBaseline(path) {
   if (path) diskBaselines.delete(path);
 }
 
+/** 原文件移动后迁移三方比较基线，保留原时间和大小。未记录基线时不创建虚构版本。 */
 export function moveDiskBaseline(oldPath, newPath) {
   if (!oldPath || !newPath || oldPath === newPath) return;
   const current = diskBaselines.get(oldPath);
@@ -72,8 +105,7 @@ export function moveDiskBaseline(oldPath, newPath) {
 }
 
 /**
- * Metadata is a fast gate only. A changed result must be confirmed by reading
- * and comparing actual text before it can become a conflict.
+ * 元数据只供快速判断。时间或大小变化后仍需读盘比较正文才能确认冲突。
  */
 export function metadataMatchesBaseline(path, metadata = {}) {
   const baseline = getDiskBaseline(path);
@@ -84,12 +116,8 @@ export function metadataMatchesBaseline(path, metadata = {}) {
 }
 
 /**
- * Classify the three-way relationship between base, editor and disk.
- *
- * - unchanged: only metadata changed, or this is our own watcher event
- * - converged: editor and disk independently reached the same text
- * - external-only: disk changed while the editor still equals the base
- * - conflict: editor and disk both diverged from the base and differ
+ * 判断三个正文版本的关系。磁盘仍等于基线时为 unchanged，双方内容一致为
+ * converged，只有磁盘变化为 external-only，两侧各有不同修改时才是 conflict。
  */
 export function classifyFileVersions({ baseContent, editorContent, diskContent }) {
   const base = typeof baseContent === 'string' ? baseContent : '';
@@ -102,8 +130,7 @@ export function classifyFileVersions({ baseContent, editorContent, diskContent }
   return 'conflict';
 }
 
-/** Test/reset helper; baselines are process-local and never persisted. */
+/** 清空进程内的基线。仅供重置和测试使用，基线不会持久化。 */
 export function clearDiskBaselines() {
   diskBaselines.clear();
 }
-

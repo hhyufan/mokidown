@@ -32,7 +32,7 @@ it('bounds checks to four concurrent reads and stops queued checks after cancell
   const entries = Array.from({ length: 100 }, (_, index) => ({ path: `/root/d${index}`, is_dir: true }));
   let active = true;
   const pending = [];
-  getDirectoryContents.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+  getDirectoryContents.mockImplementation(() => new Promise((resolve) => { pending.push(resolve); }));
   const inspection = inspectProjectChildren(entries, () => active);
   expect(getDirectoryContents).toHaveBeenCalledTimes(4);
   active = false;

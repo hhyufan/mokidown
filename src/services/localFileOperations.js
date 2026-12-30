@@ -11,13 +11,16 @@ import {
 } from './localFileGuard';
 
 let composingTarget = null;
+/** 登记输入法组词的宿主。DOM 已卸载或调用方明确结束组词后即可恢复读写。 */
 export function setLocalFileComposing(target) {
   composingTarget = target;
 }
 const isInputComposing = () => composingTarget === true || Boolean(composingTarget?.isConnected);
 
-// Call only while holding the path's operation queue. Read editor state AFTER IO;
-// neither a captured Zustand state nor a watcher event is a disk snapshot.
+/**
+ * 在路径队列内读取磁盘并比较三方正文。每次异步读取结束后重新取标签和缓冲区，
+ * 避免在核对期间切换文件、关闭标签或继续输入时误用旧状态。过期请求返回 null。
+ */
 async function inspectFile(path, isCurrent = () => true, tabId, replacement) {
   const matches = (tab) => !tab.image && tab.path === path && (!tabId || tab.id === tabId);
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -54,10 +57,24 @@ async function inspectFile(path, isCurrent = () => true, tabId, replacement) {
   return null;
 }
 
+/** 清除已解决的冲突，保留其他文档的待确认状态。 */
 function clearConflict(path) {
   useEditorStore.getState().clearExternalFileConflict(path);
 }
 
+/** 纯 ASCII 的本机编码文件也会被识别为 UTF-8，保留已知代码页，以便下次输入非 ASCII 字符。 */
+function confirmedEncoding({ disk, diskContent, tab }) {
+  if (
+    disk.encoding === 'UTF-8' &&
+    tab.encoding &&
+    !/^utf/i.test(tab.encoding) &&
+    !/[^\p{ASCII}]/u.test(diskContent)
+  )
+    return tab.encoding;
+  return disk.encoding || tab.encoding || 'UTF-8';
+}
+
+/** 相同的磁盘版本只提示一次，区分内容变化、文件消失与读取限制。 */
 function reportConflict(path, version) {
   const { state, tab, disk, diskContent } = version;
   const conflict = state.externalFileConflicts.get(path);
@@ -66,6 +83,7 @@ function reportConflict(path, version) {
     conflict?.path === path &&
     conflict.kind === kind &&
     conflict.diskContent === disk?.content &&
+    (!disk?.success || conflict.encoding === (disk.encoding || tab.encoding)) &&
     conflict.blockedReason === disk?.blockedReason
   )
     return;
@@ -84,6 +102,7 @@ function reportConflict(path, version) {
   });
 }
 
+/** 用确认过的磁盘版本更新标签，并把新正文记作下一次冲突比对基线。 */
 function reloadExternal(path, version) {
   const { state, tab, disk, diskContent } = version;
   if (
@@ -99,17 +118,26 @@ function reloadExternal(path, version) {
   return true;
 }
 
-/** Compare and save as one operation; queued autosaves use the current buffer. */
+/**
+ * 同一路径串行核对并保存。自动保存可在排队或核对磁盘期间失效，写入前再检查一次。
+ * @param {string} path 保存目标。
+ * @param {string} initialContent 请求发起时的正文，应用差异前用来验证内容没有变化。
+ * @param {string | undefined} encoding 仅在明确请求转码时指定，默认沿用本次核对到的磁盘编码。
+ * @param {string} tabId 原始标签标识。
+ * @param {number | undefined} expectedRevision 期望的外部内容版本，避免覆盖已重载的文档。
+ * @param {{replacement?: string, signal?: AbortSignal}} [options] 差异应用后的候选正文和取消信号。
+ */
 export function saveExistingFile(
   path,
   initialContent,
   encoding,
   tabId,
   expectedRevision,
-  { replacement } = {},
+  { replacement, signal } = {},
 ) {
   return withFileOperation(path, async () => {
     const isCurrent = () =>
+      !signal?.aborted &&
       !isInputComposing() &&
       (replacement === undefined || getBuffer(tabId, initialContent) === initialContent) &&
       (expectedRevision == null ||
@@ -122,7 +150,9 @@ export function saveExistingFile(
               (tab.contentRevision ?? 0) === expectedRevision,
           ));
     const version = await inspectFile(path, isCurrent, tabId, replacement);
-    if (!version) return { success: false, superseded: true };
+    if (!version || !isCurrent()) {
+      return { success: false, superseded: true, composing: isInputComposing() };
+    }
     const { state, tab, outcome, editorContent, diskContent } = version;
     if (
       outcome === 'conflict' ||
@@ -139,28 +169,40 @@ export function saveExistingFile(
     }
     const content = replacement ?? editorContent;
     let publishSettings;
-    try { publishSettings = prepareSettingsDocumentSave(path, content); }
-    catch (error) { return { success: false, message: i18n.t(error.message, { defaultValue: error.message }) }; }
+    try {
+      publishSettings = prepareSettingsDocumentSave(path, content);
+    } catch (error) {
+      return { success: false, message: i18n.t(error.message, { defaultValue: error.message }) };
+    }
+    // 同一正文可能已经被外部工具转码。只有正文和目标编码都一致时才跳过写入。
+    const diskEncoding = confirmedEncoding(version);
+    const targetEncoding = encoding || diskEncoding;
+    const sameContent = outcome === 'converged' || content === diskContent;
     const result =
-      outcome === 'converged' || content === diskContent
-        ? { success: true, converged: true, file_path: path }
-        : await saveFile(path, content, encoding || tab.encoding, { operationHeld: true });
+      sameContent && targetEncoding.toUpperCase() === diskEncoding.toUpperCase()
+        ? { success: true, converged: true, file_path: path, encoding: diskEncoding }
+        : await saveFile(path, content, targetEncoding, { operationHeld: true });
     if (result?.success) {
       publishSettings?.();
       rememberDiskBaseline(path, content);
-      const current = useEditorStore
-        .getState()
-        .tabs.find((item) => item.id === tab.id && item.path === path);
+      const latest = useEditorStore.getState();
+      const current = latest.tabs.find((item) => item.id === tab.id && item.path === path);
+      // 原生写入一旦发出就无法撤回。即使回执迟到，也不能清除后来发生的冲突，
+      // 或把旧文档的保存状态写到同路径的新标签上。
+      if (signal?.aborted && (current !== tab || latest.externalFileConflicts.has(path))) {
+        return { ...result, superseded: true };
+      }
       if (current) {
-        // Apply a diff only after writing it, and keep edits made while writing.
+        const savedEncoding = result.encoding || targetEncoding;
+        // 差异应用成功后才替换正文，写入期间的新编辑仍留在缓冲区。
         if (
           content !== editorContent &&
           current.contentRevision === tab.contentRevision &&
           getBuffer(tab.id, current.content) === editorContent
         ) {
-          state.replaceTabContent(tab.id, { content });
+          state.replaceTabContent(tab.id, { content, encoding: savedEncoding });
         } else {
-          state.markTabSaved(tab.id, content);
+          state.markTabSaved(tab.id, content, savedEncoding);
         }
       }
       clearConflict(path);
@@ -169,7 +211,7 @@ export function saveExistingFile(
   });
 }
 
-/** Resolve the reviewed conflict against the current file under the same lock as saves. */
+/** 处理用户确认的冲突。与保存共用队列，应用前复查磁盘，避免恢复过时副本。 */
 export function restoreExternalDisk(conflict) {
   const { path, tabId } = conflict;
   const isCurrent = () => {
@@ -188,6 +230,7 @@ export function restoreExternalDisk(conflict) {
   });
 }
 
+/** 核对文件监听事件。原子替换期间的首次读空暂不提示文件已删除。 */
 export function reconcileFileChange(path, { isCurrent = () => true, confirmMissing = false } = {}) {
   return withFileOperation(path, async () => {
     const version = await inspectFile(path, () => isCurrent() && !isInputComposing());
@@ -205,16 +248,23 @@ export function reconcileFileChange(path, { isCurrent = () => true, confirmMissi
     else if (outcome === 'external-only') reloadExternal(path, version);
     else {
       rememberDiskBaseline(path, diskContent, version.disk);
-      if (version.editorContent === diskContent && (
-        tab.content !== diskContent || tab.modified || state.tabRenderList.some((item) => item.id === tab.id && item.modified)
-      )) state.markTabSaved(tab.id, diskContent);
+      // 仅编码改变时更新磁盘快照，保留未保存的缓冲区、撤销记录和内容版本。
+      const encoding = confirmedEncoding(version);
+      const editorConverged =
+        version.editorContent === diskContent &&
+        (tab.content !== diskContent ||
+          tab.modified ||
+          state.tabRenderList.some((item) => item.id === tab.id && item.modified));
+      if (encoding !== tab.encoding || editorConverged) {
+        state.markTabSaved(tab.id, diskContent, encoding);
+      }
       clearConflict(path);
     }
     return outcome;
   });
 }
 
-/** Coalesce atomic replace events; confirm missing files after the replace gap. */
+/** 合并同路径的密集事件，等原子替换间隙结束后再次确认文件是否真的消失。 */
 export function createFileChangeObserver({
   delay = 100,
   maxWait = 400,
@@ -227,7 +277,7 @@ export function createFileChangeObserver({
     if (disposed || !event?.path) return;
     const previous = pending.get(event.path);
     if (previous) clearTimeout(previous.timer);
-    // Continuous writes must not postpone the first read indefinitely.
+    // 连续写入时保留第一次事件的截止时间，避免反复延后首次读盘。
     const entry = { deadline: previous?.deadline ?? Date.now() + maxWait };
     pending.set(event.path, entry);
     const isCurrent = () => !disposed && pending.get(event.path) === entry;
@@ -254,7 +304,10 @@ export function createFileChangeObserver({
         onError(error);
       }
     };
-    entry.timer = setTimeout(() => check(), Math.min(delay, Math.max(0, entry.deadline - Date.now())));
+    entry.timer = setTimeout(
+      () => check(),
+      Math.min(delay, Math.max(0, entry.deadline - Date.now())),
+    );
   };
   schedule.dispose = () => {
     disposed = true;

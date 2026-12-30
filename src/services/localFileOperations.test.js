@@ -58,6 +58,110 @@ afterEach(() => {
 });
 
 describe('local file save/watch coordination', () => {
+  it.each([
+    ['base', 'unchanged', false],
+    ['本地修改', 'unchanged', true],
+    ['相同修改', 'converged', false],
+  ])('监听到外部转码时保留编辑缓冲区，正文为 %s', async (editor, outcome, dirty) => {
+    const before = useEditorStore.getState();
+    setBuffer(path, editor);
+    if (editor !== 'base') before.markTabDirty(path);
+    const content = outcome === 'converged' ? editor : 'base';
+    invoke.mockResolvedValueOnce({ success: true, content, encoding: 'UTF-16LE' });
+    expect(await reconcileFileChange(path)).toBe(outcome);
+    const state = useEditorStore.getState();
+    expect(state.tabs[0]).toMatchObject({ encoding: 'UTF-16LE', modified: dirty, content });
+    expect(state.tabRenderList[0]).toMatchObject({ encoding: 'UTF-16LE', modified: dirty });
+    expect(state.tabsRevision).toBe(before.tabsRevision);
+    expect(state.tabs[0].contentRevision).toBe(before.tabs[0].contentRevision);
+    expect(getBuffer(path)).toBe(editor);
+    expect(state.externalFileConflicts.size).toBe(0);
+    expect(invoke).toHaveBeenCalledOnce();
+  });
+
+  it('自动保存核对磁盘后沿用新编码，保留写入期间的后续输入', async () => {
+    const entered = deferred();
+    const reply = deferred();
+    setBuffer(path, '第一版');
+    useEditorStore.getState().markTabDirty(path);
+    invoke.mockResolvedValueOnce({ success: true, content: 'base', encoding: 'UTF-16BE' });
+    invoke.mockImplementationOnce(() => {
+      entered.resolve();
+      return reply.promise;
+    });
+    const save = saveExistingFile(path, '旧的定时快照', undefined, path, 0);
+    await entered.promise;
+    setBuffer(path, '第二版');
+    reply.resolve({ success: true });
+    expect(await save).toMatchObject({ success: true });
+    expect(invoke).toHaveBeenCalledWith('save_file', {
+      filePath: path,
+      content: '第一版',
+      encoding: 'UTF-16BE',
+    });
+    expect(useEditorStore.getState().tabs[0]).toMatchObject({
+      content: '第一版',
+      encoding: 'UTF-16BE',
+      modified: true,
+    });
+    expect(getBuffer(path)).toBe('第二版');
+  });
+
+  it.each([
+    ['CP936', 'CP936'],
+    ['UTF-8-BOM', 'UTF-8'],
+    ['UTF-16LE', 'UTF-8'],
+  ])(
+    '纯 ASCII 字节无法区分本机编码和 UTF-8，但可识别 BOM 被移除（%s）',
+    async (original, expected) => {
+      useEditorStore.getState().replaceTabContent(path, { encoding: original });
+      const disk = { success: true, content: 'base', encoding: 'UTF-8' };
+      invoke.mockResolvedValueOnce(disk);
+      expect(await reconcileFileChange(path)).toBe('unchanged');
+      expect(useEditorStore.getState().getActiveTab().encoding).toBe(expected);
+      setBuffer(path, '下一次输入中文');
+      invoke.mockResolvedValueOnce(disk);
+      await saveExistingFile(path, '下一次输入中文', undefined, path);
+      expect(invoke).toHaveBeenCalledWith('save_file', {
+        filePath: path,
+        content: '下一次输入中文',
+        encoding: expected,
+      });
+    },
+  );
+
+  it('正文相同也执行明确请求的编码转换，只在写入成功后更新标签', async () => {
+    const disk = { success: true, content: 'base', encoding: 'UTF-8-BOM' };
+    invoke.mockResolvedValueOnce(disk).mockResolvedValueOnce({ success: false });
+    const convert = () => saveExistingFile(path, 'base', 'UTF-16LE', path);
+    expect(await convert()).toMatchObject({ success: false });
+    expect(useEditorStore.getState().tabs[0].encoding).toBe('UTF-8');
+    invoke.mockResolvedValueOnce(disk);
+    expect(await convert()).toMatchObject({ success: true });
+    expect(invoke).toHaveBeenLastCalledWith('save_file', {
+      filePath: path,
+      content: 'base',
+      encoding: 'UTF-16LE',
+    });
+    expect(useEditorStore.getState().getActiveTab().encoding).toBe('UTF-16LE');
+    expect(useEditorStore.getState().tabRenderList[0].encoding).toBe('UTF-16LE');
+  });
+
+  it('外部冲突正文再次转码时更新冲突快照，不覆盖编辑器或磁盘', async () => {
+    setBuffer(path, '本地');
+    for (const encoding of ['UTF-8', 'UTF-16LE']) {
+      invoke.mockResolvedValueOnce({ success: true, content: '外部', encoding });
+      expect(await reconcileFileChange(path)).toBe('conflict');
+      expect(useEditorStore.getState().externalFileConflicts.get(path)).toMatchObject({
+        diskContent: '外部',
+        encoding,
+      });
+    }
+    expect(getBuffer(path)).toBe('本地');
+    expect(useEditorStore.getState().tabs[0].encoding).toBe('UTF-8');
+    expect(invoke.mock.calls.every(([command]) => command === 'read_file_content')).toBe(true);
+  });
+
   it('keeps the live buffer untouched until a comparison replacement is saved', async () => {
     clearDiskBaselines();
     setBuffer(path, 'working copy');
@@ -151,6 +255,7 @@ describe('local file save/watch coordination', () => {
     setLocalFileComposing(true);
     expect(await saveExistingFile(path, 'unfinished', 'UTF-8', path)).toMatchObject({
       superseded: true,
+      composing: true,
     });
     expect(invoke).not.toHaveBeenCalled();
     setBuffer(path, '中文');
@@ -160,6 +265,58 @@ describe('local file save/watch coordination', () => {
     });
     expect(diskContent).toBe('中文');
   });
+
+  it('等待磁盘核对时取消自动保存，跳过写入且保留编辑内容', async () => {
+    setBuffer(path, '本地修改');
+    const controller = new AbortController();
+    const reading = deferred();
+    const disk = deferred();
+    invoke.mockImplementationOnce(() => {
+      reading.resolve();
+      return disk.promise;
+    });
+    const save = saveExistingFile(path, '本地修改', undefined, path, 0, {
+      signal: controller.signal,
+    });
+    await reading.promise;
+    controller.abort();
+    disk.resolve({ success: true, content: 'base' });
+    expect(await save).toMatchObject({ success: false, superseded: true });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(getBuffer(path)).toBe('本地修改');
+    expect(diskContent).toBe('base');
+  });
+
+  it('写入后迟到的自动保存回执不能标记同路径的新标签或清除新冲突', async () => {
+    const controller = new AbortController();
+    const entered = deferred();
+    const reply = deferred();
+    setBuffer(path, '正在写入');
+    invoke.mockImplementation(async (command, args) => {
+      if (command === 'read_file_content') return { success: true, content: diskContent };
+      diskContent = args.content;
+      entered.resolve();
+      return reply.promise;
+    });
+    const save = saveExistingFile(path, '正在写入', undefined, path, 0, {
+      signal: controller.signal,
+    });
+    await entered.promise;
+    controller.abort();
+    useEditorStore.getState().closeTabs([path]);
+    useEditorStore.getState().openFile({ path, name: 'code.js', content: '重新打开' });
+    const conflict = { tabId: path, path, kind: 'modified', diskContent: '外部版本' };
+    useEditorStore.getState().setExternalFileConflict(conflict);
+    reply.resolve({ success: true });
+    expect(await save).toMatchObject({ success: true, superseded: true });
+    expect(useEditorStore.getState().tabs[0]).toMatchObject({
+      content: '重新打开',
+      modified: false,
+    });
+    expect(useEditorStore.getState().externalFileConflicts.get(path)).toMatchObject(conflict);
+    expect(getDiskBaseline(path).content).toBe('正在写入');
+  });
+
   it('waits for our write acknowledgement before checking a watcher event during continued typing', async () => {
     setBuffer(path, 'first word');
     const entered = deferred();
@@ -325,7 +482,9 @@ describe('local file save/watch coordination', () => {
     const observer = createFileChangeObserver();
     observers.push(observer);
     const other = 'C:\\notes\\foreground.js';
-    useEditorStore.getState().openFile({ path: other, name: 'foreground.js', content: 'foreground' });
+    useEditorStore
+      .getState()
+      .openFile({ path: other, name: 'foreground.js', content: 'foreground' });
     for (let index = 1; index <= 10; index++) {
       diskContent = `version ${index}`;
       observer({ path, kind: 'modified' });
@@ -334,7 +493,10 @@ describe('local file save/watch coordination', () => {
     expect(getBuffer(path)).toBe('version 8');
     await vi.advanceTimersByTimeAsync(100);
     expect(getBuffer(path)).toBe('version 10');
-    expect(useEditorStore.getState().getActiveTab()).toMatchObject({ id: other, content: 'foreground' });
+    expect(useEditorStore.getState().getActiveTab()).toMatchObject({
+      id: other,
+      content: 'foreground',
+    });
     clearBuffer(other);
   });
 
