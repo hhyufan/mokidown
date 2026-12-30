@@ -1,10 +1,11 @@
 /** @file 图片预览对话框、交互画布和工具栏。图集按当前索引隔离手势与加载状态。 */
 
-import { Suspense, useContext, useEffect, useState } from 'react';
+import { Suspense, useContext, useEffect, useId, useRef, useState } from 'react';
 import Dialog from 'rc-dialog';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../utils/classNames';
-import { Tooltip } from './Popups';
+import { Dropdown, Tooltip } from './Popups';
+import ChevronIcon from './ChevronIcon';
 import useNotificationStore from '@store/useNotificationStore';
 import { hasImageOrientationChange, imageTransformProps, initialTransform } from './imageTransform';
 import { useImageGestures } from './useImageGestures';
@@ -13,6 +14,7 @@ import { ImagePreviewBounds } from './imagePreviewBounds';
 import { ToolButton, ToolStrip } from './imageEditor/Tools';
 import { lazyWithRetry } from '@utils/lazyWithRetry';
 import {
+  CheckOutlined,
   CloseOutlined,
   SwapOutlined,
   ReloadOutlined,
@@ -50,6 +52,97 @@ export function ImagePreviewButton({ label, children, ...props }) {
         {children}
       </button>
     </Tooltip>
+  );
+}
+
+/** 预览工具栏的分体操作。主按钮执行当前选项，右侧箭头只切换操作类型。 */
+export function ImagePreviewSplitButton({ label, options, value, onChange, onClick }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
+  const id = useId();
+  const current = options.find((option) => option.key === value);
+  function closeMenu() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  const action = (
+    <ImagePreviewButton label={current.action} onClick={onClick}>
+      {current.icon}
+    </ImagePreviewButton>
+  );
+  if (options.length === 1) return action;
+  return (
+    <span className={prefix + '-split'} role="group" aria-label={label}>
+      {action}
+      <Dropdown
+        trigger={['click']}
+        open={open}
+        onOpenChange={setOpen}
+        placement="top"
+        align={{ overflow: { shiftX: true } }}
+        getPopupContainer={(node) => node.closest('.' + prefix + '-footer')}
+        overlayClassName={prefix + '-menu'}
+        autoDestroy
+        afterPopupVisibleChange={(visible) => {
+          if (visible) {
+            const menu = trigger.current?.ownerDocument.getElementById(id);
+            menu?.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
+          }
+        }}
+        menu={{
+          id,
+          'aria-label': label,
+          items: options.map((option) => ({
+            key: option.key,
+            role: 'menuitemradio',
+            'aria-checked': option.key === value,
+            icon: (
+              <>
+                <span aria-hidden="true">{option.key === value && <CheckOutlined />}</span>
+                <span aria-hidden="true">{option.icon}</span>
+              </>
+            ),
+            label: option.label,
+            onKeyDown: (event) => {
+              if (event.key === 'Tab') {
+                event.stopPropagation();
+                closeMenu();
+              } else if (event.key === ' ') {
+                event.preventDefault();
+                event.currentTarget.click();
+              }
+            },
+          })),
+          onClick: ({ key, domEvent }) => {
+            // 将焦点还给触发器之前，先阻止 Enter 再次激活它。
+            if (domEvent.type === 'keydown') {
+              domEvent.preventDefault();
+              domEvent.stopPropagation();
+            }
+            onChange(key);
+            closeMenu();
+          },
+        }}
+      >
+        <button
+          type="button"
+          ref={trigger}
+          aria-label={label}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              setOpen(true);
+            }
+          }}
+        >
+          <ChevronIcon expanded={open} />
+        </button>
+      </Dropdown>
+    </span>
   );
 }
 
@@ -122,6 +215,13 @@ function ViewerCanvas({ item, options, current, count, onChange, onClose, groupe
     /** 跳过输入法合成、查看器内的文本编辑以及带系统修饰键的快捷键。 */
     const handleKey = (event) => {
       if (event.defaultPrevented || event.isComposing) return;
+      // 菜单打开时由它处理方向键和 Escape，保留当前预览。
+      if (
+        viewport.current?.parentElement?.querySelector(
+          '[aria-haspopup="menu"][aria-expanded="true"]',
+        )
+      )
+        return;
       if (
         event.target.closest?.('.moki-ui-image-preview-stage') &&
         event.target.closest('input, textarea, [contenteditable="true"]')

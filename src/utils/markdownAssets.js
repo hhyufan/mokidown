@@ -281,7 +281,7 @@ function base64ToBytes(b64) {
  * 读取本地图片并为二进制内容生成 Blob 地址，外部图片沿用原地址。读取失败时返回解析后的路径。
  * @param {string} src 图片原始地址。
  * @param {string} [documentPath] 当前 Markdown 文件的完整路径。
- * @returns {Promise<{src:string,objectUrl:string|null,original?:object}>} 可设置到 img 的地址。objectUrl 非空时，调用方应在用完后调用 URL.revokeObjectURL 释放它。
+ * @returns {Promise<{src:string,objectUrl:string|null,blob?:Blob,original?:object}>} 可设置到 img 的地址。objectUrl 非空时，调用方应在用完后调用 URL.revokeObjectURL 释放它。
  */
 export async function loadMarkdownImageSrc(src, documentPath) {
   const target = resolveMarkdownAssetPath(src, documentPath);
@@ -296,7 +296,7 @@ export async function loadMarkdownImageSrc(src, documentPath) {
     const original = isAbsolutePath(target) && type && writableImageType(type, bytes)
       ? { path: target, type, baseline: blob } : undefined;
     rememberImageBaseline(target, blob);
-    return { src: objectUrl, objectUrl, original };
+    return { src: objectUrl, objectUrl, blob, original };
   } catch (_) {
     return { src: target, objectUrl: null };
   }

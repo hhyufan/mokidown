@@ -27,6 +27,15 @@ export const layout = {
   rect,
   position,
   size,
+  /** 使用文件图标的轮廓，颜色随工具栏或菜单文字变化。 */
+  iconMask: (url, edge) =>
+    bind({
+      width: edge,
+      height: edge,
+      display: 'inline-block',
+      backgroundColor: 'currentColor',
+      mask: `url("${url}") center / contain no-repeat`,
+    }),
   text,
   /** 设置宽度 width，数字以像素为单位，也可传 CSS 长度字符串。 */
   width: (width) => bind({ width }),

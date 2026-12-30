@@ -16,6 +16,7 @@ import FolderTypeIcon from './FolderTypeIcon';
  * @param {boolean} [props.isFolder=false] 使用文件夹图标。
  * @param {boolean} [props.isExpanded=false] 文件夹展开状态。
  * @param {number} [props.size=16] 图标像素边长。
+ * @param {boolean} [props.monochrome=false] 以当前文字颜色绘制内置文件图标轮廓。
  * @param {string} [props.className] 图标附加类名。
  * @returns {JSX.Element} 文件或目录图标，订阅插件图标注册表的变化。
  */
@@ -26,7 +27,7 @@ function FileTypeIcon(props) {
   }
 
   const pluginIcon = matchPluginFileIcon(pluginFileIcons, props);
-  if (pluginIcon) {
+  if (pluginIcon && !props.monochrome) {
     const size = props.size || 16;
     return (
       <span
@@ -42,6 +43,11 @@ function FileTypeIcon(props) {
   const iconUrl = getFileIconUrl(props.fileName, props.extension);
   if (iconUrl) {
     const size = props.size || 16;
+    if (props.monochrome) {
+      return (
+        <span className={props.className} aria-hidden="true" {...layout.iconMask(iconUrl, size)} />
+      );
+    }
     return (
       <img
         src={iconUrl}

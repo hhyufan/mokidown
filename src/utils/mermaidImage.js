@@ -1,6 +1,13 @@
 import { canvasToPngBlob } from './imageExport';
 
 const svgType = 'image/svg+xml';
+const diagramSelector = '.md-preview__mermaid[data-mermaid-engine][role="button"]';
+
+/** Milkdown 为图表额外包了一层带留白的预览区，重绘时也会替换里面的 SVG。 */
+export function mermaidPreviewAt(target) {
+  return target.closest?.(diagramSelector) ??
+    target.closest?.('.milkdown-code-block .preview-panel')?.querySelector(diagramSelector);
+}
 
 function svgUrl(markup) {
   return 'data:' + svgType + ';charset=utf-8,' + encodeURIComponent(markup);
@@ -32,22 +39,6 @@ export function captureMermaidImage(source) {
   }
   const markup = new XMLSerializer().serializeToString(svg);
   return { markup, src: svgUrl(markup), width, height };
-}
-
-/** 纯文本粘贴得到完整 XML，同时为支持 SVG 剪贴板类型的绘图软件提供矢量内容。 */
-export async function copyMermaidSvg({ markup }) {
-  if (window.ClipboardItem?.supports?.(svgType) && navigator.clipboard?.write) {
-    try {
-      await navigator.clipboard.write([new ClipboardItem({
-        [svgType]: new Blob([markup], { type: svgType }),
-        'text/plain': new Blob([markup], { type: 'text/plain' }),
-      })]);
-      return;
-    } catch {
-      // 部分 WebView 声明支持 SVG，却只允许写入文本。
-    }
-  }
-  await navigator.clipboard.writeText(markup);
 }
 
 /** 从矢量原图栅格化，独立于预览窗口大小、平移和旋转。小图保证长边至少 3200px。 */

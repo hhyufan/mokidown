@@ -215,11 +215,13 @@
   &-switch-right {
     right: 16px;
   }
-  &-extra {
+  &-extra,
+  &-split {
     display: flex;
     align-items: center;
   }
   &-operations-operation,
+  &-split > button,
   &-extra > button {
     display: grid;
     place-items: center;
@@ -241,6 +243,7 @@
   &-close,
   &-switch-left,
   &-switch-right,
+  &-split > button,
   &-extra > button {
     cursor: pointer;
     transition:
@@ -267,6 +270,7 @@
       padding: 3px 8px;
     }
     &-operations-operation,
+    &-split > button,
     &-extra > button {
       width: 30px;
       height: 32px;
@@ -282,6 +286,60 @@
       margin-left: 0;
       padding-left: 0;
       border-left: 0;
+    }
+  }
+  &-split {
+    border-radius: 7px;
+    &:has([aria-expanded='true']) {
+      background: var(--moki-colored-option-hover);
+      color: var(--accent);
+    }
+    > button:first-child {
+      width: 1.75em;
+      border-radius: 7px 3px 3px 7px;
+    }
+    > button[aria-haspopup] {
+      width: 20px;
+      border-radius: 3px 7px 7px 3px;
+      svg[data-moki-expanded] {
+        transform: rotate(0deg);
+        &[data-moki-expanded='true'] {
+          transform: rotate(180deg);
+        }
+      }
+    }
+  }
+  &-menu.moki-ui-dropdown {
+    // 横向由触发器定位，纵向始终在整个工具栏上方，窄窗换行也不遮住第一排工具。
+    inset-block: auto calc(100% + 8px) !important;
+    .moki-ui-dropdown-menu {
+      padding: 5px;
+      min-width: 144px;
+      border-radius: 11px;
+    }
+    .moki-ui-dropdown-menu-item {
+      display: grid;
+      grid-template-columns: 14px 18px 1fr;
+      gap: 9px;
+      padding: 7px 12px 7px 8px;
+      font-size: 14px;
+      line-height: 22px;
+      white-space: nowrap;
+      > [aria-hidden] {
+        display: grid;
+        place-items: center;
+        font-size: 17px;
+      }
+      > :first-child {
+        font-size: 13px;
+        color: var(--accent);
+      }
+      &:not(:hover, :focus-visible) {
+        background: transparent;
+      }
+      &:focus-visible {
+        background: var(--moki-colored-option-hover);
+      }
     }
   }
 }

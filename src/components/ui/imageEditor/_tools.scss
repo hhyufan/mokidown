@@ -48,7 +48,6 @@
   svg {
     pointer-events: none;
   }
-  &[data-tool='overwrite'],
   &[data-tool='confirm'] {
     color: var(--accent);
   }

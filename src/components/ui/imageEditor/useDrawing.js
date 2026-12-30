@@ -1,4 +1,5 @@
 import { useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useImageGestures } from '../useImageGestures';
 import {
   dragBox,
   historyStep,
@@ -23,7 +24,7 @@ function move(mark, dx, dy, frame, ctx) {
 }
 
 /** 每次手势只提交一次。草稿和已提交的标注共享 SVG 坐标系。 */
-export function useDrawing({ source, transform, initialTool, gestures, restored, editable }) {
+export function useDrawing({ source, transform, initialTool, scaleStep, restored, editable }) {
   const canvas = useRef(null);
   const [base] = useState(() => document.createElement('canvas'));
   const [original] = useState(() =>
@@ -45,6 +46,11 @@ export function useDrawing({ source, transform, initialTool, gestures, restored,
   const drag = useRef(null);
   const raf = useRef(0);
   const mode = (editable || tool === 'move') && tool ? tool : 'idle';
+  const gestures = useImageGestures({
+    initialView: restored?.transform ?? transform,
+    scaleStep,
+    movable: mode === 'move',
+  });
   const options = settings[tool];
   const change = (patch) =>
     setSettings((prev) => ({ ...prev, [tool]: { ...prev[tool], ...patch } }));
@@ -316,6 +322,7 @@ export function useDrawing({ source, transform, initialTool, gestures, restored,
   const preview = !editable && text?.value.trim() ? textMark() : null;
   return {
     editable,
+    gestures,
     canvas,
     draft: editable ? draft : preview,
     hiddenIndex: editable || preview ? hiddenIndex : -1,

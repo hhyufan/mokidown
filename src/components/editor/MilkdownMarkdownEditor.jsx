@@ -184,7 +184,8 @@ import { openMarkdownLink } from '@/services/markdownNavigation';
 import { observeMarkdownEnhancements } from '@utils/observeMarkdownEnhancements';
 import i18n from '@/i18n';
 import MermaidRenderer from './MermaidRenderer';
-import MermaidImagePreview, { mermaidImageSelector } from './MermaidImagePreview';
+import MermaidImagePreview from './MermaidImagePreview';
+import { mermaidPreviewAt } from '@utils/mermaidImage';
 import { attachCodeBlockExecutions } from './milkdownCodeBlockRuns';
 import {
   milkdownEditingFlow,
@@ -1231,7 +1232,7 @@ function mathSourceTransaction(state, pos, node, sourceType, fromEnd, keepValue)
 function createNonEditablePreviewSelectionHandler(getEditor, readOnly) {
   return function stopNonEditablePreviewSelection(event) {
     // 图表由窗格的图片预览器接管。保留触摸滚动和点击，避免 PM 先选中整块并滚动到块首。
-    if (event.target.closest?.(mermaidImageSelector)) {
+    if (mermaidPreviewAt(event.target)) {
       if (event.type !== 'click' && !event.target.closest('a')) {
         if (event.type === 'mousedown' && event.button === 0) event.preventDefault();
         event.stopPropagation();
@@ -2371,7 +2372,7 @@ function MilkdownInner(
 
     let committedLanguage = false;
     const keydownHandler = (event) => {
-      if (event.target.closest?.(mermaidImageSelector)) return;
+      if (mermaidPreviewAt(event.target)) return;
       if (event.key === 'Enter') {
         if (committedLanguage && event.repeat) {
           event.preventDefault();

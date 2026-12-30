@@ -70,9 +70,56 @@ function clipboardBitmap(canvas) {
   return new Blob([header.buffer, data]);
 }
 
-/** 以 PNG 写入系统剪贴板。Windows 桌面端可回退到原生命令，并通过通知报告复制结果。 */
-export async function copyMarkdownImage(src, documentPath) {
+/** 桌面端只允许 img 加载 data: 和 blob:，复制时直接解码或读取已加载的文件。 */
+async function readSvg(src, documentPath) {
+  let markup;
+  if (/^data:/i.test(src)) {
+    const comma = src.indexOf(',');
+    const content = decodeURIComponent(src.slice(comma + 1));
+    markup = /;base64$/i.test(src.slice(0, comma))
+      ? new TextDecoder().decode(Uint8Array.from(atob(content), (char) => char.charCodeAt(0)))
+      : content;
+  } else {
+    const { url, objectUrl, blob } = await imageUrl(src, documentPath);
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    markup = blob ? await blob.text() : await (await fetch(url)).text();
+  }
+  const root = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement;
+  if (root.localName !== 'svg' || root.namespaceURI !== 'http://www.w3.org/2000/svg')
+    throw new Error('Invalid SVG');
+  return markup;
+}
+
+/** 纯文本粘贴得到完整 XML，同时为支持 SVG 剪贴板类型的绘图软件提供矢量内容。 */
+async function copySvg(markup) {
+  const svgType = 'image/svg+xml';
+  if (window.ClipboardItem?.supports?.(svgType) && navigator.clipboard?.write) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        [svgType]: new Blob([markup], { type: svgType }),
+        'text/plain': new Blob([markup], { type: 'text/plain' }),
+      })]);
+      return;
+    } catch {
+      // 部分 WebView 声明支持 SVG，却只允许写入文本。
+    }
+  }
+  await navigator.clipboard.writeText(markup);
+}
+
+/** 默认复制 PNG。链接保留 Markdown 原地址，Mermaid 直接使用打开预览时捕获的矢量内容。 */
+export async function copyMarkdownImage(src, documentPath, { format = 'image', svgMarkup } = {}) {
   const { notify } = useNotificationStore.getState();
+  if (format === 'link' || format === 'svg') {
+    try {
+      if (format === 'link') await navigator.clipboard.writeText(src);
+      else await copySvg(svgMarkup || await readSvg(src, documentPath));
+      notify('success', i18n.t('preview.copiedToClipboard'), '', 2200);
+    } catch (error) {
+      notify('error', i18n.t('preview.copyFailed'), error?.message, 3000);
+    }
+    return;
+  }
   const image = pngBlob(src, documentPath);
   void image.catch(() => {});
   try {

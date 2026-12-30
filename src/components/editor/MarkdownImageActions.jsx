@@ -1,15 +1,41 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ImagePreviewButton } from '@components/ui/ImageViewer';
+import { ImagePreviewButton, ImagePreviewSplitButton } from '@components/ui/ImageViewer';
 import ImageCopyIcon from '@components/ui/ImageCopyIcon';
-import { ExportOutlined } from '@components/ui/icons';
+import FileTypeIcon from '@components/ui/FileTypeIcon';
+import { ExportOutlined, LinkOutlined } from '@components/ui/icons';
 import { matchesHotkey } from '@hooks/useHotkeys';
 import { isImeComposing } from '@utils/keyboard';
 import { copyMarkdownImage } from './milkdownImageClipboard';
 
-/** 正文图片与图表共用位图复制和打开标签的操作。独立阅读窗口没有标签栏。 */
-export default function MarkdownImageActions({ address, documentPath, onOpenTab }) {
+/** 正文图片与图表共用同一个复制选项，快捷键和主按钮始终执行相同的操作。 */
+export default function MarkdownImageActions({ address, documentPath, svgMarkup, onOpenTab }) {
   const { t } = useTranslation();
+  const [selected, setSelected] = useState('image');
+  const options = [
+    { key: 'image', label: t('media.image'), action: t('media.copyImage'), icon: <ImageCopyIcon /> },
+  ];
+  if (svgMarkup || /^(?:data:image\/svg\+xml[;,]|[^?#]+\.svg(?:[?#]|$))/i.test(address)) {
+    options.push({
+      key: 'svg',
+      label: 'SVG',
+      action: t('media.copySvg'),
+      icon: <FileTypeIcon fileName="image.svg" monochrome size={18} />,
+    });
+  }
+  if (address && !/^blob:/i.test(address)) {
+    options.push({
+      key: 'link',
+      label: t('media.imageLink'),
+      action: t('media.copyImageLink'),
+      icon: <LinkOutlined aria-hidden="true" />,
+    });
+  }
+  const format = options.some(({ key }) => key === selected) ? selected : 'image';
+  const copyCurrent = useCallback(
+    () => copyMarkdownImage(address, documentPath, { format, svgMarkup }),
+    [address, documentPath, format, svgMarkup],
+  );
   useEffect(() => {
     const copy = (event) => {
       if (
@@ -20,11 +46,11 @@ export default function MarkdownImageActions({ address, documentPath, onOpenTab 
         return;
       event.preventDefault();
       event.stopPropagation();
-      void copyMarkdownImage(address, documentPath);
+      void copyCurrent();
     };
     document.addEventListener('keydown', copy, true);
     return () => document.removeEventListener('keydown', copy, true);
-  }, [address, documentPath]);
+  }, [copyCurrent]);
 
   return (
     <>
@@ -33,9 +59,13 @@ export default function MarkdownImageActions({ address, documentPath, onOpenTab 
           <ExportOutlined />
         </ImagePreviewButton>
       )}
-      <ImagePreviewButton label={t('media.copyImage')} onClick={() => copyMarkdownImage(address, documentPath)}>
-        <ImageCopyIcon />
-      </ImagePreviewButton>
+      <ImagePreviewSplitButton
+        label={t('media.copyFormat')}
+        options={options}
+        value={format}
+        onChange={setSelected}
+        onClick={copyCurrent}
+      />
     </>
   );
 }

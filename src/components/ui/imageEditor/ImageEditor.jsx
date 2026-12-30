@@ -4,7 +4,7 @@ import useNotificationStore from '@store/useNotificationStore';
 import { editableImage } from '@utils/imageSource';
 import VectorLayer from './VectorLayer';
 import { useImageOutput } from './useImageOutput';
-import { useImageGestures } from '../useImageGestures';
+import { Tooltip } from '../Popups';
 import FloatingSurface from '../FloatingSurface';
 import { ToolButton, ToolStrip } from './Tools';
 import ImageDock from './ImageDock';
@@ -15,11 +15,11 @@ import { boxProps, paperProps, typeProps } from './layout';
 import { useDrawing } from './useDrawing';
 import './image-editor.scss';
 
-function Canvas({ drawing, gestures, originalUrl, name, children }) {
+function Canvas({ drawing, originalUrl, name, children }) {
   const { t } = useTranslation();
   const { editable, canvas, frame, box, crop, handlers, tool, text, setText, selection, options } =
     drawing;
-  const { image, viewport, transform, dragging } = gestures;
+  const { image, viewport, transform, dragging } = drawing.gestures;
   const tip = useRef(null);
   const showTip = editable && (tool === 'brush' || (tool === 'mosaic' && !options.area));
   function positionTip(event) {
@@ -128,6 +128,7 @@ function Canvas({ drawing, gestures, originalUrl, name, children }) {
   );
 }
 
+/** 图片标签页和预览弹层共用的工作区，画布与标注使用同一组缩放、平移和裁剪手势。 */
 export function ImageWorkspace({
   source,
   session,
@@ -140,19 +141,15 @@ export function ImageWorkspace({
 }) {
   const { t } = useTranslation();
   const root = useRef(null);
-  const gestures = useImageGestures({
-    initialView: file?.draft?.transform ?? session.transform,
-    scaleStep: file ? 0.25 : undefined,
-  });
   const drawing = useDrawing({
     editable,
     source,
     transform: session.transform,
     initialTool: session.tool,
     restored: file?.draft,
-    gestures,
+    scaleStep: file ? 0.25 : undefined,
   });
-  const { history, frame, tool, select, step, text, crop } = drawing;
+  const { gestures, history, frame, tool, select, step, text, crop } = drawing;
   const { actions, transform, minScale, maxScale } = gestures;
   const [leaving, setLeaving] = useState(null);
   const { dirty, output, busy, message, canOverwrite } = useImageOutput({
@@ -277,15 +274,16 @@ export function ImageWorkspace({
               disabled={transform.scale <= minScale}
               onClick={actions.onZoomOut}
             />
-            <button
-              type="button"
-              className="image-editor__ratio"
-              aria-label={t('media.actualSize')}
-              title={t('media.actualSize')}
-              onClick={actions.onActualSize}
-            >
-              {zoom}
-            </button>
+            <Tooltip title={t('media.actualSize')}>
+              <button
+                type="button"
+                className="image-editor__ratio"
+                aria-label={t('media.actualSize')}
+                onClick={actions.onActualSize}
+              >
+                {zoom}
+              </button>
+            </Tooltip>
             <ToolButton
               name="zoomIn"
               label={t('media.zoomIn')}
@@ -299,7 +297,7 @@ export function ImageWorkspace({
           )}
         </div>
       )}
-      <Canvas drawing={drawing} gestures={gestures} name={name} originalUrl={originalUrl}>
+      <Canvas drawing={drawing} name={name} originalUrl={originalUrl}>
         {message && (
           <span className="image-editor__message" role="status">
             {message}

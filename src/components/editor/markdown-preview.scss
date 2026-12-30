@@ -1381,6 +1381,12 @@
       &:has(.md-preview__mermaid) {
         padding-top: 32px;
       }
+      &:has(.md-preview__mermaid[role='button']) {
+        cursor: zoom-in;
+      }
+      &:has(.md-preview__mermaid[data-panning]) {
+        cursor: grabbing;
+      }
     }
 
     .preview-divider,

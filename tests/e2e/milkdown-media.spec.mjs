@@ -13,6 +13,168 @@ const submit = (page) => address(page).press('Enter');
 const editDescription = /Edit image description|修改图片说明/;
 const editSource = /Edit image source|修改图源/;
 
+async function captureCopies(page) {
+  await page.addInitScript(() => {
+    window.copies = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        async write([item]) {
+          if (item.types.includes('image/png')) {
+            const blob = await item.getType('image/png');
+            window.copies.push(blob.size ? blob.type : 'empty');
+          } else {
+            window.copies.push(await (await item.getType('text/plain')).text());
+          }
+        },
+        async writeText(text) { window.copies.push(text); },
+      },
+    });
+  });
+}
+
+test('Mermaid preview uses one copy action for PNG, SVG and the embedded link', async ({ page }) => {
+  await captureCopies(page);
+  await page.setViewportSize({ width: 500, height: 720 });
+  await open(page, '```mermaid\nflowchart LR\n A[Open] --> B[Save]\n```\n');
+  await page.locator('.md-preview__mermaid[role="button"] > svg').first().click();
+  const tools = page.locator('.moki-ui-image-preview-operations');
+  const menu = page.locator('.moki-ui-image-preview-menu [role="menu"]');
+  const arrow = tools.locator('button[aria-haspopup="menu"]');
+  const primary = tools.locator('.moki-ui-image-preview-split > button:first-child');
+  const copies = () => page.evaluate(() => window.copies);
+  await expect(tools.getByRole('button', { name: /复制 SVG|Copy SVG/ })).toHaveCount(0);
+  await primary.click();
+  await expect.poll(copies).toEqual(['image/png']);
+  await arrow.click();
+  const selected = menu.getByRole('menuitemradio', { checked: true });
+  await expect(selected).toHaveText(/^(图片|Image)$/i);
+  await expect(selected).toBeFocused();
+  const box = await menu.boundingBox();
+  expect(box.y + box.height).toBeLessThan((await tools.boundingBox()).y);
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('menuitemradio', { name: 'SVG' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeHidden();
+  await expect(primary).toHaveAccessibleName(/复制 SVG|Copy SVG/);
+  const checkSvgIcon = async (button) => {
+    const icon = button.locator('[aria-hidden][style*="mask"]');
+    await expect(icon).toHaveCSS('mask-image', /\/svg\.svg/);
+    await expect(icon).toHaveCSS('background-color', await button.evaluate((node) => getComputedStyle(node).color));
+  };
+  await checkSvgIcon(primary);
+  expect(await copies()).toEqual(['image/png']);
+  await page.keyboard.press('Control+c');
+  await expect.poll(copies).toEqual(['image/png', expect.stringContaining('<svg')]);
+  await arrow.click();
+  await expect(selected).toHaveText('SVG');
+  await checkSvgIcon(selected);
+  await expect(selected).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(arrow).toBeFocused();
+  await arrow.click();
+  await menu.getByRole('menuitemradio', { name: /图片链接|Image link/i }).click();
+  await primary.click();
+  const link = await page.locator('.moki-ui-image-preview-img').getAttribute('src');
+  expect(link).toMatch(/^data:image\/svg\+xml/);
+  await expect.poll(copies).toEqual(['image/png', expect.stringContaining('<svg'), link]);
+  await arrow.click();
+  await expect(selected).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(menu).toBeHidden();
+  await expect(tools.getByRole('button', { name: /保存 SVG|Save SVG/ })).toBeFocused();
+});
+
+test('Mermaid distinguishes inline drag from click and allows horizontal pan at fit', async ({ page }) => {
+  await page.setViewportSize({ width: 680, height: 600 });
+  const wide = Array.from({ length: 11 }, (_, i) => `n${i}[example${i}]`).join(' --> ');
+  await open(page, ['```mermaid', 'flowchart LR', wide, '```', ''].join('\n'));
+  const chart = page.locator('.md-preview__mermaid[role="button"]');
+  const image = page.locator('.moki-ui-image-preview-img');
+  await expect(chart.locator(':scope > svg')).toBeVisible();
+  const pan = async (target, distance) => {
+    const { x, y, width, height } = await target.boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2 + distance, y + height / 2, { steps: 6 });
+    await page.mouse.up();
+  };
+
+  await chart.evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node.querySelector('text'));
+    const selection = document.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await chart.click();
+  await expect(image).toBeVisible();
+  await image.evaluate((node) => node.decode());
+  expect(await image.evaluate((node) => node.clientWidth === node.parentElement.clientWidth)).toBe(true);
+  const original = await image.boundingBox();
+  await pan(image, 52);
+  await expect.poll(async () => (await image.boundingBox()).x).toBeCloseTo(original.x + 52, 1);
+  await page.mouse.wheel(30, 0);
+  await expect.poll(async () => (await image.boundingBox()).x).toBeCloseTo(original.x + 22, 1);
+  expect((await image.boundingBox()).width).toBeCloseTo(original.width, 1);
+  await page.keyboard.press('Escape');
+  await expect(image).toBeHidden();
+
+  const panel = page.locator('.milkdown-code-block .preview-panel');
+  const { height } = await panel.boundingBox();
+  await panel.click({ position: { x: 7, y: height - 7 } });
+  await expect(image).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(image).toBeHidden();
+  await chart.evaluate((node) => {
+    node.style.setProperty('--mermaid-zoom', '1.5');
+    node.scrollLeft = 0;
+  });
+  await pan(chart, -58);
+  await expect.poll(() => chart.evaluate((node) => node.scrollLeft)).toBeGreaterThan(40);
+  await expect(image).toBeHidden();
+  await chart.click();
+  await expect(image).toBeVisible();
+});
+
+test('image preview copies the original reference, never its temporary display URL', async ({ page }) => {
+  await captureCopies(page);
+  await page.addInitScript(() => {
+    window.__TAURI_INTERNALS__ = {
+      invoke: async (command) => command === 'read_binary_file'
+        ? {
+            content_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZs0AAAAASUVORK5CYII=',
+            mime_type: 'image/png',
+          }
+        : null,
+    };
+  });
+  await open(page, '![local](C:/images/photo.png)\n');
+  const thumbnail = page.locator('.milkdown-editor img[alt="local"]');
+  await expect(thumbnail).toHaveAttribute('src', /^blob:/);
+  await thumbnail.click();
+  const tools = page.locator('.moki-ui-image-preview-operations');
+  await tools.locator('button[aria-haspopup="menu"]').click();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(2);
+  await page.getByRole('menuitemradio', { name: /图片链接|Image link/i }).click();
+  await page.keyboard.press('Control+c');
+  await expect.poll(() => page.evaluate(() => window.copies)).toEqual(['C:/images/photo.png']);
+});
+
+test('SVG images keep their markup when the clipboard only supports plain text', async ({ page }) => {
+  await captureCopies(page);
+  await page.addInitScript(() => { delete navigator.clipboard.write; });
+  await open(page, `![vector](${picture})\n`);
+  await page.locator('.milkdown-editor img[alt="vector"]').click();
+  const tools = page.locator('.moki-ui-image-preview-operations');
+  await tools.locator('button[aria-haspopup="menu"]').click();
+  await page.getByRole('menuitemradio', { name: 'SVG' }).click();
+  await tools.getByRole('button', { name: /复制 SVG|Copy SVG/ }).click();
+  const markup = Buffer.from(picture.split(',')[1], 'base64').toString();
+  await expect.poll(() => page.evaluate(() => window.copies)).toEqual([markup]);
+});
+
 test('a Base64 image supports click preview and a right-to-left image-only selection', async ({ page }) => {
   await open(page, `上文\n\n![image.png](${picture})\n\n下文\n`);
   const image = page.locator('.milkdown-editor img[alt="image.png"]');

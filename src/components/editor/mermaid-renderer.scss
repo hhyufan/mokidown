@@ -29,6 +29,9 @@
 
   &[role='button'] {
     cursor: zoom-in;
+    user-select: none;
+    overscroll-behavior-x: contain;
+    &[data-panning] { cursor: grabbing; }
     &:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 2px;

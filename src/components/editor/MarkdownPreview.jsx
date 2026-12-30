@@ -21,8 +21,7 @@ import {
   useLayoutEffect,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Image, Tooltip } from '@components/ui';
-import { ExportOutlined } from '@components/ui/icons';
+import { Image } from '@components/ui';
 import { rehypeMarkdownSections } from './markdownSections';
 import { clearFoldAnimations, updateFoldControl } from './markdownFoldControl';
 import { observeFoldDrawers } from './markdownFoldDrawer';
@@ -73,6 +72,7 @@ import {
 import { openMarkdownLink, requestMarkdownLineJump } from '@/services/markdownNavigation';
 import MermaidRenderer from './MermaidRenderer';
 import MermaidImagePreview from './MermaidImagePreview';
+import MarkdownImageActions from './MarkdownImageActions';
 import MarkdownCodePre from './MarkdownCodePre';
 import TextPreview from './TextPreview';
 import { useParagraphWindow } from '@hooks/useParagraphWindow';
@@ -937,17 +937,15 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
             originalPending: !previewImage && imagePreview.src?.startsWith('blob:'),
             onVisibleChange: (open) => { if (!open) setImagePreview(null); },
             toolbarExtra: (
-              <Tooltip title={t('media.openImageTab')}>
-                <button type="button"
-                  aria-label={t('media.openImageTab')}
-                  onClick={async () => {
-                    if (await openImageTab(imagePreview.address, imagePreview.alt, documentPath)) {
-                      setImagePreview(null);
-                    }
-                  }}>
-                  <ExportOutlined />
-                </button>
-              </Tooltip>
+              <MarkdownImageActions
+                address={imagePreview.address}
+                documentPath={documentPath}
+                onOpenTab={async () => {
+                  if (await openImageTab(imagePreview.address, imagePreview.alt, documentPath)) {
+                    setImagePreview(null);
+                  }
+                }}
+              />
             ),
           }}
         />

@@ -80,7 +80,15 @@ export function useImageGestures({
     const handleWheel = (event) => {
       event.preventDefault();
       event.stopPropagation();
-      if (!wheel || !event.deltaY) return;
+      if (!wheel) return;
+      // 触控板横向滑动和横滚轮按平移处理，忽略手势夹带的微小纵向分量。
+      if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+        if (!movable) return;
+        const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.clientWidth : 1;
+        update({ ...live.current, x: live.current.x - event.deltaX * unit }, 'move');
+        return;
+      }
+      if (!event.deltaY) return;
       const rect = event.currentTarget.getBoundingClientRect();
       const point = {
         x: event.clientX - rect.left - rect.width / 2,
@@ -111,7 +119,7 @@ export function useImageGestures({
       linked?.removeEventListener('wheel', handleWheel);
       observer.disconnect();
     };
-  }, [scaleStep, update, wheel, zoom, linkedViewport]);
+  }, [scaleStep, update, wheel, zoom, linkedViewport, movable]);
 
   /** 释放事件对应的指针，双指操作只抬起一指时可继续拖动。 */
   const finish = (event) => {

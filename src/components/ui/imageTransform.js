@@ -64,8 +64,9 @@ export function constrainToPane(transform, image, viewport) {
   const sideways = transform.rotate % 180 !== 0;
   const width = (sideways ? image.height : image.width) * transform.scale;
   const height = (sideways ? image.width : image.height) * transform.scale;
-  // 分别限制两个方向。小图保持在窗格内，大图可以平移到边缘但不会露出空白。
-  const dx = Math.abs(width - viewport.width) / 2;
+  // 横向适配时图宽恰好等于窗格宽度，仍留出有限的平移余量。窗格裁切超出的部分。
+  const panRoom = Math.min(viewport.width / 8, 96);
+  const dx = Math.max(Math.abs(width - viewport.width) / 2, panRoom);
   const dy = Math.abs(height - viewport.height) / 2;
   const x = clamp(transform.x, -dx, dx);
   const y = clamp(transform.y, -dy, dy);
