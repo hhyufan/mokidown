@@ -59,6 +59,7 @@ export function trimCommonIndent(text, tabSize = 2) {
   const normalized = String(text || '').replace(/\r\n?/g, '\n');
   const lines = normalized.split('\n');
   const step = Math.max(1, Math.trunc(Number(tabSize) || 2));
+  /** 将制表符按设置的缩进宽度换算成下一列位置。 */
   const nextColumn = (character, column) => column + (character === '\t' ? step - (column % step) : 1);
   let minIndent = Infinity;
   const indents = lines.map((line) => {
@@ -120,6 +121,7 @@ function markdownPayload(tab, content, isSelection = false) {
   };
 }
 
+/** 提取代码块的语言、选区和文件信息用于截图。 */
 function codePayload(code, tab, range) {
   const className = [...code.classList].find((name) => name.startsWith('language-'));
   let startLine = 1;
@@ -137,6 +139,7 @@ function codePayload(code, tab, range) {
   };
 }
 
+/** 去除选区边界额外包含的空白行。 */
 function trimEmptySelectionEdge(container, edge) {
   let child = container[edge];
   while (child) {
@@ -150,6 +153,7 @@ function trimEmptySelectionEdge(container, edge) {
   }
 }
 
+/** 在截图前准备已渲染的文档块。 */
 function prepareRenderedBlocks(container) {
   const document = container.ownerDocument;
   // 移除带有 break-spaces 的编辑器外壳，避免源文换行把本应并排的 HTML 元素拆开。
@@ -231,6 +235,7 @@ export function capturePreviewSelection(root, fallbackContent, tab, target) {
   return markdownPayload(tab, fallbackContent);
 }
 
+/** 检查选区是否包含可导出的实际内容。 */
 function hasSnapshotContent(payload) {
   return Boolean(payload?.content?.trim() || payload?.selectionHtml?.trim());
 }
@@ -247,6 +252,7 @@ export function extractActiveEditorSnapshotPayload() {
   const selection = typeof window !== 'undefined' ? window.getSelection() : null;
   const selectionAnchor = selectionElement(selection?.anchorNode);
 
+  /** 安全读取已注册的截图来源，允许失败后尝试下一项。 */
   const trySource = (kind) => {
     try {
       const result = sources.get(kind)?.();
@@ -324,19 +330,18 @@ export function captureActiveEditorSnapshot() {
   return openSnapshotPayload(payload);
 }
 
+/** 根据明暗模式解析快照要复用的壁纸与透明度。 */
 async function resolveActiveAppBackground(dark, enabled) {
-  if (!enabled) return { option: null, cleanup: () => {} };
+  if (!enabled) return { option: null };
   const config = useConfigStore.getState();
-  if (!hasWorkspaceBackground(config)) {
-    return { option: null, cleanup: () => {} };
-  }
+  if (!hasWorkspaceBackground(config)) return { option: null };
   let objectUrl = null;
   const theme = dark ? 'dark' : 'light';
   try {
     let imageUrl = getDefaultBackgroundUrl(config, theme);
     if (!imageUrl) {
       const blob = await readBackgroundImage(config.backgroundImage);
-      if (!blob) return { option: null, cleanup: () => {} };
+      if (!blob) return { option: null };
       objectUrl = URL.createObjectURL(blob);
       imageUrl = objectUrl;
     }
@@ -350,16 +355,18 @@ async function resolveActiveAppBackground(dark, enabled) {
         opacity: (100 - transparency) / 100,
         transparency,
       },
+      /** 截图结束后回收本次创建的壁纸对象地址。 */
       cleanup: () => {
         if (objectUrl) URL.revokeObjectURL(objectUrl);
       },
     };
   } catch {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
-    return { option: null, cleanup: () => {} };
+    return { option: null };
   }
 }
 
+/** 在离屏容器中将 Markdown 渲染到导出画布。 */
 async function renderOffscreenMarkdownCanvas(payload, commonOptions, fallbackTokens) {
   const [{ createElement, createRef }, { createRoot }, { flushSync }, { default: SnapshotMarkdownBody }] =
     await Promise.all([
@@ -515,7 +522,7 @@ export async function runQuickSnapshot(payload) {
     notify('error', i18n.t(key), error?.message || '', 3000);
     return false;
   } finally {
-    cleanup();
+    cleanup?.();
   }
 }
 
