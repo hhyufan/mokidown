@@ -1,6 +1,7 @@
 import i18n from '@/i18n';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { createPreferenceStorage } from './preferenceStorage';
 import { invoke } from '@utils/tauriInvoke';
 import { listen } from '@tauri-apps/api/event';
 import bundledCatalog from '@/configs/language-plugins.json';
@@ -24,6 +25,10 @@ async function events() {
   }).catch((error) => { subscription = null; throw error; });
   return subscription;
 }
+/**
+ * 合并语言插件清单。同一标识以本地目录配置优先，其次为远程和内置清单，已安装清单仅补足缺项。
+ * @returns {object[]} 可展示的插件清单，包含尚未安装或已禁用的插件。
+ */
 export function availablePlugins(state) {
   const plugins = new Map(bundledCatalog.map((plugin) => [plugin.id, plugin]));
   for (const { manifest } of state.remoteCatalog || []) plugins.set(manifest.id, manifest);
@@ -31,6 +36,10 @@ export function availablePlugins(state) {
   for (const plugin of state.installed) if (!plugins.has(plugin.manifest.id)) plugins.set(plugin.manifest.id, plugin.manifest);
   return [...plugins.values()];
 }
+/**
+ * 为指定语言选择已安装、已启用且未在卸载的服务。优先采用用户首选项，否则取首个匹配项。
+ * @returns {object|null} 插件安装记录，服务全局关闭或没有匹配项时返回 null。
+ */
 export function selectLanguagePlugin(state, language) {
   if (!state.enabled) return null;
   const matches = state.installed.filter((plugin) => plugin.enabled
@@ -38,6 +47,11 @@ export function selectLanguagePlugin(state, language) {
     && plugin.manifest.languages.includes(language));
   return matches.find((plugin) => plugin.manifest.id === state.preferred[language]) || matches[0] || null;
 }
+/**
+ * 检查语言服务插件的标识、名称、语言列表和安装方式，补入缺省版本、发布者、启动参数等字段。
+ * @returns {object} 合并默认值后的清单副本。
+ * @throws {Error} 缺少必填字段、标识格式错误或安装方式不受支持。
+ */
 export function validatePluginManifest(manifest) {
   if (!manifest || typeof manifest !== 'object' || !/^[a-z0-9][a-z0-9.-]*$/i.test(manifest.id || '')
     || !manifest.name?.trim() || !Array.isArray(manifest.languages) || !manifest.languages.length
@@ -53,14 +67,20 @@ const useLspStore = create(persist((set, get) => ({
   // 可选的 GitHub 加速前缀（如 https://ghfast.top/）。国内直连 releases 会重定向到
   // 时常不可达的 CDN 主机，这里让用户自备镜像；留空即直连。
   githubAccelerator: '',
+  /** 保存 GitHub 下载加速前缀，后续安装插件时才会用到。 */
   setGithubAccelerator: (githubAccelerator) => set({ githubAccelerator }),
+  /** 切换语言服务总开关并通知编辑器重新绑定，关闭时一并清除所有 LSP 诊断。 */
   setEnabled: (enabled) => {
     if (!enabled) useProblemsStore.getState().clearOwner('lsp');
     set((state) => ({ enabled, revision: state.revision + 1 }));
   },
+  /** 记录指定语言的首选插件并触发重新选择，首选项不可用时仍可使用其他匹配插件。 */
   setPreferred: (language, id) => set((state) => ({ preferred: { ...state.preferred, [language]: id }, revision: state.revision + 1 })),
+  /** 按插件标识更新服务运行状态和提示消息。 */
   setStatus: (id, status, message = '') => set((state) => ({ statuses: { ...state.statuses, [id]: { status, message } } })),
+  /** 递增配置修订号，让订阅中的编辑器重新绑定当前语言服务。 */
   restart: () => set((state) => ({ revision: state.revision + 1 })),
+  /** 在桌面端订阅安装进度并刷新已安装列表。并发刷新共用同一请求，错误写入 loadError。 */
   refresh: async () => {
     if (!desktop()) return;
     if (refreshing) return refreshing;
@@ -75,6 +95,7 @@ const useLspStore = create(persist((set, get) => ({
     })();
     return refreshing;
   },
+  /** 拉取并校验远程清单。已加载外部配置时只替换该来源的缓存，否则合并到本地目录并记录来源。 */
   addCatalog: async (url) => {
     if (isWebDemo()) { notifyWebDemo(i18n.t('webDemo.languageServices')); return; }
     const catalog = (await invoke('fetch_language_catalog', { url })).map(validatePluginManifest);
@@ -82,10 +103,12 @@ const useLspStore = create(persist((set, get) => ({
       remoteCatalog: [...state.remoteCatalog.filter((entry) => entry.source !== url), ...catalog.map((manifest) => ({ source: url, manifest }))],
     }) : ({ catalog: [...new Map([...state.catalog, ...catalog].map((manifest) => [manifest.id, manifest])).values()], sources: [...new Set([...state.sources, url])] }));
   },
+  /** 校验后将清单加入本地目录，同标识的旧清单会被替换。 */
   addManifest: (manifest) => {
     manifest = validatePluginManifest(manifest);
     set((state) => ({ catalog: [...state.catalog.filter((plugin) => plugin.id !== manifest.id), manifest] }));
   },
+  /** 安装语言插件，跳过同一插件正在进行的安装或卸载。成功时更新安装记录，失败原因保存在任务中。 */
   install: async (manifest) => {
     if (isWebDemo()) { notifyWebDemo(i18n.t('webDemo.installLanguageService')); return; }
     const id = manifest.id;
@@ -106,15 +129,13 @@ const useLspStore = create(persist((set, get) => ({
       set((state) => ({ operations: { ...state.operations, [id]: { phase: 'error', text: String(error?.message || error) } } }));
     }
   },
+  /** 先标记取消以忽略后续进度，再向原生端请求停止安装。请求失败时移除任务记录并抛出错误。 */
   cancelInstall: async (id) => {
-    // 先落一个 cancelled 标记再让 Rust 取消：取消到结果返回之间有窗口期，
-    // 期间的进度事件与最终的 "Installation cancelled" 都要按"已取消"对待。
     set((state) => ({ operations: { ...state.operations, [id]: { ...state.operations[id], phase: 'cancelled' } } }));
     try { await invoke('cancel_language_plugin_install', { id }); }
     catch (error) { get().dismissOperation(id); throw error; }
   },
-  // 关掉一条任务：把该操作记录从 store 里去掉。失败态的任务靠它从任务列表消失
-  // （失败的任务没有"取消"可言，用关闭更自然）。
+  /** 从任务列表移除指定插件的操作记录，不会中止原生端的安装。 */
   dismissOperation: (id) =>
     set((state) => {
       if (!state.operations?.[id]) return {};
@@ -122,6 +143,7 @@ const useLspStore = create(persist((set, get) => ({
       delete operations[id];
       return { operations };
     }),
+  /** 切换期间忽略同一插件的重复请求。停用时立即清除诊断，失败则还原开关。启用需等待原生端确认。 */
   togglePlugin: async (id, enabled) => {
     if (isWebDemo()) { notifyWebDemo(i18n.t('webDemo.languageServices')); return; }
     if (toggling.has(id)) return;
@@ -143,6 +165,7 @@ const useLspStore = create(persist((set, get) => ({
       throw error;
     } finally { toggling.delete(id); }
   },
+  /** 卸载期间暂停选用该插件，成功后清除安装记录和诊断并重置运行状态。 */
   uninstall: async (id) => {
     if (isWebDemo()) { notifyWebDemo(i18n.t('webDemo.removeLanguageService')); return; }
     set((state) => ({ operations: { ...state.operations, [id]: { phase: 'uninstalling' } }, revision: state.revision + 1 }));
@@ -153,6 +176,6 @@ const useLspStore = create(persist((set, get) => ({
         statuses: { ...state.statuses, [id]: { status: 'idle', message: '' } }, revision: state.revision + 1 }));
     } catch (error) { set((state) => ({ operations: { ...state.operations, [id]: { phase: 'error', text: String(error?.message || error) } }, revision: state.revision + 1 })); }
   },
-}), { name: 'mokidown-language-plugins', partialize: ({ enabled, catalog, sources, externalConfigLoaded, preferred, githubAccelerator }) => ({ enabled, ...(!externalConfigLoaded && { catalog, sources }), preferred, githubAccelerator }) }));
+}), { name: 'mokidown-language-plugins', storage: createPreferenceStorage(), partialize: ({ enabled, catalog, sources, externalConfigLoaded, preferred, githubAccelerator }) => ({ enabled, ...(!externalConfigLoaded && { catalog, sources }), preferred, githubAccelerator }) }));
 export default useLspStore;
 if (import.meta.hot) import.meta.hot.dispose(() => { subscription?.then((stop) => stop()); });

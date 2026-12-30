@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { createPreferenceStorage } from './preferenceStorage';
 
 export const DEFAULT_SNAPSHOT_PREFS = Object.freeze({
   backdrop: 'vitality',
@@ -42,6 +43,7 @@ const useSnapshotStore = create(
       ...DEFAULT_SNAPSHOT_PREFS,
       quick: { ...DEFAULT_QUICK_SNAPSHOT_PREFS },
 
+      /** 按快捷快照偏好开启工作台，复制源文档或选区信息，起始行从 1 计。 */
       openSnapshot: (payload) =>
         set((state) => ({
           ...pickStudioPrefs(state.quick),
@@ -59,13 +61,17 @@ const useSnapshotStore = create(
           },
         })),
 
+      /** 关闭工作台并释放快照内容，不改变快捷快照偏好。 */
       closeSnapshot: () => set({ open: false, payload: null }),
 
+      /** 调整当前工作台的已知选项，忽略未声明的键。 */
       setPref: (key, value) =>
         set((state) => (key in DEFAULT_SNAPSHOT_PREFS ? { ...state, [key]: value } : state)),
 
+      /** 恢复当前工作台的默认外观，保留打开状态和快照内容。 */
       resetPrefs: () => set(DEFAULT_SNAPSHOT_PREFS),
 
+      /** 修改可持久化的快捷快照选项，下次打开工作台时生效。 */
       setQuickPref: (key, value) =>
         set((state) =>
           key in DEFAULT_QUICK_SNAPSHOT_PREFS
@@ -73,10 +79,12 @@ const useSnapshotStore = create(
             : state,
         ),
 
+      /** 将快捷快照恢复为默认外观及复制操作。 */
       resetQuickPrefs: () => set((state) => ({ ...state, quick: { ...DEFAULT_QUICK_SNAPSHOT_PREFS } })),
     }),
     {
       name: 'mokidown-snapshot-prefs',
+      storage: createPreferenceStorage(),
       partialize: (state) => ({
         quick: state.quick,
       }),
