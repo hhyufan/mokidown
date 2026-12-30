@@ -10,7 +10,7 @@ import {
 } from '@components/ui/icons';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
-import PluginBadge from '@components/ui/PluginBadge';
+import { FileTrailing } from '@components/ui/PluginStrip';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import useWorkspaceSearch from '@hooks/useWorkspaceSearch';
@@ -354,7 +354,7 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
                     <span className="search-dropdown__filename">
                       <Highlight text={item.name} query={query} caseSensitive={caseSensitive} />
                     </span>
-                    <PluginBadge badge={item.pluginBadge} />
+                    <FileTrailing file={item} variant="tag" />
                     {item.modified && (
                       <span className="search-dropdown__dirty" aria-label={t('search.unsaved')} />
                     )}

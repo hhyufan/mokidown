@@ -70,12 +70,17 @@ function observeDocuments(workspace, send) {
 export function subscribeHostEvents({ pkg, settings, send }) {
   // 模型随标签关闭而释放，切到后台或卸载视图组件时保留。
   // 只声明 ui.customEditors 的插件也需要这项清理，因此与向插件发送文档列表的订阅分开。
-  const stopModels = pkg.permissions.includes('ui.customEditors')
-    ? useEditorStore.subscribe(({ tabs }, previous) => {
-        if (tabs !== previous.tabs)
-          usePluginContributions.getState().retainCustomEditorModels(pkg.id, tabs);
-      })
-    : null;
+  const views = pkg.permissions.includes('ui.customEditors');
+  const slots = pkg.permissions.includes('ui.slots');
+  const stopModels =
+    views || slots
+      ? useEditorStore.subscribe(({ tabs }, previous) => {
+          if (tabs === previous.tabs) return;
+          const state = usePluginContributions.getState();
+          if (views) state.retainCustomEditorModels(pkg.id, tabs);
+          if (slots) state.retainSlots(pkg.id, tabs);
+        })
+      : null;
   const stopDocuments = pkg.permissions.includes('editor.read')
     ? observeDocuments(settings.workspace, send)
     : null;

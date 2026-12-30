@@ -1,3 +1,5 @@
+import { validateSlot } from '../pluginSlots';
+import useEditorStore from '@store/useEditorStore';
 import i18n from '@/i18n';
 import { sanitizePluginSvg } from '../pluginSvg';
 import { validateStatusActions } from '../pluginStatusActions';
@@ -21,6 +23,23 @@ export function createContributions({ pkg, permit }) {
       usePluginContributions
         .getState()
         .registerCommand(pkg.id, { id: args.id, title: String(args.title || args.id) });
+      return true;
+    }
+    if (method === 'slots.set' || method === 'slots.remove') {
+      permit('ui.slots');
+      const state = usePluginContributions.getState();
+      if (method === 'slots.remove') {
+        state.removeContribution(pkg.id, 'slots', args.id);
+        return true;
+      }
+      const slot = validateSlot(args);
+      if (slot.items.some((node) => node.id)) permit('commands');
+      if (
+        slot.documentId &&
+        !useEditorStore.getState().tabs.some((tab) => tab.id === slot.documentId)
+      )
+        return false;
+      state.setSlot(pkg.id, slot);
       return true;
     }
     if (method === 'statusBar.addItem') {

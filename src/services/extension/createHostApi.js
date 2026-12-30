@@ -1,3 +1,4 @@
+import { hostThemeTokens } from '../hostThemeTokens';
 import i18n from '@/i18n';
 import useExtensionStore from '@store/useExtensionStore';
 import useThemeStore from '@store/useThemeStore';
@@ -66,6 +67,33 @@ export function createHostApi({ entry, permit, check, send }) {
       send({ type: 'event', name: 'configurationChanged', payload: next });
       return next;
     }
+    if (method === 'markdown.analyze') {
+      if (typeof args.text !== 'string' || args.text.length > 512 * 1024)
+        throw new Error('Expected Markdown text up to 524288 UTF-16 units');
+      const [{ parseMarkdownAnalysis }, { extractItems }, { markdownFences }] = await Promise.all([
+        import('@components/editor/markdownSections'),
+        import('@utils/markdownOutline'),
+        import('@utils/knowledgeTree'),
+      ]);
+      const { blocks, folds } = parseMarkdownAnalysis(args.text);
+      return {
+        blocks,
+        folds,
+        outline: extractItems(args.text, blocks),
+        fences: markdownFences(args.text).map(({ language, line, source }) => ({
+          language,
+          line,
+          source,
+        })),
+      };
+    }
+    if (method === 'markdown.languages') {
+      const { default: prism } = await import('@utils/prismLanguages');
+      return Object.keys(prism.languages)
+        .filter((key) => typeof prism.languages[key] === 'object')
+        .sort();
+    }
+    if (method === 'theme.tokens') return hostThemeTokens();
     if (method === 'theme.get') return useThemeStore.getState().theme;
     if (method === 'host.reportError') {
       reportExtensionFailure(entry, args.message);

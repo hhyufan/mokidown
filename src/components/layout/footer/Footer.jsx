@@ -7,6 +7,7 @@ import { isMarkdownTab } from '@utils/editorRendererBoot';
 import useHistoryStore, { comparisonForTab, isMarkdownComparison } from '@store/useHistoryStore';
 import useUpdateStore from '@store/useUpdateStore';
 import usePluginContributions, { findCustomEditorForTab } from '@store/usePluginContributions';
+import PluginSlot from '../PluginSlot';
 import { sendToPlugin } from '@utils/pluginBus';
 import { useFileManager } from '@hooks/useFileManager';
 import useTasks from '@hooks/useTasks';
@@ -346,6 +347,7 @@ function Footer() {
         )}
       </div>
 
+      <PluginSlot position="status.left" />
       <div className="footer__breadcrumb">
         {webUrl || pathSegments.length > 0 ? (
           <>
@@ -444,6 +446,7 @@ function Footer() {
       </div>
       <EditorContextMenu menu={pathContext.menu} onClose={pathContext.closeMenu} />
 
+      <PluginSlot position="status.right" />
       <div className="footer__right">
         {(activeTask || hasLogs) && (
           <TaskStatusIndicator

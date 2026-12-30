@@ -73,3 +73,14 @@ await api.customEditors.setViewModel(viewId, documentId, { blocks });
 属性和子节点使用可序列化数据。支持的属性见 [UiComponentProps](./index.d.ts)。宿主统一处理样式、图标和事件，插件无需传入 HTML、CSS 或浏览器回调。
 
 完整的 [TypeScript 文档摘要示例](./examples/summary.tsx) 演示如何用 `view` 处理首帧、渲染界面并响应复制按钮。将它作为插件项目的入口，并在清单中声明 `"permissions": ["editor.read", "ui.customEditors", "clipboard.write"]` 和 `"fileExtensions": ["mnote"]`。在 MokiDown 源码根目录运行 `npm run check:sdk` 可以校验类型、示例和消息协议测试。
+
+## 2.1 宿主绘制
+
+在原生视图的 `render` 中返回 `ui.markdown(text, { linkActionId: 'visit' })`，由宿主预览器解析并应用当前文档样式。通过 `api.capabilities.has('markdown.syntax')` 检测支持，再用 `api.markdown.analyze(text)` 读取语法树、大纲、折叠和围栏，或用 `api.markdown.languages()` 获取预览高亮语言。API 版本仍为 1。
+
+- 文字和标记可用 `ui.dye`、`ui.palette`、`ui.highlight`、DyeText 与 ScrollArea。
+- 空状态使用 `ui.empty`，图片过滤使用 `ui.mask`。不要向需要完全隐藏的条目传入取色源。
+- 文件行在 `filePresentation.register` 回调中返回 `trailing`。工作台控件通过 `ui.slots` 权限和 `api.slots.set` 注册。交互控件还要注册同名命令。
+- 原生视图沿用宿主组件和 CSS。独立画布可读取 `api.theme.tokens()`，隔离页面会收到主题变量。
+
+参阅[语法与分析](https://www.miaogu.xyz/docs/plugins/syntax.html)、[工作台插槽](https://www.miaogu.xyz/docs/plugins/locations.html)和[宿主绘制示例](https://www.miaogu.xyz/docs/plugins/component-block-legend.html)。

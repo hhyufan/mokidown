@@ -4,6 +4,7 @@
  * 该文件负责在 Monaco、Markdown 所见即所得和只读预览之间切换，并集中
  * 处理排版缩放、分栏拖拽与自动保存触发等工作区级交互。
  */
+import PluginSlot from '../PluginSlot';
 import { layout } from '@components/ui/layout';
 import {
   Component,
@@ -1010,6 +1011,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
             <WelcomeScreen />
           </div>
         ))}
+      {showWorkspace && <PluginSlot position="editor.top" />}
       <div
         className={`editor-content__workspace${isSplit ? ' editor-content__workspace--split' : ''}`}
         ref={containerRef}
@@ -1284,6 +1286,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
         )}
       </div>
 
+      {showWorkspace && <PluginSlot position="editor.bottom" />}
       {/* 浮动工具栏放在工作区外层，避免被内部 `overflow: hidden` 裁切。 */}
       {hasNoteDye && isMarkdown && !showHistoryDiff && (
         <NoteLegendBar key={activeTabId} open={noteLegendOpen} />

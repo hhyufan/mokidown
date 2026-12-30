@@ -34,7 +34,7 @@ import ExplorerNavigation from './ExplorerNavigation';
 import useExplorerSearch from '@hooks/useExplorerSearch';
 import { locateDirectoryEntry } from '@utils/tauriApi';
 import ExplorerMatchName from './ExplorerMatchName';
-import PluginBadge from '@components/ui/PluginBadge';
+import { FileTrailing } from '@components/ui/PluginStrip';
 import usePluginDirectoryPresentation from '@hooks/usePluginDirectoryPresentation';
 import { explorerPathKey } from '@utils/explorerPaths';
 import { ensureDirectoryRange, getIndexedFile, isMovedExplorerEntry } from '@/services/workspaceFiles';
@@ -558,7 +558,7 @@ function FileTree({ active = true, onReady }) {
               data-details={deferDetails ? 'deferred' : 'ready'}
               aria-setsize={fileCount}
               aria-posinset={index + 1}
-              data-fit-viewport={file.pluginBadge ? 'true' : undefined}
+              data-fit-viewport={file.pluginBadge || file.pluginTrailing ? 'true' : undefined}
               className={cn('file-tree__item', isActive && 'file-tree__item--active', isCurrent && 'file-tree__item--current')}
               onClick={() => handleFileClick(file)}
               onContextMenu={(event) => { if (renamingPath !== file.path) pathMenu.onPathMenu(event, file.path); }}
@@ -608,7 +608,7 @@ function FileTree({ active = true, onReady }) {
                 </span>
               )}
 
-              {renamingPath !== file.path && <PluginBadge badge={file.pluginBadge} variant="status" />}
+              {renamingPath !== file.path && <FileTrailing file={file} />}
               {renamingPath !== file.path && <ExplorerDeleteButton file={file} defer={deferDetails} onClick={(event) => deletion.request(file, event)} />}
             </VirtualRow>
           );

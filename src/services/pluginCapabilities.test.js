@@ -253,3 +253,49 @@ it('标签标识被替换时回收旧视图，即便标签总数未变', async (
   useEditorStore.setState({ tabs: [{ id: 'second', name: 'second.demo' }] });
   expect(usePluginContributions.getState().customEditorModels).toEqual({});
 });
+
+it('opens only declared slots, rejects unsafe controls atomically and releases closed tabs', async () => {
+  const button = {
+    type: 'component',
+    component: 'Button',
+    id: 'test.click',
+    props: { label: '执行', style: { position: 'fixed' } },
+  };
+  const entry = { id: 'test.strip', position: 'editor.top', items: [button] };
+  expect((await bridge().request('slots.set', entry)).code).toBe('PERMISSION_DENIED');
+  expect((await bridge(['ui.slots']).request('slots.set', entry)).code).toBe('PERMISSION_DENIED');
+  const f = bridge(['ui.slots', 'commands']);
+  useEditorStore.setState({ tabs: [{ id: 'doc' }], activeTabId: 'doc' });
+  expect((await f.request('slots.set', { ...entry, documentId: 'doc' })).value).toBe(true);
+  expect((await f.request('slots.set', { ...entry, position: 'arbitrary' })).error).toBeTruthy();
+  expect(
+    (await f.request('slots.set', { ...entry, items: [{ ...button, component: 'Modal' }] })).error,
+  ).toBeTruthy();
+  const [strip] = usePluginContributions.getState().slots;
+  expect(strip.documentId).toBe('doc');
+  expect(strip.items[0].props.style).toBeUndefined();
+  useEditorStore.setState({ tabs: [], activeTabId: null });
+  expect(usePluginContributions.getState().slots).toEqual([]);
+  expect((await f.request('slots.set', { ...entry, documentId: 'doc' })).value).toBe(false);
+  await f.request('slots.set', entry);
+  f.stop();
+  // ExtensionHost 卸载时先断开消息通道，再统一清除该插件的界面贡献。
+  usePluginContributions.getState().clearPlugin('test.capabilities');
+  expect(usePluginContributions.getState().slots).toEqual([]);
+});
+it('uses the host parser for supplied text and resolves visual variables at request time', async () => {
+  const f = bridge();
+  const text = '# Hello\n\n- [x] Read\n\n~~~ts\nlet x\n~~~';
+  const { value } = await f.request('markdown.analyze', { text });
+  expect(value.blocks.map((block) => block.type)).toEqual(['heading', 'list', 'code']);
+  expect(value.outline[0]).toMatchObject({ line: 1, text: 'Hello' });
+  expect(value.fences).toEqual([{ language: 'ts', line: 5, source: 'let x' }]);
+  expect(value.folds.some((item) => item.kind === 'code_block')).toBe(true);
+  expect((await f.request('markdown.languages')).value).toContain('typescript');
+  document.documentElement.style.setProperty('--accent', '#113355');
+  try {
+    expect((await f.request('theme.tokens')).value['--accent']).toBe('#113355');
+  } finally {
+    document.documentElement.style.removeProperty('--accent');
+  }
+});

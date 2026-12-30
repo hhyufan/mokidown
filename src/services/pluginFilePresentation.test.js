@@ -49,3 +49,17 @@ it('forwards search context metadata to filePresentation providers when searchin
   ], 5000);
   expect(files[0].pluginBadge).toEqual({ text: 'Ready', color: '#22c55e', superscript: 'v2' });
 });
+
+it('keeps passive row decorations, falls back to legacy badges and honors hidden first',async()=>{
+  const tag={type:'component',component:'Tag',props:{text:'待办',style:{display:'none'}}};
+  const button={type:'component',component:'Button',props:{label:'执行'}};
+  const badge={text:'兼容',color:'blue'};
+  const files=['a','b','c'].map(x=>({name:x+'.row',path:'/'+x+'.row'}));
+  mocks.read.mockResolvedValue(new Uint8Array());
+  mocks.command.mockResolvedValue([{trailing:[tag,button],badge},{trailing:[button],badge},{hidden:true,trailing:[tag]}]);
+  const result=await presentPluginFiles(files,[{pluginId:'test',id:'rows',extensions:['row']}]);
+  expect(result).toHaveLength(2);
+  expect(result[0].pluginTrailing).toHaveLength(1);
+  expect(result[0].pluginTrailing[0].props.style).toBeUndefined();
+  expect(result[1].pluginBadge).toEqual({text:'兼容',color:'#3b82f6'});
+});

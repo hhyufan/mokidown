@@ -1,3 +1,4 @@
+import { fileTrailing } from './pluginSlots';
 import { executePluginCommand } from '@utils/pluginBus';
 import { readFileHead } from '@utils/tauriApi';
 import { getBuffer } from '@utils/editorBuffer';
@@ -106,7 +107,9 @@ export async function presentPluginFiles(files, providers, isCurrent = () => tru
         if (decision?.hidden === true) results[index] = null;
         else {
           const badge = normalizePluginBadge(decision?.badge);
-          if (badge) results[index] = { ...file, pluginBadge: badge };
+          const trailing = fileTrailing(decision?.trailing);
+          if (trailing.length) results[index] = { ...file, pluginTrailing: trailing };
+          else if (badge) results[index] = { ...file, pluginBadge: badge };
         }
       }
     }

@@ -26,7 +26,7 @@ import ExplorerNavigation from './ExplorerNavigation';
 import ExplorerEntryIcon from './ExplorerEntryIcon';
 import useExplorerSearch from '@hooks/useExplorerSearch';
 import ExplorerMatchName from './ExplorerMatchName';
-import PluginBadge from '@components/ui/PluginBadge';
+import { FileTrailing } from '@components/ui/PluginStrip';
 import usePluginDirectoryPresentation from '@hooks/usePluginDirectoryPresentation';
 import './project-explorer.scss';
 
@@ -448,7 +448,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
         const empty = file.is_dir && !failed && row.depth > 0 && model.draft?.node !== node
           && (node ? !node.loading && node.error === '' && !node.total && !node.addedFiles.length : state === 'empty');
         const name = <span className="project-tree__name"><ExplorerMatchName name={file.name} search={search} /></span>;
-        return <div key={file.path} data-fit-viewport={file.pluginBadge ? 'true' : undefined}
+        return <div key={file.path} data-fit-viewport={file.pluginBadge || file.pluginTrailing ? 'true' : undefined}
           className="moki-ui-row-group" {...layout.rowGroup(style.top)}>
           <div
           role="treeitem"
@@ -489,7 +489,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
             : <span className="project-tree__toggle-space" />}
           <span className="project-tree__icon"><ExplorerEntryIcon file={file} expanded={expanded && !empty} defer={deferDetails} /></span>
           {name}
-          <PluginBadge badge={file.pluginBadge} variant="status" />
+          <FileTrailing file={file} />
           {row.parent && <ExplorerDeleteButton file={file} defer={deferDetails} onClick={requestDeletion} />}
         </div></div>;
       }}

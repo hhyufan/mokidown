@@ -1,0 +1,45 @@
+.plugin-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  color: var(--text-sec);
+  font: 12px/1.4 var(--font-app);
+
+  &[data-position^='editor.'],
+  &[data-position='explorer.top'] {
+    flex: none;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  &[data-position='editor.bottom'] {
+    border-top: 1px solid var(--border);
+    border-bottom: none;
+  }
+  &[data-position^='status.'] {
+    max-width: 18vw;
+    max-height: 26px;
+    scrollbar-width: none;
+  }
+  &--file {
+    margin-inline-start: auto;
+    flex: none;
+    max-width: 45%;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  &__item {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    white-space: nowrap;
+    max-width: 16em;
+    > * {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+}

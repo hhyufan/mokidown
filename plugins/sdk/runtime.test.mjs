@@ -528,3 +528,48 @@ test('快捷编辑绑定原文档和校验值，空结果不写入', async (t) =
   assert.equal(await noop, null);
   assert.equal(sent.length, 3);
 });
+
+test('绘制工具只传宿主样式名称，保留原文并去除未使用的图例', () => {
+  const marks = {
+    todo: { color: ui.palette.amber, label: '待办' },
+    done: { color: ui.palette.green, label: '完成' },
+  };
+  const result = ui.dye(
+    [
+      { text: 'a', kind: 'todo' },
+      { text: '\n' },
+      { text: 'b', kind: 'todo' },
+      { text: '!', kind: 'constructor' },
+    ],
+    marks,
+  );
+  assert.equal(result.text, 'a\nb!');
+  assert.equal(result.tokens[0].dye, 'amber');
+  assert.deepEqual(result.legend, [marks.todo]);
+  assert.deepEqual(ui.highlight('demo.key', 'teal', 'bold'), {
+    token: 'demo.key',
+    role: 'teal',
+    fontStyle: 'bold',
+  });
+  assert.equal(ui.empty('没有条目').type, 'empty');
+  assert.equal(ui.mask('过滤').src, '');
+  assert.throws(() => ui.mask('  '));
+  assert.equal(ui.markdown('# 示例').text, '# 示例');
+});
+test('宿主绘制和插槽调用通过当前 SDK 消息通道发送', async (t) => {
+  const { port, sdk, sent } = setup(t);
+  const slot = { position: 'editor.bottom', items: [ui.component('Text', { text: '完成' })] };
+  const calls = [
+    sdk.slots.set('test.tools', slot),
+    sdk.slots.remove('test.tools'),
+    sdk.markdown.analyze('# A'),
+    sdk.markdown.languages(),
+    sdk.theme.tokens(),
+  ];
+  assert.deepEqual(
+    sent.map((req) => req.method),
+    ['slots.set', 'slots.remove', 'markdown.analyze', 'markdown.languages', 'theme.tokens'],
+  );
+  sent.forEach((req) => port.reply(req));
+  await Promise.all(calls);
+});

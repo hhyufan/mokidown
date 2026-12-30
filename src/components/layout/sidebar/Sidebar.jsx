@@ -16,6 +16,7 @@ import useFileStore, { getScopedRecentFiles, selectNewFileDirectory } from '@sto
 
 import { GUEST_USER_SCOPE } from '@store/userScope';
 import { useFileManager } from '@hooks/useFileManager';
+import PluginSlot from '../PluginSlot';
 import ExplorerModes from './explorer/ExplorerModes';
 import OutlineView from './outline/OutlineView';
 import SidebarResizer from './SidebarResizer';
@@ -34,7 +35,7 @@ import ManualFileCompare from './ManualFileCompare';
 
 import FileTypeIcon from '@components/ui/FileTypeIcon';
 import FolderFileDefaultsPopover from '@components/ui/FolderFileDefaultsPopover';
-import PluginBadge from '@components/ui/PluginBadge';
+import { FileTrailing } from '@components/ui/PluginStrip';
 import usePluginPresentedFiles from '@hooks/usePluginPresentedFiles';
 import TreeExpansionIcon from '@components/ui/TreeExpansionIcon';
 import AppMark from '@components/ui/AppMark';
@@ -378,7 +379,7 @@ function RecentList() {
                   <FileTypeIcon extension={f.ext} fileName={f.name} />
                 </span>
                 <span className="sidebar__recent-name">{f.name}</span>
-                <PluginBadge badge={f.pluginBadge} variant="status" />
+                <FileTrailing file={f} />
                 {isBookmarked && (
                   <Tooltip title={t('tabbar.bookmark')} placement="top" mouseEnterDelay={0.3}>
                     <span className="sidebar__recent-bookmark">
@@ -641,6 +642,7 @@ function Sidebar({ onOpenSettings }) {
         {effectiveView === 'explorer' && (
           <div className="sidebar__view">
             <ExplorerToolbar />
+            <PluginSlot position="explorer.top" />
             <ExplorerModes />
             <GitFileTimeline />
             <Timeline />

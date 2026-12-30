@@ -101,7 +101,7 @@ export interface FileDecoration {
 export interface PluginBadge {
   /** 去除首尾空白后最多显示 32 个 UTF-16 码元。 */
   text: string;
-  /** 带井号的六位十六进制颜色，例如 #2878D0。 */
+  /** 宿主色名或带井号的六位十六进制颜色，例如 ui.palette.blue。 */
   color: string;
   /** 可选的短标记，最多 3 个 UTF-16 码元。 */
   mark?: string;
@@ -134,6 +134,8 @@ export interface PluginFilePresentationEntry {
 /** 单个文件的展示决定，仅影响当前列表，不改动磁盘文件。 */
 export interface PluginFilePresentationResult {
   badge?: PluginBadge;
+  /** 文件名右侧最多两个只读组件，支持 Text、Tag、PluginBadge、TaskRing。有效时优先于 badge。 */
+  trailing?: UiComponentBlock[];
   /** 设为 true 时从结果中隐藏该项，徽章也不会显示。 */
   hidden?: boolean;
 }
@@ -210,6 +212,8 @@ export interface PluginSelection {
 export interface LanguageTokenRule {
   /** 分词器产生的标记名称，建议使用语言专属名称以免匹配其他语言。 */
   token: string;
+  /** 宿主语法色名，优先于固定前景色。 */
+  role?: HighlightColor;
   /** 默认十六进制前景色，可带前导井号。 */
   foreground?: string;
   lightForeground?: string;
@@ -286,6 +290,7 @@ export type UiComponentName =
   | 'ColoredOptionDropdown'
   | 'Compact'
   | 'Dropdown'
+  | 'DyeText'
   | 'Empty'
   | 'FloatingSurface'
   | 'Image'
@@ -299,6 +304,7 @@ export type UiComponentName =
   | 'PluginBadge'
   | 'Popover'
   | 'PreviewGroup'
+  | 'ScrollArea'
   | 'SearchHighlight'
   | 'Segmented'
   | 'SegmentedSwitch'
@@ -362,7 +368,11 @@ export interface UiComponentProps {
   icon?: string;
   /** Image 的图片地址。本地相对路径按当前文档位置解析。 */
   src?: string;
-  /** PluginBadge 的六位十六进制颜色，包含前导井号。 */
+  /** ScrollArea 的最大高度，单位为像素，默认 240，范围 48 到 1200。 */
+  maxHeight?: number;
+  /** ScrollArea 的滚动方向，默认纵向。 */
+  axis?: 'x' | 'y' | 'both';
+  /** PluginBadge 与 DyeText 支持宿主色名或 #RRGGBB。 */
   color?: string;
   /** SearchHighlight 要在 text 中标出的查询词。 */
   query?: string;
@@ -385,8 +395,128 @@ export interface UiComponentBlock {
   children?: PluginUiBlock[];
 }
 
+/** 宿主 Markdown 解析结果中的 mdast 节点。按 type 缩小范围后读取其他语法专属字段。 */
+export interface MarkdownNode {
+  type: string;
+  value?: string;
+  children?: MarkdownNode[];
+  position?: {
+    start: { line: number; column: number; offset: number };
+    end: { line: number; column: number; offset: number };
+  };
+  [key: string]: unknown;
+}
+
+/** 与宿主大纲、折叠、知识树定位共用的结构分析结果。 */
+export interface MarkdownAnalysis {
+  blocks: MarkdownNode[];
+  outline: Array<{
+    type: string;
+    text: string;
+    line: number;
+    level: number;
+    [key: string]: unknown;
+  }>;
+  folds: Array<{ kind: string; start: number; end: number }>;
+  fences: Array<{ language: string; line: number; source: string }>;
+}
+
+/** 宿主预设的浅色和深色语法配对。 */
+export type HighlightColor =
+  | 'indigo'
+  | 'teal'
+  | 'red'
+  | 'sky'
+  | 'violet'
+  | 'iris'
+  | 'cyan'
+  | 'blue'
+  | 'amber'
+  | 'pink'
+  | 'gold'
+  | 'brown'
+  | 'rose'
+  | 'yellow'
+  | 'ochre'
+  | 'purple'
+  | 'emerald'
+  | 'slate'
+  | 'lavender'
+  | 'gray'
+  | 'green'
+  | 'orange';
+
+/** 在工作台指定位置追加一组紧凑控件。控件 id 对应本插件注册的命令。 */
+export interface PluginSlot {
+  position: 'explorer.top' | 'editor.top' | 'editor.bottom' | 'status.left' | 'status.right';
+  /** 限定到指定的活动文档，关闭文档后自动移除。 */
+  documentId?: string;
+  /** 最多六个平铺控件，支持 Text、Tag、DyeText、PluginBadge、TaskRing、Button、Switch、Select 和 Segmented。 */
+  items: UiComponentBlock[];
+}
+
 /** 构建声明式 UI 的工具，与激活时收到的 sdk.ui 相同。只构造数据，提交视图模型后才显示。 */
 export const ui: {
+  /** 薄涂、徽章与选项共用的宿主颜色名称，渲染时解析。 */
+  readonly palette: Readonly<
+    Record<
+      | 'black'
+      | 'white'
+      | 'red'
+      | 'crimson'
+      | 'coral'
+      | 'tomato'
+      | 'amber'
+      | 'orange'
+      | 'gold'
+      | 'yellow'
+      | 'lime'
+      | 'green'
+      | 'emerald'
+      | 'teal'
+      | 'cyan'
+      | 'aqua'
+      | 'sky'
+      | 'blue'
+      | 'royalblue'
+      | 'navy'
+      | 'indigo'
+      | 'purple'
+      | 'violet'
+      | 'magenta'
+      | 'fuchsia'
+      | 'pink'
+      | 'hotpink'
+      | 'rose'
+      | 'brown'
+      | 'gray'
+      | 'grey'
+      | 'silver',
+      string
+    >
+  >;
+  /** 为语言分词标记构造一条浅深主题配色规则。具体色值由宿主解析。 */
+  highlight(token: string, color: HighlightColor, fontStyle?: string): LanguageTokenRule;
+  /** 将有序文本片段转换为代码块的文本和薄涂标记，按色表顺序返回已用图例，未匹配的片段保留原文。 */
+  dye(
+    parts: ReadonlyArray<{ text: string; kind?: string }>,
+    marks: Record<string, PluginDyeLegendItem>,
+  ): { text: string; tokens: Array<{ text: string; dye?: string }>; legend: PluginDyeLegendItem[] };
+  /** 生成可带双主题插图和操作按钮的空状态块。 */
+  empty(
+    description: string,
+    options?: { title?: string; art?: PluginThemedArt; actions?: PluginUiBlock[] },
+  ): Extract<PluginUiBlock, { type: 'empty' }>;
+  /** 生成图库遮罩字段，清空 src。省略 source 时不加载图片，指定时仅显示模糊缩略图。 */
+  mask(
+    label: string,
+    source?: string,
+  ): { src: ''; redactedLabel: string; redactedColorSource?: string };
+  /** 使用宿主预览的 Markdown 语法和当前样式渲染只读内容。普通链接可回传地址，代码不会执行。 */
+  markdown(
+    text: string,
+    options?: { linkActionId?: string },
+  ): Extract<PluginUiBlock, { type: 'markdown' }>;
   /** 当前 SDK 认识的控件名，只读。实际可用的控件还取决于宿主版本。 */
   readonly components: readonly UiComponentName[];
   /** 创建组件节点，将 props.id 提升为节点的 id。名称未知时同步抛出 TypeError。 */
@@ -400,6 +530,7 @@ export const ui: {
 /** 宿主可渲染的界面块。用 type 区分各类布局和交互，嵌套内容也须可通过消息端口传递。 */
 export type PluginUiBlock =
   | UiComponentBlock
+  | { type: 'markdown'; text: string; linkActionId?: string }
   | { type: 'heading'; level?: 1 | 2 | 3; text: string; align?: 'center'; badge?: PluginBadge }
   | {
       type: 'header';
@@ -699,10 +830,19 @@ export interface PluginApi {
     /** 监听普通设置变化，每次收到完整公开配置。服务地址、工作区或凭据变动会重启插件，旧订阅随会话释放。 */
     onDidChange<T = Record<string, unknown>>(callback: PluginListener<T>): Unsubscribe;
   };
+  /** 仅分析传入的字符串，不读取文档或磁盘，无需额外权限。 */
+  markdown: {
+    /** 使用宿主解析器返回顶层 mdast 节点、目录、折叠区间和围栏。行号从 1 开始，每次最多 512 Ki 个 UTF-16 码元。 */
+    analyze(text: string): Promise<MarkdownAnalysis>;
+    /** 返回当前宿主 Prism 已注册的预览语言和别名。图表与知识树由独立渲染器处理。 */
+    languages(): Promise<string[]>;
+  };
   /** 读取或订阅宿主的实际主题，无需额外权限。 */
   theme: {
     /** 取得当前主题，可用于首次渲染。 */
     get(): Promise<PluginTheme>;
+    /** 读取当前宿主公共 CSS 变量快照，键带双短横线。原生组件直接继承样式，无需调用。 */
+    tokens(): Promise<Record<string, string>>;
     /** 仅在主题发生切换时通知，订阅时不补发初值。 */
     onDidChange(callback: PluginListener<PluginTheme>): Unsubscribe;
   };
@@ -912,6 +1052,13 @@ export interface PluginApi {
       title: string,
       callback: (args: Args) => unknown,
     ): Promise<Unsubscribe>;
+  };
+  /** 在固定位置复用宿主控件，需要 ui.slots 权限。交互命令还需 commands 权限。 */
+  slots: {
+    /** 按标识新增或整体替换一个控件组。校验失败保留原组，目标文档已关闭时返回 false。 */
+    set(id: string, slot: PluginSlot): Promise<boolean>;
+    /** 移除当前插件的控件组，不影响命令注册。 */
+    remove(id: string): Promise<boolean>;
   };
   /** 在宿主状态栏展示文字、图标和文档操作，需要 ui.statusBar 权限。 */
   statusBar: {

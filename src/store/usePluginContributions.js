@@ -39,6 +39,7 @@ function updateCustomEditor(state, pluginId, id, editor) {
  */
 const usePluginContributions = create((set) => ({
   commands: {},
+  slots: [],
   statusBar: [],
   fileIcons: [],
   fileBadges: [],
@@ -57,7 +58,7 @@ const usePluginContributions = create((set) => ({
       return { commands: Object.fromEntries(Object.entries(state.commands).filter(([, entry]) => entry.pluginId !== pluginId || entry.id !== id)) };
     }
     if (kind === 'customEditors') return updateCustomEditor(state, pluginId, id);
-    if (kind === 'statusBar' || kind === 'fileIcons' || kind === 'filePresentations') {
+    if (kind === 'slots' || kind === 'statusBar' || kind === 'fileIcons' || kind === 'filePresentations') {
       return { [kind]: state[kind].filter((entry) => entry.pluginId !== pluginId || entry.id !== id) };
     }
     if (kind === 'languages') {
@@ -71,6 +72,19 @@ const usePluginContributions = create((set) => ({
     set((state) => ({
       commands: { ...state.commands, [`${pluginId}:${command.id}`]: { ...command, pluginId } },
     })),
+  /** 同名插槽原位替换，刷新一个插件时保持其他插件的相对顺序。 */
+  setSlot: (pluginId, slot) => set((state) => {
+    const slots = [...state.slots];
+    const index = slots.findIndex((entry) => entry.pluginId === pluginId && entry.id === slot.id);
+    slots[index < 0 ? slots.length : index] = { ...slot, pluginId };
+    return { slots };
+  }),
+  /** 仅清理当前插件绑定到已关闭文档的控件，保留全局控件及后台标签。 */
+  retainSlots: (pluginId, tabs) => set((state) => {
+    const slots = state.slots.filter((entry) => entry.pluginId !== pluginId || !entry.documentId ||
+      tabs.some((tab) => tab.id === entry.documentId));
+    return slots.length === state.slots.length ? state : { slots };
+  }),
   /** 发布状态栏项，重复提交同一项时一并替换其文档范围、默认命令和可选动作。 */
   addStatusBarItem: (pluginId, item) =>
     set((state) => ({
@@ -194,6 +208,7 @@ const usePluginContributions = create((set) => ({
         commands: Object.fromEntries(
           Object.entries(state.commands).filter(([, command]) => command.pluginId !== pluginId),
         ),
+        slots: state.slots.filter((item) => item.pluginId !== pluginId),
         statusBar: state.statusBar.filter((item) => item.pluginId !== pluginId),
         fileIcons: state.fileIcons.filter((item) => item.pluginId !== pluginId),
         fileBadges: state.fileBadges.filter((item) => item.pluginId !== pluginId),

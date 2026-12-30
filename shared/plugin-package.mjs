@@ -9,6 +9,7 @@ export const PLUGIN_PERMISSIONS = [
   'styles.markdown',
   'commands',
   'ui.statusBar',
+  'ui.slots',
   'ui.fileIcons',
   'ui.filePresentation',
   'ui.notifications',

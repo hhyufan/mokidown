@@ -18,9 +18,9 @@ export function jsx(tag, props = {}) {
   if (
     nodes.length &&
     nodes.every(isText) &&
-    !['Space', 'Compact', 'FloatingSurface'].includes(name)
+    !['Space', 'Compact', 'FloatingSurface', 'ScrollArea'].includes(name)
   ) {
-    const prop = ['Text', 'Paragraph', 'Tag', 'Alert'].includes(name) ? 'text' : 'label';
+    const prop = ['Text', 'Paragraph', 'Tag', 'Alert', 'DyeText'].includes(name) ? 'text' : 'label';
     values[prop] ??= nodes.join('');
     return ui.component(name, values);
   }

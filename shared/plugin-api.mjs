@@ -1,4 +1,4 @@
-export const SDK_VERSION = '2.0.0';
+export const SDK_VERSION = '2.1.0';
 // 宿主按这份清单筛选会话能力，文档构建也从这里读取权限与分组说明。
 export const PLUGIN_CAPABILITIES = {
   'ui.filePresentation': {
@@ -25,6 +25,10 @@ export const PLUGIN_CAPABILITIES = {
     permission: 'editor.read',
     title: '差异与版本',
     description: '注入差异操作和历史列表，业务策略留在插件。',
+  },
+  'markdown.syntax': {
+    title: 'Markdown 语法与分析',
+    description: '复用当前宿主的分段、语法树、大纲、折叠与代码语言目录。',
   },
   'languages.register': {
     permission: 'languages',
@@ -65,6 +69,11 @@ export const PLUGIN_CAPABILITIES = {
     permission: 'commands',
     title: '命令',
     description: '注册异步命令并返回操作结果，卸载时清理。',
+  },
+  'ui.slots': {
+    permission: 'ui.slots',
+    title: '界面插槽',
+    description: '在文件列表、编辑区和状态栏放置宿主控件，按插件和文档管理显示范围。',
   },
   'ui.status': {
     permission: 'ui.statusBar',
