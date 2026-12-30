@@ -1,5 +1,7 @@
 # 在云同步中jwt身份验证模块的具体文档
 
+> 本文保留早期实现的代码摘录，带行号的源码链接固定在成文时的版本。当前版本已移除内置账号和云同步。接入方式见[插件 SDK](../plugins/SDK.md)，本地偏好见[设置模块](./设置模块实现讲解.md)。
+
 ## 1. 这篇文档讲什么
 
 这篇文档专门解释当前项目在云同步场景下，JWT 身份验证模块是如何工作的。
@@ -16,7 +18,7 @@
 
 当前项目的设计不是让 `syncEngine` 自己拼 JWT，也不是让每个同步接口单独校验 token，而是把这部分能力拆到了两端的公共层：
 
-- 前端公共层：[`useAuthStore.js`](../src/store/useAuthStore.js#L29-L119) 和 [`apiClient.js`](../src/services/apiClient.js#L70-L107)
+- 前端公共层：[`useAuthStore.js`](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/store/useAuthStore.js#L29-L119) 和 [`apiClient.js`](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/services/apiClient.js#L70-L107)
 - 后端公共层：[`auth.module.ts`](https://github.com/hhyufan/mde-server/blob/main/src/auth/auth.module.ts#L14-L32)、[`jwt.strategy.ts`](https://github.com/hhyufan/mde-server/blob/main/src/auth/strategies/jwt.strategy.ts#L12-L24)、[`jwt-auth.guard.ts`](https://github.com/hhyufan/mde-server/blob/main/src/auth/guards/jwt-auth.guard.ts#L4-L6)
 - 同步模块只负责业务：[`sync.controller.ts`](https://github.com/hhyufan/mde-server/blob/main/src/sync/sync.controller.ts#L28-L67) 和 [`sync.service.ts`](https://github.com/hhyufan/mde-server/blob/main/src/sync/sync.service.ts)
 
@@ -31,7 +33,7 @@
 
 登录和注册成功后，前端都会把服务端返回的 `access_token` 写入 Zustand store 和 Tauri 本地存储。
 
-代码位置：[useAuthStore.js:L54-L68](../src/store/useAuthStore.js#L54-L68)
+代码位置：[useAuthStore.js:L54-L68](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/store/useAuthStore.js#L54-L68)
 
 ```js
 login: async (email, password) => {
@@ -51,7 +53,7 @@ login: async (email, password) => {
 },
 ```
 
-注册也是同样逻辑，代码位置：[useAuthStore.js:L73-L87](../src/store/useAuthStore.js#L73-L87)。
+注册也是同样逻辑，代码位置：[useAuthStore.js:L73-L87](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/store/useAuthStore.js#L73-L87)。
 
 这说明前端的 JWT 会有两份状态：
 
@@ -66,7 +68,7 @@ login: async (email, password) => {
 
 项目启动时，前端会尝试从本地持久化里恢复 token 和用户信息。
 
-代码位置：[useAuthStore.js:L38-L49](../src/store/useAuthStore.js#L38-L49)
+代码位置：[useAuthStore.js:L38-L49](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/store/useAuthStore.js#L38-L49)
 
 ```js
 loadToken: async () => {
@@ -83,7 +85,7 @@ loadToken: async () => {
 },
 ```
 
-应用挂载时会调用这段逻辑，相关位置在 [App.jsx:L123-L139](../src/App.jsx#L123-L139)。
+应用挂载时会调用这段逻辑，相关位置在 [App.jsx:L123-L139](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/App.jsx#L123-L139)。
 
 这一步做完之后，后面的同步请求就不需要重新登录才能带上 Bearer Token。
 
@@ -93,7 +95,7 @@ loadToken: async () => {
 
 真正给请求注入 `Authorization: Bearer <token>` 的地方不在 `syncEngine`，而在 Axios 实例的请求拦截器里。
 
-代码位置：[apiClient.js:L70-L88](../src/services/apiClient.js#L70-L88)
+代码位置：[apiClient.js:L70-L88](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/services/apiClient.js#L70-L88)
 
 ```js
 apiClient.interceptors.request.use((config) => {
@@ -126,9 +128,9 @@ apiClient.interceptors.request.use((config) => {
 
 ## 6. `syncEngine` 为什么看起来没有写 JWT 代码
 
-云同步总入口在 [syncEngine.js:L1153-L1189](../src/services/syncEngine.js#L1153-L1189)。
+云同步总入口在 [syncEngine.js:L1153-L1189](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/services/syncEngine.js#L1153-L1189)。
 
-代码位置：[syncEngine.js:L1153-L1169](../src/services/syncEngine.js#L1153-L1169)
+代码位置：[syncEngine.js:L1153-L1169](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/services/syncEngine.js#L1153-L1169)
 
 ```js
 async fullSync() {
@@ -329,7 +331,7 @@ pushFile(@Request() req, @Param('fileId') fileId: string, @Body() dto: PushFileD
 
 Axios 响应拦截器里实现了一套 401 自动恢复逻辑。
 
-代码位置：[apiClient.js:L90-L107](../src/services/apiClient.js#L90-L107)
+代码位置：[apiClient.js:L90-L107](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/services/apiClient.js#L90-L107)
 
 ```js
 apiClient.interceptors.response.use(
@@ -362,7 +364,7 @@ apiClient.interceptors.response.use(
 
 而 `refreshToken()` 的前端实现是：
 
-代码位置：[useAuthStore.js:L92-L103](../src/store/useAuthStore.js#L92-L103)
+代码位置：[useAuthStore.js:L92-L103](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/store/useAuthStore.js#L92-L103)
 
 ```js
 refreshToken: async () => {
@@ -407,8 +409,8 @@ refreshToken: async () => {
 
 如果把整条链路串起来，当前项目的 JWT 鉴权流程是这样的：
 
-1. 用户在 [`LoginModal.jsx`](../src/components/overlays/LoginModal.jsx#L37-L53) 中提交登录
-2. 前端调用 [`useAuthStore.login()`](../src/store/useAuthStore.js#L54-L68)
+1. 用户在 [`LoginModal.jsx`](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/components/overlays/LoginModal.jsx#L37-L53) 中提交登录
+2. 前端调用 [`useAuthStore.login()`](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/store/useAuthStore.js#L54-L68)
 3. 后端 [`AuthController.login`](https://github.com/hhyufan/mde-server/blob/main/src/auth/auth.controller.ts#L21-L25) -> [`AuthService.login`](https://github.com/hhyufan/mde-server/blob/main/src/auth/auth.service.ts#L42-L47)
 4. `AuthService.buildTokenResponse()` 返回 `access_token`
 5. 前端把 token 写入内存和 Tauri Store
@@ -426,11 +428,11 @@ refreshToken: async () => {
 
 如果你准备彻底吃透“云同步中的 JWT 身份验证”，建议按下面顺序阅读：
 
-1. [useAuthStore.js:L54-L103](../src/store/useAuthStore.js#L54-L103)
+1. [useAuthStore.js:L54-L103](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/store/useAuthStore.js#L54-L103)
    - 先看登录、注册、刷新和本地持久化
-2. [apiClient.js:L70-L107](../src/services/apiClient.js#L70-L107)
+2. [apiClient.js:L70-L107](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/services/apiClient.js#L70-L107)
    - 再看 Bearer 注入和 401 重试
-3. [syncEngine.js:L1153-L1189](../src/services/syncEngine.js#L1153-L1189)
+3. [syncEngine.js:L1153-L1189](https://github.com/hhyufan/mokidown/blob/d1451771e6c124741021a9eff9bf432af2f6956b/src/services/syncEngine.js#L1153-L1189)
    - 看同步入口如何依赖登录态
 4. [auth.module.ts:L14-L32](https://github.com/hhyufan/mde-server/blob/main/src/auth/auth.module.ts#L14-L32)
    - 看 JWT 模块怎么配置

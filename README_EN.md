@@ -14,7 +14,7 @@
 
 <p align="center">
   <a href="https://www.miaogu.xyz/">Live demo</a> ·
-  <a href="https://github.com/hhyufan/mde-tauri/releases">Download</a> ·
+  <a href="https://github.com/hhyufan/mokidown/releases">Download</a> ·
   <a href="#-screenshots">Screenshots</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/Function/README.md">Feature docs</a> ·
@@ -61,7 +61,7 @@ The workbench follows four principles:
 
 * **Runnable code blocks**: on desktop, run C#, JavaScript, Python, Java, Kotlin, and Rust with output, interactive input, and stop; the matching language runtime must be installed.
 
-* **Language services**: install LSP plugins on demand for completion, hover info, and diagnostics.
+* **Language services**: install LSP plugins in **Settings → Plugins** for completion, hover info, and diagnostics.
 
 * **Source editing**: Monaco provides multi-cursor, find and replace, folding, and code navigation.
 
@@ -81,11 +81,11 @@ The workbench follows four principles:
 
 ### Extensions and plugins
 
-* **Plugin SDK**: a versioned capability catalog and permission model (commands, document / selection access, workspace files, network, plugin storage, status bar, file icons, notifications, Markdown styles, theme).
+* **[Plugin SDK 1.5](plugins/sdk/README.md)** exposes API 1 capabilities according to the permissions in the plugin manifest.
 
-* **Built-in plugins**: incremental sync (standalone implementation, off by default) and the plugin panel (install, enable, disable, configure).
+* **Plugin management** is available in **Settings → Plugins**. The bundled incremental sync plugin is off by default.
 
-* **Extension points**: commands, status bar, file icons, Markdown styles, notifications, theme observation, and lifecycle cleanup.
+* **Extension points** include commands, the status bar, file icons, Markdown styles and custom editors. Declarative views can use the host's themed controls.
 
 ### Files and workspace
 
@@ -133,13 +133,13 @@ Captured from the running application with sample documents. Code output uses de
 
 ## Installation
 
-See [Releases](https://github.com/hhyufan/mde-tauri/releases) for the available installers: on Windows the EXE (NSIS) is recommended, and the MSI also works. What other platforms ship depends on what each release actually provides.
+Download `MokiDown_<version>_x64-setup.exe` for Windows from [Releases](https://github.com/hhyufan/mokidown/releases). Check the release assets for other platforms.
 
 The [live demo](https://www.miaogu.xyz/) shows the interface without installing; the browser demo cannot execute code locally the way the desktop app does. Android also differs in file access and local script execution.
 
 ## Quick start
 
-The official incremental document sync service is included as an independent plugin under **Settings → Language services → Service plugins**, disabled by default. Configure your own endpoint, access key and folder; no account login is required. Its implementation runs only while enabled. [Plugin guide](plugins/README.md) · [Server and database setup](services/sync-server/README.md) · [API documentation](services/sync-server/docs/API.md)
+Local editing requires no login or server. For optional sync, open **Settings → Plugins** on desktop and enable the bundled incremental sync plugin. Open its details, enter your server address and access key, choose the authorized folder and save. The plugin exchanges document data with your server during sync. See the [incremental sync plugin repository](https://github.com/hhyufan/mokidown-plugin-incremental-sync).
 
 ### Local development
 
@@ -156,26 +156,23 @@ To debug the frontend only, run `npm run dev`. Common commands:
 
 | Command               | Purpose                                        |
 | --------------------- | ---------------------------------------------- |
-| `npm run build`       | Build the frontend and the live-showcase entry |
+| `npm run build`       | Generate the plugin docs and build the main app and drag preview |
+| `npm run check:sdk`   | Check SDK types and examples and run the protocol tests |
 | `npm run tauri:build` | Build the React installer for the current Windows, macOS or Linux host |
-| `npm run check`       | Run lint, tests, build, and the bundle check   |
+| `npm run check`       | Run frontend, SDK, documentation and Rust checks, including app and installer frontend builds and bundle size checks |
 
-Desktop installers are written to `src-tauri/target/release/react/`. Sample documents and code live in [examples](examples/README.md).
+Desktop installers are written to `src-tauri/target/release/react/`. The separate `npm run web:build` command builds the browser demo and copies it into a sibling `mde-server` checkout. Set `MDE_SERVER_DIR` if the checkout is elsewhere.
 
 ### macOS, Linux and Android
 
 macOS and Linux share the React installer. Android uses APK packages and the system document picker. See the [platform build guide](docs/platform-builds.md) for setup, development commands, artifacts and feature support.
 
-### Cloud sync (archived)
-
-The cloud sync implementation has been removed from the main project and archived at [archive/cloud-sync](archive/cloud-sync/README.md) for reference or standalone open-source use. MokiDown now runs fully locally: no server, and your documents never leave your machine.
-
 ## Docs and contributing
 
 * [Feature docs](docs/Function/README.md) · [Language services](docs/语言服务.md) · [Local script execution](docs/本地脚本运行.md)
 
-* [Sample workspace](examples/README.md) · [Shortcuts](examples/notes/shortcuts.md) · [More screenshots](screenshots/)
+* [Plugin API](plugins/SDK.md) · [Plugin examples](plugins/examples/) · [Default shortcuts](src/configs/hotkeys.js) · [More screenshots](screenshots/)
 
-* Report problems or open a Pull Request via [Issues](https://github.com/hhyufan/mde-tauri/issues).
+* Report problems or open a Pull Request via [Issues](https://github.com/hhyufan/mokidown/issues).
 
 Licensed under the [GNU General Public License v3.0](LICENSE).

@@ -6,25 +6,25 @@
 
 ## 对应代码在哪
 
-- 代码位置：[useFileManager.js](../../../src/hooks/useFileManager.js)
+- 代码位置：[useFileManager.js](../../src/hooks/useFileManager.js)
   符号：`ensureAndroidDocsDir`
   作用：获取应用私有 Documents 目录。
-- 代码位置：[useFileManager.js](../../../src/hooks/useFileManager.js)
+- 代码位置：[useFileManager.js](../../src/hooks/useFileManager.js)
   符号：`Android init effect`
   作用：没有工作目录时自动把私有目录挂载到 Explorer。
-- 代码位置：[useFileManager.js](../../../src/hooks/useFileManager.js)
+- 代码位置：[useFileManager.js](../../src/hooks/useFileManager.js)
   符号：`persistUntitledTab / saveAsDialog`
   作用：在没有稳定 Save As 时回退到私有目录保存。
-- 代码位置：[tauriApi.js](../../../src/utils/tauriApi.js)
+- 代码位置：[tauriApi.js](../../src/utils/tauriApi.js)
   符号：`getAppDocumentsDir`
   作用：从 Rust 层拿到应用私有目录。
 
 ## 关键代码怎么读
 
-- 第一步看 [useFileManager.js](../../../src/hooks/useFileManager.js) 中的 `ensureAndroidDocsDir`，其作用是：获取应用私有 Documents 目录。
-- 第二步看 [useFileManager.js](../../../src/hooks/useFileManager.js) 中的 `Android init effect`，其作用是：没有工作目录时自动把私有目录挂载到 Explorer。
-- 第三步看 [useFileManager.js](../../../src/hooks/useFileManager.js) 中的 `persistUntitledTab / saveAsDialog`，其作用是：在没有稳定 Save As 时回退到私有目录保存。
-- 第四步看 [tauriApi.js](../../../src/utils/tauriApi.js) 中的 `getAppDocumentsDir`，其作用是：从 Rust 层拿到应用私有目录。
+- 第一步看 [useFileManager.js](../../src/hooks/useFileManager.js) 中的 `ensureAndroidDocsDir`，其作用是：获取应用私有 Documents 目录。
+- 第二步看 [useFileManager.js](../../src/hooks/useFileManager.js) 中的 `Android init effect`，其作用是：没有工作目录时自动把私有目录挂载到 Explorer。
+- 第三步看 [useFileManager.js](../../src/hooks/useFileManager.js) 中的 `persistUntitledTab / saveAsDialog`，其作用是：在没有稳定 Save As 时回退到私有目录保存。
+- 第四步看 [tauriApi.js](../../src/utils/tauriApi.js) 中的 `getAppDocumentsDir`，其作用是：从 Rust 层拿到应用私有目录。
 
 ## 论文里是怎么定义这个功能的
 

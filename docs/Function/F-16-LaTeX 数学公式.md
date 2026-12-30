@@ -6,17 +6,17 @@
 
 ## 对应代码在哪
 
-- 代码位置：[MarkdownPreview.jsx](../../../src/components/editor/MarkdownPreview.jsx)
+- 代码位置：[MarkdownPreview.jsx](../../src/components/editor/MarkdownPreview.jsx)
   符号：`remarkMath / rehypeKatex`
   作用：预览侧负责把数学公式转换为可显示的 HTML。
-- 代码位置：[MilkdownMarkdownEditor.jsx](../../../src/components/editor/MilkdownMarkdownEditor.jsx)
+- 代码位置：[MilkdownMarkdownEditor.jsx](../../src/components/editor/MilkdownMarkdownEditor.jsx)
   符号：`mathPlugins / katexOptionsCtx`
   作用：WYSIWYG 侧启用数学公式编辑与展示。
 
 ## 关键代码怎么读
 
-- 第一步看 [MarkdownPreview.jsx](../../../src/components/editor/MarkdownPreview.jsx) 中的 `remarkMath / rehypeKatex`，其作用是：预览侧负责把数学公式转换为可显示的 HTML。
-- 第二步看 [MilkdownMarkdownEditor.jsx](../../../src/components/editor/MilkdownMarkdownEditor.jsx) 中的 `mathPlugins / katexOptionsCtx`，其作用是：WYSIWYG 侧启用数学公式编辑与展示。
+- 第一步看 [MarkdownPreview.jsx](../../src/components/editor/MarkdownPreview.jsx) 中的 `remarkMath / rehypeKatex`，其作用是：预览侧负责把数学公式转换为可显示的 HTML。
+- 第二步看 [MilkdownMarkdownEditor.jsx](../../src/components/editor/MilkdownMarkdownEditor.jsx) 中的 `mathPlugins / katexOptionsCtx`，其作用是：WYSIWYG 侧启用数学公式编辑与展示。
 
 ## 论文里是怎么定义这个功能的
 

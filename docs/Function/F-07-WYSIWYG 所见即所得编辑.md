@@ -6,21 +6,21 @@
 
 ## 对应代码在哪
 
-- 代码位置：[MilkdownMarkdownEditor.jsx](../../../src/components/editor/MilkdownMarkdownEditor.jsx)
+- 代码位置：[MilkdownMarkdownEditor.jsx](../../src/components/editor/MilkdownMarkdownEditor.jsx)
   符号：`MilkdownMarkdownEditor`
   作用：所见即所得编辑模式的组件外壳。
-- 代码位置：[MilkdownMarkdownEditor.jsx](../../../src/components/editor/MilkdownMarkdownEditor.jsx)
+- 代码位置：[MilkdownMarkdownEditor.jsx](../../src/components/editor/MilkdownMarkdownEditor.jsx)
   符号：`MilkdownInner`
   作用：初始化 Milkdown 编辑器，并把编辑结果回写到统一缓冲区。
-- 代码位置：[MilkdownMarkdownEditor.jsx](../../../src/components/editor/MilkdownMarkdownEditor.jsx)
+- 代码位置：[MilkdownMarkdownEditor.jsx](../../src/components/editor/MilkdownMarkdownEditor.jsx)
   符号：`handleToolbarAction`
   作用：处理加粗、标题、表格、任务列表等可视化编辑动作。
 
 ## 关键代码怎么读
 
-- 第一步看 [MilkdownMarkdownEditor.jsx](../../../src/components/editor/MilkdownMarkdownEditor.jsx) 中的 `MilkdownMarkdownEditor`，其作用是：所见即所得编辑模式的组件外壳。
-- 第二步看 [MilkdownMarkdownEditor.jsx](../../../src/components/editor/MilkdownMarkdownEditor.jsx) 中的 `MilkdownInner`，其作用是：初始化 Milkdown 编辑器，并把编辑结果回写到统一缓冲区。
-- 第三步看 [MilkdownMarkdownEditor.jsx](../../../src/components/editor/MilkdownMarkdownEditor.jsx) 中的 `handleToolbarAction`，其作用是：处理加粗、标题、表格、任务列表等可视化编辑动作。
+- 第一步看 [MilkdownMarkdownEditor.jsx](../../src/components/editor/MilkdownMarkdownEditor.jsx) 中的 `MilkdownMarkdownEditor`，其作用是：所见即所得编辑模式的组件外壳。
+- 第二步看 [MilkdownMarkdownEditor.jsx](../../src/components/editor/MilkdownMarkdownEditor.jsx) 中的 `MilkdownInner`，其作用是：初始化 Milkdown 编辑器，并把编辑结果回写到统一缓冲区。
+- 第三步看 [MilkdownMarkdownEditor.jsx](../../src/components/editor/MilkdownMarkdownEditor.jsx) 中的 `handleToolbarAction`，其作用是：处理加粗、标题、表格、任务列表等可视化编辑动作。
 
 ## 论文里是怎么定义这个功能的
 

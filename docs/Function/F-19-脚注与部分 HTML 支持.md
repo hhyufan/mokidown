@@ -6,21 +6,21 @@
 
 ## 对应代码在哪
 
-- 代码位置：[footnoteParser.js](../../../src/utils/footnoteParser.js)
+- 代码位置：[footnoteParser.js](../../src/utils/footnoteParser.js)
   符号：`parseFootnotes`
   作用：预处理脚注引用和定义，生成可跳转结构。
-- 代码位置：[footnoteParser.js](../../../src/utils/footnoteParser.js)
+- 代码位置：[footnoteParser.js](../../src/utils/footnoteParser.js)
   符号：`addFootnoteJumpHandlers`
   作用：处理脚注点击跳转和高亮反馈。
-- 代码位置：[MarkdownPreview.jsx](../../../src/components/editor/MarkdownPreview.jsx)
+- 代码位置：[MarkdownPreview.jsx](../../src/components/editor/MarkdownPreview.jsx)
   符号：`rehypeRaw / custom components`
   作用：支持部分 HTML 节点与脚注结果的最终渲染。
 
 ## 关键代码怎么读
 
-- 第一步看 [footnoteParser.js](../../../src/utils/footnoteParser.js) 中的 `parseFootnotes`，其作用是：预处理脚注引用和定义，生成可跳转结构。
-- 第二步看 [footnoteParser.js](../../../src/utils/footnoteParser.js) 中的 `addFootnoteJumpHandlers`，其作用是：处理脚注点击跳转和高亮反馈。
-- 第三步看 [MarkdownPreview.jsx](../../../src/components/editor/MarkdownPreview.jsx) 中的 `rehypeRaw / custom components`，其作用是：支持部分 HTML 节点与脚注结果的最终渲染。
+- 第一步看 [footnoteParser.js](../../src/utils/footnoteParser.js) 中的 `parseFootnotes`，其作用是：预处理脚注引用和定义，生成可跳转结构。
+- 第二步看 [footnoteParser.js](../../src/utils/footnoteParser.js) 中的 `addFootnoteJumpHandlers`，其作用是：处理脚注点击跳转和高亮反馈。
+- 第三步看 [MarkdownPreview.jsx](../../src/components/editor/MarkdownPreview.jsx) 中的 `rehypeRaw / custom components`，其作用是：支持部分 HTML 节点与脚注结果的最终渲染。
 
 ## 论文里是怎么定义这个功能的
 

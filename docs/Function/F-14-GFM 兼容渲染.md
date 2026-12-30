@@ -6,21 +6,21 @@
 
 ## 对应代码在哪
 
-- 代码位置：[MarkdownPreview.jsx](../../../src/components/editor/MarkdownPreview.jsx)
+- 代码位置：[MarkdownPreview.jsx](../../src/components/editor/MarkdownPreview.jsx)
   符号：`remarkPlugins / rehypePlugins`
   作用：预览侧启用 GFM、数学、HTML、KaTeX 等解析链。
-- 代码位置：[MilkdownMarkdownEditor.jsx](../../../src/components/editor/MilkdownMarkdownEditor.jsx)
+- 代码位置：[MilkdownMarkdownEditor.jsx](../../src/components/editor/MilkdownMarkdownEditor.jsx)
   符号：`commonmark / gfm plugins`
   作用：WYSIWYG 侧启用 Markdown 扩展解析。
-- 代码位置：[package.json](../../../package.json)
+- 代码位置：[package.json](../../package.json)
   符号：`react-markdown / remark-gfm / rehype-* / @milkdown/*`
   作用：定义该功能依赖的第三方技术栈。
 
 ## 关键代码怎么读
 
-- 第一步看 [MarkdownPreview.jsx](../../../src/components/editor/MarkdownPreview.jsx) 中的 `remarkPlugins / rehypePlugins`，其作用是：预览侧启用 GFM、数学、HTML、KaTeX 等解析链。
-- 第二步看 [MilkdownMarkdownEditor.jsx](../../../src/components/editor/MilkdownMarkdownEditor.jsx) 中的 `commonmark / gfm plugins`，其作用是：WYSIWYG 侧启用 Markdown 扩展解析。
-- 第三步看 [package.json](../../../package.json) 中的 `react-markdown / remark-gfm / rehype-* / @milkdown/*`，其作用是：定义该功能依赖的第三方技术栈。
+- 第一步看 [MarkdownPreview.jsx](../../src/components/editor/MarkdownPreview.jsx) 中的 `remarkPlugins / rehypePlugins`，其作用是：预览侧启用 GFM、数学、HTML、KaTeX 等解析链。
+- 第二步看 [MilkdownMarkdownEditor.jsx](../../src/components/editor/MilkdownMarkdownEditor.jsx) 中的 `commonmark / gfm plugins`，其作用是：WYSIWYG 侧启用 Markdown 扩展解析。
+- 第三步看 [package.json](../../package.json) 中的 `react-markdown / remark-gfm / rehype-* / @milkdown/*`，其作用是：定义该功能依赖的第三方技术栈。
 
 ## 论文里是怎么定义这个功能的
 
