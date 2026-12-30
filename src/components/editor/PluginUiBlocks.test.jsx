@@ -18,6 +18,40 @@ afterEach(() => {
 });
 
 describe('PluginUiBlocks', () => {
+  it('展示声明的页头标签、分区徽章和语言，颜色无效时保留普通标签', () => {
+    const blocks = [
+      { type: 'header', title: '目录', tags: [
+        { text: '本地', color: '#4582eb' }, { text: '草稿' }, null,
+        { text: '归档', color: 'url(invalid)' }, { text: ' ' },
+      ] },
+      { type: 'section', title: '片段', badge: '2', children: [
+        { type: 'codeBlock', language: 'C++', text: 'const int a = 1;', copyable: false },
+        { type: 'codeBlock', text: 'abc' },
+      ] },
+    ];
+    const { container } = render(<PluginUiBlocks viewModel={{ blocks }} />);
+    expect(screen.getByText('本地')).toHaveClass('plugin-badge');
+    expect(screen.getByText('本地').style.getPropertyValue('--plugin-badge-color')).toBe('#4582eb');
+    expect(screen.getByText('草稿')).toHaveClass('moki-ui-tag');
+    expect(screen.getByText('归档')).toHaveClass('moki-ui-tag');
+    expect(screen.getByText('2').closest('.plugin-ui-view__section-head')).toBeTruthy();
+    expect(container.querySelectorAll('.plugin-ui-view__code-language')).toHaveLength(1);
+    expect(screen.getByText('C++').closest('pre').querySelector('code').textContent).toBe('const int a = 1;');
+    expect(container.querySelectorAll('.plugin-ui-view__copy-btn')).toHaveLength(1);
+    expect(container.innerHTML).not.toContain('url(invalid)');
+  });
+
+  it('未提供可选元数据时保留原有内容布局', () => {
+    const blocks = [
+      { type: 'header', title: '标题' },
+      { type: 'section', title: '默认', children: [{ type: 'codeBlock', text: 'raw' }] },
+    ];
+    const { container } = render(<PluginUiBlocks viewModel={{ blocks }} />);
+    expect(container.querySelector('header').childElementCount).toBe(1);
+    expect(container.querySelector('.plugin-ui-view__section-head').childElementCount).toBe(1);
+    expect(container.querySelector('pre').firstElementChild.tagName).toBe('CODE');
+  });
+
   it('centers the empty state under a file heading and switches bundled artwork with the theme', () => {
     const { theme } = useThemeStore.getState();
     const { mokiDisplay } = useConfigStore.getState();
@@ -53,10 +87,114 @@ describe('PluginUiBlocks', () => {
       id: 'one', src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB', caption: 'Example image',
     }] }];
     render(<PluginUiBlocks viewModel={{ blocks }} previewBoundsRef={{ current: bounds }} />);
+    expect(document.querySelector('.editor-image-preview-host')).toBeNull();
+    fireEvent.click(screen.getByRole('img', { name: 'Example image' }));
     const host = document.querySelector('.editor-image-preview-host');
     expect(host).toHaveStyle({ left: '174px', top: '62px', width: '720px', height: '460px' });
-    fireEvent.click(screen.getByRole('img', { name: 'Example image' }));
-    await waitFor(() => expect(host.querySelector('.ant-image-preview-wrap')).toBeInTheDocument());
+    await waitFor(() => expect(host.querySelector('.moki-ui-image-preview-wrap')).toBeInTheDocument());
+    fireEvent.click(host.querySelector('.moki-ui-image-preview-close'));
+    expect(document.querySelector('.editor-image-preview-host')).toBeNull();
+  });
+
+  it('keeps the filter selection controlled and sends the option value without its count', () => {
+    const onAction = vi.fn();
+    const view = (selected) => (
+      <PluginUiBlocks onAction={onAction} viewModel={{ blocks: [{
+        type: 'filterBar', id: 'filter', selected,
+        options: [
+          { label: 'All', value: 'all' },
+          { label: 'Unread', value: 'new', count: 0 },
+          { label: 'Saved', value: 'saved', count: 4 },
+          null,
+        ],
+      }] }} />
+    );
+    const { rerender } = render(view('all'));
+    const all = screen.getByRole('radio', { name: 'All' });
+    const unread = screen.getByRole('radio', { name: 'Unread (0)' });
+    expect(screen.getByRole('radio', { name: 'Saved (4)' })).toBeInTheDocument();
+    fireEvent.click(all);
+    fireEvent.click(unread);
+    expect(onAction.mock.calls).toEqual([[{ type: 'uiAction', actionId: 'filter', value: 'new' }]]);
+    expect(all).toBeChecked();
+    rerender(view('new'));
+    expect(unread).toBeChecked();
+  });
+
+  it('commits caption edits once on Enter or blur and keeps the image identity and metadata', () => {
+    const onAction = vi.fn();
+    const meta = { album: 3 };
+    const view = (caption) => (
+      <PluginUiBlocks onAction={onAction} viewModel={{ blocks: [{
+        type: 'imageGallery', id: 'album', captionActionId: 'rename', captionPlaceholder: 'Caption',
+        items: [{ id: 'one', src: 'https://example.test/a.jpg', caption, meta, tags: ['River'] }],
+      }] }} />
+    );
+    const { rerender } = render(view('Morning'));
+    const input = screen.getByPlaceholderText('Caption');
+    expect(input).toHaveValue('Morning');
+    expect(screen.queryByText('River')).toBeNull();
+    fireEvent.blur(input);
+    input.focus();
+    fireEvent.change(input, { target: { value: 'Dawn' } });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    fireEvent.keyUp(input, { key: 'Enter' });
+    expect(input).toHaveFocus();
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input).not.toHaveFocus();
+    const action = { type: 'uiAction', actionId: 'rename', itemId: 'one', meta };
+    expect(onAction.mock.calls).toEqual([[{ ...action, value: 'Dawn' }]]);
+    rerender(view('Sunrise'));
+    const updated = screen.getByDisplayValue('Sunrise');
+    fireEvent.change(updated, { target: { value: '' } });
+    fireEvent.blur(updated);
+    expect(onAction).toHaveBeenLastCalledWith({ ...action, value: '' });
+  });
+
+  it('exposes gallery tags only for requested actions and lets the plugin own the list', () => {
+    const onAction = vi.fn();
+    const item = {
+      id: 'lake', src: 'https://example.test/b.jpg', caption: 'Lake', tags: ['Shore'], meta: { page: 1 },
+    };
+    const view = (actions) => (
+      <PluginUiBlocks onAction={onAction} viewModel={{ blocks: [{
+        type: 'imageGallery', id: 'album', items: [item], ...actions,
+      }] }} />
+    );
+    const { rerender } = render(view());
+    expect(screen.getByText('Lake')).toHaveClass('plugin-ui-view__table-title');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByText('Shore')).toBeNull();
+
+    rerender(view({ tagAddActionId: 'add' }));
+    expect(screen.getByText('Shore')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'media.remove Shore' })).toBeNull();
+    const input = screen.getByRole('textbox', { name: 'pluginUi.addTag' });
+    const add = screen.getByRole('button', { name: 'pluginUi.addTag' });
+    fireEvent.change(input, { target: { value: '  ' } });
+    expect(add).toBeDisabled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyUp(input, { key: 'Enter' });
+    fireEvent.change(input, { target: { value: '  Pier  ' } });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    fireEvent.keyUp(input, { key: 'Enter' });
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(input).toHaveValue('');
+    expect(screen.queryByText('Pier')).toBeNull();
+    fireEvent.change(input, { target: { value: 'Blue sky' } });
+    fireEvent.click(add);
+
+    rerender(view({ tagRemoveActionId: 'remove' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'media.remove Shore' }));
+    const action = { type: 'uiAction', itemId: item.id, meta: item.meta };
+    expect(onAction.mock.calls).toEqual([
+      [{ ...action, actionId: 'add', value: 'Pier' }],
+      [{ ...action, actionId: 'add', value: 'Blue sky' }],
+      [{ ...action, actionId: 'remove', value: 'Shore' }],
+    ]);
   });
 
   it('keeps rating and delete actions available on an image placeholder without mounting the image', async () => {

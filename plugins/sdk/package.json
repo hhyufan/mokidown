@@ -1,6 +1,6 @@
 {
   "name": "@mokidown/sdk",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "license": "GPL-3.0-only",
   "type": "module",
   "exports": {
@@ -11,6 +11,8 @@
   },
   "files": [
     "index.mjs",
-    "index.d.ts"
+    "runtime.mjs",
+    "index.d.ts",
+    "examples/summary.ts"
   ]
 }
