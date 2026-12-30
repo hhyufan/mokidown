@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MokiDown · 界面对照</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: light;
+      --paper: #f4f7fb;
+      --card: #fff;
+      --ink: #172b45;
+      --muted: #536883;
+      --line: #d8e1ef;
+      --blue: #1464cf;
+      --ok: #087458;
+      --alert: #c13a25;
+    }
+    :root[data-mode='dark'] {
+      color-scheme: dark;
+      --paper: #0e1624;
+      --card: #172233;
+      --ink: #edf3fc;
+      --muted: #9fb2cd;
+      --line: #33435e;
+      --blue: #83baff;
+      --ok: #54d7b1;
+      --alert: #ffa392;
+    }
+    body {
+      margin: auto;
+      max-width: 2700px;
+      padding: 26px 3vw;
+      font:
+        14px/1.55 'Segoe UI',
+        'Microsoft YaHei',
+        sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+    }
+    header,
+    nav,
+    footer,
+    .line,
+    figcaption,
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1,
+    h2,
+    p,
+    figure {
+      margin: 0;
+    }
+    h1 {
+      font-size: 22px;
+      letter-spacing: 0.02em;
+    }
+    h2 {
+      font-size: 17px;
+    }
+    p,
+    summary,
+    small {
+      color: var(--muted);
+    }
+    .logo {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      background: #216be2;
+      color: white;
+      font: bold 24px/1 system-ui;
+    }
+    .result {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+    }
+    .result strong {
+      display: block;
+      font-size: 17px;
+      color: var(--ok);
+    }
+    .result[data-diff] strong {
+      color: var(--alert);
+    }
+    nav {
+      margin: 24px 0 18px;
+      justify-content: space-between;
+    }
+    .group {
+      gap: 3px;
+      padding: 4px;
+      border-radius: 11px;
+      border: 1px solid var(--line);
+      background: var(--card);
+    }
+    button,
+    a {
+      cursor: pointer;
+      color: var(--blue);
+      font: inherit;
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    button {
+      padding: 7px 14px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+    }
+    button:hover {
+      color: var(--blue);
+    }
+    button[aria-pressed='true'] {
+      color: white;
+      background: #216be2;
+    }
+    .line {
+      margin: 0 0 14px;
+    }
+    .line .group {
+      margin-left: auto;
+    }
+    .stage {
+      overflow: auto;
+      border: 1px solid var(--line);
+      background: var(--card);
+      border-radius: 12px;
+    }
+    .frame {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    figure + figure {
+      border-left: 1px solid var(--line);
+    }
+    figcaption {
+      padding: 11px 16px;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+    }
+    .zoom {
+      position: relative;
+      display: block;
+      width: 100%;
+      padding: 0;
+      cursor: zoom-in;
+    }
+    .zoom:focus-visible {
+      outline-offset: -3px;
+    }
+    .zoom span {
+      position: absolute;
+      outline: 2px solid #f45124;
+      outline-offset: 2px;
+    }
+    dialog {
+      background: var(--card);
+      color: var(--ink);
+      max-width: 96vw;
+      max-height: 94vh;
+      border: 0;
+      padding: 0;
+      border-radius: 10px;
+    }
+    dialog::backdrop {
+      background: #07182baa;
+    }
+    dialog img {
+      width: auto;
+      cursor: zoom-out;
+    }
+    dialog div {
+      position: sticky;
+      inset: 0 auto auto 0;
+      width: min(96vw, 100%);
+      background: var(--card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-left: 15px;
+    }
+    img {
+      display: block;
+      width: 100%;
+    }
+    .wipe {
+      max-width: var(--width);
+      margin: auto;
+      grid-template-columns: 1fr;
+    }
+    .wipe figure {
+      grid-area: 1 / 1;
+      border: none;
+    }
+    .wipe figcaption {
+      display: none;
+    }
+    .wipe figure + figure {
+      clip-path: inset(0 0 0 var(--split));
+    }
+    #divider {
+      display: none;
+      position: absolute;
+      height: 100%;
+      left: var(--split);
+      width: 2px;
+      background: #3388ff;
+      pointer-events: none;
+    }
+    .wipe #divider {
+      display: block;
+    }
+    #slider {
+      display: none;
+      max-width: var(--width);
+      align-items: center;
+      gap: 12px;
+      padding: 9px 16px;
+      margin: auto;
+    }
+    #slider input {
+      min-width: 30px;
+      flex: 1;
+      accent-color: #216be2;
+      cursor: ew-resize;
+    }
+    .wipe + #slider {
+      display: flex;
+    }
+    footer {
+      margin: 15px 0;
+      justify-content: space-between;
+    }
+    summary {
+      cursor: pointer;
+    }
+    code {
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 800px) {
+      body {
+        padding: 18px 14px;
+      }
+      .result {
+        margin-left: 0;
+      }
+      .frame:not(.wipe) {
+        grid-template-columns: 1fr;
+      }
+      figure + figure {
+        border-left: none;
+        border-top: 1px solid var(--line);
+      }
+      button {
+        padding: 6px 9px;
+      }
+      .line .group {
+        margin-left: 0;
+      }
+    }
+  </style>
+  <header>
+    <div class="logo" aria-hidden="true">M</div>
+    <div>
+      <h1>MokiDown 界面对照</h1>
+      <p id="scope"></p>
+    </div>
+    <div class="result">
+      <strong id="total"></strong>
+      <p id="count"></p>
+    </div>
+  </header>
+  <nav aria-label="对照范围">
+    <div class="group" id="scenes" aria-label="场景"></div>
+    <div class="group" id="modes" aria-label="主题"></div>
+  </nav>
+  <div class="line">
+    <h2 id="heading"></h2>
+    <p id="stats" aria-live="polite"></p>
+    <div class="group" id="views" aria-label="对照方式"></div>
+  </div>
+  <main class="stage">
+    <div class="frame" style="--split: 50%">
+      <figure>
+        <figcaption><b>改造前</b><a>下载基准图</a></figcaption>
+        <button class="zoom"><img alt="改造前" /><span hidden></span></button>
+      </figure>
+      <figure>
+        <figcaption><b>改造后</b><a>下载本次截图</a></figcaption>
+        <button class="zoom"><img alt="改造后" /><span hidden></span></button>
+      </figure>
+      <div id="divider"></div>
+    </div>
+    <label id="slider"
+      >改造前<input
+        type="range"
+        value="50"
+        min="0"
+        max="100"
+        aria-label="移动对照分界线"
+      />改造后</label
+    >
+  </main>
+  <footer>
+    <p>按原始分辨率比较每个像素的 RGBA 值，任一通道不同即计入差异。</p>
+    <small>使用叠加对照可移动分界线。点击截图查看原图。</small>
+  </footer>
+  <dialog aria-label="原始尺寸截图">
+    <div><b></b><button>关闭原图　Esc</button></div>
+    <img alt="" />
+  </dialog>
+  <details>
+    <summary>查看截图校验值及复验方式</summary>
+    <p>改造前 SHA-256　<code id="beforeHash"></code></p>
+    <p>改造后 SHA-256　<code id="afterHash"></code></p>
+    <p>
+      在保留原始基准图的工作区根目录执行
+      <code>npx playwright test -c tests/visual/report.config.mjs</code>
+    </p>
+  </details>
+  <script id="data" type="application/json">
+    /* SCREENSHOTS */
+  </script>
+  <script>
+    const rows = JSON.parse(document.querySelector('#data').textContent);
+    const $ = (selector) => document.querySelector(selector);
+    const number = (value) => value.toLocaleString('zh-CN');
+    const sum = (key) => rows.reduce((n, row) => n + row[key], 0);
+    const scenes = [...new Set(rows.map((row) => row.title))];
+    const modes = { light: '浅色', dark: '深色' };
+    const state = { scenes: scenes[0], modes: 'light', views: 'pair' };
+    $('#scope').textContent = scenes.length + ' 个场景 · 浅色与深色主题 · Edge';
+    $('#total').textContent =
+      rows.filter((row) => !row.changed).length + ' / ' + rows.length + ' 组逐像素一致';
+    $('.result').toggleAttribute('data-diff', sum('changed') > 0);
+    $('#count').textContent =
+      number(sum('pixels')) + ' 个像素中有 ' + number(sum('changed')) + ' 个不同';
+
+    function options(group, items) {
+      for (const [value, label] of Object.entries(items)) {
+        const button = document.createElement('button');
+        button.textContent = label;
+        button.value = value;
+        button.onclick = () => {
+          state[group] = value;
+          show();
+        };
+        $('#' + group).append(button);
+      }
+    }
+    options('scenes', Object.fromEntries(scenes.map((name) => [name, name])));
+    options('modes', modes);
+    options('views', { pair: '并排对照', wipe: '叠加对照' });
+    $('#slider input').oninput = (event) =>
+      $('.frame').style.setProperty('--split', event.target.value + '%');
+    $('dialog button').onclick = $('dialog img').onclick = () => $('dialog').close();
+
+    function show() {
+      const row = rows.find((r) => r.title === state.scenes && r.mode === state.modes);
+      document.documentElement.dataset.mode = row.mode;
+      document.documentElement.style.setProperty('--width', row.width + 'px');
+      for (const button of document.querySelectorAll('.group button')) {
+        button.setAttribute(
+          'aria-pressed',
+          String(button.value === state[button.parentElement.id]),
+        );
+      }
+      $('.frame').classList.toggle('wipe', state.views === 'wipe');
+      $('#heading').textContent = row.title + ' · ' + modes[row.mode];
+      $('#stats').textContent =
+        row.width +
+        ' × ' +
+        row.height +
+        '　差异 ' +
+        number(row.changed) +
+        ' 像素' +
+        (row.bounds ? ' · 橙框标记差异范围' : '');
+      document.querySelectorAll('figure').forEach((figure, index) => {
+        const side = index ? 'after' : 'before';
+        const img = figure.querySelector('img');
+        const link = figure.querySelector('a');
+        const box = figure.querySelector('span');
+        box.hidden = !row.bounds;
+        if (row.bounds) {
+          for (const [key, value] of Object.entries(row.bounds)) {
+            const size = key === 'left' || key === 'width' ? row.width : row.height;
+            box.style[key] = (value * 100) / size + '%';
+          }
+        }
+        img.src = link.href = 'data:image/png;base64,' + row[side];
+        link.download = row.name + '-' + side + '.png';
+        img.alt = $('#heading').textContent + ' · ' + (index ? '改造后' : '改造前');
+        figure.querySelector('button').onclick = () => {
+          $('dialog b').textContent = img.alt;
+          $('dialog img').src = img.src;
+          $('dialog').showModal();
+          $('dialog').scrollTo(0, 0);
+        };
+        $('#' + side + 'Hash').textContent = row[side + 'Sha256'];
+      });
+    }
+    show();
+  </script>
+</html>

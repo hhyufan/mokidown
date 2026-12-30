@@ -2,14 +2,14 @@
  * 守卫：不允许在原生 DOM 标签上用 title 属性。
  *
  * 为什么：原生 title 走的是系统级提示——出现慢、样式不受应用控制，和统一使用的
- * antd Tooltip 观感不一致。需要提示的地方应写 <Tooltip title=...>。
+ * MokiDown UI Tooltip 观感不一致。需要提示的地方应写 <Tooltip title=...>。
  *
  * 实现：用 @babel/parser 解析 JSX 拿到 AST，只看真的落在元素属性上的 title。
  * （不要用文本回溯：prop 里嵌 JSX 时，例如 icon={<Plus />}，回溯会错误地取到内层标签名。）
  *
  * 判据：开始标签名首字母小写 或 带连字符 => 原生标签；首字母大写的是组件，
  * 它们要么本身就是 Tooltip，要么把 title 当语义 prop（如 Modal、Card）。
- * 例外：antd 的 Button / Icon 没有 title 语义，会原样透传到 DOM，单独点名。
+ * 例外：MokiDown UI 的 Button / Icon 没有 title 语义，会原样透传到 DOM，单独点名。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
