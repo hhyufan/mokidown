@@ -4,6 +4,7 @@ import { readImageFile } from '@utils/tauriApi';
 import { invoke } from '@tauri-apps/api/core';
 import { watchResource } from './resourceWatch';
 
+/** 按块比较两个图片文件的原始字节，发现差异后立即停止读取。 */
 export async function identical(a, b) {
   if (a.size !== b.size) return false;
   const stride = 256 * 1024;
@@ -21,6 +22,7 @@ export async function identical(a, b) {
 // 一张图对应一个磁盘读取队列。图源变更与应用内保存共用通知，旧读取不能覆盖后来写入的版本。
 const files = new Map();
 
+/** 在首次刷新之前记录已显示的图片，供后续磁盘变更检查使用。 */
 export function rememberImageBaseline(path, blob) {
   const group = files.get(explorerPathKey(path));
   if (group && !group.last && !group.request) group.last = blob;
@@ -52,6 +54,7 @@ async function reload(group, reason) {
   }
 }
 
+/** 同一路径的订阅者共享一次资源监听，最后一个订阅者退出时释放监听和重试定时器。 */
 export function watchImageFile(path, receive) {
   const key = explorerPathKey(path);
   let group = files.get(key);
@@ -69,6 +72,7 @@ export function watchImageFile(path, receive) {
   };
 }
 
+/** 用最新文件内容更新所有订阅者并使在途读取失效。文件消失时传入空值。 */
 export function notifyImageWritten(path, blob, type = blob?.type) {
   const group = files.get(explorerPathKey(path));
   if (!group) return;

@@ -7,6 +7,7 @@ import { canvasToImageBlob } from '@utils/imageExport';
 import { newDocument } from './geometry';
 import { renderDocument } from './paint';
 
+/** 根据文件内容恢复图片会话。保留未保存或正在写入的草稿，并检测可覆盖的图片格式。 */
 export async function openImageSession(
   { id, path, name, imageSource, imageSourceIsFile },
   incoming,
@@ -32,6 +33,7 @@ export async function openImageSession(
   return { id, path: filePath, blob, baseline: blob, type };
 }
 
+/** 按原格式写回图片。若路径或磁盘内容已改变则返回 false，避免覆盖外部修改。 */
 export async function overwriteImage(file, canvas) {
   const { path, type } = file;
   if (!path || !type || (rasterImageType(path) && rasterImageType(path) !== type))

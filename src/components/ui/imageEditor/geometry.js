@@ -2,6 +2,7 @@
 export const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 export const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
+/** 将任意方向的两个对角点归一化为以左上角为原点的矩形。 */
 export function rectangle(a, b) {
   return {
     x: Math.min(a.x, b.x),
@@ -11,6 +12,7 @@ export function rectangle(a, b) {
   };
 }
 
+/** 把视口指针位置换算为原图像素坐标，限制在当前裁剪区域内。 */
 export function imagePoint(event, element, frame) {
   const bounds = element.getBoundingClientRect();
   return {
@@ -19,6 +21,7 @@ export function imagePoint(event, element, frame) {
   };
 }
 
+/** 将终点约束为等边图形或吸附到最接近的 45 度方向，并裁到画布边界。 */
 export function snappedPoint(start, end, frame, square) {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
@@ -58,6 +61,7 @@ export function dragBox(box, handle, dx, dy, frame) {
   return rectangle({ x, y }, { x: x2, y: y2 });
 }
 
+/** 分别对齐四条边到整数像素，再计算实际导出宽高。 */
 export function pixelBox(box) {
   const x = Math.round(box.x);
   const y = Math.round(box.y);
@@ -69,6 +73,7 @@ export function pixelBox(box) {
   };
 }
 
+/** 应用撤销、重做或提交操作。新提交保留最近一百步并清空重做记录。 */
 export function historyStep(history, action) {
   const { past, present, future } = history;
   switch (action.type) {
@@ -86,6 +91,7 @@ export function historyStep(history, action) {
   }
 }
 
+/** 根据旋转方向确定画布宽高，并创建没有标注的初始文档。 */
 export function newDocument(width, height, rotate) {
   const sideways = rotate % 180 !== 0;
   return {

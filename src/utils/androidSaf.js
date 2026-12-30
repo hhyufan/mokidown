@@ -324,6 +324,7 @@ export async function writeFileText(uri, content, encoding = 'UTF-8') {
   return writeFileBytes(uri, encodeTextBytes(content ?? '', encoding));
 }
 
+/** 将二进制数据写入已获授权的 Android 文档并返回实际文件大小。 */
 export async function writeFileBytes(uri, bytes) {
   const data = parseJson(await request('writeFile', uri, bytesToBase64(bytes)));
   if (!data || data.ok === false) {

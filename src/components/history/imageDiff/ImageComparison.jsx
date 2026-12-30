@@ -36,15 +36,17 @@ function sizeDelta(a, b) {
 
 function SideLabel({ label, name, path, side, item }) {
   return (
-    <div className="image-diff__label" data-side={side} title={path}>
-      {label && <strong>{label}</strong>}
-      <span>{name}</span>
-      {item.image && (
-        <small>
-          {item.width} × {item.height} px · {bytes(item.size)}
-        </small>
-      )}
-    </div>
+    <Tooltip title={path}>
+      <div className="image-diff__label" data-side={side}>
+        {label && <strong>{label}</strong>}
+        <span>{name}</span>
+        {item.image && (
+          <small>
+            {item.width} × {item.height} px · {bytes(item.size)}
+          </small>
+        )}
+      </div>
+    </Tooltip>
   );
 }
 
@@ -336,17 +338,19 @@ function ComparisonCanvas({ left, right, external, mode, setMode, edit, close })
           </span>
         )}
         {ready && result.crop ? (
-          <span role="status" title={`x = ${result.crop.x}, y = ${result.crop.y}`}>
-            {result.compared === result.matched
-              ? t('imageDiff.cropIdentical')
-              : t('imageDiff.cropChanged', {
-                  pixels: (result.compared - result.matched).toLocaleString(),
-                })}
-            {' · '}
-            {t('imageDiff.cropOutside', {
-              pixels: (result.changed - (result.compared - result.matched)).toLocaleString(),
-            })}
-          </span>
+          <Tooltip title={`x = ${result.crop.x}, y = ${result.crop.y}`}>
+            <span role="status">
+              {result.compared === result.matched
+                ? t('imageDiff.cropIdentical')
+                : t('imageDiff.cropChanged', {
+                    pixels: (result.compared - result.matched).toLocaleString(),
+                  })}
+              {' · '}
+              {t('imageDiff.cropOutside', {
+                pixels: (result.changed - (result.compared - result.matched)).toLocaleString(),
+              })}
+            </span>
+          </Tooltip>
         ) : (
           ready && (
             <span role="status">

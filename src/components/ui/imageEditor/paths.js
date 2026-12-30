@@ -44,6 +44,7 @@ function arrow({ a, b, double, width }) {
   );
 }
 
+/** 把标注的控制点转换为预览和导出共用的矢量路径。 */
 export function pathOf(mark) {
   const { a, b, shape, tool } = mark;
   if (tool === 'brush' || (tool === 'mosaic' && !mark.area)) return trail(mark.points);
@@ -93,6 +94,7 @@ export function pathOf(mark) {
   ].join(' ');
 }
 
+/** 判断箭头、区域标注及非线段形状是否需要填充。 */
 export function filled(mark) {
   return mark.tool === 'arrow' || mark.area || (mark.fill && mark.shape !== 'line');
 }

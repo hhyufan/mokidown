@@ -9,10 +9,12 @@ function relativeRect(frame, { x, y, width, height }) {
   };
 }
 
+/** 按当前画面范围生成选区的百分比定位样式。 */
 export function boxProps(frame, box) {
   return { style: relativeRect(frame, box) };
 }
 
+/** 将画布尺寸、缩放和平移状态映射到图片层样式。 */
 export function paperProps(frame, transform) {
   return {
     style: {
@@ -24,6 +26,7 @@ export function paperProps(frame, transform) {
   };
 }
 
+/** 根据原图坐标、剩余空间与字体设置定位多行文本输入框。 */
 export function typeProps(frame, text, options) {
   const { size, bold, color, backdrop } = options;
   return {

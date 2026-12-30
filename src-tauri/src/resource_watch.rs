@@ -14,6 +14,7 @@ struct ResourcesChanged {
     names: Vec<String>,
 }
 
+/// 窗口销毁时释放它持有的全部目录监听器。
 pub(crate) fn forget_window(label: &str) {
     WATCHES
         .lock()

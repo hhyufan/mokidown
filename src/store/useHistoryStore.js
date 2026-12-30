@@ -137,6 +137,7 @@ const createHistoryState = (set, get) => ({
     });
   },
 
+  /** 按图片对比标签记录双图或差异模式，并仅在该标签激活时更新当前视图。 */
   setImageComparisonMode: (tabId, mode) => {
     if (!get().comparisons[tabId]?.external?.imageComparison || !['pair', 'difference'].includes(mode)) return;
     set((state) => ({

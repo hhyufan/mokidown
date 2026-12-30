@@ -1,9 +1,11 @@
 import { invoke } from '@utils/tauriInvoke';
 
+/** 将画布编码为 PNG，保留透明通道。 */
 export function canvasToPngBlob(canvas) {
   return canvasToImageBlob(canvas, 'image/png');
 }
 
+/** 按指定图像格式编码画布。单独构造 BMP 文件头，并拒绝浏览器静默回退到其他格式。 */
 export function canvasToImageBlob(canvas, type) {
   if (type === 'image/bmp') {
     const dib = canvasToWindowsDib(canvas);
@@ -22,6 +24,7 @@ export function canvasToImageBlob(canvas, type) {
   });
 }
 
+/** 读取二进制文件并返回去掉数据地址前缀的 Base64 内容。 */
 export function blobToBase64(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

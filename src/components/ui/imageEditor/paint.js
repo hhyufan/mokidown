@@ -26,6 +26,7 @@ export function mosaicSample(source, block) {
   return sample;
 }
 
+/** 用标注字体测量最宽文本行，并按行高计算整个标注的范围。 */
 export function textBox(ctx, mark) {
   ctx.save();
   ctx.font = (mark.bold ? '700 ' : '500 ') + mark.size + 'px ' + fontStack;
@@ -35,6 +36,7 @@ export function textBox(ctx, mark) {
   return { x: mark.a.x, y: mark.a.y, width, height: lines.length * mark.size * lineHeight };
 }
 
+/** 按标注的工具类型、笔宽和颜色将单个标注绘制到位图。 */
 export function paintMark(ctx, mark) {
   ctx.save();
   const { a, tool, color, width } = mark;

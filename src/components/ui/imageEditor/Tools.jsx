@@ -31,6 +31,7 @@ const paths = {
   backdrop: 'm4 11 8-8 8 8-8 8H9l-5-5Zm3-9 6 6M3 22h18M20 15v3',
 };
 
+/** 按工具名称绘制使用当前文字颜色的矢量图标。 */
 export function ToolIcon({ name }) {
   return (
     <svg
@@ -58,6 +59,7 @@ export function ToolIcon({ name }) {
   );
 }
 
+/** 为图片工具按钮提供本地化提示、无障碍名称及选中状态。 */
 export function ToolButton({ name, label, active, ...props }) {
   const { t } = useTranslation();
   const title = label || t('imageEditor.' + name);
@@ -77,6 +79,7 @@ export function ToolButton({ name, label, active, ...props }) {
   );
 }
 
+/** 按裁剪、标注到马赛克的顺序渲染工具组，向工作区报告工具切换。 */
 export function ToolStrip({ tool, select, disabled }) {
   const { t } = useTranslation();
   return (

@@ -320,6 +320,7 @@ fn read_reference<T>(
     read(&exe, &root, &format!("{prefix}:{path}"))
 }
 
+/// 读取暂存区或指定提交中的图片并以 Base64 返回，文件缺失时返回空值。
 #[tauri::command]
 pub(crate) async fn git_image_blob(
     directory: String,
