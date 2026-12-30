@@ -253,16 +253,7 @@
     color-mix(in srgb, var(--text) 3%, transparent)
   );
   --md-rule: color-mix(in srgb, var(--text) 12%, transparent);
-  // 表格线一律从 --text 推导：--border 在深色主题里是 #3a3a3c 的深灰，
-  // 压在深底上几乎看不见，单元格会完全没有分隔感。
-  --md-row-line: color-mix(in srgb, var(--text) 14%, transparent);
-  --md-cell-line: color-mix(in srgb, var(--text) 10%, transparent);
-  // 斑马纹与行 hover 取主蓝（单单元格表格也要有"淡蓝偏白"的底）。
-  --md-row-alt: color-mix(in srgb, var(--md-tint) 7%, transparent);
-  --md-row-hover: color-mix(in srgb, var(--md-tint) 12%, transparent);
-  // 表头：淡蓝底 + 浓蓝字。
-  --md-table-head-bg: color-mix(in srgb, var(--md-tint) 24%, transparent);
-  --md-table-head-fg: var(--md-tint-ink);
+  @include markdown.table-colors;
   --md-mark-bg: #ffd416;
   --md-mark-fg: #2f363d;
   --md-kbd-bg: #333;
@@ -1534,60 +1525,7 @@
 // Milkdown 的 tables.css 同样写 `.ProseMirror table`，且位于另一个 CSS chunk，
 // 同级优先级下加载顺序不定；这里显式高一级，保证 separate 与圆角始终生效。
 .md-preview .ProseMirror table {
-  // separate 才能让表头/末行的圆角生效；只保留横向分隔线，避免相邻边框叠成双线。
-  border-collapse: separate;
-  border-spacing: 0;
-  width: 100%;
-  // 相邻表格之间靠自身外边距留白（包裹层已归零，避免两道边距叠加）。
-  margin: 1em 0;
-
-  th,
-  td {
-    padding: 6px 13px;
-    text-align: left;
-    border: 0;
-    // 竖线只画在单元格右侧、最后一列不画：separate 布局下相邻边框不会叠成双线。
-    border-right: 1px solid var(--md-cell-line);
-    border-bottom: 1px solid var(--md-row-line);
-    transition: background-color var(--md-duration) var(--md-ease);
-  }
-
-  th:last-child,
-  td:last-child {
-    border-right: 0;
-  }
-
-  // vitality：表头用淡蓝底 + 主蓝字，首末列收圆角（贴合编辑器的微圆角尺度）。
-  // 比原版的实心主蓝填充克制很多，大表格不会整条压屏。
-  th {
-    background: var(--md-table-head-bg);
-    color: var(--md-table-head-fg);
-    font-weight: 600;
-    border-bottom: 0;
-  }
-
-  th:first-child {
-    border-top-left-radius: var(--md-radius);
-  }
-  th:last-child {
-    border-top-right-radius: var(--md-radius);
-  }
-  tr:last-child td:first-child {
-    border-bottom-left-radius: var(--md-radius);
-  }
-  tr:last-child td:last-child {
-    border-bottom-right-radius: var(--md-radius);
-  }
-
-  tr:nth-child(even) td {
-    background: var(--md-row-alt);
-  }
-  tr:hover td {
-    background: var(--md-row-hover);
-  }
-  tr:last-child td {
-    border-bottom: 0;
-  }
+  @include markdown.table;
 }
 
 /* 脚注 */

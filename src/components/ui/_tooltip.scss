@@ -1,0 +1,85 @@
+@use '../../assets/styles/tooltip-arrow';
+
+.moki-ui-tooltip {
+  position: absolute;
+  top: -9999px;
+  left: -9999px;
+  visibility: visible;
+}
+
+.moki-ui-tooltip-hidden {
+  display: none;
+}
+
+.moki-ui-tooltip {
+  z-index: 1200;
+  &[class*='placement-top'] &-arrow {
+    bottom: 0;
+    transform: translate(-50%, 100%) rotate(180deg);
+  }
+  &[class*='placement-bottom'] &-arrow {
+    top: 0;
+    transform: translate(-50%, -100%);
+  }
+  &[class*='placement-left'] &-arrow {
+    right: 0;
+    transform: translate(100%, -50%) rotate(90deg);
+  }
+  &[class*='placement-right'] &-arrow {
+    left: 0;
+    transform: translate(-100%, -50%) rotate(-90deg);
+  }
+}
+
+.moki-ui-tooltip {
+  // 靠近窗口右侧时仍按内容测量，由浮层定位逻辑决定是否向左移动。
+  width: max-content;
+  max-width: min(250px, calc(100vw - 16px));
+}
+
+html .moki-ui-tooltip .moki-ui-tooltip-inner {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  padding: 4px 8px;
+  min-height: unset;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  background-color: var(--moki-tooltip-surface);
+  border: var(--moki-tooltip-border-width) solid var(--moki-tooltip-border-color);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+html .moki-ui-tooltip.moki-ui-tooltip {
+  @include tooltip-arrow.tokens;
+
+  .moki-ui-tooltip-arrow {
+    @include tooltip-arrow.shape;
+    translate: var(--moki-tooltip-arrow-offset, 0 0);
+  }
+
+  &[class*='moki-ui-tooltip-placement-bottom'] {
+    --moki-tooltip-arrow-offset: 0 var(--moki-tooltip-arrow-overlap);
+  }
+
+  &[class*='moki-ui-tooltip-placement-top'] {
+    --moki-tooltip-arrow-offset: 0 calc(-1 * var(--moki-tooltip-arrow-overlap));
+  }
+
+  &[class*='moki-ui-tooltip-placement-left'] {
+    --moki-tooltip-arrow-offset: calc(-1 * var(--moki-tooltip-arrow-overlap)) 0;
+  }
+
+  &[class*='moki-ui-tooltip-placement-right'] {
+    --moki-tooltip-arrow-offset: var(--moki-tooltip-arrow-overlap) 0;
+  }
+}
+
+html[data-theme='dark'] {
+  :is(.moki-ui-tooltip, .moki-math-preview--inline) {
+    --moki-tooltip-border-color: var(--border);
+  }
+
+  .moki-ui-tooltip .moki-ui-tooltip-inner {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  }
+}
