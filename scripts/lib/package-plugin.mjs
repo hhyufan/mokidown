@@ -1,4 +1,7 @@
 import { build } from 'esbuild';
+import { strictSdkUI, retainUiDirectives } from '../../shared/plugin-ui-policy.mjs';
+import { pluginUiCheck } from './plugin-ui-check.mjs';
+import { resolveProjectSdk } from './plugin-ui-schema.mjs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, relative, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -20,7 +23,9 @@ export async function packagePlugin(projectDirectory, { outDirectory, minify = t
       throw new Error('Plugin source path escaped its project');
     return absolute;
   };
-  const sdk = resolve(import.meta.dirname, '../../plugins/sdk/index.mjs');
+  const strict = strictSdkUI(manifest);
+  const sdk = await resolveProjectSdk(project);
+  const tokens = new Set();
   const entry =
     !manifest.entry && manifest.styles?.length ? null : inside(manifest.entry || 'src/index.mjs');
   // 旧入口在导入时自行握手。只有 SDK 2 的组合描述需要宿主入口挂载。
@@ -31,6 +36,8 @@ export async function packagePlugin(projectDirectory, { outDirectory, minify = t
        if (definition?.kind === 'mokidown.plugin') definePlugin(definition);`
     : "import { definePlugin, plugin } from '@mokidown/sdk'; definePlugin(plugin());";
   const bundle = await build({
+    plugins: strict ? [pluginUiCheck(project, sdk, tokens)] : [],
+    logLevel: 'silent',
     stdin: { contents, resolveDir: project, sourcefile: 'mokidown-entry.mjs' },
     jsx: 'automatic',
     jsxImportSource: '@mokidown/sdk',
@@ -45,8 +52,8 @@ export async function packagePlugin(projectDirectory, { outDirectory, minify = t
     metafile: true,
     loader: { '.webp': 'dataurl' },
     alias: {
-      '@mokidown/sdk/jsx-runtime': resolve(sdk, '../jsx-runtime.mjs'),
-      '@mokidown/sdk': sdk,
+      '@mokidown/sdk/jsx-runtime': sdk.jsx,
+      '@mokidown/sdk': sdk.runtime,
     },
   });
   if (Object.values(bundle.metafile.outputs).some((output) => output.imports.length))
@@ -67,11 +74,14 @@ export async function packagePlugin(projectDirectory, { outDirectory, minify = t
     format: 'mokidown-extension-v2',
     apiVersion: 1,
     fileExtensions: metadata.fileExtensions || [],
-    assets: { script: bundle.outputFiles[0].text.replace(/\r\n/g, '\n'), styles },
+    assets: {
+      script: retainUiDirectives(bundle.outputFiles[0].text.replace(/\r\n/g, '\n'), tokens),
+      styles,
+    },
   };
   const digest = createHash('sha256').update(canonicalPackage(raw)).digest('hex');
   raw.integrity = { mode: PACKAGE_DIGEST_MODE, sha256: digest };
-  validatePluginPackage(raw);
+  validatePluginPackage(raw, sdk.schema);
   const text = `${JSON.stringify(raw)}\n`;
   const filename = `${raw.id}-${raw.version}-${digest.slice(0, 16)}.mokiplugin.json`;
   if (outDirectory) {

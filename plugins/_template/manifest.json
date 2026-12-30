@@ -1,6 +1,7 @@
 {
   "format": "mokidown-extension-v2",
   "apiVersion": 1,
+  "strictSdkUI": true,
   "id": "example.studio",
   "name": "文档摘要",
   "version": "1.0.0",

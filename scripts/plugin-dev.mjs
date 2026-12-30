@@ -144,6 +144,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     );
     process.exit(1);
   }
+  if (initial?.error) {
+    await service.close();
+    throw new Error(initial.error);
+  }
   development(service.url);
   buildStatus(initial);
   let stopping = false;

@@ -120,16 +120,12 @@ export function done(path, manifest, template) {
   line();
   line(blue('  ◇  ') + '开始开发');
   const cd = "cd '" + path.replaceAll("'", "''") + "'";
-  for (const step of [
-    cd,
-    'npm install',
-    ...(template === 'starter' ? ['npm run check'] : []),
-    'npm run dev',
-  ])
+  for (const step of [cd, 'npm install', 'npm run check', 'npm run dev'])
     line(muted('  │  ') + step);
   line();
   line(lilac('  ✦  ') + '设置 → 插件 → 插件开发，连接终端输出的本机地址。');
   if (template === 'starter') line('     打开 example.mnote，编辑文字即可看到实时统计。');
+  line(muted('     npm run check:ui 检查当前 SDK 支持的界面，dev 和 build 自动执行。'));
   line(muted('     npm run build 生成可安装的插件包。'));
 }
 

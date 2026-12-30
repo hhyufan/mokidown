@@ -103,7 +103,10 @@ export async function createPluginProject(directory, id = 'example.reading', opt
       filter: include,
     });
   }
-  await writeFile(join(project, 'manifest.json'), json({ ...manifest, id, name }));
+  await writeFile(
+    join(project, 'manifest.json'),
+    json({ ...manifest, id, name, strictSdkUI: true }),
+  );
   await writeFile(
     join(project, 'package.json'),
     json({
@@ -114,7 +117,8 @@ export async function createPluginProject(directory, id = 'example.reading', opt
       scripts: {
         dev: sdkSource ? 'mokidown-plugin dev' : 'node .moki.mjs dev',
         build: sdkSource ? 'mokidown-plugin build' : 'node .moki.mjs pack',
-        ...(ts ? { check: 'tsc --noEmit' } : {}),
+        'check:ui': sdkSource ? 'mokidown-plugin check' : 'node .moki.mjs check',
+        check: ts ? 'npm run check:ui && tsc --noEmit' : 'npm run check:ui',
       },
       devDependencies: {
         '@mokidown/sdk': sdkSource ?? 'file:' + sdkPath,
@@ -125,7 +129,7 @@ export async function createPluginProject(directory, id = 'example.reading', opt
   if (!sdkSource)
     await writeFile(
       join(project, '.moki.mjs'),
-      `import { resolve } from 'node:path';\nimport { fileURLToPath, pathToFileURL } from 'node:url';\nconst action = process.argv[2];\nconst file = action === 'dev' ? 'plugin-dev.mjs' : 'package-plugin.mjs';\nconst target = process.env.MOKIDOWN_TOOLS ? pathToFileURL(resolve(process.env.MOKIDOWN_TOOLS, file)) : pathToFileURL(resolve(import.meta.dirname, ${JSON.stringify(toolsPath)}, file));\nprocess.argv = [process.execPath, fileURLToPath(target), '.', ...process.argv.slice(3)];\nawait import(target.href);\n`,
+      `import { resolve } from 'node:path';\nimport { fileURLToPath, pathToFileURL } from 'node:url';\nconst action = process.argv[2];\nconst file = action === 'dev' ? 'plugin-dev.mjs' : 'package-plugin.mjs';\nconst target = process.env.MOKIDOWN_TOOLS ? pathToFileURL(resolve(process.env.MOKIDOWN_TOOLS, file)) : pathToFileURL(resolve(import.meta.dirname, ${JSON.stringify(toolsPath)}, file));\nprocess.argv = [process.execPath, fileURLToPath(target), '.', ...(action==='check'?['--check']:process.argv.slice(3))];\nawait import(target.href);\n`,
     );
   await writeFile(join(project, '.gitignore'), 'node_modules/\nreleases/\n');
   await writeFile(
@@ -136,6 +140,7 @@ export async function createPluginProject(directory, id = 'example.reading', opt
       template.hint,
       '',
       '运行 `npm install` 安装 SDK。' + (ts ? '使用 `npm run check` 检查类型。' : ''),
+      '运行 `npm run check:ui` 按当前安装的 SDK 检查界面。dev、热更新和 build 自动执行。默认 strictSdkUI 为 true，如需局部例外请在定义上一行写 // @mokidown-allow-custom-ui。',
       '执行 `npm run dev`，到 MokiDown 的设置 → 插件 → 插件开发中连接本机地址。',
       ts ? '打开 example.mnote 验证状态栏和 TSX 预览。入口文件为 src/index.ts。' : '',
       '运行 `npm run build`，在 `releases/plugins` 中取得单文件安装包。',
