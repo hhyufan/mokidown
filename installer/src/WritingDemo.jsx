@@ -28,6 +28,7 @@ const demoCaret = $prose(
   () =>
     new Plugin({
       props: {
+        /** 返回写作演示的编辑器装饰。 */
         decorations(state) {
           return DecorationSet.create(state.doc, [
             Decoration.widget(
@@ -67,6 +68,7 @@ export default function WritingDemo({ onComplete }) {
         ctx.set(defaultValueCtx, reduced ? completed : '');
         ctx.update(editorViewOptionsCtx, (options) => ({
           ...options,
+          /** 限制用户直接修改演示正文。 */
           editable: () => false,
           attributes: {
             class: 'milkdown-editor milkdown-editor--readonly ProseMirror',
@@ -97,6 +99,7 @@ export default function WritingDemo({ onComplete }) {
           ...(index < sequence.length - 1 ? ['WAIT'] : []),
         ]);
         let index = 0;
+        /** 按演示节奏输入正文。 */
         const type = () => {
           if (disposed || index >= steps.length) return;
           const step = steps[index++];

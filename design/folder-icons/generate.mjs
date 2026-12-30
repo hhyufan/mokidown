@@ -12,6 +12,7 @@ const GH = 'C:/Program Files/GitHub CLI/gh.exe';
 const FOLDER_D =
   'm6.922 3.768-.644-.536A1 1 0 0 0 5.638 3H2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H7.562a1 1 0 0 1-.64-.232';
 
+/** 拼接图标仓库的接口地址。 */
 function api(path) {
   return execSync(`"${GH}" api "${path}"`, {
     encoding: 'utf8',
@@ -19,6 +20,7 @@ function api(path) {
     env: { ...process.env, HTTPS_PROXY: '', HTTP_PROXY: '', ALL_PROXY: '' },
   });
 }
+/** 构造远端图标文件地址。 */
 function remoteFile(repo, file) {
   const json = JSON.parse(api(`repos/${repo}/contents/${file}`));
   return Buffer.from(String(json.content).replace(/\s+/g, ''), 'base64').toString('utf8');
@@ -97,22 +99,35 @@ const items = [
 ];
 
 const MOTIVES = {
+  /** 返回无附加图案的空图层。 */
   plain: () => '',
+  /** 绘制邮箱标识。 */
   at: () => '<text x="10.5" y="13.1" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="7.2" font-weight="700" fill="#fff">@</text>',
+  /** 缩放齿轮路径以适配文件夹角标。 */
   gear: (d) => '<g transform="translate(10.65 9.65) scale(0.175)" fill="#fff" opacity="0.92"><path d="' + d + '"/></g>',
+  /** 绘制文档轮廓。 */
   document: () => '<g fill="none" stroke="#fff" stroke-width="1" opacity="0.92"><rect x="6.4" y="5.8" width="7.2" height="7.6" rx="0.8"/><path d="M7.8 8.2h4.4M7.8 10h4.4M7.8 11.8h2.8"/></g>',
+  /** 绘制列表条目。 */
   list: () => '<g stroke="#fff" stroke-width="1.1" stroke-linecap="round" opacity="0.92"><path d="M6.4 7h7.2M6.4 9.2h7.2M6.4 11.4h4.8"/></g>',
+  /** 绘制警示符号。 */
   alert: () => '<g fill="none" stroke="#fff" stroke-width="1.1" opacity="0.92"><circle cx="10.5" cy="10" r="3.6"/><path d="M10.5 7.9v2.6"/><circle cx="10.5" cy="12.1" r="0.55" fill="#fff" stroke="none"/></g>',
+  /** 绘制过滤器轮廓。 */
   funnel: () => '<path fill="#fff" opacity="0.92" d="M6.2 6.2h8.4l-3.2 3.8v3.4l-2.2-1.1V10Z"/>',
+  /** 绘制经纬网。 */
   globe: () => '<g fill="none" stroke="#fff" stroke-width="1" opacity="0.92"><circle cx="10.5" cy="10" r="3.4"/><path d="M7.1 10h6.8M10.5 6.6c1.7 1.9 1.7 4.9 0 6.8M10.5 6.6c-1.7 1.9-1.7 4.9 0 6.8"/></g>',
+  /** 绘制统计条形。 */
   bars: () => '<g fill="#fff" opacity="0.92"><rect x="6.6" y="6.6" width="1.2" height="6.4" rx="0.4"/><rect x="9.9" y="6.6" width="1.2" height="6.4" rx="0.4"/><rect x="13.2" y="6.6" width="1.2" height="6.4" rx="0.4"/></g>',
+  /** 绘制表格网线。 */
   table: () => '<g fill="none" stroke="#fff" stroke-width="1" opacity="0.92"><rect x="6" y="6" width="8" height="7.2" rx="0.6"/><path d="M6 8.4h8M6 10.8h8M9.3 6v7.2"/></g>',
+  /** 绘制方向箭头。 */
   arrow: () => '<g fill="none" stroke="#fff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"><path d="M6 8h7M10.8 6.4 13 8l-2.2 1.6"/></g>',
 };
+/** 生成承载角标的文件夹底图。 */
 function folderBase(color) {
   return `<path id="folder" fill="${color}" d="${FOLDER_D}"/>`;
 }
 
+/** 绘制用户头像轮廓。 */
 function userMotive(color, dual = false) {
   if (!dual) {
     return `<circle cx="10.7" cy="7.3" r="1.7" fill="${color}"/><path fill="${color}" d="M7.5 12.9a3.2 3.2 0 0 1 6.4 0Z"/>`;
@@ -121,12 +136,15 @@ function userMotive(color, dual = false) {
 }
 
 const CUSTOM = {
+  /** 组合窗口标志的四个分区。 */
   windows: (color) =>
     `<g fill="${color}"><rect x="2.2" y="2.2" width="5.2" height="5.2" rx="0.7"/><rect x="8.6" y="2.2" width="5.2" height="5.2" rx="0.7"/><rect x="2.2" y="8.6" width="5.2" height="5.2" rx="0.7"/><rect x="8.6" y="8.6" width="5.2" height="5.2" rx="0.7"/></g>`,
+  /** 绘制标签轮廓。 */
   tag: (color) =>
     `<path fill="${color}" d="M2.4 4.2a1 1 0 0 1 1-1h6.2l4 4.3a1 1 0 0 1 0 1.4l-3.6 4a1 1 0 0 1-1.5 0L2.7 8.5a1 1 0 0 1-.3-.7Z"/><circle cx="4.7" cy="6.3" r="0.9" fill="#fff"/>`,
 };
 
+/** 提取开发工具图标的路径数据。 */
 function deviconPaths(svg, fallbackFill) {
   const body = svg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>[\s\S]*$/, '');
   if (fallbackFill) return body.replace(/<path(?![^>]*fill=)/g, `<path fill="${fallbackFill}"`);

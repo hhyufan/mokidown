@@ -2,11 +2,13 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, Window } from '@tauri-apps/api/window';
 
 // 仅在独立的桌面测试进程中运行。用本地测试页和虚拟文档跨窗口交接，不打开磁盘文档。
+/** 按步骤运行桌面刷新场景并报告进度。 */
 async function step(name, detail = '') {
   const response = await fetch('/step/' + name, { method: 'POST', body: detail });
   if (!response.ok) throw new Error(name);
 }
 
+/** 从独立阅读器切回主编辑器。 */
 async function returnFromReader() {
   const document = await invoke('reader_current_document');
   if (document?.id !== 'reload-test') return;
@@ -19,11 +21,13 @@ async function returnFromReader() {
   await invoke('reader_return_to_editor');
 }
 
+/** 切换到预览模式并等待正文出现。 */
 async function showPreview() {
   const id = crypto.randomUUID();
   const bounds = { x: 40, y: 90, width: 600, height: 350, visible: true };
   const events = new Channel();
   const { promise, resolve, reject } = Promise.withResolvers();
+  /** 处理测试控制端发来的页面事件。 */
   events.onmessage = (event) => {
     if (event.type === 'contentReady') resolve();
     if (event.type === 'error' || (event.type === 'navigation' && !event.success)) {
@@ -43,6 +47,7 @@ async function showPreview() {
   return id;
 }
 
+/** 按顺序执行桌面刷新和视图恢复校验。 */
 async function run() {
   const query = new URLSearchParams(location.search);
   if (query.has('reader')) return returnFromReader();

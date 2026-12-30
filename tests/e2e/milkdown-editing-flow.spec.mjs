@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 
 const code = '```text\nfirst\nlast\n```\n';
 const table = '| A | B |\n| --- | --- |\n| one | two |\n';
+/** 打开所需文档并进入即时渲染编辑状态。 */
 async function open(page, content) {
   await page.goto(`/tests/milkdown-flow-harness.html?content=${encodeURIComponent(content)}`);
   await expect(page.locator('.milkdown-editor')).toBeVisible();
@@ -15,6 +16,7 @@ test('bottom typing follows wrapping and late layout changes until a manual scro
     element.scrollTop = element.scrollHeight;
     window.trial.selectTextblock(20, 'end');
   });
+  /** 定位块之间可插入段落的空隙。 */
   const gap = () => pane.evaluate((element) => {
     const selection = getSelection();
     if (!element.contains(document.activeElement) || !selection.rangeCount) return -Infinity;
@@ -371,6 +373,7 @@ test('two undos after Backspace opens formula source restore the two previous ed
 test('folding two adjacent formula sources maps the second replacement to the changed document', async ({ page }) => {
   await open(page, 'After');
   await page.evaluate(() => window.trial.dispatch(({ schema, tr }) => {
+    /** 读取编辑器序列化后的 Markdown。 */
     const source = (value) => schema.nodes.math_source_block.create(null, schema.text(value));
     return tr.insert(0, [source('x + x + x + x'), source('y')]);
   }));

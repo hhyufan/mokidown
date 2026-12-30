@@ -32,6 +32,7 @@ for (const restore of [false, true]) {
 }
 
 test('重新启动时保留界面偏好，只采用外部实际改动的设置', async ({ page }) => {
+  /** 读取重载后恢复的设置快照。 */
   const readSettings = async () => {
     await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
     return page.evaluate(async () => {

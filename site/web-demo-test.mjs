@@ -11,20 +11,37 @@ const frame = page.frameLocator('.demo-app-frame');
 // Mock the browser directory picker so the demo's File System Access path can
 // be exercised without a native dialog.
 await frame.locator('body').evaluate(() => {
+  /** 构造可读写的演示文件。 */
   const makeFile = (name, content) => ({
     kind: 'file',
     name,
-    getFile: async () => ({ name, text: async () => content, size: content.length, lastModified: Date.now() }),
-    createWritable: async () => ({ write: async () => {}, close: async () => {} }),
+    /** 模拟读取演示文件对象。 */
+    getFile: async () => ({
+      name,
+      /** 返回演示文件的正文。 */
+      text: async () => content,
+      size: content.length,
+      lastModified: Date.now(),
+    }),
+    /** 模拟创建文件写入流。 */
+    createWritable: async () => ({
+      /** 暂存模拟写入的数据。 */
+      write: async () => {},
+      /** 结束演示写入会话。 */
+      close: async () => {},
+    }),
   });
+  /** 模拟选择工作区目录。 */
   window.showDirectoryPicker = async () => ({
     kind: 'directory',
     name: 'demo-folder',
+    /** 枚举测试子目录内容。 */
     entries: async function* () {
       yield ['README.md', makeFile('README.md', '# Hello\n\n**web demo** file')];
       yield ['notes', {
         kind: 'directory',
         name: 'notes',
+        /** 枚举测试根目录内容。 */
         entries: async function* () {
           yield ['todo.md', makeFile('todo.md', '# Todo\n\n- [ ] one\n- [x] two')];
         },

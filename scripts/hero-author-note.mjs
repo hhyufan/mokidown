@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 // 全程通过真实界面录入，不提前填充或替换正文，以便展示用户实际触发的输入规则。
+/** 在演示页中按脚本编写示例笔记。 */
 export async function authorHeroNote(page, { click, doubleClick, typeText, hold, chapter, snapshot }) {
   await chapter('新建灵感笔记');
   await click(page.locator('.moki-action--primary'));
@@ -18,11 +19,16 @@ export async function authorHeroNote(page, { click, doubleClick, typeText, hold,
   await snapshot('00-new-note');
   await click(editor.locator('p').first());
 
+  /** 模拟逐字输入前缀。 */
   const prefix = text => page.keyboard.type(text, { delay: 65 });
+  /** 模拟回车换行。 */
   const enter = () => page.keyboard.press('Enter');
+  /** 插入演示章节标题。 */
   const heading = async text => { await prefix('## '); await typeText(text); await enter(); };
   // 前两次星号在光标两侧补出斜体标记，第三次升级为加粗，再跨过右侧的两个星号。
+  /** 在编辑器中输入加粗内容。 */
   const bold = async text => { await prefix('***'); await typeText(text); await prefix('**'); };
+  /** 插入带语言标识的代码块。 */
   const codeBlock = async lines => {
     await prefix('```javascript ');
     const input = editor.locator('.cm-content').last();

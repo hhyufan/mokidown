@@ -7,6 +7,7 @@ test('packaged Git comparison switches both ways and returns to the normal docum
     let current = '# Working heading\n\nCurrent paragraph.';
     window.historyWorkerResults = 0;
     window.Worker = class extends window.Worker {
+      /** 启动真实工作线程并跟踪历史对比线程加载。 */
       constructor(url, options) {
         super(url, options);
         if (String(url).includes('markdownHistory.worker-')) {
@@ -28,11 +29,17 @@ test('packaged Git comparison switches both ways and returns to the normal docum
       tabs: [{ id: path, path, name: 'readme.md', ext: 'md' }],
     }));
     let callback = 0;
-    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      /** 接收原生事件解绑请求，避免测试访问真实窗口。 */
+      unregisterListener() {},
+    };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      /** 为桌面桥模拟事件回调的注册与编号。 */
       transformCallback: () => ++callback,
+      /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
       unregisterCallback() {},
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command, args = {}) => {
         if (command === 'read_file_content') {
           return args.path === path ? { success: true, content: current } : { success: false };

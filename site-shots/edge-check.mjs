@@ -13,6 +13,7 @@ const info = await page.evaluate(() => {
   const demo = document.querySelector('.scene-theme-demo');
   const frame = demo?.querySelector('.scene-theme-frame');
   const stage = demo?.closest('.scene-themes');
+  /** 定位浏览器中待检查的元素。 */
   const pick = (el) => {
     if (!el) return null;
     const cs = getComputedStyle(el);

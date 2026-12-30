@@ -4,13 +4,16 @@ import { stdin, stdout } from 'node:process';
 import { SDK_VERSION } from '../../shared/plugin-api.mjs';
 
 const color = stdout.isTTY && !('NO_COLOR' in process.env) && process.env.TERM !== 'dumb';
+/** 应用终端配色。 */
 const paint = (code) => (text) => (color ? `\x1b[${code}m${text}\x1b[0m` : text);
 const blue = paint('1;38;2;102;151;255');
 const lilac = paint('38;2;174;150;250');
 const mint = paint('38;2;80;192;170');
 const muted = paint(2);
 const warn = paint('38;2;239;144;111');
+/** 输出一行向导内容。 */
 const line = (text = '') => stdout.write(text + '\n');
+/** 中止向导并恢复终端。 */
 const cancel = () => Object.assign(new Error('已取消，未创建项目。'), { code: 'CANCELLED' });
 
 /** 菜单只更新自己的几行。退出时归还终端模式和光标。 */
@@ -18,6 +21,7 @@ async function select(choices) {
   let index = 0;
   let rows = 0;
   const raw = stdin.isRaw;
+  /** 重绘当前选择列表。 */
   const draw = () => {
     const detail = (stdout.columns ?? 80) >= 68;
     if (rows) stdout.write(`\x1b[${rows}A\r\x1b[J`);
@@ -39,6 +43,7 @@ async function select(choices) {
     stdout.write('\x1b[?25l');
     draw();
     return await new Promise((resolve, reject) => {
+      /** 处理按键并更新选择。 */
       handle = (char, key) => {
         if (!key) return;
         if (key.name === 'escape' || (key.ctrl && ['c', 'd'].includes(key.name))) reject(cancel());
@@ -73,6 +78,7 @@ export async function wizard(templates, defaults, validate) {
   const controller = new AbortController();
   rl.on('SIGINT', () => controller.abort());
   rl.on('close', () => controller.abort());
+  /** 读取用户输入并校验结果。 */
   async function ask(label, fallback, check) {
     for (;;) {
       const value =

@@ -1,10 +1,12 @@
 import { expect, test } from '@playwright/test';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZs0AAAAASUVORK5CYII=';
+/** 构造具有已知尺寸和颜色的测试矢量图。 */
 const svg = (width, fill, path = 'M0 0 H30 V20 Z') =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="20"><path d="${path}" fill="${fill}"/></svg>`;
 const openLabel = /Open image in tab|在标签页中打开图片/;
 
+/** 准备受控的图片文件和桌面命令响应。 */
 async function mockFiles(page, textFiles) {
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
@@ -14,9 +16,11 @@ async function mockFiles(page, textFiles) {
     const callbacks = new Map();
     const events = new Map();
     let callbackId = 0;
+    /** 模拟外部图片资源发生变动。 */
     window.mediaEvent = (event, payload) => {
       for (const [id, name] of events) if (event === name) callbacks.get(id)?.({ event, id, payload });
     };
+    /** 生成指定尺寸的位图供工作区读取。 */
     window.makePng = (width, mark = false) => {
       const canvas = document.createElement('canvas');
       canvas.width = width;
@@ -30,14 +34,20 @@ async function mockFiles(page, textFiles) {
       }
       return canvas.toDataURL().split(',')[1];
     };
-    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      /** 接收原生事件解绑请求，避免测试访问真实窗口。 */
+      unregisterListener() {},
+    };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      /** 为桌面桥模拟事件回调的注册与编号。 */
       transformCallback(fn) {
         callbacks.set(++callbackId, fn);
         return callbackId;
       },
+      /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
       unregisterCallback(id) { callbacks.delete(id); },
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command, args = {}) => {
         window.mediaCalls.push({ command, path: args.path ?? args.filePath });
         if (command === 'plugin:event|listen') {
@@ -85,6 +95,7 @@ async function mockFiles(page, textFiles) {
   }, { png, textFiles });
 }
 
+/** 设置下一次文件选择器返回的目标路径。 */
 async function pick(page, path) {
   await page.evaluate((value) => { window.mediaPick = value; }, path);
   await page.keyboard.press('Control+o');
@@ -178,13 +189,16 @@ test('edits an image inline, retains SVG marks across tabs and guards overwrites
   await pick(page, '/fixtures/image.png');
   const editor = page.locator('.media-file-preview .image-editor');
   const paper = editor.locator('.image-editor__paper');
+  /** 定位图片编辑工具栏中的指定工具。 */
   const tool = (name) => editor.locator('.image-tools--main [data-tool="' + name + '"]');
   const overwrite = tool('overwrite');
   await expect(editor.locator('.image-editor__top [data-tool="overwrite"]')).toHaveCount(0);
   const marks = editor.locator('svg.image-editor__vectors path[data-mark]');
   const tab = page.locator('[data-tab-id="/fixtures/image.png"]');
+  /** 读取测试期间记录的文件写入请求。 */
   const writes = () => page.evaluate(() => window.mediaCalls
     .filter(({ command }) => command === 'write_binary_file').map(({ path }) => path));
+  /** 模拟从起点到终点的完整拖动操作。 */
   const drag = async (name, start, end) => {
     if (name) await tool(name).click();
     const { x, y, width, height } = await paper.boundingBox();
@@ -238,6 +252,7 @@ test('edits an image inline, retains SVG marks across tabs and guards overwrites
   await tool('shape').click();
   await expect(tool('move')).toHaveAttribute('aria-pressed', 'false');
   await expect(paper).toHaveCSS('cursor', 'default');
+  /** 验证关闭移动工具时图片和标注均不可拖拽。 */
   const checkLocked = async () => {
     const before = await paper.boundingBox();
     await drag(null, [0.1, 0.2], [0.3, 0.3]);
@@ -257,6 +272,7 @@ test('edits an image inline, retains SVG marks across tabs and guards overwrites
   await page.keyboard.down('Space');
   await checkLocked();
   await page.keyboard.up('Space');
+  /** 检查启用移动工具后的拖动位移。 */
   const verifyMove = async (mark, from, to) => {
     await tool('move').click();
     await expect(tool('move')).toHaveAttribute('aria-pressed', 'true');
@@ -309,6 +325,7 @@ test('edits an image inline, retains SVG marks across tabs and guards overwrites
     canvas.height = image.height;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(image, 0, 0);
+    /** 从编辑画布采样目标像素。 */
     const pixel = (x, y) => ctx.getImageData(x, y, 1, 1).data[3];
     return [image.width, image.height, pixel(48, 64), pixel(288, 160)];
   });
@@ -357,10 +374,13 @@ test('overwrites local Markdown images in split and visual modes without rewriti
   const preview = page.locator('.moki-ui-image-preview-operations');
   const photo = page.locator('.moki-ui-image-preview-img');
   const editor = page.locator('.image-editor');
+  /** 定位当前编辑状态下的工具按钮。 */
   const tool = (name) => editor.locator('.image-tools--main [data-tool="' + name + '"]');
   const overwrite = preview.locator('[data-tool="overwrite"]');
+  /** 获取覆盖原图后记录的写盘数据。 */
   const writes = () => page.evaluate(() => window.mediaCalls
     .filter(({ command }) => command === 'write_binary_file').map(({ path }) => path));
+  /** 检查引用相同文件的各处图片是否同步。 */
   const checkImages = async (container, width) => {
     for (const name of ['First', 'Second']) {
       await expect(container.getByRole('img', { name })).toHaveJSProperty('naturalWidth', width);
@@ -419,11 +439,13 @@ test('external replacement updates HTML and Markdown images in Milkdown and in t
   await pick(page, path);
   await page.locator('.footer__mode-toggle').click();
   const visual = page.locator('.milkdown-editor');
+  /** 替换模拟磁盘图片并发出文件变更。 */
   const replace = (width) => page.evaluate((width) => {
     window.mediaPng = window.makePng(width);
     window.mediaEvent('resource-changed', { directory: '/fixtures/', names: ['temp', 'image.png'] });
   }, width);
   await expect(visual.getByRole('img', { name: 'Logo' })).toBeVisible({ timeout: 25000 });
+  /** 读取各预览图片的实际宽度。 */
   const widths = () => visual.locator('img[alt="Logo"], img[alt="Inline"]').evaluateAll(images => images.map(img => img.naturalWidth));
   await expect.poll(widths).toEqual([140, 140]);
   await replace(100);
@@ -454,6 +476,7 @@ test('external replacement updates HTML and Markdown images in Milkdown and in t
   await expect.poll(widths).toEqual([93, 93]);
 });
 
+/** 打开两份测试图片的对比视图。 */
 async function comparePictures(page) {
   await page.getByRole('button', { name: /手动文件对比|Compare Files/ }).click();
   for (const [index, path] of ['/fixtures/before.png', '/fixtures/image.png'].entries()) {
@@ -481,6 +504,7 @@ test('manual image comparison links both panes, computes pixel deltas and follow
   const canvas = diff.locator('canvas');
   await expect(canvas).toBeVisible();
   await expect(diff.locator('.image-diff__footer [role=status]')).toContainText('20');
+  /** 读取差异图中的像素以核对配准。 */
   const pixel = () => canvas.evaluate(el => [...el.getContext('2d').getImageData(1, 1, 1, 1).data]);
   expect(await pixel()).toEqual([203, 0, 0, 255]);
   await page.evaluate(() => {
@@ -498,6 +522,7 @@ test('manual image comparison links both panes, computes pixel deltas and follow
 test('difference aligns an off-center crop, keeps context and exports the selected view', async ({ page }) => {
   await mockFiles(page, {});
   await page.evaluate(() => {
+    /** 为差异比较生成受控尺寸的画布。 */
     const makeCanvas = (width, height) => Object.assign(document.createElement('canvas'), { width, height });
     const full = makeCanvas(900, 640);
     const ctx = full.getContext('2d');
@@ -516,6 +541,7 @@ test('difference aligns an off-center crop, keeps context and exports the select
     c.fillRect(40, 40, 5, 4);
     window.markedPng = crop.toDataURL().split(',')[1];
     const invoke = window.__TAURI_INTERNALS__.invoke;
+    /** 拦截当前场景涉及的原生命令，对未接管的请求沿用已有模拟。 */
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'plugin:dialog|save') return '/fixtures/result.png';
       if (command === 'write_binary_file') {
@@ -525,6 +551,7 @@ test('difference aligns an off-center crop, keeps context and exports the select
       return invoke(command, args);
     };
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      /** 保存复制操作交付的 PNG 数据以供检查。 */
       async write([item]) { window.copiedView = await item.getType('image/png'); },
     } });
   });
@@ -533,6 +560,7 @@ test('difference aligns an off-center crop, keeps context and exports the select
   const canvas = diff.locator('canvas');
   const status = diff.locator('.image-diff__footer [role=status]');
   const toggle = diff.locator('[data-tool="crop"]');
+  /** 从复制后的图片中读取目标像素。 */
   const pixel = (x, y) => canvas.evaluate((el, [x, y]) =>
     Array.from(el.getContext('2d').getImageData(x, y, 1, 1).data), [x, y]);
   await expect(status).toContainText(/裁剪框内像素一致|Identical pixels in crop/);
@@ -631,6 +659,7 @@ test('Git image tabs use one pane for additions and deletions and follow the ind
   await expect(diff.locator('.image-diff__percent')).toHaveCSS('border-top-width', '0px');
   const delta = diff.locator('[data-delta]');
   await expect(delta).toHaveText(/^\+/);
+  /** 读取比较区域对应位置的颜色。 */
   const color = el => getComputedStyle(el).color;
   expect(await delta.evaluate(color)).toBe(await diff.locator('[data-side="after"] strong').evaluate(color));
   await page.evaluate(() => {

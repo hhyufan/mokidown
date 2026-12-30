@@ -8,11 +8,18 @@ const theme = JSON.parse(
   readFileSync('node_modules/material-icon-theme/dist/material-icons.json', 'utf8'),
 );
 
+/** 运行图标索引生成逻辑并收集结果。 */
 function render(command) {
   const plugin = materialIconIndex();
   plugin.configResolved({ root: process.cwd(), command, base: '/app/' });
   const id = plugin.resolveId('virtual:mokidown-material-icons');
-  return plugin.load.call({ addWatchFile() {} }, id);
+  return plugin.load.call(
+    {
+      /** 记录构建插件依赖的监视路径。 */
+      addWatchFile() {},
+    },
+    id,
+  );
 }
 
 test('开发环境索引覆盖主题内每种图标且不为单个 SVG 导入模块', async () => {

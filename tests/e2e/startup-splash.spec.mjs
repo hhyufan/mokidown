@@ -12,11 +12,18 @@ for (const theme of ['light', 'dark']) {
     await page.addInitScript((theme) => {
       localStorage.setItem('mokidown-theme', JSON.stringify({ state: { theme } }));
       window.startupCalls = [];
-      window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
-        const image = document.querySelector('.card__image');
-        window.startupCalls.push({ command, args, decoded: image.complete && image.naturalWidth > 0,
-          background: getComputedStyle(document.body).backgroundColor });
-      } };
+      window.__TAURI_INTERNALS__ = {
+        /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
+        invoke: async (command, args) => {
+          const image = document.querySelector('.card__image');
+          window.startupCalls.push({
+            command,
+            args,
+            decoded: image.complete && image.naturalWidth > 0,
+            background: getComputedStyle(document.body).backgroundColor,
+          });
+        },
+      };
     }, theme);
     // Public files bypass Vite's module transform. Exercise the actual packaged CSP.
     await page.route('**/splash/index.html', async (route) => {

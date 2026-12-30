@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+/** 开关 Markdown 标题折叠设置。 */
 function setMarkdownFolding(page, enabled) {
   return page.evaluate(async (value) => {
     (await import('/src/store/useConfigStore.js')).default.getState().setConfig('markdownFolding', value);
@@ -52,6 +53,7 @@ test('folds created in Milkdown are restored in Monaco on the first mode switch'
   test.setTimeout(60000);
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  /** 切换编辑视图以观察折叠保持情况。 */
   const setMode = (mode) => page.evaluate(async (value) => {
     (await import('/src/store/useEditorStore.js')).default.getState().setViewMode(value);
   }, mode);
@@ -105,6 +107,7 @@ test('在折叠区前插入段落后立即切回分栏，已有 Monaco 模型恢
     editor.setPosition({ lineNumber: 1, column: 2 });
     return editor.getModel();
   });
+  /** 在滚动回归场景下切换文档模式。 */
   const setMode = (mode) => page.evaluate(async (value) => {
     (await import('/src/store/useEditorStore.js')).default.getState().setViewMode(value);
   }, mode);
@@ -134,6 +137,7 @@ test('在折叠区前插入段落后立即切回分栏，已有 Monaco 模型恢
   expect(restored).toEqual({ reused: true, cursor: { lineNumber: 1, column: 2 } });
 });
 
+/** 测量折叠前后标题和滚动容器的相对位置。 */
 function foldGeometry(button) {
   return button.evaluate((control) => {
     const heading = control.parentElement;
@@ -155,6 +159,7 @@ test(`${mode} task drawers keep the branch connected during motion`, async ({ pa
   const item = page.locator('.md-preview .md-preview__foldable-item').first();
   await expect(item.locator(':scope > ul')).toBeVisible();
   const childList = await item.locator(':scope > ul').elementHandle();
+  /** 运行折叠与展开并检查视口是否发生跳动。 */
   const exercise = async () => {
     await item.locator('button.md-preview__fold').first().evaluate((control) => control.click());
     const motion = await childList.evaluateHandle((list) => list.getAnimations().find(
@@ -198,6 +203,7 @@ test(`${mode} task drawers keep the branch connected during motion`, async ({ pa
 });
 }
 
+/** 断言标题旁折叠箭头的可见性。 */
 function expectHeadingArrows(first, second) {
   for (const arrow of [first, second]) {
     expect(Math.abs(arrow.height - arrow.lineHeight)).toBeLessThan(.1);
@@ -303,6 +309,7 @@ test('Monaco and split Markdown share folds and synchronize scroll in both direc
   const preview = page.locator('.editor-content__preview--half');
   const heading = preview.getByRole('heading', { name: 'Section 0', exact: true });
   const body = preview.getByText('body for 0', { exact: true }).first();
+  /** 执行当前排版条件下的滚动定位用例。 */
   const run = (action, line) => page.evaluate(async ({ action, line }) => {
     const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
     const editor = monaco.editor.getEditors()[0];
@@ -335,6 +342,7 @@ test('Monaco and split Markdown share folds and synchronize scroll in both direc
   await expect(gutter).toHaveCSS('opacity', '1');
   await gutter.hover();
   await expect(gutter).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  /** 测量折叠箭头与标题行的对齐关系。 */
   const arrowGeometry = () => gutter.evaluate((icon) => {
     const glyph = getComputedStyle(icon, '::before');
     return { opacity: glyph.opacity, width: parseFloat(glyph.width), height: parseFloat(glyph.height),
@@ -342,6 +350,7 @@ test('Monaco and split Markdown share folds and synchronize scroll in both direc
   });
   const original = await arrowGeometry();
   expect(original).toEqual({ opacity: '0.65', width: original.lineHeight, height: original.lineHeight, lineHeight: original.lineHeight });
+  /** 调整编辑器行高后等待重新排版。 */
   const setLineHeight = (height) => page.evaluate(async (value) => {
     (await import('/src/store/useConfigStore.js')).default.getState().setConfig('lineHeight', value);
   }, height);
@@ -381,6 +390,7 @@ test('Monaco and split Markdown share folds and synchronize scroll in both direc
   const sourceLine = await preview.getByRole('heading', { name: 'Section 5', exact: true })
     .locator('..').getAttribute('data-md-start');
   await run('scroll', Number(sourceLine));
+  /** 比较折叠前后目标顶部的纵坐标。 */
   const topDifference = (name) => preview.getByRole('heading', { name, exact: true }).locator('..')
     .evaluate((block) => block.getBoundingClientRect().top - block.parentElement.getBoundingClientRect().top);
   await expect.poll(async () => Math.abs(await topDifference('Section 5'))).toBeLessThan(3);

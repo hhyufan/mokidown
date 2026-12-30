@@ -15,6 +15,7 @@ const ROOT = 'src';
 const HAN = /[\u4e00-\u9fff]/;
 const hits = [];
 
+/** 递归选择需要国际化检查的源文件。 */
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -28,6 +29,7 @@ function walk(dir) {
   }
 }
 
+/** 解析文件并查找未翻译的中文文案。 */
 function checkFile(file) {
   const code = fs.readFileSync(file, 'utf8');
   let ast;
@@ -44,6 +46,7 @@ function checkFile(file) {
     return;
   }
 
+  /** 遍历语法节点，忽略注释中的中文。 */
   const visit = (node) => {
     if (!node || typeof node !== 'object') return;
     const line = node.loc?.start?.line ?? 0;

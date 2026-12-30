@@ -17,10 +17,17 @@ test('Git rows retain their layout, tooltip and context menu in both themes', as
       ],
     };
     let callback = 0;
-    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      /** 接收原生事件解绑请求，避免测试访问真实窗口。 */
+      unregisterListener() {},
+    };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-      transformCallback: () => ++callback, unregisterCallback() {},
+      /** 为桌面桥模拟事件回调的注册与编号。 */
+      transformCallback: () => ++callback,
+      /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
+      unregisterCallback() {},
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command) => {
         if (command === 'git_workspace_available') return true;
         if (command === 'git_workspace_status') return { repository };

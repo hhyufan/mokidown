@@ -36,6 +36,7 @@ async function openOutlineDocument(page) {
   await page.waitForTimeout(600);
 }
 
+/** 读取当前编辑器滚动位置以验证大纲跳转。 */
 async function scrollTop(page) {
   return page.evaluate(() => document.querySelector('.md-preview--milkdown')?.scrollTop ?? -1);
 }

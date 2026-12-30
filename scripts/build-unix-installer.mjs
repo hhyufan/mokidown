@@ -15,11 +15,13 @@ const output = path.join(root, 'src-tauri/target/release/react');
 const arch = { x64: 'x64', arm64: 'arm64' }[process.arch];
 if (!arch) throw new Error(`Unsupported installer host architecture: ${process.arch}`);
 
+/** 执行平台打包命令并传播失败。 */
 function run(command, args, env = process.env) {
   const result = spawnSync(command, args, { cwd: root, env, stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} failed (${result.status ?? result.signal})`);
 }
+/** 用当前 Node 运行打包脚本。 */
 const node = (script, args = [], env) => run(process.execPath, [script, ...args], env);
 
 // These explicit bundler arguments reach the Tauri CLI through the wrapper.

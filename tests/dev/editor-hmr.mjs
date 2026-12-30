@@ -13,6 +13,7 @@ const server = await createServer({
       name: 'observe-editor-hmr',
       transformIndexHtml: {
         order: 'pre',
+        /** 处理开发环境的热更新验证请求。 */
         handler() {
           return [
             {
@@ -142,6 +143,7 @@ try {
     const { default: history } = await import('/src/store/useHistoryStore.js');
     const open = history.getState().openFileComparison;
     window.originalHistory = history;
+    /** 从侧栏打开目标文档以核对热更新后的标签状态。 */
     window.openFromSidebar = (name) => {
       const file = new File(
         ['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'],

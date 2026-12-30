@@ -11,6 +11,7 @@ const metrics = { ranges: 0, publications: 0, active: 0, maxActive: 0, maxCacheP
 window.virtualFileStress = metrics;
 if (paged) {
   window.__TAURI_INTERNALS__ = {
+    /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
     async invoke(command, args) {
       if (command !== 'read_directory_page') return;
       metrics.calls.push(args.offset);
@@ -34,11 +35,13 @@ if (paged) {
   });
 }
 
+/** 记录虚拟列表当前渲染的索引区间。 */
 function onRangeChange(start, end, motion) {
   metrics.ranges += 1;
   if (paged) ensureDirectoryRange(start, end, motion);
 }
 
+/** 构造超大文件列表以验证滚动时的按需渲染。 */
 function StressList() {
   const index = useFileStore((state) => state.directoryIndex);
   return <VirtualFileList

@@ -23,6 +23,7 @@ test('靠近窗口右边缘的撤销更改提示保持一行并留在视口内',
   })).toEqual({lines: 1, inside: true});
 });
 
+/** 提供本地历史项用于对比预览。 */
 async function localHistory(page, path, current, previous, language) {
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
@@ -37,6 +38,7 @@ async function localHistory(page, path, current, previous, language) {
     window.__TAURI_INTERNALS__ ??= {};
     window.__TAURI_INTERNALS__.transformCallback ??= () => 1;
     window.__TAURI_INTERNALS__.unregisterCallback ??= () => {};
+    /** 拦截当前场景涉及的原生命令，对未接管的请求沿用已有模拟。 */
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'read_file_content') return { success: true, content: disk, encoding: 'UTF-8' };
       if (command === 'read_binary_file') throw new Error('Images are served by Vite in this test');
@@ -106,6 +108,7 @@ test('unchanged items and blank lines separate the same hunks in source and rend
 test('rendered hunks and unchanged tasks align inside the same parent list', async ({ page }) => {
   test.setTimeout(60000);
   const longer = 'More text that will wrap into multiple rendered lines. '.repeat(9).trim();
+  /** 构造历史用例中的文档信息。 */
   const document = (firstTasks, flag, lastTasks) => [
     '- [ ] Parent task', '  - [ ] Before changes', ...firstTasks,
     '  - [ ] Shared task after the deletion', '', `  - [${flag}] Change the checkbox`,
@@ -144,6 +147,7 @@ test('undo and redo of a saved comparison hunk update the file across view modes
   const preview = page.locator('.history-markdown-draft');
   await preview.locator('[data-history-line="1"]').click();
   const reverted = '# Old heading\n\nKeep the local edit.';
+  /** 读取或模拟历史比较使用的磁盘版本。 */
   const disk = () => page.evaluate(() => window.historyDiskContent);
   await expect.poll(disk).toBe(reverted);
   await expect(preview.locator('[data-history-line="1"]')).toHaveCount(0);
@@ -160,6 +164,7 @@ test('undo and redo of a saved comparison hunk update the file across view modes
 
 test('a Markdown block shows individual changes and reverts separately from the next changed block', async ({ page }) => {
   test.setTimeout(60000);
+  /** 获取当前历史视图中的文档正文。 */
   const content = (word, title) =>
     `- First ${word} item\n- Second ${word} item\n- Unchanged tail\n\n# Stable separator\n\n## ${title}`;
   await localHistory(page, '/line-revert.md', content('fresh', 'Current title'), content('old', 'Earlier title'));
@@ -192,6 +197,7 @@ test('source history folds Base64 and other very long lines in both panes', asyn
   await page.evaluate(async () => {
     const { default: editors } = await import('/src/store/useEditorStore.js');
     const { default: history } = await import('/src/store/useHistoryStore.js');
+    /** 提取预览可见文字以断言历史版本。 */
     const text = (word) => [
       `![${word}](data:image/png;base64,${'ABCD'.repeat(3000)})`,
       `${word} ${'long-line '.repeat(1100)}`,
@@ -231,6 +237,7 @@ test('rendered history marks task-state and fenced-code edits while leaving adja
   await page.evaluate(async () => {
     const { default: editors } = await import('/src/store/useEditorStore.js');
     const { default: history } = await import('/src/store/useHistoryStore.js');
+    /** 取得切换后需要核对的内容。 */
     const content = (flag, value) => [
       `- [${flag}] A task with unchanged text`, '- [ ] Adjacent task', '', '~~~js',
       'let unchanged = 1;', `let changed = "${value}";`, '~~~',
@@ -325,6 +332,7 @@ test('Markdown comparison can edit the current draft in Milkdown and review it i
     const { default: history } = await import('/src/store/useHistoryStore.js');
     let disk = content;
     window.__TAURI_INTERNALS__ = {
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command, args) => {
         if (command === 'read_file_content')
           return { success: true, content: disk, encoding: 'UTF-8' };
@@ -498,6 +506,7 @@ test('Markdown history keeps HTML, tables and fenced code intact and folds uncha
   const folds = preview.locator('.history-markdown-diff__fold');
   await expect(folds).toHaveCount(4, { timeout: 15000 });
   await expect(preview.locator('[data-history-line]')).toHaveCount(3);
+  /** 计算分割线相对预览容器的位置。 */
   const dividerOffset = () =>
     page.evaluate(() => {
       const header = document.querySelector('.history-diff__file');

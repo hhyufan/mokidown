@@ -37,20 +37,24 @@ const templates = [
   },
 ];
 const validate = {
+  /** 验证项目目录名称和可用性。 */
   folder: (path) =>
     !path.trim() || /\p{Cc}/u.test(path)
       ? '请输入有效目录'
       : existsSync(path)
         ? 'Target directory already exists，请使用新目录'
         : '',
+  /** 检查插件标识格式。 */
   id: (id) =>
     /^[a-z0-9][a-z0-9.-]{2,80}$/.test(id)
       ? ''
       : '插件标识需为 3 至 81 个小写字母、数字、点或短横线，以字母或数字开头',
+  /** 检查显示名长度与控制字符。 */
   name: (name) =>
     name.trim() && name.length <= 80 && !/\p{Cc}/u.test(name)
       ? ''
       : '请输入 1 至 80 个字符的显示名称',
+  /** 根据输入推导默认选项。 */
   suggest: (path) =>
     'local.' +
     (basename(path)
@@ -59,6 +63,7 @@ const validate = {
       .replace(/^-|-$/g, '')
       .slice(0, 64) || 'plugin'),
 };
+/** 生成带缩进的配置文本。 */
 const json = (data) => JSON.stringify(data, null, 2) + '\n';
 
 /** 保留原有阅读助手工程调用方式。交互向导默认推荐独立的 TSX 模板。 */
@@ -79,6 +84,7 @@ export async function createPluginProject(directory, id = 'example.reading', opt
   await mkdir(dirname(project), { recursive: true });
   await mkdir(project);
   // 目录由 mkdir 独占创建，复制时只向其中写入新条目，避免新版 Node 拒绝已有目标目录。
+  /** 排除依赖、发行包及单独生成的文件。 */
   const include = (path) =>
     ![
       'manifest.json',

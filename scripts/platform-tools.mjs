@@ -21,22 +21,26 @@ if (!['doctor', 'setup'].includes(mode) || !['desktop', 'android'].includes(targ
   process.exit(1);
 }
 
+/** 收集平台工具的命令输出。 */
 function output(command, args) {
   const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', windowsHide: true });
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
+/** 运行环境准备命令。 */
 function run(command, args, env = process.env, options = {}) {
   const result = spawnSync(command, args, { cwd: root, env, stdio: 'inherit', ...options });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} failed (${result.status ?? result.signal})`);
 }
 
+/** 汇总依赖检查结果。 */
 function report(name, value) {
   console.log(`${value ? '[ok]' : '[missing]'} ${name}${value === true || !value ? '' : `  ${value}`}`);
   if (!value) process.exitCode = 1;
 }
 
+/** 安装构建所需的 SDK。 */
 function installSdk(manager, sdk, packages) {
   if (!windows) {
     run(manager, [`--sdk_root=${sdk}`, ...packages]);

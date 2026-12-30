@@ -18,6 +18,7 @@ for (const bulk of [false, true]) {
       const { getBuffer } = await import('/src/utils/editorBuffer.js');
       store.getState().openFile({ path: '/logo.md', name: 'logo.md', content });
       store.getState().setViewMode('edit');
+      /** 返回还原完整内嵌图片数据的源文。 */
       window.readSource = () => getBuffer(store.getState().activeTabId);
     }, source);
     const editor = page.locator('.monaco-editor-container .monaco-editor').first();
@@ -40,6 +41,7 @@ for (const bulk of [false, true]) {
     await panel.locator('.replace-part .input').fill('Test');
     await panel.locator('.codicon-find-replace-all').click();
     await expect(count).toHaveText('No results');
+    /** 从页面读取当前查找与替换的结果。 */
     const read = () => page.evaluate(() => window.readSource());
     expect(await read()).toBe(expected);
     await panel.locator('.codicon-widget-close').click();

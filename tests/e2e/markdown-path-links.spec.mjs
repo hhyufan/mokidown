@@ -19,8 +19,11 @@ test('accepts dot-path completions and Ctrl-clicks sibling, parent and encoded f
     let callback = 0;
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      /** 为桌面桥模拟事件回调的注册与编号。 */
       transformCallback: () => ++callback,
+      /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
       unregisterCallback() {},
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command, args) => {
         if (command === 'read_file_content') {
           // 每次激活源标签也会核对磁盘，不能把它误当成点击链接后打开的目标。
@@ -33,6 +36,7 @@ test('accepts dot-path completions and Ctrl-clicks sibling, parent and encoded f
       },
     };
     const document = { uri: 'file:///C:/notes/sub/main.md', rootUri: 'file:///C:/notes' };
+    /** 构造路径补全所需的模拟目录。 */
     const directory = async () => [
       { name: 'notes.md', is_dir: false },
       { name: 'parent.md', is_dir: false },
@@ -41,6 +45,7 @@ test('accepts dot-path completions and Ctrl-clicks sibling, parent and encoded f
     ];
     monaco.languages.registerCompletionItemProvider('markdown', {
       triggerCharacters: ['.', '/'],
+      /** 返回光标所在路径的补全候选。 */
       async provideCompletionItems(model, position) {
         const context = paths.markdownLinkContext(model, position);
         const items = await paths.markdownDirectoryItems(context, document, directory);
@@ -48,6 +53,7 @@ test('accepts dot-path completions and Ctrl-clicks sibling, parent and encoded f
       },
     });
     monaco.languages.registerLinkProvider('markdown', {
+      /** 收集 Markdown 中可导航的文档链接。 */
       provideLinks: (model) => ({
         links: paths.markdownDocumentLinks(model.getValue(), document.uri),
       }),

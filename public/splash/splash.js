@@ -11,6 +11,7 @@
   }
   document.documentElement.dataset.theme = theme;
 
+  /** 准备启动页展示所需的资源。 */
   const prepare = async () => {
     const image = document.querySelector('.card__image');
     image.src = theme === 'dark' ? './hello-dark.png' : './hello-light.png';

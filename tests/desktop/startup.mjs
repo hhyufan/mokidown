@@ -63,6 +63,7 @@ try {
     rows.push(sample);
     console.log(sample);
   }
+  /** 计算多次启动耗时的中位值。 */
   const median = (key) => rows.map((row) => row[key]).sort((a, b) => a - b)[1];
   const summary = {
     visibleMs: median('visibleMs'),

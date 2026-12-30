@@ -46,36 +46,44 @@ const GENERIC_TERMS = new Set([
   "editor",
 ]);
 
+/** 确保展示数据的输出目录存在。 */
 function ensureDir(dirPath) {
   if (!fs.existsSync(dirPath)) {
     fs.mkdirSync(dirPath, { recursive: true });
   }
 }
 
+/** 按文本读取项目资料。 */
 function readText(filePath) {
   return fs.readFileSync(filePath, "utf8");
 }
 
+/** 将路径分隔符统一为斜杠。 */
 function toPosix(inputPath) {
   return inputPath.split(path.sep).join("/");
 }
 
+/** 换算仓库内的相对位置。 */
 function toRootRelative(absPath) {
   return toPosix(path.relative(rootDir, absPath));
 }
 
+/** 合并连续空白以便索引。 */
 function normalizeWhitespace(text) {
   return text.replace(/\r/g, "").trim();
 }
 
+/** 去掉行内代码的反引号。 */
 function stripCodeTicks(text) {
   return text.replace(/`/g, "").trim();
 }
 
+/** 按首次出现的顺序去重。 */
 function uniqueList(items) {
   return [...new Set(items.filter(Boolean))];
 }
 
+/** 推断源码片段的语言。 */
 function getFileLanguage(filePath) {
   const ext = path.extname(filePath).toLowerCase();
   const map = {
@@ -92,6 +100,7 @@ function getFileLanguage(filePath) {
   return map[ext] || "text";
 }
 
+/** 整理单条论文依据的数据字段。 */
 function normalizePaperBasisEntry(entry) {
   const cleaned = stripCodeTicks(entry)
     .replace(/^[-*]\s*/, "")
@@ -116,6 +125,7 @@ function normalizePaperBasisEntry(entry) {
   };
 }
 
+/** 按标题匹配功能分组。 */
 function findGroupByHeading(heading) {
   return (
     GROUP_KEYWORDS.find((item) => heading.includes(item.match)) || {
@@ -126,6 +136,7 @@ function findGroupByHeading(heading) {
   );
 }
 
+/** 提取功能索引的条目和层级。 */
 function parseFeatureIndex(markdown) {
   const lines = markdown.replace(/\r/g, "").split("\n");
   const features = new Map();
@@ -177,11 +188,13 @@ function parseFeatureIndex(markdown) {
   return features;
 }
 
+/** 将相对链接解析为文档路径。 */
 function resolveDocLink(featureDocPath, href) {
   const normalizedHref = href.replace(/^\.\//, "");
   return path.resolve(path.dirname(featureDocPath), normalizedHref);
 }
 
+/** 解析功能文档中的说明与源码引用。 */
 function parseFeatureDoc(featureDocPath) {
   const raw = readText(featureDocPath).replace(/\r/g, "");
   const lines = raw.split("\n");
@@ -267,8 +280,10 @@ function parseFeatureDoc(featureDocPath) {
   };
 }
 
+/** 从功能描述中提取查找词。 */
 function getSearchTerms(symbol, explanation, filePath) {
   const terms = [];
+  /** 收录有效的检索词。 */
   const pushTerm = (value) => {
     const trimmed = value && value.trim();
     if (!trimmed || trimmed.length < 2) {
@@ -305,7 +320,9 @@ function getSearchTerms(symbol, explanation, filePath) {
   return uniqueList(terms);
 }
 
+/** 定位源码中对应功能的行。 */
 function findAnchorLine(lines, terms) {
+  /** 按检索词查找候选实现。 */
   const search = (matcher) => {
     for (const term of terms) {
       const index = lines.findIndex((line) => matcher(line, term));
@@ -316,6 +333,7 @@ function findAnchorLine(lines, terms) {
     return null;
   };
 
+  /** 判断候选行是否包含实现代码。 */
   const isImplementationLine = (line) => {
     const trimmed = line.trim();
     return trimmed && !trimmed.startsWith("import ") && !trimmed.startsWith("//") && !trimmed.startsWith("*");
@@ -351,6 +369,7 @@ function findAnchorLine(lines, terms) {
   return null;
 }
 
+/** 从命中行回溯到声明开头。 */
 function findDeclarationStart(lines, anchorLine) {
   const declarationPatterns = [
     /^\s*export\s+default\s+function\b/,
@@ -384,6 +403,7 @@ function findDeclarationStart(lines, anchorLine) {
   return Math.max(0, anchorLine - 5);
 }
 
+/** 沿配对边界截取完整代码块。 */
 function extractBalancedBlock(lines, startIndex, fallbackAnchor) {
   let endIndex = Math.min(lines.length - 1, startIndex + 24);
   let braceCount = 0;
@@ -412,6 +432,7 @@ function extractBalancedBlock(lines, startIndex, fallbackAnchor) {
   return endIndex;
 }
 
+/** 按文件类型选择备用定位点。 */
 function fallbackAnchorByExtension(lines, filePath) {
   const ext = path.extname(filePath).toLowerCase();
   if (ext === ".scss") {
@@ -427,6 +448,7 @@ function fallbackAnchorByExtension(lines, filePath) {
   );
 }
 
+/** 截取展示用的实现片段。 */
 function extractSnippet(absPath, symbol, explanation) {
   if (!fs.existsSync(absPath)) {
     return {
@@ -460,6 +482,7 @@ function extractSnippet(absPath, symbol, explanation) {
   };
 }
 
+/** 提取论文的章节内容。 */
 function parsePaperSections(markdown) {
   const lines = markdown.replace(/\r/g, "").split("\n");
   const sections = [];
@@ -503,6 +526,7 @@ function parsePaperSections(markdown) {
   return sections;
 }
 
+/** 建立功能与论文依据之间的映射。 */
 function buildPaperBasisMap(features, paperSections) {
   const sectionLookup = new Map(paperSections.map((section) => [section.id, section]));
   const basisMap = new Map();
@@ -532,10 +556,12 @@ function buildPaperBasisMap(features, paperSections) {
     .sort((left, right) => left.label.localeCompare(right.label, "zh-CN-u-kn-true"));
 }
 
+/** 确定功能在展示页的排列顺序。 */
 function sortFeatures(features) {
   return [...features].sort((left, right) => left.id.localeCompare(right.id, "en"));
 }
 
+/** 读取项目资料并生成展示数据。 */
 function main() {
   ensureDir(outputDir);
 

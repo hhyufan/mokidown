@@ -12,6 +12,7 @@ let rev = 0;
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  /** 向同步测试客户端发送响应。 */
   const send = (status, body) => {
     res.writeHead(status, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(body));

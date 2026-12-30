@@ -44,6 +44,7 @@ test('turning off the bundled wallpaper keeps the editor canvas and dividers in 
   await expect(split.locator('.md-preview h1')).toHaveText(/Wallpaper/, { timeout: 30000 });
   await expect(split.locator('.monaco-editor')).toBeVisible();
   await expect(split.locator('.md-preview')).toBeVisible();
+  /** 从画布取样以核验壁纸颜色。 */
   const canvasColors = async () => {
     const sample = await page.screenshot({
       clip: { x: 480, y: 345, width: 560, height: 30 },
@@ -192,6 +193,7 @@ test('Monaco find and completion surfaces repaint the wallpaper over an opaque b
     window.trial.apply({ theme: 'light', background: true });
     window.trial.editor.getAction('actions.find').run();
   });
+  /** 检查给定表面的背景与透明度。 */
   const checkSurface = async (widget) => {
     await expect(widget).toBeVisible();
     await expect(widget).toHaveCSS('background-image', /data:image\/svg\+xml/);

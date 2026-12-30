@@ -6,6 +6,7 @@ import NoteTree from './NoteTree';
 /** 只收集默认展开的前两层，不继续遍历更深的子树。 */
 function autoKeys(nodes) {
   const keys = [];
+  /** 逐层访问笔记目录。 */
   const walk = (items, depth) => {
     if (depth >= 2) return;
     for (const node of items) {
@@ -33,7 +34,10 @@ export function mountTree(el, nodes, expandedKeys, handlers) {
       onSelect={handlers.onSelect}
     />,
   );
-  return { unmount: () => root.unmount() };
+  return {
+    /** 卸载当前笔记视图。 */
+    unmount: () => root.unmount(),
+  };
 }
 
 /**
@@ -43,5 +47,8 @@ export function mountTree(el, nodes, expandedKeys, handlers) {
 export function mountMarkdown(el, markdown) {
   const root = createRoot(el);
   root.render(<MarkdownContent markdown={markdown} />);
-  return { unmount: () => root.unmount() };
+  return {
+    /** 释放挂载的阅读器实例。 */
+    unmount: () => root.unmount(),
+  };
 }

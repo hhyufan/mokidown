@@ -20,6 +20,7 @@ test('Monaco 每次按下保存快捷键只保存一次，成功后不弹通知'
     window.saveReads = [];
     window.saveWrites = [];
     window.__TAURI_INTERNALS__ = {
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command, args) => {
         if (command === 'history_list') return [];
         if (command === 'read_file_content') {
@@ -33,7 +34,9 @@ test('Monaco 每次按下保存快捷键只保存一次，成功后不弹通知'
         }
         return { success: true };
       },
+      /** 为桌面桥模拟事件回调的注册与编号。 */
       transformCallback: () => 1,
+      /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
       unregisterCallback: () => {},
     };
   });

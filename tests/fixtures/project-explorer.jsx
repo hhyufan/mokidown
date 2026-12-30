@@ -10,12 +10,16 @@ import '../../src/components/layout/sidebar/sidebar.scss';
 const base = '/workspace/demo';
 const far = new URLSearchParams(location.search).has('far');
 const features = new URLSearchParams(location.search).has('features');
+/** 构造给定类型及路径的资源管理器条目。 */
 const entry = (parent, name, is_dir = false) => ({ name, path: `${parent}/${name}`, is_dir, is_file: !is_dir });
 const folders = features ? ['src', 'csharp', 'docs', 'empty', 'denied'] : ['src', 'csharp', 'docs'];
 const longName = `${'long-filename-'.repeat(18)}NeedleTail.md`;
 const createdFiles = new Map(), writes = [];
+/** 按目录和测试开关计算基础文件数量。 */
 function baseCount(path) { return path.endsWith('/empty') ? 0 : features && path === `${base}/src` ? 5 : path === base ? 9000 : path === '/workspace' ? far ? 5001 : 2 : path === '/' ? 1 : 3; }
+/** 统计应用增删操作后目录中的条目数量。 */
 function count(path) { return baseCount(path) + (createdFiles.get(path)?.length || 0); }
+/** 按索引取得资源管理器的测试行。 */
 function row(path, index) {
   if (index >= baseCount(path)) return entry(path, createdFiles.get(path)[index - baseCount(path)]);
   if (path === base) return index < folders.length ? entry(path, folders[index], true) : entry(path, features && index === folders.length ? `${'wide-root-'.repeat(18)}.md` : `note${index}.md`);
@@ -27,6 +31,7 @@ function row(path, index) {
 }
 const snapshots = new Map([['fixture-root', base]]);
 window.__TAURI_INTERNALS__ = {
+  /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
   async invoke(command, args) {
     if (command === 'open_directory_index') {
       if (args.dirPath.endsWith('/denied')) throw new Error('Access denied');
@@ -50,6 +55,7 @@ window.__TAURI_INTERNALS__ = {
       const results = [];
       const paths = args.options.recursive ? [args.dirPath, `${args.dirPath}/src`, `${args.dirPath}/docs`, `${args.dirPath}/csharp`] : [args.dirPath];
       if (features && args.options.recursive) paths.push(`${args.dirPath}/src/nested`);
+      /** 统一模拟文件系统使用的路径格式。 */
       const normalize = (text) => args.options.caseSensitive ? text : text.toLowerCase();
       for (const path of paths) for (let index = 0; index < count(path); index++) {
         const item = row(path, index);
@@ -74,6 +80,7 @@ useFileStore.setState({ currentDir: base, explorerMode: 'project', directoryLoad
   id: 'fixture-root', path: base, pageSize: 256, total: count(base), pages: new Map(),
 }, files: [], dirHistory: [base], historyIndex: 0 });
 // 与文件树的真实点击保持一致，先打开文件，再在已存在的标签间切换。
+/** 在测试工作区中激活指定文件。 */
 function activateFile(path) {
   const editor = useEditorStore.getState();
   if (editor.tabs.some((tab) => tab.id === path)) editor.setActiveTab(path);
@@ -81,6 +88,7 @@ function activateFile(path) {
 }
 window.projectFixture = { useFileStore, useEditorStore, writes, longName, activateFile };
 
+/** 挂载带控制接口的资源管理器测试场景。 */
 function Fixture() {
   const mode = useFileStore((state) => state.explorerMode);
   const collapsed = useFileStore((state) => state.projectRootCollapsed);

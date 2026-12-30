@@ -124,6 +124,7 @@ test('sidebar follows the pointer before saving its width', async ({ page }) => 
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30_000 });
   const sidebar = page.locator('.sidebar');
   const resize = page.locator('.sidebar__resizer');
+  /** 取得持久化的分栏宽度。 */
   const savedWidth = () =>
     page.evaluate(
       async () => (await import('/src/store/useEditorStore.js')).default.getState().sidebarWidth,
@@ -178,6 +179,7 @@ test('Monaco and the split preview fill their panes through drag, viewport and m
     releasePreview();
   }
   await expect(page.locator('.md-preview h1')).toHaveText(/Resize preview/);
+  /** 核对拖动分隔线后各窗格的尺寸和滚动区域。 */
   const verifyPanes = async () => {
     await expect
       .poll(() =>
@@ -189,6 +191,7 @@ test('Monaco and the split preview fill their panes through drag, viewport and m
           const track = workspace.querySelector('.editor-content__split-divider');
           const vertical = getComputedStyle(workspace).gridTemplateRows.split(' ').length === 3;
           const axis = vertical ? 'height' : 'width';
+          /** 沿当前布局轴读取元素尺寸。 */
           const length = (element) => element.getBoundingClientRect()[axis];
           return [
             Math.abs(pane.clientWidth - widget.clientWidth),

@@ -112,6 +112,7 @@ test('new-file input and extension measurements settle without ResizeObserver er
   await expect(input).toBeVisible();
   // Leave the empty field mounted through multiple observer deliveries; a
   // padding/intrinsic-width feedback loop used to grow on every notification.
+  /** 在多帧内记录文件树编辑控件的布局变化。 */
   const measure = () => tree.evaluate(async (node) => {
     const values = [];
     for (let index = 0; index < 20; index++) { await new Promise(requestAnimationFrame); values.push(node.scrollWidth); }

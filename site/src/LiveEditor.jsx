@@ -76,6 +76,7 @@ const ORDER = ['welcome', 'notes', 'lab'];
 const MODES = ['wysiwyg', 'source', 'split'];
 const MODE_LABEL = { wysiwyg: '所见即所得', source: '源码', split: '分屏' };
 
+/** 挂载站点中的编辑体验区。 */
 export default function LiveEditor() {
   const host = useRef(null);
 
@@ -83,7 +84,9 @@ export default function LiveEditor() {
     const root = host.current;
     if (!root) return undefined;
     root.innerHTML = shell;
+    /** 查找单个演示控件。 */
     const $ = (selector) => root.querySelector(selector);
+    /** 查找一组演示控件。 */
     const $$ = (selector) => [...root.querySelectorAll(selector)];
     const docs = Object.fromEntries(Object.entries(DOCS).map(([id, doc]) => [id, doc.content]));
     let current = 'welcome';
@@ -121,11 +124,13 @@ export default function LiveEditor() {
         `<button class="recent-item" type="button" data-document="${id}"><span class="recent-icon">${MD_ICON}</span><span><strong>${DOCS[id].name}</strong><small>${DOCS[id].path}</small></span></button>`,
     ).join('');
 
+    /** 转义写入页面的用户文本。 */
     const escapeHtml = (value) =>
       String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 
     const segmentButtons = $$('.segment button');
     const viewNames = ['explorer', 'outline', 'recent'];
+    /** 切换演示工作区视图。 */
     const showView = (name) => {
       const index = viewNames.indexOf(name);
       if (index < 0) return;
@@ -137,6 +142,7 @@ export default function LiveEditor() {
       );
     };
 
+    /** 按标题重建文档大纲。 */
     const renderOutline = () => {
       const outline = $('#outline-list');
       if (!outline) return;
@@ -159,6 +165,7 @@ export default function LiveEditor() {
         : '<div class="outline-empty">未找到标题。</div>';
     };
 
+    /** 同步当前编辑状态。 */
     const updateStatus = () => {
       const source = docs[current];
       const chars = source.replace(/\s/g, '').length;
@@ -168,6 +175,7 @@ export default function LiveEditor() {
       if (modeButton) modeButton.title = `${MODE_LABEL[mode]}（点击切换）`;
     };
 
+    /** 选择演示文档。 */
     const select = (id) => {
       if (!id || id === current) return;
       saveDraft();
@@ -183,6 +191,7 @@ export default function LiveEditor() {
       renderMode();
     };
 
+    /** 保存当前演示草稿。 */
     const saveDraft = () => {
       if (editor) {
         try {
@@ -193,6 +202,7 @@ export default function LiveEditor() {
       }
     };
 
+    /** 卸载编辑器并释放监听。 */
     const destroyEditor = () => {
       if (editor) {
         void editor.destroy();
@@ -204,6 +214,7 @@ export default function LiveEditor() {
       }
     };
 
+    /** 切换源码与预览模式。 */
     const renderMode = () => {
       saveDraft();
       destroyEditor();
@@ -237,6 +248,7 @@ export default function LiveEditor() {
       mountMilkdown(target);
     };
 
+    /** 挂载即时渲染编辑器。 */
     const mountMilkdown = (target) => {
       target.innerHTML = '';
       const instance = Editor.make()

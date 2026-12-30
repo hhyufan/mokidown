@@ -17,6 +17,7 @@ const scenarios = [
   { name: 'formatted', sizes: [2, 360, 360, 360], panel: '.md-preview', first: '.md-preview h1' },
 ];
 
+/** 构造性能测试用的文档内容。 */
 function sampleSource(scenario, name, size) {
   const ending =
     scenario === 'formatted'
@@ -54,6 +55,7 @@ async function measure(browser, scenario) {
       editor.getState().setViewMode(outline ? 'edit' : 'split');
       editor.getState().setSidebarVisible(outline);
       if (outline) editor.getState().setSidebarView('outline');
+      /** 在页面内打开指定的性能测试样本。 */
       window.openBenchmark = (entry) => {
         performance.mark('open-document');
         editor.getState().openFile(entry);

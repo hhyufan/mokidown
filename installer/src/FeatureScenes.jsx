@@ -21,6 +21,7 @@ const WritingDemo = lazy(() => import('./WritingDemo'));
 const markdown =
   '# 写下新的想法\n\n从一行文字，开始新的创作。\n\n> 好的想法，值得被认真记录。\n\n- [x] 记录今天的灵感\n- [ ] 写下新的故事';
 
+/** 展示安装流程中的文档示例。 */
 function DocumentPreview({ compact = false }) {
   return (
     <div className={`md-preview scene-markdown${compact ? ' scene-markdown--compact' : ''}`}>
@@ -29,6 +30,7 @@ function DocumentPreview({ compact = false }) {
   );
 }
 
+/** 渲染演示面板标题。 */
 function PanelHeader({ name, extension = 'md' }) {
   return (
     <div className="tabbar scene-tabbar">
@@ -72,6 +74,7 @@ export default function FeatureScenes({ slide, active, onComplete, loop = false 
     const timer = setTimeout(() => setRetained(false), 480);
     return () => clearTimeout(timer);
   }, [active]);
+  /** 结束当前场景并通知安装器。 */
   const complete = useCallback(() => {
     if (activeRef.current) onComplete?.(slide);
   }, [slide, onComplete]);

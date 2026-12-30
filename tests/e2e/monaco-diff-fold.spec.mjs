@@ -26,7 +26,9 @@ test('only the toggled diff row rotates in both panes', async ({ page }) => {
   });
   const hidden = page.locator('.diff-hidden-lines .codicon-unfold');
   const shown = page.locator('.fold-unchanged.codicon-fold');
+  /** 收集折叠时可见的动画对象。 */
   const animations = () => page.evaluate(() => window.animated);
+  /** 定位对比区域中的折叠箭头。 */
   const arrow = async (selector, collapsed) => {
     await expect.poll(() => selector.first().evaluate(element => {
       const style = getComputedStyle(element, '::before');

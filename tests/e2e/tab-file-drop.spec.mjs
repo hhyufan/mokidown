@@ -12,6 +12,7 @@ test('resizing a crowded tab strip keeps its active tab visible', async ({ page 
     }
   });
   const active = page.locator('.tabbar__tab--active');
+  /** 判断拖入目标是否显示在标签栏中。 */
   const visible = () =>
     active.evaluate((tab) => {
       const box = tab.getBoundingClientRect();
@@ -28,6 +29,7 @@ test('menu, keyboard and close button use the same exit animation', async ({ pag
   await page.addInitScript(() => {
     const animate = Element.prototype.animate;
     window.tabExits = [];
+    /** 截获标签动画参数并沿用浏览器原生动画。 */
     Element.prototype.animate = function (frames, options) {
       if (this.classList.contains('tabbar__tab-exit')) {
         window.tabExits.push({ name: this.textContent, frames, options });
@@ -50,6 +52,7 @@ test('menu, keyboard and close button use the same exit animation', async ({ pag
   await buttonTab.click();
   // Markdown 和纯文本的工具按钮及侧栏宽度不同，标签区应恰好占满左右按钮组之间的空间。
   const strip = page.locator('.tabbar__tabs');
+  /** 获取拖入前后标签栏各元素的布局信息。 */
   const stripLayout = () =>
     strip.evaluate((el) => {
       const [left, right] = el.closest('.tabbar').querySelectorAll('.tabbar__actions');
@@ -149,15 +152,22 @@ test('Windows starts tracking an explorer row inside the app and routes local dr
     const callbacks = new Map();
     const listeners = new Map();
     window.fileDragCalls = [];
+    /** 模拟宿主向应用派发文件拖放事件。 */
     window.sendNativeDragEvent = (event, payload) => listeners.get(event)?.({ event, payload });
-    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      /** 接收原生事件解绑请求，避免测试访问真实窗口。 */
+      unregisterListener() {},
+    };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      /** 为桌面桥模拟事件回调的注册与编号。 */
       transformCallback: (callback) => {
         callbacks.set(++next, callback);
         return next;
       },
+      /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
       unregisterCallback: (id) => callbacks.delete(id),
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command, args = {}) => {
         if (command === 'plugin:event|listen') {
           listeners.set(args.event, callbacks.get(args.handler));

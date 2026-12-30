@@ -86,6 +86,7 @@ test('wordmark and SVG browse button align, and new scenes demonstrate real Mark
   expect(errors).toEqual([]);
 });
 
+/** 安装模拟的原生安装器桥接以测试安装流程。 */
 async function nativeInstaller(page, update) {
   await page.addInitScript(
     ({ update }) => {
@@ -95,13 +96,16 @@ async function nativeInstaller(page, update) {
       window.isTauri = true;
       window.__TAURI_INTERNALS__ = {
         metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+        /** 为桌面桥模拟事件回调的注册与编号。 */
         transformCallback(callback) {
           callbacks.set(++sequence, callback);
           return sequence;
         },
+        /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
         unregisterCallback(id) {
           callbacks.delete(id);
         },
+        /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
         invoke(command, args) {
           window.installCalls.push({ command, args });
           if (command === 'startup_info')

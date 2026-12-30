@@ -118,6 +118,7 @@ try {
     document.body.append(cursor);
     window.demoPointerStats = { default: 0, text: 0, pointer: 0, resize: 0 };
     let current, position = { x: -40, y: -40 }, typingUntil = 0;
+    /** 绘制当前录制画面。 */
     const draw = () => {
       const target = document.elementFromPoint(position.x, position.y);
       const css = target ? getComputedStyle(target).cursor : 'default';
@@ -133,18 +134,22 @@ try {
     document.addEventListener('beforeinput', () => { typingUntil = performance.now() + 650; }, true);
     requestAnimationFrame(draw);
   });
+  /** 保持画面一段时间。 */
   const hold = ms => page.waitForTimeout(ms);
   // Playwright screenshots reset device metrics on cleanup and break the
   // custom high-density screencast. Save the current recording frame instead.
   const stageSnapshots = [];
+  /** 捕获当前演示帧。 */
   const snapshot = async name => {
     await sharp(recorder.currentFrame()).png().toFile(path.join(artifacts, name + '.png'));
     stageSnapshots.push(name);
   };
+  /** 切换录制章节。 */
   const chapter = async name => { stage = name; chapters.push({ name, timeMs: Date.now() - recordingStartedAt }); console.log('Recording: ' + name); };
   let pointer = { x: 1150, y: 690 };
   let pointerMoving = false;
   await page.mouse.move(pointer.x, pointer.y);
+  /** 平滑移动演示指针。 */
   const glide = async (x, y) => {
     const curve = humanPath(pointer, { x, y }, { spreadOverride: 18, moveSpeed: 40 });
     const duration = Math.max(280, Math.min(650, Math.hypot(x - pointer.x, y - pointer.y) * 0.65));
@@ -159,13 +164,17 @@ try {
     pointer = { x, y };
     pointerMoving = false;
   };
+  /** 定位演示目标。 */
   const moveTo = async (locator, options = {}) => {
     await locator.scrollIntoViewIfNeeded();
     const box = await locator.boundingBox(); assert.ok(box);
     await glide(box.x + (options.position?.x ?? box.width / 2), box.y + (options.position?.y ?? box.height / 2));
   };
+  /** 模拟单击操作。 */
   const click = async (locator, options) => { await moveTo(locator, options); await hold(160); await locator.click(options); await hold(120); };
+  /** 模拟双击操作。 */
   const doubleClick = async locator => { await moveTo(locator); await hold(160); await locator.dblclick({ delay: 100 }); await hold(120); };
+  /** 按演示节奏输入文本。 */
   const typeText = async (text, { pace = 'prose' } = {}) => {
     let index = 0;
     for (const char of text) {
@@ -189,9 +198,11 @@ try {
   await page.evaluate(async () => {
     const { scriptRunner } = await import('/src/services/scriptRunner.js');
     const runs = (await import('/src/store/useCodeBlockRunStore.js')).default;
+    /** 模拟代码块运行请求。 */
     scriptRunner.runBlock = async ({ key, language, source, fileName }) => {
       if (language !== 'javascript') throw new Error('The recording adapter only executes JavaScript');
       const runId = crypto.randomUUID();
+      /** 接收录制期间的页面事件。 */
       const receive = event => runs.getState().receive(key, { runId, ...event });
       runs.getState().prepare(key, { runId, language, source, fileName });
       receive({ kind: 'status', text: 'started' });
@@ -202,7 +213,12 @@ try {
     };
   });
   const videoPath = path.join(artifacts, 'desktop-lossless.mkv');
-  recorder = await startLosslessVideo(page, ffmpeg, videoPath, { ...recordingSize, fps, isMoving: () => pointerMoving });
+  recorder = await startLosslessVideo(page, ffmpeg, videoPath, {
+    ...recordingSize,
+    fps,
+    /** 判断画面是否还在运动。 */
+    isMoving: () => pointerMoving,
+  });
   recordingStartedAt = Date.now();
 
   await authorHeroNote(page, { click, doubleClick, typeText, hold, chapter, snapshot });
@@ -337,6 +353,7 @@ try {
   const duration = (captured.durationMs / 1000).toFixed(3);
   const palette = path.join(artifacts, 'palette.png');
   const temporaryOutput = path.join(artifacts, 'hero-smooth.gif');
+  /** 等待视频编码进程完成。 */
   const run = args => new Promise((resolve, reject) => {
     const task = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { windowsHide: true });
     let log = '';

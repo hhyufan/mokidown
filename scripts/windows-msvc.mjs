@@ -3,7 +3,9 @@ import path from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 
+/** 按版本从高到低比较工具目录。 */
 const versionsDescending = (a, b) => b.localeCompare(a, 'en', { numeric: true });
+/** 列出可检查的工具子目录。 */
 const directories = (directory) => {
   try {
     return readdirSync(directory, { withFileTypes: true })

@@ -20,6 +20,7 @@ test('paths and their directory buttons share a compact center line', async ({ p
   }
 });
 
+/** 拖动设置滑块并等待受控值更新。 */
 async function drag(page, source, endX) {
   const box = await source.boundingBox();
   const y = box.y + box.height / 2;
@@ -40,6 +41,7 @@ test('quick snapshot value sliders follow a handle drag in both directions', asy
     const min = Number(await handle.getAttribute('aria-valuemin'));
     const max = Number(await handle.getAttribute('aria-valuemax'));
     expect(max).toBeGreaterThan(min);
+    /** 取得设置控件实际显示的取值。 */
     const value = async () => (Number(await handle.getAttribute('aria-valuenow')) - min) / (max - min);
     await drag(page, handle, box.x + box.width * 0.8);
     await expect.poll(value).toBeGreaterThan(0.65);

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 
+/** 读取原生滚动条滑块的透明度。 */
 async function nativeThumbAlpha(page) {
   return page.locator('#scrollbar-probe').evaluate((el) => {
     const color = getComputedStyle(el).getPropertyValue('--moki-scrollbar-color');
@@ -11,6 +12,7 @@ async function nativeThumbAlpha(page) {
   });
 }
 
+/** 准备具备滚动范围的测试界面。 */
 async function setup(page) {
   await page.goto('/tests/background-harness.html');
   await page.waitForFunction(() => window.trial);
@@ -29,6 +31,7 @@ test('each scroll container independently fades its own scrollbar in both themes
   await setup(page);
   const monacoBar = page.locator('.monaco-editor .scrollbar.vertical').first();
   const breadcrumbBar = page.locator('.footer__breadcrumb-scrollbar');
+  /** 获取滚动条淡出过程中的当前透明度。 */
   const opacity = (locator) => locator.evaluate((el) => Number(getComputedStyle(el).opacity));
 
   for (const theme of ['light', 'dark']) {

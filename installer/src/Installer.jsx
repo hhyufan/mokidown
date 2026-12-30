@@ -13,6 +13,7 @@ import FeatureScenes from './FeatureScenes';
 import './installer.css';
 import './scrollbar.css';
 
+/** 按安装流程组织演示场景。 */
 const getScenes = () => [
   {
     label: 'WYSIWYG',
@@ -100,6 +101,7 @@ const getScenes = () => [
     ),
   },
 ];
+/** 构建当前流程的进度节点。 */
 const getStages = () => ({
   ready: i18n.t('installer.ready'),
   preparing: i18n.t('installer.preparing'),
@@ -122,6 +124,7 @@ export default function Installer() {
   const native = isTauri();
   const [slide, setSlide] = useState(0);
   const nextSlideTimer = useRef(null);
+  /** 演示结束后推进场景。 */
   const handleSceneComplete = useCallback((finishedSlide) => {
     // Static accessibility demos stay under manual navigation.
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -189,6 +192,7 @@ export default function Installer() {
     );
     return () => timers.forEach(clearTimeout);
   }, [demoRunning]);
+  /** 请求用户选择安装目录。 */
   async function chooseDirectory() {
     if (busy) return;
     if (!native) {
@@ -202,6 +206,7 @@ export default function Installer() {
       setError(String(e));
     }
   }
+  /** 启动安装并跟踪执行结果。 */
   async function install() {
     if (busy) return;
     setError('');
@@ -221,6 +226,7 @@ export default function Installer() {
       setBusy(false);
     }
   }
+  /** 启动已安装的应用。 */
   async function launch() {
     try {
       // 更新流程装完直接把应用拉起来，并告诉它「刚更新过」——主程序据此跳过
@@ -253,6 +259,7 @@ export default function Installer() {
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [native, done, error]);
+  /** 关闭安装器窗口。 */
   function close() {
     if (busy) {
       setConfirmClose(true);

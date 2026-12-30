@@ -52,6 +52,7 @@ const groups = {
   configuration: 'configuration.read',
 };
 
+/** 从声明文档提取接口说明。 */
 function description(node, path) {
   const comment = ts.getJSDocCommentsAndTags(node).find(ts.isJSDoc)?.comment;
   const text = ts.getTextOfJSDocComment(comment)?.trim() ?? '';
@@ -72,6 +73,7 @@ export function collectApiReference(declarations) {
   if (!root || !ui?.type?.members) throw new Error('SDK 缺少 PluginApi 或 ui 的公开声明');
   const sections = new Map(Object.keys(PLUGIN_CAPABILITIES).map((name) => [name, []]));
   const used = new Set();
+  /** 递归收集类型成员的签名。 */
   function visit(members, namespace = '', namespaceDoc = '') {
     for (const node of members) {
       const name = node.name.getText(file);

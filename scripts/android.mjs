@@ -14,6 +14,7 @@ const defaults = explicit ? [] : [...(release ? [] : ['--debug']), '--apk'];
 const generated = path.join(root, 'src-tauri', 'gen', 'android');
 const source = path.join(root, 'src-tauri', 'android');
 
+/** 将 Android 构建参数传给 Tauri。 */
 function tauri(...options) {
   const result = spawnSync(process.execPath, ['scripts/tauri.mjs', 'android', ...options], {
     cwd: root, stdio: 'inherit',
@@ -22,6 +23,7 @@ function tauri(...options) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
+/** 同步项目维护的原生源文件。 */
 function applySources(from, to) {
   mkdirSync(to, { recursive: true });
   for (const entry of readdirSync(from, { withFileTypes: true })) {
@@ -32,6 +34,7 @@ function applySources(from, to) {
   }
 }
 
+/** 将指定文件应用到生成的工程。 */
 function applyFile(from, to) {
   if (existsSync(to) && readFileSync(from).equals(readFileSync(to))) return;
   mkdirSync(path.dirname(to), { recursive: true });

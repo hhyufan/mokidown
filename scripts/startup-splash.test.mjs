@@ -7,33 +7,80 @@ import { setImmediate } from 'node:timers/promises';
 const script = readFileSync(new URL('../public/splash/splash.js', import.meta.url), 'utf8');
 const config = JSON.parse(readFileSync(new URL('../src-tauri/tauri.conf.json', import.meta.url)));
 
+/** 在受控环境中执行启动页脚本并暴露时序控制。 */
 function splash({ stored, systemDark = false, decodeFailure = false } = {}) {
   let domReady;
   let finishDecode;
   const calls = [];
   const frames = [];
   const timers = new Map();
-  const image = { decode: () => new Promise((resolve, reject) => {
-    finishDecode = decodeFailure ? () => reject(new Error('missing asset')) : resolve;
-  }) };
+  const image = {
+    /** 推迟图片解码完成，以覆盖成功和失败两种启动路径。 */
+    decode: () =>
+      new Promise((resolve, reject) => {
+        finishDecode = decodeFailure ? () => reject(new Error('missing asset')) : resolve;
+      }),
+  };
   const dataset = {};
   const context = {
-    localStorage: { getItem: (key) => key === 'mokidown-theme' ? stored : null },
+    localStorage: {
+      /** 按存储键返回用例预设的持久化值。 */
+      getItem: (key) => (key === 'mokidown-theme' ? stored : null),
+    },
+    /** 模拟系统明暗主题偏好。 */
     matchMedia: () => ({ matches: systemDark }),
     document: {
-      documentElement: { dataset }, readyState: 'loading',
-      addEventListener: (_event, callback) => { domReady = callback; },
-      querySelector: (selector) => selector === '.card__image' ? image : { classList: { add() {} } },
+      documentElement: { dataset },
+      readyState: 'loading',
+      /** 接受被测组件的事件订阅并模拟事件源。 */
+      addEventListener: (_event, callback) => {
+        domReady = callback;
+      },
+      /** 返回启动页脚本所需的目标元素。 */
+      querySelector: (selector) =>
+        selector === '.card__image'
+          ? image
+          : {
+              classList: {
+                /** 接受启动页的样式更新，测试仅观察原生窗口收到的调用。 */
+                add() {},
+              },
+            },
     },
-    window: { __TAURI_INTERNALS__: { invoke: async (...args) => { calls.push(args); } } },
-    requestAnimationFrame: (callback) => { frames.push(callback); },
-    setTimeout: (callback, delay) => { const id = {}; timers.set(id, { callback, delay }); return id; },
+    window: {
+      __TAURI_INTERNALS__: {
+        /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
+        invoke: async (...args) => {
+          calls.push(args);
+        },
+      },
+    },
+    /** 接管启动页下一帧的执行时机。 */
+    requestAnimationFrame: (callback) => {
+      frames.push(callback);
+    },
+    /** 提供可控的启动超时调度。 */
+    setTimeout: (callback, delay) => {
+      const id = {};
+      timers.set(id, { callback, delay });
+      return id;
+    },
+    /** 模拟撤销已失效的启动计时器。 */
     clearTimeout: (id) => timers.delete(id),
     console,
   };
   vm.runInNewContext(script, context);
-  return { image, dataset, calls, frames, timers,
-    start: () => domReady(), decode: () => finishDecode() };
+  return {
+    image,
+    dataset,
+    calls,
+    frames,
+    timers,
+    /** 手动触发启动页文档就绪。 */
+    start: () => domReady(),
+    /** 完成挂起的图片解码以验证首屏揭示时机。 */
+    decode: () => finishDecode(),
+  };
 }
 
 test('theme is chosen before DOM readiness; reveal waits for decoded image and layout', async () => {

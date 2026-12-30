@@ -5,11 +5,15 @@ import assert from 'node:assert/strict';
 import { packagePlugin } from './package-plugin.mjs';
 
 // 运行本地受信任的测试样例，经过真实打包、握手与结构化克隆。
+/** 在测试页面中加载插件并建立消息通道。 */
 export async function mountTestPlugin(t, directory, respond) {
   const { manifest } = await packagePlugin(directory);
   const ready = [];
   const window = Object.assign(new EventTarget(), {
-    parent: { postMessage: (message) => ready.push(message.type) },
+    parent: {
+      /** 模拟测试端向会话投递消息。 */
+      postMessage: (message) => ready.push(message.type),
+    },
   });
   const { port1, port2 } = new MessageChannel();
   t.after(() => {
@@ -27,7 +31,9 @@ export async function mountTestPlugin(t, directory, respond) {
   });
   assert.deepEqual(ready, ['mokidown:extension-ready']);
   const calls = [];
+  /** 向插件发送模拟宿主事件。 */
   const send = (data) => port1.postMessage(data);
+  /** 模拟自定义视图的交互消息。 */
   const ui = (viewId, documentId, payload) =>
     send({ type: 'event', name: 'customEditorMessage', payload: { viewId, documentId, payload } });
   port1.on('message', (message) => {
@@ -45,6 +51,7 @@ export async function mountTestPlugin(t, directory, respond) {
   return {
     ui,
     send,
+    /** 等待插件达到预期状态。 */
     async waitFor(method) {
       const signal = AbortSignal.timeout(5000);
       for (;;) {

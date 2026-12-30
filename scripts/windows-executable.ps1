@@ -64,6 +64,10 @@ public static class WindowsExecutableIntegrity {
 }
 
 $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+<#
+.SYNOPSIS
+从 Windows SDK 中定位指定工具。
+#>
 function Get-SdkTool([string]$name) {
     $tool = Get-ChildItem -Path (Join-Path $sdk "*/x64/$name") -File |
         Sort-Object FullName -Descending | Select-Object -First 1

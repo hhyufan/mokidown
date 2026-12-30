@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+/** 打开即时渲染编辑器并等待正文可交互。 */
 async function openEditor(page, content = '', query = '') {
   await page.goto(
     `/tests/milkdown-flow-harness.html?content=${encodeURIComponent(content)}${query}`,
@@ -9,6 +10,7 @@ async function openEditor(page, content = '', query = '') {
   return editor;
 }
 
+/** 列出当前光标附近可见的语法标记。 */
 function visibleMarkers(editor) {
   return editor
     .locator('.moki-markdown-marker:visible')
@@ -18,6 +20,7 @@ function visibleMarkers(editor) {
 // 双击公式正文是进编辑态的手势；气泡到位才算这一下落准了。
 // 浏览器那份原生选词比 `dblclick` 事件更晚写进 DOM，插件要再等一拍才把光标收回正文，
 // 所以还得等两个虚拟定界符出现——光标落成 collapsed，才轮到下一步按键。
+/** 进入公式源文编辑并输入测试内容。 */
 async function editFormula(page, editor, index = 0) {
   const formula = editor.locator('[data-moki-math-mark]').nth(index);
   const box = await formula.boundingBox();
@@ -54,6 +57,7 @@ test('the writing caret uses the active theme foreground in light and dark modes
     }
   }
   await page.keyboard.press('Home');
+  /** 读取当前选区活动端在文档中的偏移。 */
   const position = () => page.evaluate(() => window.trial.state().selection.head);
   const before = await position();
   await page.keyboard.press('ArrowRight');
@@ -219,6 +223,7 @@ test('leaving the formula source keeps the formula on the pixels its preview sho
 });
 
 test('the inline bubble is centred on the formula it previews', async ({ page }) => {
+  /** 检查源码浮层与当前编辑节点的状态。 */
   const check = async (editor, sourceSelector) => {
     const bubble = editor.locator('.moki-math-preview--inline');
     await expect(bubble).toBeVisible();
@@ -501,6 +506,7 @@ test('three dollars at the line start open the block formula', async ({ page }) 
 });
 
 test('the formula row gates the dollar pair gesture along with its deletion', async ({ page }) => {
+  /** 写入待测公式并等待排版完成。 */
   const setFormula = (enabled) =>
     page.evaluate(async (enabled) => {
       const { default: config } = await import('/src/store/useConfigStore.js');
@@ -511,6 +517,7 @@ test('the formula row gates the dollar pair gesture along with its deletion', as
         enabled ? pairs : pairs.filter((symbol) => symbol !== '$'),
       );
     }, enabled);
+  /** 定位公式编辑时的可见光标。 */
   const caret = () => page.evaluate(() => window.trial.state().selection.anchor);
 
   // 开着才有成对手势：两下 `$` 把光标放进中间（那一格是段落里第 2 个位置），第三下升成块级。
@@ -586,6 +593,7 @@ test('a fresh $$ pair opens the whole symbol table before any control sequence',
 
 // 初次编辑与双击进入编辑态得看着是同一件事：定界符的淡色、正文的源码配色与等宽字形，
 // 两边逐项对上。折成 mark 的那一下只少掉两枚 `$`，字色字体一跳不停。
+/** 读取数学表达式当前的呈现样式。 */
 function mathLook(page, selector) {
   return page.locator(selector).first().evaluate((node) => {
     const { color, backgroundColor, fontFamily, fontStyle, fontWeight } = getComputedStyle(node);
@@ -731,6 +739,7 @@ test('a completion picked with the caret inside the macro replaces the whole mac
 // 双击交回来的原本是浏览器那份选词，公式刚被第一下重新排过，Chromium 找不回词、退化成
 // 整行选中：两头都在公式外面，方向键与打字全都跑偏（`正文 $x^2$ 结尾` 打一个字整段没了），
 // 定界符和补全列表也因为选区非空一起收走。所以这一下由预览插件接管，光标落在指针底下。
+/** 核对点击位置是否与排版后的光标一致。 */
 const caretUnderPointer = async (page, fraction, content = '正文 $x^2$ 结尾') => {
   const editor = await openEditor(page, content);
   const box = await editor.locator('[data-moki-math-mark]').boundingBox();
@@ -755,6 +764,7 @@ test('double-clicking a one-character formula keeps the next letter inside it', 
 
 // 键盘事件排进浏览器输入队列就算送达，渲染进程却还没处理完：连着按完再读光标会读到慢一拍的位置。
 // 所以每一按都 poll 一次期望位置，既等它落定，也顺手把走位钉死。
+/** 连续按键直到光标进入预期位置。 */
 const pressTo = async (page, key, head) => {
   await page.keyboard.press(key);
   await expect.poll(() => page.evaluate(() => window.trial.state().selection.head)).toBe(head);
@@ -762,6 +772,7 @@ const pressTo = async (page, key, head) => {
 
 // 点在“正|文”或“结|尾”之间。按固定像素偏移可能直接点到行首或行尾，漏测 Home / End。
 // 等原生点击落成可见的折叠光标，再对齐行首或行尾（7、16），走三格到公式边界（10、13）。
+/** 逐字符将光标移到公式边界。 */
 const walkToMathEdge = async (page, editor, side) => {
   const right = side === 'right';
   const { x, y, color } = await editor.locator('[data-moki-math-mark]').evaluate((math, right) => {
@@ -835,6 +846,7 @@ test('typing at the right edge now writes in the prose', async ({ page }) => {
   );
 });
 
+/** 模拟点击公式左界符。 */
 const clickLeftDelimiter = async (page, content) => {
   const editor = await openEditor(page, content);
   const box = await editor.locator('[data-moki-math-mark]').boundingBox();
@@ -897,9 +909,11 @@ test('a formula clicked open shows its source with the bubble, and keeps editing
 // 于是按住的一拍屏幕上只有 `\alpha^2`、两头缺 `$`，抬起才补齐。源码一摊开，两枚就得同时在。
 // 盯的是 DOM 每一次改动，不是画面：这套无头环境里 requestAnimationFrame 只肯给十来帧，
 // 撑不到抬起那一下，逐帧采样会把「没采到」误报成「翻态有问题」。
+/** 在切换显示模式时记录中间 DOM 状态。 */
 const watchFlipStates = (page) =>
   page.evaluate(() => {
     window.__states = [];
+    /** 采样公式源码和排版节点的出现情况。 */
     const sample = () => [
       document.querySelector('.moki-math-source') ? 1 : 0,
       [...document.querySelectorAll('.moki-markdown-marker[data-moki-marker="$"]')].filter(
@@ -913,6 +927,7 @@ const watchFlipStates = (page) =>
       attributes: true,
     });
     window.__states.push(sample());
+    /** 停止监视公式模式切换并取回帧记录。 */
     window.__stopFlipWatch = () => observer.disconnect();
   });
 
@@ -940,8 +955,10 @@ test('a held single click never paints the source without its delimiters', async
 // 劈成 `$a$` 与 `$ + b$` 两条公式，写回文件就是一段坏语法（实测过）。所以这一下改成
 // 「这条式子要独立成块」：整条抬成块级源码态、原句被隔成前后两段，式子本身还是那一行，
 // 一个换行符都不插——想分行就再按一次，块级源码态里的 Enter 本来就是插换行。
+/** 提取编辑文档的顶层块用于结构断言。 */
 function docBlocks(page) {
   return page.evaluate(() => {
+    /** 递归拼接编辑节点中的普通文字。 */
     const text = (node) => node.text || (node.content || []).map(text).join('');
     return window.trial.state().doc.content.map((block) => ({ type: block.type, text: text(block) }));
   });
@@ -949,14 +966,17 @@ function docBlocks(page) {
 // 光标是不是正踩在公式收尾那格上（抬不动的地方 Enter 只做这一件事）。公式的收尾坐标从 doc
 // 的 JSON 里算：文本节点占自身长度，容器占「开 + 内容 + 闭」，与 PM 的 nodeSize 同一套；
 // 用的三个夹具在公式之前既没有空段落也没有原子块，这套算法不会歧义。
+/** 检查光标是否位于公式尾部。 */
 function caretAtFormulaTail(page) {
   return page.evaluate(() => {
+    /** 计算节点占用的文档位置长度。 */
     const size = (node) =>
       node.text !== undefined
         ? node.text.length
         : node.content
           ? 2 + node.content.reduce((sum, child) => sum + size(child), 0)
           : 1;
+    /** 查找带标记文本的末端位置。 */
     const tail = (node, start) => {
       if (node.text !== undefined)
         return node.marks?.some((mark) => mark.type === 'math') ? start + node.text.length : null;
@@ -1072,8 +1092,10 @@ test('Enter just outside an inline formula still splits the paragraph and keeps 
 // 列表项的内容表达式是「paragraph block*」，块级式子塞得进去，但塞进去就是缩进在项里的一行。
 // 按 Enter 要的「这条式子独立成块」是跟这条列表同级，所以列表照式子劈成前后两段：前半截留着
 // 式子前面的话，后半截从「尾巴」开始接着数（有序列表续原编号），式子夹在中间顶格排。
+/** 按顶层块收集正文及公式内容。 */
 function topBlocks(page) {
   return page.evaluate(() => {
+    /** 在序列化断言中保留数学块的公式文本。 */
     const text = (node) => {
       if (node.type === 'math_block') return node.attrs?.value || '';
       return node.text || (node.content || []).map(text).join('');
@@ -1349,6 +1371,7 @@ test('horizontal arrows enter each visible marker character before crossing a li
 }) => {
   const editor = await openEditor(page, 'Above\n\n**bold**');
   await page.evaluate(() => window.trial.selectTextblock(1));
+  /** 读取当前选区的锚点偏移。 */
   const position = () => page.evaluate(() => window.trial.state().selection.anchor);
   const start = await position();
   const marker = editor.locator('.moki-markdown-marker--with-caret');
@@ -1532,6 +1555,7 @@ test('asterisk completion pairs two strokes and upgrades the third stroke to bol
 }) => {
   const editor = await openEditor(page);
   await page.evaluate(() => window.trial.selectTextblock(0));
+  /** 读取键盘移动后的光标锚点。 */
   const position = () => page.evaluate(() => window.trial.state().selection.anchor);
   await page.keyboard.type('**');
   await expect(editor.locator('p')).toHaveText('**');
@@ -1564,6 +1588,7 @@ for (const order of ['left first', 'right first']) {
     page,
   }) => {
     const editor = await openEditor(page, '前面 已有文字 后面');
+    /** 设置文档选区以测试语法标记显隐。 */
     const select = (offset) =>
       page.evaluate((offset) => {
         window.trial.selectTextblock(0);
@@ -1669,6 +1694,7 @@ test('paired deletion removes one emphasis layer, keeps code text and supports u
 test('deleting one dollar sign of a formula draft takes the pair and keeps the body', async ({
   page,
 }) => {
+  /** 创建可编辑的临时 Markdown 文档。 */
   const draft = async () => {
     const editor = await openEditor(page);
     await editor.click();
@@ -1677,6 +1703,7 @@ test('deleting one dollar sign of a formula draft takes the pair and keeps the b
     expect(await page.evaluate(() => window.trial.markdown())).toBe('正文 $x^2$\n');
     return editor;
   };
+  /** 取得当前插入点的可见位置。 */
   const caret = (offset) =>
     page.evaluate((position) => {
       window.trial.dispatch((state) =>
@@ -1828,8 +1855,10 @@ test('clicks across an inline-code separator share one caret position and arrows
       return [0.2, 0.8].map((ratio) => ({ x: x + width * ratio, y: y + height / 2 }));
     }),
   );
+  /** 读取边界操作后的文档锚点。 */
   const position = () => page.evaluate(() => window.trial.state().selection.anchor);
   const caretColor = await editor.evaluate((element) => getComputedStyle(element).color);
+  /** 点击代码围栏相邻空隙并等待选区更新。 */
   const clickGap = async ({ x, y }) => {
     await page.mouse.click(x, y);
     await expect(editor).toHaveCSS('caret-color', caretColor);
@@ -1888,6 +1917,7 @@ test('the language menu floats under the unfinished fence without shifting the n
       (element) => !document.querySelector('.md-preview--milkdown').contains(element),
     ),
   ).toBe(true);
+  /** 比较光标与代码围栏的水平对齐位置。 */
   const alignedWithFence = async () => {
     const marker = await fence.locator('.moki-markdown-ghost').boundingBox();
     const box = await menu.boundingBox();
@@ -1947,6 +1977,7 @@ test('Enter after auto-opening a Rust fence confirms it without inserting a blan
   await expect(code).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.insertText('let x = 1;');
+  /** 读取当前即时渲染文档的源文本。 */
   const source = () => page.evaluate(() => window.trial.markdown().trimEnd());
   await expect.poll(source).toBe('```rust\nlet x = 1;\n```');
   await page.keyboard.press('Enter');

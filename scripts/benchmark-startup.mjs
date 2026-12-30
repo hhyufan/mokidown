@@ -19,6 +19,7 @@ const viewport = { width: 1280, height: 800 };
 /** 在交接当下记录可见内容和已经完成的请求，避免把稍后空闲时预加载的脚本算入首屏。 */
 function installMeasurement() {
   performance.setResourceTimingBufferSize(4096);
+  /** 在页面内测量启动页向工作区交接的耗时。 */
   window.measureStartupHandover = () => {
     const ms = performance.now();
     const resources = performance
@@ -31,6 +32,7 @@ function installMeasurement() {
         bytes: entry.decodedBodySize,
         encodedBytes: entry.encodedBodySize,
       }));
+    /** 提取页面上实际可见的文本。 */
     const visibleText = (selector) => {
       const element = document.querySelector(selector);
       const rect = element?.getBoundingClientRect();

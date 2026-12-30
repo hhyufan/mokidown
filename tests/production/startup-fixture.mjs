@@ -40,17 +40,24 @@ export function installStartupFixture({ mode, startupAnimation, theme, fence = '
   const reads = [];
   const decodedWallpapers = new Set();
   const decode = HTMLImageElement.prototype.decode;
+  /** 控制图片解码完成时机以验证界面加载顺序。 */
   HTMLImageElement.prototype.decode = async function () {
     await decode.call(this);
     if (/mokidown-(light|dark)-[^/]+\.webp$/.test(this.src)) decodedWallpapers.add(this.src);
   };
   let splashRequested = false;
   let callbackId = 0;
-  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+    /** 接收原生事件解绑请求，避免测试访问真实窗口。 */
+    unregisterListener() {},
+  };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+    /** 为桌面桥模拟事件回调的注册与编号。 */
     transformCallback: () => ++callbackId,
+    /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
     unregisterCallback() {},
+    /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
     invoke: async (command, args = {}) => {
       if (command === 'request_startup_splash') splashRequested = true;
       if (command === 'read_file_content') {

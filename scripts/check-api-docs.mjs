@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 // memo 和 forwardRef 不改变公开组件的职责，注释应跟着组件本身。
+/** 还原 React 包装内部的原始组件。 */
 function unwrapComponent(node) {
   while (node && ts.isCallExpression(node)) {
     const fn = node.expression.getText();
@@ -13,6 +14,7 @@ function unwrapComponent(node) {
   return node;
 }
 
+/** 检查相邻注释是否含有中文说明。 */
 function hasChineseComment(tree, statement) {
   const { text } = tree;
   const comments = ts.getLeadingCommentRanges(text, statement.getFullStart()) ?? [];
@@ -26,6 +28,7 @@ function hasChineseComment(tree, statement) {
 }
 
 // create 接收状态工厂。只看工厂返回对象的第一层，跳过 persist 的配置和 set 的内部回调。
+/** 跟踪状态工厂直接暴露的操作。 */
 function inspectStoreActions(tree, inspect) {
   const factories = new Map();
   const creators = new Set();
@@ -51,6 +54,7 @@ function inspectStoreActions(tree, inspect) {
   if (!creators.size) return;
 
   const seen = new Set();
+  /** 收集返回对象顶层的方法与函数字段。 */
   function inspectObject(body) {
     while (body && ts.isParenthesizedExpression(body)) body = body.expression;
     if (!body || !ts.isObjectLiteralExpression(body) || seen.has(body)) return;
@@ -65,6 +69,7 @@ function inspectStoreActions(tree, inspect) {
     }
   }
 
+  /** 查找状态工厂和持久化包装调用。 */
   function visit(node) {
     if (
       ts.isCallExpression(node) &&
@@ -115,6 +120,7 @@ export function auditApiDocs(file, text) {
 
   const missing = [];
   let count = 0;
+  /** 记录缺少说明的公开声明及行号。 */
   function inspect(node, name) {
     count++;
     if (hasChineseComment(tree, node)) return;
@@ -123,6 +129,7 @@ export function auditApiDocs(file, text) {
   }
   for (const node of tree.statements) {
     const direct = node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+    /** 解析导出值并逐项核对类成员。 */
     function check(name, value) {
       if (!value || !(direct || names.has(name) || ts.isExportAssignment(node))) return;
       if (!(ts.isFunctionLike(value) || ts.isClassLike(value))) return;
@@ -157,6 +164,7 @@ export function auditApiDocs(file, text) {
 
 // Tauri 的命令可以是私有函数，仍通过 IPC 对前端公开。按 rustfmt 展开的属性写法
 // 收集连续的文档注释和属性。普通实现注释、模块文档及空行前的说明不属于此命令。
+/** 跨越属性核对 Rust 公开项与私有命令。 */
 function auditRustDocs(text) {
   let count = 0;
   const missing = [];
@@ -200,12 +208,14 @@ function auditSdkDocs(file, text) {
   const tree = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const missing = [];
   let count = 0;
+  /** 记录未写中文说明的 SDK 声明。 */
   function check(node, name) {
     count++;
     if (hasChineseComment(tree, node)) return;
     const { line } = tree.getLineAndCharacterOfPosition(node.getStart());
     missing.push({ line: line + 1, name });
   }
+  /** 递归核对嵌套签名和构造方法。 */
   function visit(node) {
     if (ts.isMethodSignature(node) || ts.isMethodDeclaration(node))
       check(node, node.name.getText());

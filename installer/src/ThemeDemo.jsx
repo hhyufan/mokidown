@@ -3,6 +3,7 @@ import { MoonOutlined, SunOutlined } from '../../src/components/ui/icons';
 import { useEffect, useState } from 'react';
 import useDemoComplete from './useDemoComplete';
 
+/** 为示例内容应用选定主题。 */
 function ThemeFrame({ dark, children }) {
   return (
     <div className="scene-theme-frame" data-theme={dark ? 'dark' : 'light'}>
@@ -31,6 +32,7 @@ export default function ThemeDemo({ children, onComplete }) {
     if (reduced) return undefined;
     // Loop the sun/moon ripple while the slide stays visible.
     let timers = [];
+    /** 轮换预览配色。 */
     const cycle = () => {
       setReveal('dark');
       timers = [setTimeout(() => setReveal('light'), 1800), setTimeout(cycle, 3600)];

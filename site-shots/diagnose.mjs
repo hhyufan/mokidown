@@ -7,6 +7,7 @@ await page.goto('http://127.0.0.1:3300/', { waitUntil: 'networkidle' });
 await page.waitForTimeout(1500);
 
 const info = await page.evaluate(() => {
+  /** 收集页面元素的布局诊断信息。 */
   const describe = (el) => ({
     tag: el.tagName,
     id: el.id || '',

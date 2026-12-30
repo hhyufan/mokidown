@@ -31,6 +31,7 @@ export default defineConfig({
       entry: fileURLToPath(new URL('./src/main.jsx', import.meta.url)),
       name: 'MokiSite',
       formats: ['iife'],
+      /** 指定站点构建入口文件名。 */
       fileName: () => 'moki-site.js',
       cssFileName: 'moki-site',
     },

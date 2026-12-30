@@ -5,6 +5,7 @@ import path from 'node:path';
 // the style nonce Tauri adds to index.html. Vite dev does not reproduce this.
 const root = path.resolve('dist');
 const names = fs.readdirSync(path.join(root, 'assets'));
+/** 定位生产预览的静态资源。 */
 const asset = (prefix) => '/assets/' + names.find(n => n.startsWith(prefix + '-') && n.endsWith('.js'));
 const config = JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json', 'utf8'));
 const csp = config.app.security.csp.replace("style-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline' 'nonce-production-test'");

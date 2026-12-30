@@ -32,6 +32,7 @@ console.log(
 // 首屏编辑器由运行时分派，App 和会话恢复并行导入。只统计 index 会遗漏三者的依赖。
 // 以打包文件名发现启动入口，改名时显式更新此清单，避免漏算。
 const files = await readdir(assetsDir);
+/** 从引用路径定位构建分块。 */
 function resolveChunk(name) {
   const matches = files.filter((file) => file.startsWith(name + '-') && file.endsWith('.js'));
   if (matches.length !== 1) throw new Error('未能唯一确定桌面启动模块 ' + name);

@@ -24,6 +24,7 @@ for (const fence of ['js', 'cpp']) {
         checked: true,
         heading: 'Startup note',
       });
+    /** 判断构建后的页面是否请求指定语法资源。 */
     const requested = (language) =>
       scripts.some((path) => path.startsWith('/assets/' + language + '-') && path.endsWith('.js'));
     // 对比同一生产包的两种启动场景，确保 C++ 可以补齐，也不会由 Ruby 传递引入。

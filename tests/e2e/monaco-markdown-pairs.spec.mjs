@@ -11,8 +11,13 @@ test('Monaco Markdown shares paired deletion, the code fence shortcut and the op
     const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
     config.getState().setConfig('autoSave', false);
     store.getState().openFile({ path: '/pairs.md', name: 'pairs.md', content: '**213**' });
-    window.markdownPairsTrial = { config, editor: () => monaco.editor.getEditors()[0] };
+    window.markdownPairsTrial = {
+      config,
+      /** 取得正在编辑 Markdown 的源码实例。 */
+      editor: () => monaco.editor.getEditors()[0],
+    };
   });
+  /** 读取成对符号输入后的模型内容。 */
   const value = () => page.evaluate(() => window.markdownPairsTrial.editor().getValue().replace(/\r\n/g, '\n'));
   await expect.poll(value).toBe('**213**');
   await page.evaluate(() => {

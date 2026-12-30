@@ -49,6 +49,7 @@ const [first] = drafts.map(({ recoveryId, path, name, diskContent, content }) =>
 useEditorStore.getState().setActiveTab(first);
 useHistoryStore.getState().activateComparison(first);
 
+/** 向恢复视图提交指定的冲突处理结果。 */
 function resolveRecovery(id, restore) {
   window.recoveryFixture[restore ? 'restored' : 'discarded'].push(id);
   useHistoryStore.getState().clearDiff();

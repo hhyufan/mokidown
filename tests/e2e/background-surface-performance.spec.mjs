@@ -32,8 +32,11 @@ test('background geometry ignores editor scroll and coalesces viewport scroll wi
     const reads = { app: 0, popup: 0 };
     const appRect = app.getBoundingClientRect.bind(app);
     const popupRect = popup.getBoundingClientRect.bind(popup);
+    /** 为主应用背景提供固定的采样区域。 */
     app.getBoundingClientRect = () => { reads.app += 1; return appRect(); };
+    /** 模拟弹层在壁纸上的实际位置。 */
     popup.getBoundingClientRect = () => { reads.popup += 1; return popupRect(); };
+    /** 等待下一帧以统计背景更新次数。 */
     const frame = () => new Promise(requestAnimationFrame);
     try {
       await frame(); await frame();

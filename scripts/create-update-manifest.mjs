@@ -42,6 +42,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     await readFile(path.join(root, 'src-tauri/tauri.conf.json'), 'utf8'),
   );
   const directory = path.join(root, 'src-tauri/target/release/react');
+  /** 读取指定的命令行开关。 */
   const flag = (name) => {
     const prefix = `--${name}=`;
     const hit = process.argv.slice(2).find((arg) => arg.startsWith(prefix));

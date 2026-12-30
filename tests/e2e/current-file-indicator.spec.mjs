@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+/** 切换活动文档并等待文件指示器同步。 */
 const switchFile = async (page, path) => page.evaluate(async (path) => {
   window.projectFixture.activateFile(path);
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));

@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
 
+/** 计算两次截图对应像素的颜色差值。 */
 async function pixelDifference(page, first, second) {
   return page.evaluate(async ({ a, b }) => {
+    /** 读取界面截图中指定位置的颜色。 */
     const read = async (data) => {
       const image = new Image(); image.src = `data:image/png;base64,${data}`;
       await image.decode();
@@ -21,6 +23,7 @@ async function pixelDifference(page, first, second) {
 
 // Compare rendered pixels, not just CSS opacity: a translucent copy of the
 // wallpaper still leaks editor text even when it has the correct image URL.
+/** 检查壁纸模式下弹层是否只采样背景图片。 */
 async function verifyImageOnly(page, selector) {
   const popup = page.locator(selector).last();
   await expect(popup).toBeVisible();
@@ -30,6 +33,7 @@ async function verifyImageOnly(page, selector) {
   const box = await popup.boundingBox();
   const clip = { x: Math.ceil(box.x) + 14, y: Math.ceil(box.y) + 14,
     width: Math.floor(box.width) - 28, height: Math.floor(box.height) - 28 };
+  /** 截取目标浮层与背景供像素对照。 */
   const capture = () => page.screenshot({ clip, animations: 'disabled', caret: 'hide' });
   const card = await capture();
 

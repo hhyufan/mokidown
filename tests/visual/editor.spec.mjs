@@ -40,6 +40,7 @@ async function capture(page, name, target = page) {
   if (changed !== undefined) expect(changed, name + ' 的 RGBA 差异像素数').toBe(0);
 }
 
+/** 为编辑器视觉回归场景设置主题。 */
 async function theme(page, mode) {
   await page.evaluate(async (value) => {
     const { default: store } = await import('/src/store/useThemeStore.js');

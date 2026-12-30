@@ -5,6 +5,7 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 await page.goto('http://127.0.0.1:3300/', { waitUntil: 'networkidle' });
 await page.waitForTimeout(800);
 
+/** 读取动画循环中的界面状态。 */
 async function state(label) {
   const value = await page.evaluate(() => ({
     scrollY: Math.round(scrollY),

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test.setTimeout(60000);
 
+/** 获取当前 Mermaid 源码编辑器。 */
 async function sourceEditor(page, name, content) {
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
@@ -100,6 +101,7 @@ test('swimlane completions and documentation share the theme and fit narrow wind
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     await expect.poll(() => help.evaluate(el => {
       const ctx = document.createElement('canvas').getContext('2d');
+      /** 估算语法高亮颜色的可见亮度。 */
       const brightness = color => {
         ctx.fillStyle = color;
         ctx.fillRect(0, 0, 1, 1);

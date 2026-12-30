@@ -34,10 +34,12 @@ const diagnostics = [];
 let buffer = Buffer.alloc(0),
   sequence = 0,
   logs = '';
+/** 按语言服务协议发送消息。 */
 function send(message) {
   const body = JSON.stringify({ jsonrpc: '2.0', ...message });
   child.stdin.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
 }
+/** 登记请求并等待对应响应。 */
 function request(method, params) {
   const id = ++sequence;
   return new Promise((resolve, reject) => {
@@ -176,7 +178,10 @@ try {
       position: { line: 0, character: 7 + prefix.length },
     });
     const context = markdownLinkContext(
-      { getValue: () => text },
+      {
+        /** 向测试模型提供文档正文。 */
+        getValue: () => text,
+      },
       { lineNumber: 1, column: 8 + prefix.length },
     );
     const doc = { uri: nestedUri, rootUri: pathToFileURL(directory).href };

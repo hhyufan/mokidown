@@ -75,11 +75,17 @@ test('restores image tabs and decodes the active image before native handover', 
     localStorage.setItem('mokidown-config', JSON.stringify({ state: { startupAnimation: false }, version: 0 }));
     const reads = [];
     let id = 0;
-    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      /** 接收原生事件解绑请求，避免测试访问真实窗口。 */
+      unregisterListener() {},
+    };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      /** 为桌面桥模拟事件回调的注册与编号。 */
       transformCallback: () => ++id,
+      /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
       unregisterCallback() {},
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command, args = {}) => {
         if (command === 'read_file_content') reads.push(`text:${args.path}`);
         if (command === 'read_binary_file') {
@@ -127,6 +133,7 @@ for (const theme of ['light', 'dark']) {
     const nav = page.locator('.settings-nav');
     const indicator = nav.locator('.settings-nav__indicator');
     const restore = page.getByRole('button', { name: 'Restore defaults', exact: true });
+    /** 读取界面填充色的透明度。 */
     const fillAlpha = (locator) => locator.evaluate((element) => {
       const context = new OffscreenCanvas(1, 1).getContext('2d');
       context.fillStyle = getComputedStyle(element).backgroundColor;
@@ -135,6 +142,7 @@ for (const theme of ['light', 'dark']) {
     });
     await expect(field).toBeVisible();
     await expect(page.locator('body')).toHaveClass(/moki-has-background/);
+    /** 核对恢复会话后的半透明表面样式。 */
     const expectGlass = async (control, name) => {
       const alpha = await fillAlpha(control);
       expect(alpha, name).toBe(theme === 'light' ? 0 : 18);

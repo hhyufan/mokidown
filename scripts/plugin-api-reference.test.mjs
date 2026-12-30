@@ -97,13 +97,16 @@ test('生成页每组只显示一次命名空间约束，筛选方法时隐藏�
   const { window } = dom;
   t.after(() => window.close());
   window.ResizeObserver = class {
+    /** 模拟观察器开始监听目标节点，便于用例控制通知时机。 */
     observe() {}
   };
   window.eval(await readFile(new URL('plugin-docs.js', docs), 'utf8'));
   const { document } = window;
   const filter = document.getElementById('api-filter');
+  /** 排除被搜索隐藏的文档节点。 */
   const visible = (selector) =>
     [...document.querySelectorAll(selector)].filter((node) => !node.closest('[hidden]'));
+  /** 在 API 文档中模拟输入搜索词并刷新结果。 */
   function search(query) {
     filter.value = query;
     filter.dispatchEvent(new window.Event('input'));

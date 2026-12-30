@@ -3,6 +3,7 @@ import { once } from 'node:events';
 
 // Maximum-quality JPEG screencasts keep high-density capture responsive.
 // Lossless RGB video encoding avoids temporal compression shimmer in the GIF.
+/** 读取录制帧的画面尺寸。 */
 function frameSize(frame) {
   let offset = 2;
   while (offset + 8 < frame.length) {
@@ -128,10 +129,12 @@ export async function startLosslessVideo(
     }
   })();
   return {
+    /** 取得当前录制帧。 */
     currentFrame() {
       if (geometryError) throw geometryError;
       return latest;
     },
+    /** 停止录制并释放编码资源。 */
     async stop() {
       running = false;
       await writer;

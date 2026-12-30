@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+/** 验证树形文档模式切换器与相邻控件对齐。 */
 async function expectAlignedSwitcher(tree) {
   const switcher = tree.locator('.moki-ui-tree-switcher:not(.moki-ui-tree-switcher-noop)').first();
   await switcher.hover();
@@ -24,6 +25,7 @@ async function expectAlignedSwitcher(tree) {
   expect(Math.abs(geometry.connectorWidth - geometry.iconWidth / 2)).toBeLessThan(0.5);
 }
 
+/** 准备知识树文档并等待内容加载。 */
 async function openDocument(page, mode = 'split') {
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
@@ -35,16 +37,23 @@ async function openDocument(page, mode = 'split') {
       ['C:/notes/lesson.mgtree', 'Learning map\n  First example >js[1]\n  Second example >js++\n  Missing example >js[9]'],
     ]);
     // Switching tabs rechecks the disk, so seed it with each file's initial text.
+    /** 通过文件入口打开指定测试文件。 */
     const openFile = (file) => {
       disk.set(file.path, file.content);
       store.getState().openFile(file);
     };
     let callback = 0;
-    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      /** 接收原生事件解绑请求，避免测试访问真实窗口。 */
+      unregisterListener() {},
+    };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      /** 为桌面桥模拟事件回调的注册与编号。 */
       transformCallback: () => ++callback,
+      /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
       unregisterCallback() {},
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command, args) => {
         if (command === 'read_file_content') {
           const path = args.path.replace(/\\/g, '/');
@@ -292,7 +301,9 @@ test('sidebar fits visible tabs and restores its width when Outline and Knowledg
   await list.getByRole('tab', { name: /Outline|大纲/ }).click();
   const sidebar = page.locator('.sidebar');
   const divider = page.getByRole('separator', { name: /调整侧栏|Resize sidebar/ });
+  /** 读取分栏手柄声明的最小尺寸。 */
   const minimum = async () => Number(await divider.getAttribute('aria-valuemin'));
+  /** 测量知识树侧栏的实际宽度。 */
   const sidebarWidth = async () => (await sidebar.boundingBox()).width;
   const width = await minimum();
   await expect.poll(sidebarWidth).toBe(width);
@@ -348,8 +359,10 @@ test('keeps the selected Knowledge tree tab mounted while another Markdown tree 
   await page.evaluate(() => {
     const originalInvoke = window.__TAURI_INTERNALS__.invoke;
     const pending = new Promise((resolve) => {
+      /** 解除配套文件读取的延迟并交付内容。 */
       window.finishCompanionRead = () => resolve({ success: true, content: 'New document tree' });
     });
+    /** 拦截当前场景涉及的原生命令，对未接管的请求沿用已有模拟。 */
     window.__TAURI_INTERNALS__.invoke = (command, args) => (
       command === 'read_file_content' && args.path.replace(/\\/g, '/') === 'C:/notes/next.mgtree'
         ? pending : originalInvoke(command, args)
@@ -374,11 +387,13 @@ test('visual jump settings edit all reference modes without exposing title sourc
     window.treeTrial.store.getState().setViewMode('preview');
   });
   const tree = page.locator('.editor-content__preview.moki-tree');
+  /** 读取知识树对应源文。 */
   const source = () => page.evaluate(async () => {
     const { getBuffer } = await import('/src/utils/editorBuffer.js');
     return getBuffer('C:/notes/jumps.mgtree');
   });
   const popup = page.locator('.moki-ui-popover:not(.moki-ui-popover-hidden)');
+  /** 选取指定视图模式并等待切换生效。 */
   const chooseMode = async (name) => {
     await popup.getByRole('radio', { name, exact: true }).check();
   };

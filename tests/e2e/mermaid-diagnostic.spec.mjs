@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 test.setTimeout(60000);
 test.use({ deviceScaleFactor: 2 });
 
+/** 设置诊断场景的背景与主题。 */
 async function setAppearance(page, theme, backdrop) {
   await page.evaluate(async ({ theme, backdrop }) => {
     const { default: store } = await import('/src/store/useThemeStore.js');
@@ -16,6 +17,7 @@ async function setAppearance(page, theme, backdrop) {
   }, { theme, backdrop });
 }
 
+/** 等待图表错误提示出现。 */
 async function failure(page, code, readOnly = false) {
   await page.addInitScript(() => localStorage.setItem('i18nextLng', 'zh'));
   const fence = '\x60\x60\x60';
@@ -48,6 +50,7 @@ test('Mermaid highlights a missing bracket, locates its source and recovers on e
     await expect(panel).toHaveAttribute('data-tone', theme);
     await expect(literal).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(literal).toHaveCSS('padding-inline-start', '4px');
+    /** 定位指向错误位置的下划线标记。 */
     const underline = () => position.evaluate(el => Number.parseFloat(getComputedStyle(el, '::before').width));
     await expect.poll(underline).toBe(0);
     await expect(position).toHaveCSS('position', 'relative');
@@ -94,6 +97,7 @@ test('read-only diagram errors show text only and keep the code frame local', as
   await expect(panel.locator('.mermaid-diagnostic__position')).toHaveText('第 1 行，第 1 列');
 });
 
+/** 读取报错时图表背板的计算样式。 */
 async function backdropStyle(block) {
   return block.evaluate(node => {
     const style = getComputedStyle(node);

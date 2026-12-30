@@ -1,7 +1,10 @@
 import { test, expect } from '@playwright/test';
 
+/** 定位当前可见的编辑器菜单。 */
 const menu = (page) => page.getByRole('menu');
+/** 按菜单项名称触发操作。 */
 const action = (page, name) => page.getByRole('menuitem', { name, exact: true });
+/** 打开指定模式下的测试文档。 */
 async function load(page, mode) {
   await page.goto(`/tests/editor-context-menu-harness.html?mode=${mode}`);
   await page.waitForFunction(() => window.trial);
@@ -57,14 +60,19 @@ test('Windows Milkdown menu pastes using the native clipboard command', async ({
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Win32' });
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      /** 从模拟剪贴板读取测试文本。 */
       readText: () => { throw new Error('Browser clipboard must not be read'); },
     } });
     window.trial.commands = [];
-    window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
-      window.trial.commands.push({ command, args });
-      // Windows 返回 ClipboardContents，纯文本也有空的路径、HTML 和图片字段。
-      if (command === 'read_clipboard_for_paste') return { text: 'native text', paths: [], html: '', image: null };
-    } };
+    window.__TAURI_INTERNALS__ = {
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
+      invoke: async (command, args) => {
+        window.trial.commands.push({ command, args });
+        // Windows 返回 ClipboardContents，纯文本也有空的路径、HTML 和图片字段。
+        if (command === 'read_clipboard_for_paste')
+          return { text: 'native text', paths: [], html: '', image: null };
+      },
+    };
     window.trial.selectText('Alpha');
   });
   await page.locator('.milkdown-editor > p').first().click({ button: 'right' });

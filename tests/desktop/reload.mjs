@@ -32,6 +32,7 @@ const checkpoints = [
 ];
 
 // 记录新主窗口本身已有的子控件，避免把系统控件算成预览。隐藏的残留也算失败。
+/** 核对刷新前后存活的桌面窗口数量。 */
 function verifyWindowCount(name) {
   const [expected, count, visible] = checkpoints[next];
   equal(name, expected);

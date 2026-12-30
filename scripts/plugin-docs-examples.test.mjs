@@ -12,6 +12,7 @@ test('SDK 组件与命令章节示例都可以独立作为 TSX 插件入口', ()
   assert.deepEqual(Object.keys(guides).sort(), [...ui.components].sort());
   const root = resolve(import.meta.dirname, '..');
   const sources = new Map();
+  /** 构建可供类型检查的插件示例入口。 */
   function entry(name, code) {
     sources.set(
       resolve(root, 'docs/plugin-development', name + '.tsx').replaceAll(
@@ -54,6 +55,7 @@ test('SDK 组件与命令章节示例都可以独立作为 TSX 插件入口', ()
   };
   const host = ts.createCompilerHost(options);
   const original = host.getSourceFile;
+  /** 让 TypeScript 从内存中的示例代码读取源文件。 */
   host.getSourceFile = (path, ...args) =>
     sources.has(path)
       ? ts.createSourceFile(path, sources.get(path), options.target)

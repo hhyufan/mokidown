@@ -10,8 +10,10 @@ import useDemoComplete from './useDemoComplete';
 import '../../src/components/editor/knowledge-tree.scss';
 import '../../src/assets/styles/prism-theme.scss';
 
+/** 显示文件树对应的代码片段。 */
 function CodeSample({ source }) {
   const tokens = useMemo(() => Prism.tokenize(source, Prism.languages.javascript), [source]);
+  /** 为带类型的代码片段添加语法配色。 */
   const render = (items) => items.map((token, index) => typeof token === 'string' ? token
     : <span key={index} className={['token', token.type, ...[].concat(token.alias || [])].join(' ')}>
       {Array.isArray(token.content) ? render(token.content) : token.content}
@@ -37,11 +39,13 @@ export default function TreeDemo({ onComplete, loop = false }) {
   const reduced = !Number.isFinite(elapsed);
   const step = reduced ? 0 : elapsed < 1400 ? 0 : elapsed < 4400 ? 1 : elapsed < 7400 ? 2 : 3;
   useDemoComplete(!paused && elapsed >= 11000, onComplete);
+  /** 暂停演示以便阅读。 */
   const pause = () => setPaused(true);
   useEffect(() => {
     const list = tabs.current;
     const active = list.querySelector('.sidebar__tab--active');
     const slider = list.querySelector('.sidebar__tab-slider');
+    /** 按布局坐标对齐标签指示条。 */
     const align = () => {
       // Layout coordinates stay correct inside the scaled installer scene.
       slider.style.width = `${active.offsetWidth}px`;
@@ -53,6 +57,7 @@ export default function TreeDemo({ onComplete, loop = false }) {
     observer.observe(active);
     return () => observer.disconnect();
   }, []);
+  /** 将示例切换到指定位置。 */
   const jumpTo = (_language, index) => {
     if (!automatic.current) pause();
     setTarget((value) => ({ index, revision: value.revision + 1 }));

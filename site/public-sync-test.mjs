@@ -7,6 +7,7 @@ const content = '# 公网同步测试\n\n经 Cloudflare 隧道上传，再从服
 const checksum = crypto.createHash('sha256').update(content, 'utf8').digest('hex');
 const fileId = `public-${Date.now()}`;
 
+/** 向演示同步接口发送请求。 */
 async function req(method, path, body, auth = token) {
   const res = await fetch(base + path, {
     method,

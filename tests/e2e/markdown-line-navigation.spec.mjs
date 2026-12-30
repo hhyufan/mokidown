@@ -10,6 +10,7 @@ const source = [
   '```',
 ].join('\n');
 
+/** 打开 Markdown 源码并等待文本模型就绪。 */
 async function openSource(page, mode = 'split') {
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
@@ -27,11 +28,15 @@ async function openSource(page, mode = 'split') {
       const trial = (window.jumpTrial = {
         store,
         files,
+        /** 取得当前活动编辑器实例。 */
         editor: () => monaco.editor.getEditors()[0],
       });
       window.__TAURI_INTERNALS__ = {
+        /** 为桌面桥模拟事件回调的注册与编号。 */
         transformCallback: () => 1,
+        /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
         unregisterCallback() {},
+        /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
         async invoke(command, args) {
           if (command === 'read_file_content') {
             if (args.path === '/notes/slow.txt') {
@@ -63,6 +68,7 @@ async function openSource(page, mode = 'split') {
   return view;
 }
 
+/** 读取行跳转后的光标位置。 */
 function cursor(page) {
   return page.evaluate(() => {
     const editor = window.jumpTrial.editor();

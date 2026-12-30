@@ -21,6 +21,7 @@ if (args.includes('--reuse-app')) {
     'Reusing an old application can embed stale updater settings. Build the current app instead.',
   );
 }
+/** 执行构建步骤并检查退出状态。 */
 function run(script, args = [], options = {}) {
   const result = spawnSync(process.execPath, [script, ...args], {
     cwd: root,
@@ -53,6 +54,7 @@ const appExecutable = path.join(appOutput, 'mokidown.exe');
 const releaseOutput = path.join(root, 'src-tauri/target/release/react');
 const mediumIntegrity = 0x2000;
 
+/** 调用 Windows 可执行文件处理工具。 */
 function runExecutableTool(file, options, captureOutput = false) {
   const commandArgs = [
     '-NoProfile',
@@ -79,12 +81,14 @@ function runExecutableTool(file, options, captureOutput = false) {
   return result.stdout;
 }
 
+/** 读取安装包完整性信息。 */
 function readIntegrity(file) {
   const value = runExecutableTool(file, ['-ReadIntegrity'], true).trim();
   if (!/^\d+$/.test(value)) throw new Error(`Could not determine Windows integrity: ${file}`);
   return Number(value);
 }
 
+/** 校验生成的可执行文件。 */
 function checkExecutable(file, { verifyOnly = false, requireStandardIntegrity = false } = {}) {
   runExecutableTool(file, [
     ...(certificateThumbprint ? ['-Thumbprint', certificateThumbprint] : []),
@@ -93,6 +97,7 @@ function checkExecutable(file, { verifyOnly = false, requireStandardIntegrity = 
   ]);
 }
 
+/** 确认产物目录满足打包要求。 */
 async function checkOutputDirectory(directory) {
   const probe = path.join(directory, `.mokidown-output-${randomUUID()}.tmp`);
   try {
@@ -130,6 +135,7 @@ if (!localOutput) {
 }
 if (localOutput) await checkOutputDirectory(localOutput);
 
+/** 输出可分发的安装程序。 */
 async function writeExecutable(source, destination, options) {
   await mkdir(path.dirname(destination), { recursive: true });
   const staging = path.join(path.dirname(destination), `MokiDown-staging-${randomUUID()}.exe`);

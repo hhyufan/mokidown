@@ -10,10 +10,18 @@ test('README demo authors a new note through WYSIWYG task, code and table input'
     (await import('/src/store/useEditorStore.js')).default.setState({ viewMode: 'preview' });
   });
   await authorHeroNote(page, {
+    /** 模拟在正文指定位置单击。 */
     click: (locator, options) => locator.click(options),
-    doubleClick: locator => locator.dblclick(),
-    typeText: text => page.keyboard.insertText(text),
-    hold: () => Promise.resolve(), chapter: () => Promise.resolve(), snapshot: () => Promise.resolve(),
+    /** 双击目标内容以触发按词选择。 */
+    doubleClick: (locator) => locator.dblclick(),
+    /** 逐步输入文字并等待即时渲染同步。 */
+    typeText: (text) => page.keyboard.insertText(text),
+    /** 模拟持续按住按键或指针的交互。 */
+    hold: () => Promise.resolve(),
+    /** 定位 README 中的目标章节。 */
+    chapter: () => Promise.resolve(),
+    /** 记录当前文档结构与可见编辑状态。 */
+    snapshot: () => Promise.resolve(),
   });
   const source = await page.evaluate(async () => {
     const state = (await import('/src/store/useEditorStore.js')).default.getState();

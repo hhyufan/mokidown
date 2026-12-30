@@ -1,13 +1,20 @@
 import { test, expect } from '@playwright/test';
 
+/** 在页面启动前安装桌面会话恢复所需的宿主替身。 */
 async function installDesktopMocks(page, readerDenied = false, recoverySnapshot = null) {
   await page.addInitScript(({ readerDenied, recoverySnapshot }) => {
     let next = 0;
-    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      /** 接收原生事件解绑请求，避免测试访问真实窗口。 */
+      unregisterListener() {},
+    };
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      /** 为桌面桥模拟事件回调的注册与编号。 */
       transformCallback: () => ++next,
+      /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
       unregisterCallback() {},
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command, args = {}) => {
         if (command === 'read_file_content') {
           const content = localStorage.getItem(`session-file:${args.path}`);
@@ -25,6 +32,7 @@ async function installDesktopMocks(page, readerDenied = false, recoverySnapshot 
   }, { readerDenied, recoverySnapshot });
 }
 
+/** 准备跨刷新保留的标签和布局。 */
 async function prepare(page, mode = 'edit') {
   await installDesktopMocks(page);
   await page.goto('/');
@@ -109,6 +117,7 @@ test('a new preset document opens in source and reopens in the plugin preview', 
       extensions: ['demo'], newFileMode: 'edit', defaultMode: 'preview',
     });
     const invoke = window.__TAURI_INTERNALS__.invoke;
+    /** 拦截当前场景涉及的原生命令，对未接管的请求沿用已有模拟。 */
     window.__TAURI_INTERNALS__.invoke = (command, args) => {
       if (command === 'check_file_exists') {
         return Promise.resolve(localStorage.getItem(`session-file:${args.path}`) !== null);
@@ -204,6 +213,7 @@ test('reload restores ordered tabs, active document, layout and Monaco cursor/sc
   // 分栏恢复后以源码视口为同步起点，先确认预览的滚动已传到源码栏。
   await page.locator('.md-preview').hover();
   await page.mouse.wheel(0, 600);
+  /** 读取分栏中的可见内容和布局状态。 */
   const readPanes = () => page.evaluate(async () => {
     const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
     const editor = monaco.editor.getEditors()[0];

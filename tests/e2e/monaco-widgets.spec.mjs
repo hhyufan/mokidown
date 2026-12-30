@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test.setTimeout(60000);
 
+/** 打开用于语言浮层测试的源码编辑器。 */
 async function openEditor(page, theme) {
   await page.goto('/tests/background-harness.html');
   await page.waitForFunction(() => window.trial?.editor);
@@ -22,9 +23,11 @@ async function openEditor(page, theme) {
     const definition = new monaco.Range(2, 5, 2, 14);
     const call = new monaco.Range(11, 1, 11, 10);
     monaco.languages.registerDefinitionProvider('python', {
+      /** 为跳转控件提供测试定义位置。 */
       provideDefinition: model => ({ uri: model.uri, range: definition }),
     });
     monaco.languages.registerCompletionItemProvider('python', {
+      /** 向自动补全列表提供确定的候选项。 */
       provideCompletionItems: () => ({
         suggestions: Array.from({ length: 40 }, (_, index) => {
           const label = 'calculate' + String(index).padStart(2, '0');
@@ -36,11 +39,14 @@ async function openEditor(page, theme) {
       }),
     });
     monaco.languages.registerHoverProvider('python', {
+      /** 构造可复现的悬浮说明内容。 */
       provideHover: () => ({ range: call, contents: [{ value: '**calculate** returns the total cost.' }] }),
     });
     monaco.languages.registerSignatureHelpProvider('python', {
       signatureHelpTriggerCharacters: ['('],
+      /** 返回函数签名和参数信息以触发提示框。 */
       provideSignatureHelp: () => ({
+        /** 模拟资源释放，允许被测对象执行卸载流程。 */
         dispose() {},
         value: {
           activeSignature: 0, activeParameter: 1,
@@ -52,7 +58,9 @@ async function openEditor(page, theme) {
       }),
     });
     monaco.languages.registerRenameProvider('python', {
+      /** 给出允许重命名的标识符范围。 */
       resolveRenameLocation: () => ({ range: call, text: 'calculate' }),
+      /** 构造重命名操作需要应用的文本修改。 */
       provideRenameEdits: (model, position, text) => ({
         edits: [definition, call].map(range => ({
           resource: model.uri, versionId: model.getVersionId(), textEdit: { range, text },
@@ -62,6 +70,7 @@ async function openEditor(page, theme) {
   }, theme);
 }
 
+/** 触发指定的编辑器浮层命令。 */
 async function trigger(page, command, lineNumber = 11, column = 3) {
   await page.evaluate(({ command, lineNumber, column }) => {
     const { editor } = window.trial;
@@ -71,12 +80,14 @@ async function trigger(page, command, lineNumber = 11, column = 3) {
   }, { command, lineNumber, column });
 }
 
+/** 核对浮层背景、边框与当前主题。 */
 async function checkSurface(widget, theme, textSelector, rounded = true) {
   await expect(widget).toBeVisible();
   await expect(widget).toBeInViewport({ ratio: 0.98 });
   await expect.poll(() => widget.evaluate((el, { textSelector, rounded }) => {
     const style = getComputedStyle(el);
     const ctx = new OffscreenCanvas(1, 1).getContext('2d');
+    /** 根据颜色分量估算背景亮度。 */
     const brightness = color => {
       ctx.clearRect(0, 0, 1, 1);
       ctx.fillStyle = color;
@@ -92,6 +103,7 @@ async function checkSurface(widget, theme, textSelector, rounded = true) {
   }, { textSelector, rounded })).toBe(theme);
 }
 
+/** 检查列表滚动条的可见范围和样式。 */
 async function checkScrollbar(container) {
   const slider = container.locator(':scope > .scrollbar.vertical > .slider');
   await expect(slider).toBeVisible();

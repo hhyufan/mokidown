@@ -2,8 +2,10 @@ import { test, expect } from '@playwright/test';
 import { diagrams as chartSamples } from '../fixtures/mermaid-diagrams.mjs';
 
 const flowchart = 'flowchart LR\n  A[Open] --> B{Unsaved changes?}\n  B -->|Yes| C[Save]';
+/** 构造包含测试图表的代码围栏。 */
 const diagramFence = (source) => `\`\`\`mermaid\n${source}\n\`\`\``;
 
+/** 切换应用主题并等待图表样式同步。 */
 async function setAppTheme(page, theme) {
   await page.evaluate(async (value) => {
     const { default: themeStore } = await import('/src/store/useThemeStore.js');
@@ -11,12 +13,14 @@ async function setAppTheme(page, theme) {
   }, theme);
 }
 
+/** 在图表设置中选择指定选项。 */
 async function selectOption(page, field, option) {
   await page.getByRole('combobox', { name: field }).fill(option);
   await page.locator('.moki-ui-select-dropdown:not(.moki-ui-select-dropdown-hidden)')
     .getByText(option, { exact: true }).click();
 }
 
+/** 核对预览连线与参考路径的一致性。 */
 async function expectReferenceRoute(svg) {
   const bypass = svg.locator('path.edge[data-from="B"][data-to="D"]');
   await expect(bypass).toHaveAttribute('d', /^M[^Q]+Q[^Q]+Q[^Q]+Q[^Q]+Q[^Q]+H/);
@@ -42,12 +46,14 @@ async function expectReferenceRoute(svg) {
   for (const y of ports) expect(Math.abs(y - saveCenterY)).toBeLessThan(0.5);
 }
 
+/** 检查图表边界是否完整落入画布。 */
 async function expectFullCanvas(preview) {
   const canvas = preview.locator('.snapshot-modal__canvas-scroll');
   await expect.poll(() => canvas.evaluate((element) => element.scrollHeight - element.clientHeight))
     .toBeLessThanOrEqual(1);
 }
 
+/** 验证同一预览没有重复叠加背板。 */
 async function expectOneBackdrop(surface, diagram, pattern) {
   await expect(surface).toHaveAttribute('data-mermaid-backdrop', pattern);
   const background = { none: 'none', dots: /^radial-gradient/, blueprint: /^linear-gradient/ }[pattern];
@@ -66,6 +72,7 @@ async function expectOneBackdrop(surface, diagram, pattern) {
   await expect(diagram).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 }
 
+/** 检查图表笔画与当前明暗主题的对比度。 */
 async function expectThemeInk(surface, dark) {
   await expect.poll(() => surface.evaluate((node) => {
     const canvas = document.createElement('canvas');
@@ -117,6 +124,7 @@ test('Notes shows the reference diagram and previews each persisted Mermaid sett
   const surface = preview.locator('.mermaid-settings__stage');
   const backdropRow = page.locator('.mermaid-settings__backdrop');
   const backdropGroup = page.getByRole('radiogroup', { name: '背板图案' });
+  /** 定位指定图案的背板选项。 */
   const backdropOption = (name) => backdropGroup.getByRole('radio', { name, exact: true });
   const diagram = preview.locator('.md-preview__mermaid');
   const svg = diagram.locator('svg');
@@ -288,6 +296,7 @@ test('JSON, YAML and all five C4 families follow drawing styles in both tones', 
     const { MERMAID_DRAWING_STYLES, MERMAID_PALETTES } = await import('/src/utils/mermaidPreferences.js');
     const issues = [];
     const parser = new DOMParser();
+    /** 绘制测试图表并返回可测量的结果。 */
     const draw = async (source, drawingStyle, isDark, palette = 'style') => {
       const result = await renderMermaid(source, { isDark, preferences: { drawingStyle, palette, fallbackTheme: 'classic-dark' } });
       return parser.parseFromString(result.svg, 'image/svg+xml').documentElement;
@@ -350,6 +359,7 @@ test('late Mermaid rendering preserves the paragraph reached by scrolling', asyn
   await page.mouse.wheel(0, 800);
   const anchor = page.getByText('Paragraph 22', { exact: true });
   await expect(anchor).toBeInViewport();
+  /** 读取第一个滚动场景的元素顶部位置。 */
   const top = () => anchor.evaluate((element) => element.getBoundingClientRect().top);
   const before = await top();
   resume();
@@ -391,6 +401,7 @@ for (const action of ['fast wheel', 'outline jump', 'wheel after jump']) {
       for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 220);
       await expect.poll(() => pane.evaluate((el) => el.scrollTop)).toBeGreaterThan(1050);
     }
+    /** 检查另一组预览内容的纵向定位。 */
     const top = () => heading.evaluate((el) => el.getBoundingClientRect().top);
     const before = await top();
     resume();
@@ -423,6 +434,7 @@ test('Ctrl wheel over Mermaid scales the diagram in preview and split panes', as
     await expect(charts).toHaveCount(2);
     await expect(charts.first()).toBeVisible();
     await expect(charts.last()).toBeVisible();
+    /** 取得图表在不同模式下的实际尺寸。 */
     const sizes = () => charts.evaluateAll((nodes) => nodes.map((svg) => svg.getBoundingClientRect().width));
     const before = await sizes();
     await charts.first().hover();
@@ -451,11 +463,13 @@ test('Mermaid diagrams render with shared frames and aligned labels across all p
       xy: 'path.xychart-bar', block: '.block-node rect[rx]', arch: '.architecture-service-card[rx]',
       er: '.entity rect[rx]', swimlane: '.swimlane-body', treemap: '[data-role="node"] [data-role="bar"]', wardley: '.wardley-axes g rect',
     };
+    /** 计算图表相对预览视口的中心位置。 */
     const center = box => box.top + box.height / 2;
     for (const [style] of Object.values(MERMAID_DRAWING_STYLES).flat()) {
       for (const [key, source] of Object.entries(samples)) {
         const paints = [];
         for (const isDark of [false, true]) {
+          /** 记录绘制方案、主题及图表类型对应的问题。 */
           const fail = issue => problems.push([style, isDark, key, issue]);
           const { svg } = await renderMermaid(source, { isDark, preferences: { drawingStyle: style } });
           host.innerHTML = svg;

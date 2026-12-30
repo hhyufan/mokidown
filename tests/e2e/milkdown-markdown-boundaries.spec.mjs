@@ -1,10 +1,12 @@
 import { test, expect } from '@playwright/test';
 
+/** 打开包含 Markdown 与 HTML 边界的测试文档。 */
 async function open(page, content) {
   await page.goto(`/tests/milkdown-flow-harness.html?content=${encodeURIComponent(content)}`);
   await expect(page.locator('.milkdown-editor')).toBeVisible();
 }
 
+/** 进入 HTML 块编辑并提交指定内容。 */
 async function editHtmlBlock(page) {
   await page.locator('.md-preview__html-block').hover();
   await page.getByRole('button', { name: /编辑 HTML|Edit HTML/ }).click();

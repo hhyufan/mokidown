@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 
+/** 等待应用和编辑器测试入口就绪。 */
 async function loadApplication(page) {
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
@@ -74,6 +75,7 @@ test('reopening a virtual Monaco document clears redo entries from its disposed 
   page.on('pageerror', (error) => errors.push(error.message));
   await loadApplication(page);
   const file = { path: 'virtual.md', name: 'virtual.md', content: 'initial' };
+  /** 打开用于性能计数的文档。 */
   const open = () => page.evaluate((doc) => window.editorTrial.store.getState().openFile(doc), file);
   await open();
   const lines = page.locator('.monaco-editor .view-lines');
@@ -111,10 +113,12 @@ test('同路径重开文本文件时清除旧图片令牌，普通文字仍能�
   const lines = page.locator('.monaco-editor .view-lines');
   for (const [name, insert] of [['image.txt', image], ['text.txt', '普通文字']]) {
     const path = '/' + name;
+    /** 创建另一份文档以测试切换开销。 */
     const open = async () => {
       await page.evaluate(file => window.editorTrial.store.getState().openFile(file), { path, name, content });
       await expect(lines).toContainText('initial', { timeout: 15000 });
     };
+    /** 关闭测试标签以测量资源释放。 */
     const close = async () => {
       await page.evaluate(id => window.editorTrial.store.getState().closeTab(id), path);
       await expect(page.locator('.editor-content__welcome')).toBeVisible();
@@ -156,7 +160,9 @@ test('大型 Markdown 连续输入仅读取变更区域，滚动时按可视行�
       if (model.uri.path !== '/typing.md') return;
       const read = model.getValue;
       const rangeRead = model.getValueInRange;
+      /** 提供用例指定的模型正文读取行为。 */
       model.getValue = function(...args) { trial.fullReads++; return read.apply(this, args); };
+      /** 统计指定文本范围的读取开销。 */
       model.getValueInRange = function(range, ...args) {
         if (range.startLineNumber === 1 && range.endLineNumber === model.getLineCount()) trial.fullReads++;
         return rangeRead.call(this, range, ...args);
@@ -182,6 +188,7 @@ test('大型 Markdown 连续输入仅读取变更区域，滚动时按可视行�
     }
     editor.pushUndoStop();
     const fullReads = trial.fullReads - before;
+    /** 获取被测编辑器当前正文。 */
     const content = () => trial.store.getState().getTabContent('/typing.md');
     const correct = content() === trial.original.replace('# Large', '# Large' + 'x'.repeat(24));
     await model.undo();
@@ -220,7 +227,9 @@ test('图片和超长行随跨行编辑平移，撤销、重做和换行符切�
     const t = window.editorTrial;
     const editor = t.monaco.editor.getEditors()[0];
     const model = editor.getModel();
+    /** 读取性能探针采集的计数。 */
     const read = () => t.store.getState().getTabContent('/atomic.md');
+    /** 确定测量使用的正文范围。 */
     const range = (...args) => new t.monaco.Range(...args);
     const checks = [read() === t.original];
     editor.pushUndoStop();
@@ -335,6 +344,7 @@ test('插件按原文偏移选择和修改折叠图片内外的文字，多处�
   await expect(markers).toHaveCount(1);
 });
 
+/** 建立有磁盘基线且开启自动保存的文档。 */
 async function openAutoSaveDocument(page) {
   await loadApplication(page);
   await page.evaluate(() => {
@@ -343,8 +353,11 @@ async function openAutoSaveDocument(page) {
     t.disk = 'start';
     t.writes = [];
     window.__TAURI_INTERNALS__ = {
+      /** 为桌面桥模拟事件回调的注册与编号。 */
       transformCallback: () => 1,
+      /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
       unregisterCallback() {},
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       async invoke(command, args) {
         if (command === 'read_file_content') {
           t.onRead?.();
@@ -374,6 +387,7 @@ test('编辑后立即在标签栏改名，只把最新正文写入新路径', as
     const t = window.editorTrial;
     const invoke = window.__TAURI_INTERNALS__.invoke;
     t.operations = [];
+    /** 拦截当前场景涉及的原生命令，对未接管的请求沿用已有模拟。 */
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'check_file_exists') return false;
       if (command === 'rename_file') {
@@ -424,6 +438,7 @@ test('Android 模式下核对磁盘时开始组词，自动保存会等到输入
   const input = await openAutoSaveDocument(page);
   await input.evaluate((element) => {
     const t = window.editorTrial;
+    /** 在读取期间模拟输入法开始组合。 */
     t.onRead = () => {
       t.onRead = null;
       element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
@@ -447,11 +462,13 @@ test('large split preview and outline share one persistent analysis worker and c
     const NativeWorker = window.Worker;
     window.analysisStats = { workers: 0, posts: 0 };
     window.Worker = class extends NativeWorker {
+      /** 跟踪后台 Markdown 分析线程的创建。 */
       constructor(url, options) {
         super(url, options);
         this.analysis = String(url).includes('markdownAnalysis.worker');
         if (this.analysis) window.analysisStats.workers += 1;
       }
+      /** 模拟消息通道发送，供用例检查发出的数据。 */
       postMessage(...args) {
         if (this.analysis) window.analysisStats.posts += 1;
         return super.postMessage(...args);
@@ -487,6 +504,7 @@ test('Milkdown prose input does not rescan unrelated HTML, math and images', asy
     const root = document.querySelector('.md-preview--milkdown');
     const query = root.querySelectorAll.bind(root);
     window.enhancementScans = 0;
+    /** 统计正文容器内的批量节点查询。 */
     root.querySelectorAll = (selector) => {
       if (selector.includes('data-type=') || selector === 'img[src]') window.enhancementScans += 1;
       return query(selector);

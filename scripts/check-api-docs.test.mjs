@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { auditApiDocs } from './check-api-docs.mjs';
 
+/** 在内存源码上运行公开接口文档审计并返回违规列表。 */
 const audit = (source) => auditApiDocs('component.jsx', source);
 
 test('Rust 跨行属性和平台条件不隔断类型文档，上一项注释不会沿用到下一项', () => {

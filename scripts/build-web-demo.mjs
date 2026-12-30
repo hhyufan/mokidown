@@ -23,6 +23,7 @@ if (!existsSync(path.join(serverRoot, 'package.json'))) {
   throw new Error(`mde-server not found at ${serverRoot}; set MDE_SERVER_DIR.`);
 }
 
+/** 启动演示站构建子进程。 */
 function run(args) {
   const result = spawnSync(process.execPath, [vite, ...args], { cwd: root, stdio: 'inherit' });
   if (result.status !== 0) process.exit(result.status ?? 1);

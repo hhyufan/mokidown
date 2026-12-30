@@ -1,12 +1,16 @@
 import { test, expect } from '@playwright/test';
 
 const viewer = '.moki-ui-image-preview';
+/** 定位当前预览图片。 */
 const picture = (page) => page.locator(viewer + '-img');
+/** 从预览工具栏执行指定操作。 */
 const operation = (page, name) => page.locator(viewer + '-operations-operation-' + name);
+/** 读取图片可见区域的中心点。 */
 const center = async (locator) => {
   const { x, y, width, height } = await locator.boundingBox();
   return { x: x + width / 2, y: y + height / 2 };
 };
+/** 按位移模拟图片平移手势。 */
 async function pan(page, dx, dy) {
   const { x, y } = await center(picture(page));
   await page.mouse.move(x, y);
@@ -113,6 +117,7 @@ test('pinching can shrink to 70%, then a one-finger drag keeps that scale', asyn
   const img = picture(page);
   const original = await img.boundingBox();
   const { x, y } = await center(img);
+  /** 合成触摸输入以验证移动端图片操作。 */
   const touch = (type, ...offsets) => session.send('Input.dispatchTouchEvent', {
     type, touchPoints: offsets.map((dx, id) => ({ id, x: x + dx, y })),
   });

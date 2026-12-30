@@ -45,6 +45,7 @@ Object.keys(EN).forEach((key) => {
  * @param {ParentNode | null} root
  * @param {'zh' | 'en'} locale
  */
+/** 按界面语言查找对应功能文案。 */
 export function translateFeatureText(root, locale) {
   if (!root) return;
   const dict = locale === 'en' ? EN : ZH;

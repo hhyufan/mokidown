@@ -10,12 +10,17 @@ function installHistory() {
   let callbackId = 0;
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
-    transformCallback: () => ++callbackId, unregisterCallback() {},
+    /** 为桌面桥模拟事件回调的注册与编号。 */
+    transformCallback: () => ++callbackId,
+    /** 模拟桌面桥释放回调，避免依赖原生运行时。 */
+    unregisterCallback() {},
+    /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
     invoke: async (command) => {
       if (command === 'history_list') return entries;
       if (command === 'history_read') return 'older';
       if (command.startsWith('plugin:event|')) return 1;
-      if (['list_language_plugins', 'get_cli_args', 'get_directory_contents'].includes(command)) return [];
+      if (['list_language_plugins', 'get_cli_args', 'get_directory_contents'].includes(command))
+        return [];
       if (command === 'get_refresh_credential') return null;
       if (command.includes('is_')) return false;
       return true;
@@ -86,6 +91,7 @@ test('the Changes tab and slider stay mounted while a different folder is checke
     const { default: editor } = await import('/src/store/useEditorStore.js');
     const invoke = window.__TAURI_INTERNALS__.invoke;
     window.pendingGit = {};
+    /** 拦截当前场景涉及的原生命令，对未接管的请求沿用已有模拟。 */
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'git_workspace_available') {
         if (args.directory === '/repo') return true;
@@ -94,6 +100,7 @@ test('the Changes tab and slider stay mounted while a different folder is checke
       if (command === 'git_workspace_status') return { repository: null };
       return invoke(command, args);
     };
+    /** 模拟切换工作区根目录。 */
     window.switchFolder = (directory) => {
       files.getState().setCurrentDir(directory);
       editor.getState().openFile({ path: `${directory}/file.txt`, name: 'file.txt', content: 'file' });
@@ -136,6 +143,7 @@ test('Git, local history and plugin lists animate into view and expand to their 
     const { default: editor } = await import('/src/store/useEditorStore.js');
     const { default: plugins } = await import('/src/store/usePluginContributions.js');
     const invoke = window.__TAURI_INTERNALS__.invoke;
+    /** 拦截当前场景涉及的原生命令，对未接管的请求沿用已有模拟。 */
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'git_file_history') {
         return { revisions: [{ hash: '123456789', subject: 'Test revision', time: new Date().toISOString() }] };
@@ -150,6 +158,7 @@ test('Git, local history and plugin lists animate into view and expand to their 
     });
     const path = '/repo/history.txt';
     editor.getState().openFile({ path, name: 'history.txt', content: 'sample' });
+    /** 注入指定数量的本地历史版本记录。 */
     window.injectVersions = (count) => plugins.getState().setVersionSource('demo', {
       path, title: 'Plugin versions',
       items: Array.from({ length: count }, (_, id) => ({ id: String(id), label: `Version ${id}` })),
@@ -159,6 +168,7 @@ test('Git, local history and plugin lists animate into view and expand to their 
   const git = page.locator('.timeline--git');
   const local = page.locator('.timeline:not([aria-label], .timeline--git)');
   const plugin = page.getByRole('region', { name: 'Plugin versions' });
+  /** 测量侧栏历史区域的可见高度。 */
   const height = (panel) => panel.locator('.timeline__body').evaluate((element) => element.offsetHeight);
   await expect.poll(() => page.evaluate(() => window.timelineEntrances.length)).toBe(3);
   for (const [panel, rows] of [[git, 1], [local, 6], [plugin, 1]]) {

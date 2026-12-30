@@ -2,23 +2,30 @@ import { test, expect } from '@playwright/test';
 
 const picture =
   'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4MCIgaGVpZ2h0PSI0MCI+PHJlY3Qgd2lkdGg9IjgwIiBoZWlnaHQ9IjQwIiBmaWxsPSJza3libHVlIi8+PC9zdmc+';
+/** 打开带媒体节点的即时渲染文档。 */
 async function open(page, content = '') {
   await page.goto(`/tests/milkdown-flow-harness.html?content=${encodeURIComponent(content)}`);
   await expect(page.locator('.milkdown-editor')).toBeVisible();
 }
+/** 找到媒体属性编辑表单。 */
 const form = (page) => page.locator('.milkdown-media-form');
+/** 定位媒体地址输入框。 */
 const address = (page) => page.locator('#milkdown-media-address');
+/** 定位媒体说明文字输入框。 */
 const label = (page) => page.locator('#milkdown-media-text');
+/** 提交正在编辑的媒体地址。 */
 const submit = (page) => address(page).press('Enter');
 const editDescription = /Edit image description|修改图片说明/;
 const editSource = /Edit image source|修改图源/;
 
+/** 接管浏览器剪贴板以记录复制类型与内容。 */
 async function captureCopies(page) {
   await page.addInitScript(() => {
     window.copies = [];
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: {
+        /** 提取复制的 PNG 或其他媒体表示。 */
         async write([item]) {
           if (item.types.includes('image/png')) {
             const blob = await item.getType('image/png');
@@ -27,6 +34,7 @@ async function captureCopies(page) {
             window.copies.push(await (await item.getType('text/plain')).text());
           }
         },
+        /** 记录写入剪贴板的文本以验证复制内容。 */
         async writeText(text) { window.copies.push(text); },
       },
     });
@@ -42,6 +50,7 @@ test('Mermaid preview uses one copy action for PNG, SVG and the embedded link', 
   const menu = page.locator('.moki-ui-image-preview-menu [role="menu"]');
   const arrow = tools.locator('button[aria-haspopup="menu"]');
   const primary = tools.locator('.moki-ui-image-preview-split > button:first-child');
+  /** 取得已记录的剪贴板条目。 */
   const copies = () => page.evaluate(() => window.copies);
   await expect(tools.getByRole('button', { name: /复制 SVG|Copy SVG/ })).toHaveCount(0);
   await primary.click();
@@ -57,6 +66,7 @@ test('Mermaid preview uses one copy action for PNG, SVG and the embedded link', 
   await page.keyboard.press('Enter');
   await expect(menu).toBeHidden();
   await expect(primary).toHaveAccessibleName(/复制 SVG|Copy SVG/);
+  /** 核对 SVG 文件图标使用统一外观。 */
   const checkSvgIcon = async (button) => {
     const icon = button.locator('[aria-hidden][style*="mask"]');
     await expect(icon).toHaveCSS('mask-image', /\/svg\.svg/);
@@ -93,6 +103,7 @@ test('Mermaid distinguishes inline drag from click and allows horizontal pan at 
   const chart = page.locator('.md-preview__mermaid[role="button"]');
   const image = page.locator('.moki-ui-image-preview-img');
   await expect(chart.locator(':scope > svg')).toBeVisible();
+  /** 在媒体预览中模拟水平平移。 */
   const pan = async (target, distance) => {
     const { x, y, width, height } = await target.boundingBox();
     await page.mouse.move(x + width / 2, y + height / 2);
@@ -142,6 +153,7 @@ test('image preview copies the original reference, never its temporary display U
   await captureCopies(page);
   await page.addInitScript(() => {
     window.__TAURI_INTERNALS__ = {
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command) => command === 'read_binary_file'
         ? {
             content_base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZs0AAAAASUVORK5CYII=',
@@ -200,6 +212,7 @@ test('a Base64 image supports click preview and a right-to-left image-only selec
 test('local image resolution keeps the same canvas and transparent backdrop on every frame', async ({ page }) => {
   await page.addInitScript((data) => {
     window.__TAURI_INTERNALS__ = {
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command) => {
         if (command !== 'read_binary_file') return null;
         if (window.waitForPreview) await new Promise((resolve) => { window.resolveLocalImage = resolve; });
@@ -215,6 +228,7 @@ test('local image resolution keeps the same canvas and transparent backdrop on e
     await img.decode();
     window.waitForPreview = true;
     window.framesWithPreview = [];
+    /** 记录媒体节点位置随交互发生的变化。 */
     const watch = () => {
       const dialog = document.querySelector('.moki-ui-image-preview');
       if (dialog) {
@@ -252,6 +266,7 @@ test('task-list drag selection spans inline code on either side', async ({ page 
   const task = page.locator('.milkdown-editor li[data-task-state]').first();
   const [start, end] = await task.evaluate((element) => {
     const paragraph = element.querySelector('p');
+    /** 从文本偏移构造光标边缘的测量范围。 */
     const edge = (node, offset) => {
       const range = document.createRange();
       range.setStart(node, offset);
@@ -425,6 +440,7 @@ test('preview source input opens the native image picker and refreshes the image
   await page.evaluate((base64) => {
     window.mediaCalls = [];
     window.__TAURI_INTERNALS__ = {
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command, args) => {
         window.mediaCalls.push({ command, args });
         if (command === 'plugin:dialog|open') return 'C:/images/picked.svg';

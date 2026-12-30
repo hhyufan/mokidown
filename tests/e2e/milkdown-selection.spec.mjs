@@ -43,6 +43,7 @@ test('selection stays translucent across adjacent dye marks and inline code', as
 
   const dragPoints = await paragraph.evaluate((p) => {
     const [first, second] = p.querySelectorAll('.moki-text-color');
+    /** 测量指定单词对应的屏幕矩形供鼠标拖选。 */
     const wordRect = (node) => {
       const range = document.createRange();
       range.selectNodeContents(node);

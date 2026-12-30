@@ -2,9 +2,11 @@ import { expect, test } from '@playwright/test';
 
 test.setTimeout(60000);
 
+/** 开始观察查找期间折叠箭头的显示变化。 */
 async function watchArrows(page) {
   await page.evaluate(() => {
     window.arrowEvents = [];
+    /** 记录箭头节点的位置与可见性。 */
     const record = event => {
       if (event.pseudoElement !== '::before') return;
       if (event.propertyName !== 'transform' && !event.animationName?.startsWith('moki-fold-')) return;
@@ -15,6 +17,7 @@ async function watchArrows(page) {
   });
 }
 
+/** 核对指定行折叠箭头的显示状态。 */
 async function checkArrow(button, collapsed) {
   await expect.poll(() => button.evaluate(element => {
     const style = getComputedStyle(element, '::before');
@@ -22,6 +25,7 @@ async function checkArrow(button, collapsed) {
   })).toEqual([true, collapsed ? -1 : 0]);
 }
 
+/** 打开编辑器查找框并等待输入可用。 */
 async function openFind(page, language) {
   await page.addInitScript(locale => localStorage.setItem('i18nextLng', locale), language);
   await page.goto('/tests/background-harness.html');
@@ -42,15 +46,18 @@ async function openFind(page, language) {
   return panel;
 }
 
+/** 验证查找栏与编辑器其他控件的相对布局。 */
 async function checkLayout(panel, expanded) {
   await panel.evaluate(root => Promise.allSettled(root.getAnimations().map(animation => animation.finished)));
   await expect(panel).toBeInViewport({ ratio: 0.99 });
   const { boxes, controls, counterFits, stacked, width } = await panel.evaluate(root => {
     const frame = root.getBoundingClientRect();
+    /** 读取布局断言所需的屏幕矩形。 */
     const rect = element => {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x: x - frame.x, y: y - frame.y, width, height };
     };
+    /** 根据显示样式判断控件是否可见。 */
     const shown = selector => [...root.querySelectorAll(selector)]
       .filter(el => el.offsetWidth && getComputedStyle(el).visibility !== 'hidden')
       .map(rect);
@@ -168,6 +175,7 @@ test('opening, toggling and closing find preserves both short source lines', asy
   const lines = editor.locator('.view-lines .view-line');
   await expect(lines).toHaveCount(2);
   await editor.locator('textarea').first().focus();
+  /** 取得候选控件的顶部坐标。 */
   const tops = () => lines.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top));
   const initial = await tops();
   const panel = editor.locator('.find-widget.visible');
@@ -232,7 +240,10 @@ test('Monaco find and Peek arrows rotate on toggle and respect reduced motion', 
       uri: monaco.editor.createModel('needle = 1', 'python', monaco.Uri.file('/' + file)).uri,
       range: new monaco.Range(1, 1, 1, 7),
     }));
-    monaco.languages.registerDefinitionProvider('python', { provideDefinition: () => targets });
+    monaco.languages.registerDefinitionProvider('python', {
+      /** 为定义跳转场景返回可预测的目标位置。 */
+      provideDefinition: () => targets,
+    });
     editor.setPosition({ lineNumber: 1, column: 3 });
     editor.focus();
     editor.trigger('test', 'editor.action.peekDefinition', {});

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+/** 在给定编辑模式中打开测试文件。 */
 async function open(page, content, toolbar = false) {
   await page.goto(
     `/tests/milkdown-flow-harness.html?${toolbar ? 'toolbar&' : ''}content=${encodeURIComponent(content)}`,
@@ -16,6 +17,7 @@ test('colour picker tracks leave room for the endpoint knobs', async ({ page }) 
   const hue = panel.locator('.moki-color-picker__hue');
   await hue.click({ position: { x: 0, y: 5 } });
   const gaps = await panel.evaluate((element) => {
+    /** 读取控件的屏幕边界用于定位操作。 */
     const bounds = (name) => element.querySelector(`.moki-color-picker__${name}`).getBoundingClientRect();
     return {
       beforeHue: bounds('hue > .moki-color-picker__slider').left - bounds('eyedropper').right,

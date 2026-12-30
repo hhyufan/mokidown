@@ -15,7 +15,9 @@ test('切换 Markdown 和粘贴新围栏会更新当前高亮，仍可撤销并�
   await page.evaluate(async (content) => {
     const { default: store } = await import('/src/store/useEditorStore.js');
     const { getBuffer } = await import('/src/utils/editorBuffer.js');
+    /** 读取当前笔记的完整源文。 */
     window.readNote = () => getBuffer(store.getState().activeTabId);
+    /** 打开带指定代码围栏的测试笔记。 */
     window.openNote = (name, value) =>
       store.getState().openFile({ path: '/' + name, name, content: value });
     window.openNote('a.md', content);
@@ -23,6 +25,7 @@ test('切换 Markdown 和粘贴新围栏会更新当前高亮，仍可撤销并�
   }, first);
   const editor = page.locator('.monaco-editor-container .monaco-editor').first();
   const lines = editor.locator('.view-lines .view-line');
+  /** 核对围栏内的语法着色令牌。 */
   const checkTokens = async (text) => {
     const line = lines.filter({ hasText: text }).first();
     await expect(line).toBeVisible({ timeout: 15000 });
@@ -52,6 +55,7 @@ test('切换 Markdown 和粘贴新围栏会更新当前高亮，仍可撤销并�
       new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
     );
   }, paste);
+  /** 构造具有语言声明和代码内容的文档。 */
   const note = () => page.evaluate(() => window.readNote().replace(/\r\n/g, '\n'));
   await expect.poll(note).toBe(first + paste);
   await checkTokens('total');

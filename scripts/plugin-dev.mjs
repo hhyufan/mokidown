@@ -18,6 +18,7 @@ export async function createPluginDevServer(
     again = false,
     stopped = false,
     timer;
+  /** 重新构建开发包，失败时保留可用结果。 */
   const rebuild = async () => {
     if (stopped) return;
     if (building) {
@@ -110,6 +111,7 @@ export async function createPluginDevServer(
   return {
     url: `http://127.0.0.1:${server.address().port}/package`,
     rebuild,
+    /** 关闭监听器与开发服务。 */
     close: async () => {
       stopped = true;
       clearTimeout(timer);
@@ -129,6 +131,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   try {
     service = await createPluginDevServer(process.argv[2], {
       port,
+      /** 接收本轮构建状态。 */
       onBuild(result) {
         if (service) buildStatus(result);
         else initial = result;

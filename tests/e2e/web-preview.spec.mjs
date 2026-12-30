@@ -8,6 +8,7 @@ test('Windows preview synchronizes native bounds, navigation and overlays', asyn
   const viewport = page.locator('.web-page__native');
   await expect(viewport).toBeVisible();
   await expect(page.locator('iframe')).toHaveCount(0);
+  /** 记录发送给原生网页预览的控制指令。 */
   const command = (name) =>
     page.evaluate(
       (suffix) =>
@@ -16,7 +17,9 @@ test('Windows preview synchronizes native bounds, navigation and overlays', asyn
         ),
       name,
     );
+  /** 向网页预览派发模拟宿主事件。 */
   const emit = (event) => page.evaluate((data) => window.nativePreview.emit(data), event);
+  /** 收集标签和原生预览区域的布局坐标。 */
   const layout = () => command('layout');
   await expect.poll(async () => (await command('open'))?.bounds.visible).toBe(false);
   const { id } = await command('open');
@@ -112,6 +115,7 @@ test('Windows preview never reveals a previous page during a pending navigation'
   await page.goto('/tests/native-web-preview-harness.html');
   const address = page.locator('.preview-address input');
   await expect(address).toBeVisible();
+  /** 查找指定类型的最近一条预览命令。 */
   const last = (suffix) =>
     page.evaluate(
       (name) => window.nativePreview.commands.findLast((c) => c.command === name),
@@ -153,6 +157,7 @@ test('closing a web tab while opening releases even a late native session', asyn
   await page.goto('/tests/native-web-preview-harness.html?delayOpen');
   await expect(page.locator('.web-page__native')).toBeVisible();
   await page.evaluate(() => window.nativePreview.unmount());
+  /** 读取当前场景发出的预览命令序列。 */
   const commands = () => page.evaluate(() => window.nativePreview.commands);
   const [{ id }, hide, close] = await commands();
   expect(hide).toMatchObject({ command: 'native_web_preview_hide', id });
@@ -173,6 +178,7 @@ for (const exit of ['pagehide', 'detach', 'unmount']) {
       window.nativePreview.delayLayout();
       window.nativePreview.emit({ type: 'contentReady', navigationId: 1 });
     });
+    /** 读取切换标签后新产生的预览指令。 */
     const commands = () => page.evaluate(() => window.nativePreview.commands);
     await expect.poll(async () => (await commands()).at(-1)?.bounds?.visible).toBe(true);
     const { id, activation } = (await commands()).at(-1);
@@ -244,6 +250,7 @@ test('native page appearance follows the website theme and keeps its text and di
   await expect(root).toHaveCSS('background-color', 'rgb(24, 24, 24)');
 });
 
+/** 获取视口中指定像素的颜色。 */
 async function readViewportPixel(page, viewport) {
   const rect = await viewport.boundingBox();
   const pixel = await page.screenshot({
@@ -331,6 +338,7 @@ test('cross-origin pages and dynamic controls get translucent surfaces without f
   await expect(viewport).toHaveAttribute('data-preview-theme', 'light');
   await expect(viewport).toHaveCSS('background-image', /blob:/);
   await expect(viewport).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  /** 核对嵌入页面与编辑器容器的边界是否重合。 */
   const isAligned = () =>
     viewport.evaluate((element) => {
       const root = getComputedStyle(document.documentElement);
@@ -642,6 +650,7 @@ test('a local preview moves between split and tab and copies the address field',
     if (window !== window.top) return;
     Object.defineProperty(navigator, 'clipboard', {
       value: {
+        /** 记录写入剪贴板的文本以验证复制内容。 */
         writeText: async (value) => {
           window.copiedAddress = value;
         },
@@ -721,6 +730,7 @@ test('terminal links keep the context menu and support all left-click modifiers'
     },
     [url, other],
   );
+  /** 把指针移到链接上以检查提示和目标地址。 */
   const hoverLink = async (target) => {
     const row = terminal.locator('.xterm-rows > div').filter({ hasText: target });
     await expect(row).toBeVisible();

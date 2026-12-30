@@ -13,6 +13,7 @@ export function monacoLocalization() {
   return {
     name: 'moki-monaco-localization',
     enforce: 'pre',
+    /** 解析编辑器本地化模块标识。 */
     resolveId(source, importer) {
       if (source === dictionaryId) return `\0${source}`;
       if (
@@ -22,6 +23,7 @@ export function monacoLocalization() {
         return runtime;
       return null;
     },
+    /** 为编辑器提供本地化资源。 */
     load(id) {
       if (id !== `\0${dictionaryId}`) return null;
       if (!dictionary) {

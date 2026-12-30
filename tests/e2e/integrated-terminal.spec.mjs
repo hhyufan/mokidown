@@ -4,6 +4,7 @@ test('the source console sends terminal keystrokes, resizes, and keeps the sessi
   await page.goto('/tests/terminal-harness.html');
   const terminal = page.locator('.integrated-terminal');
   const input = terminal.locator('.xterm-helper-textarea');
+  /** 收集发送给终端后端的命令请求。 */
   const requests = (command) => page.evaluate((command) =>
     window.terminalTrial?.commands.filter((entry) => entry.command === command) ?? [], command);
 

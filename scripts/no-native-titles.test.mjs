@@ -20,6 +20,7 @@ import { parse } from '@babel/parser';
 /** 会把 title 原样透传到 DOM 的组件。 */
 const DOM_PASSTHROUGH = new Set(['Button', 'Icon']);
 
+/** 枚举需要检查原生提示属性的组件文件。 */
 function jsxFiles(dir) {
   const out = [];
   for (const entry of readdirSync(dir)) {
@@ -30,6 +31,7 @@ function jsxFiles(dir) {
   return out;
 }
 
+/** 区分原生元素和接受自定义属性的 React 组件。 */
 const isIntrinsic = (name) => /^[a-z]/.test(name) || name.includes('-');
 /** iframe 的 title 是可访问名称，属于规范要求，不算原生 tooltip。 */
 const ACCESSIBLE_NAME_TAGS = new Set(['iframe']);

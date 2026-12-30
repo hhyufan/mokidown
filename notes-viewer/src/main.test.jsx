@@ -25,6 +25,7 @@ const nodes = [
 ];
 
 // 宿主由外部网页提供同一个 DOM 容器，挂载 API 负责释放各自的 React 根。
+/** 挂载笔记阅读器并提供可断言的树和正文区域。 */
 function mount(el, create, ...args) {
   let view;
   act(() => {

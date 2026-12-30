@@ -14,6 +14,7 @@ test('编辑长文后立即点击旧大纲时，按更新后的同名标题位�
     store.getState().openFile({ path: '/large.md', name: 'large.md', content });
     store.getState().setSidebarView('outline');
     const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+    /** 取得大纲首次加载时的编辑器实例。 */
     window.currentEditor = () => monaco.editor.getEditors()[0];
     window.outlineLines = [];
     window.addEventListener('outline:jump', ({ detail }) => window.outlineLines.push(detail.line));
@@ -86,11 +87,13 @@ test('长大纲按视口渲染，折叠和滚动保留源行号、任务状态�
   // 在文首增删一个完整章节，让原来折叠的章节在虚拟窗口中的索引前后移动。
   await page.evaluate(async () => {
     const monaco = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+    /** 读取切换后绑定活动文档的编辑器。 */
     window.currentEditor = () => monaco.editor.getEditors()[0];
   });
   await page.waitForFunction(() => window.currentEditor()?.getModel()?.getLineContent(1) === '# 章节 0');
   await toggle.click();
   await expect(rows.nth(1)).toContainText('章节 1');
+  /** 修改文档开头以测量大纲增量刷新。 */
   const editStart = (text, endLineNumber) => page.evaluate(([text, endLineNumber]) => {
     window.currentEditor().executeEdits('outline-test', [{
       range: { startLineNumber: 1, startColumn: 1, endLineNumber, endColumn: 1 },

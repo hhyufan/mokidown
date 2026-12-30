@@ -40,6 +40,7 @@ const enKeys = new Set(Object.keys(LOCALES.en));
 for (const key of zhKeys) if (!enKeys.has(key)) problems.push(`en_us.json 缺少键：${key}`);
 for (const key of enKeys) if (!zhKeys.has(key)) problems.push(`zh_cn.json 缺少键：${key}`);
 
+/** 收集翻译文案需要替换的变量。 */
 const placeholders = (value) => [...new Set([...String(value).matchAll(/\{\{\s*-?\s*([\w.]+)(?:\s*,[^}]*)?\s*\}\}/g)].map((match) => match[1]))].sort().join(',');
 for (const key of zhKeys) {
   for (const [locale, values] of Object.entries(LOCALES)) {

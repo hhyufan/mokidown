@@ -8,6 +8,7 @@ const fileId = `test-${Date.now()}`;
 const content = '# 同步测试\n\n这是一次上传/下载往返测试。\n';
 const checksum = crypto.createHash('sha256').update(content, 'utf8').digest('hex');
 
+/** 向本地同步服务发送测试请求。 */
 async function req(method, path, body, token) {
   const res = await fetch(base + path, {
     method,

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+/** 准备恢复快照并打开恢复差异视图。 */
 async function openRecovery(page, query = '') {
   await page.goto('/tests/fixtures/recovery-diff.html' + query);
   const review = page.locator('.editor-content__history-diff');
@@ -13,6 +14,7 @@ test('恢复比较完整显示源码，切换标签后分别恢复或丢弃草�
   page.on('pageerror', (error) => errors.push(error.message));
   const review = await openRecovery(page);
   const tabs = page.locator('[data-recovery-tab]');
+  /** 读取差异编辑器左右两侧的模型正文。 */
   const modelContents = () => page.evaluate(() =>
     window.recoveryFixture.monaco.editor.getModels().map((model) => model.getValue()));
   await expect(tabs).toHaveCount(3);
@@ -62,6 +64,7 @@ test('恢复比较的折叠行、标签和操作栏在明暗主题下保留壁�
     await expect(fold).toBeVisible();
     const backgrounds = await review.evaluate((element) => {
       const context = document.createElement('canvas').getContext('2d');
+      /** 解析对比背景的透明度分量。 */
       const alpha = (selector) => {
         context.clearRect(0, 0, 1, 1);
         context.fillStyle = getComputedStyle(element.querySelector(selector)).backgroundColor;

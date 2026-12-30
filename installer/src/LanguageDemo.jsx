@@ -15,6 +15,7 @@ export default function LanguageDemo({ onComplete }) {
       return undefined;
     }
     let timers = [];
+    /** 按顺序播放语言切换示例。 */
     const run = () => {
       setStep(0);
       timers = [

@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 
 test('plugin development docs open as an interactive HTML editor tab', async ({ page }) => {
   await page.goto('/tests/settings-harness.html?plugin-docs');
+  /** 打开插件文档标签并等待目标章节可交互。 */
   const openDocs = async () => {
     await expect(page.locator('.settings-modal')).toBeVisible();
     await page
@@ -145,6 +146,7 @@ test('API 导航跟随能力分组，右侧可直接定位重载，筛选同步�
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
       value: {
+        /** 记录写入剪贴板的文本以验证复制内容。 */
         writeText: async (value) => {
           window.copiedText = value;
         },
@@ -358,7 +360,9 @@ test('插件开发抽屉支持回车连接、重载失败反馈和断开，窄�
   await nav.waitFor();
   await page.evaluate((body) => {
     window.__TAURI_INTERNALS__ = {
+      /** 为桌面桥模拟事件回调的注册与编号。 */
       transformCallback: () => 1,
+      /** 处理该用例的宿主命令，以测试数据替代真实桌面服务。 */
       invoke: async (command, args) => {
         if (command !== 'extension_http_request') return [];
         if (args.url !== 'http://localhost:3141/package') throw new Error(args.url);
@@ -384,6 +388,7 @@ test('插件开发抽屉支持回车连接、重载失败反馈和断开，窄�
   await toggle.click();
   await expect(field).toHaveCount(0);
   await page.evaluate(async () => {
+    /** 拦截当前场景涉及的原生命令，对未接管的请求沿用已有模拟。 */
     window.__TAURI_INTERNALS__.invoke = async () => ({ status: 503, body: 'Build failed' });
     await window.trial.refreshDevelopment('example.development');
   });

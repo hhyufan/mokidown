@@ -12,6 +12,7 @@ import { checkOfficialPluginResources } from './scripts/official-plugin-resource
 const stripMonacoBrokenSourcemaps = {
   name: 'strip-monaco-broken-sourcemaps',
   enforce: 'pre',
+  /** 读取并转换命中的源模块。 */
   load(id) {
     if (id.includes('\x00')) return null;
     const cleanId = id.split('?')[0].replace(/\\/g, '/');
@@ -35,8 +36,10 @@ const host = process.env.TAURI_DEV_HOST;
 // 站点通过 iframe 嵌入体验版。构建时根据标记启用浏览器文件访问和降级提示，桌面端不引入这段代码。
 const webDemo = process.env.VITE_WEB_DEMO === '1';
 
+/** 为网页版演示注册入口处理。 */
 const webDemoEntry = (enabled) => ({
   name: 'web-demo-entry',
+  /** 仅在演示构建中注入页面入口。 */
   transformIndexHtml(html) {
     if (!enabled) return html;
     return {
@@ -63,6 +66,7 @@ export default defineConfig(async ({ mode }) => ({
     {
       name: 'verify-official-plugin-resources',
       apply: 'build',
+      /** 构建前核对官方插件资源。 */
       buildStart: () => checkOfficialPluginResources(),
     },
     webDemoEntry(mode === 'demo' || webDemo),
@@ -136,6 +140,7 @@ export default defineConfig(async ({ mode }) => ({
       output: {
         // 大依赖独立分块，按功能加载。使用函数分组，避免把 Vite 的公共辅助函数
         // 打入 Monaco，导致入口在高亮和主题初始化之前执行编辑器代码。
+        /** 按依赖用途划分构建分块。 */
         manualChunks(id) {
           if (id.includes('\x00vite/preload-helper')) return 'vite-preload-helper';
           if (id.replace(/\\/g, '/').endsWith('/src/i18n/language.js')) return 'app-language';
@@ -235,6 +240,7 @@ export default defineConfig(async ({ mode }) => ({
     // 保留 Vite 的默认限制，并防止开发服务器公开本地草稿和 WebView 数据。
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.cache/**'] },
     host: host || false,
+    /** 指定调试时忽略的源码映射。 */
     sourcemapIgnoreList: (sourcePath) => sourcePath.includes('node_modules'),
     hmr: host
       ? {

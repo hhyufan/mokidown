@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 
+/** 打开长行文档并应用指定换行设置。 */
 async function setup(page) {
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
@@ -18,6 +19,7 @@ async function setup(page) {
   await page.locator('.monaco-editor').hover();
 }
 
+/** 判断编辑器横向滚动条是否可见。 */
 async function horizontalVisible(page) {
   return page.locator('.monaco-editor .scrollbar.horizontal').evaluateAll((bars) =>
     bars.some((bar) => {

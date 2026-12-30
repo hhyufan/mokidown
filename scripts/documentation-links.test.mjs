@@ -10,6 +10,7 @@ const root = resolve(import.meta.dirname, '..');
 const parser = unified().use(remarkParse).use(remarkGfm);
 
 // 遍历 Markdown 语法树，跳过教程代码块里的演示链接，同时检查文末的引用式定义。
+/** 从文档内容抽取需要核验的链接。 */
 function* links(node) {
   if (['link', 'image', 'definition'].includes(node.type)) yield node;
   for (const child of node.children ?? []) yield* links(child);

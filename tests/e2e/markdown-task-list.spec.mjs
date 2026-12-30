@@ -14,16 +14,20 @@ const markdown = [
   '```',
 ].join('\n');
 
+/** 切换任务列表的父子联动设置。 */
 async function setCascade(page, enabled) {
   await page.evaluate(async (enabled) => {
     (await import('/src/store/useConfigStore.js')).default.getState().setConfig('markdownTaskCascade', enabled);
   }, enabled);
 }
 
+/** 核对多层任务复选框与行文字的对齐关系。 */
 async function expectAlignedTaskTree(root) {
   const positions = await root.locator('li[data-task-state]').first().evaluate((parent) => {
     const child = parent.querySelector('ul > li[data-task-state]');
+    /** 读取指定元素在页面中的边界。 */
     const box = (row) => row.querySelector('.md-preview__task-checkbox').getBoundingClientRect();
+    /** 计算复选框的中心位置。 */
     const center = (rect) => rect.top + rect.height / 2;
     const parentBox = box(parent);
     const childBox = box(child);
@@ -66,6 +70,7 @@ test('WYSIWYG task states cascade through three levels and the setting takes eff
   const editor = page.locator('.milkdown-editor');
   const boxes = editor.getByRole('checkbox');
   await expect(boxes).toHaveCount(5);
+  /** 提取各层任务的选中与半选状态。 */
   const states = () => boxes.evaluateAll((elements) => elements.map((box) => box.getAttribute('aria-checked')));
   await expect.poll(states).toEqual(['mixed', 'mixed', 'true', 'false', 'true']);
   await expectAlignedTaskTree(editor);
@@ -110,6 +115,7 @@ test('WYSIWYG draws only changed task states and preserves the task rows', async
   const editor = page.locator('.milkdown-editor');
   const boxes = editor.getByRole('checkbox');
   await expect(boxes).toHaveCount(5);
+  /** 点击目标任务并等待状态联动。 */
   const toggle = (index) => editor.evaluate((root, index) => {
     const rows = [...root.querySelectorAll('li[data-task-state]')];
     const labels = rows.map((row) => row.querySelector('p'));
@@ -157,10 +163,14 @@ test('checkbox retracts the current mark before drawing the next one on the same
   await expect(parent).toHaveAttribute('data-task-symbol', 'true');
   const colors = await parent.evaluate(async (button) => {
     const child = button.closest('li').querySelector(':scope > ul > li button[role=checkbox]');
+    /** 读取任务图形的当前填充色。 */
     const fill = () => getComputedStyle(button).boxShadow;
+    /** 等待浏览器完成下一帧绘制。 */
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    /** 获取任务切换使用的过渡参数。 */
     const transition = () => button.getAnimations({ subtree: true }).find((animation) =>
       animation.transitionProperty === 'clip-path');
+    /** 记录切换前后复选框的可见变化。 */
     const observeChange = async (target) => {
       target.click();
       await frame();
@@ -197,6 +207,7 @@ test('checkbox retracts the current mark before drawing the next one on the same
 test('checkboxes and fold tooltip redraw the wallpaper above an opaque base', async ({ page }) => {
   await page.goto(`/tests/milkdown-flow-harness.html?wallpaper&content=${encodeURIComponent('- [ ] Parent\n  - [x] Child\n  - [ ] Child two')}`);
   const fold = page.locator('.milkdown-editor .md-preview__fold').first();
+  /** 采样任务框和提示层的背景状态。 */
   const surfaces = () => page.locator('.md-preview__task-checkbox, .moki-ui-tooltip-inner').evaluateAll((elements) =>
     elements.map((element) => {
       const css = getComputedStyle(element);
@@ -248,8 +259,11 @@ test('WYSIWYG draws and retracts the task strike through the same path', async (
   const result = await strike.evaluate(async (svg) => {
     const box = svg.parentElement;
     const text = svg.closest('p');
+    /** 提取当前计算样式中的颜色。 */
     const color = () => getComputedStyle(text).color;
+    /** 等待下一次动画状态可读。 */
     const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    /** 播放一次任务勾选动画并读取运行情况。 */
     const play = async () => {
       box.click();
       await frame();
@@ -412,7 +426,9 @@ for (const harness of ['milkdown-flow', 'preview']) {
     const metrics = await root.evaluate((el) => {
       const box = el.querySelector('.md-preview__task-checkbox').getBoundingClientRect();
       const [taskItem, bulletItem, orderedItem] = [...el.querySelectorAll('li')];
+      /** 测量普通文字的左侧起点。 */
       const textLeft = (li) => (li.querySelector(':scope > p, :scope > .md-preview__task-label') || li).getBoundingClientRect().left;
+      /** 测量代码片段的左边界以核对任务缩进。 */
       const codeLeft = (li) => li.querySelector('.milkdown-code-block, .md-runnable-code, pre').getBoundingClientRect().left;
       const rootLeft = el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft);
       const em = parseFloat(getComputedStyle(el).fontSize);

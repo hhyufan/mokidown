@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 
+/** 启动快照测试所需的编辑工作区。 */
 async function bootApp(page, { name, content, mode = 'edit' }) {
   await page.goto('/');
   await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
@@ -237,6 +238,7 @@ test('snapshot previews and PNG export select the built-in wallpaper by card the
     const payload = { mode: 'code', content: 'const answer = 42;', language: 'javascript', fileName: 'sample.js' };
     const images = [];
     const decode = HTMLImageElement.prototype.decode;
+    /** 控制图片解码完成时机以验证界面加载顺序。 */
     HTMLImageElement.prototype.decode = async function () {
       await decode.call(this);
       const path = new URL(this.src, document.baseURI).pathname;

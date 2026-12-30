@@ -44,6 +44,7 @@ const md =
   '# 让灵感，在这里落笔。\n\n> MokiDown · 写文档，跑代码，连接自己的知识。\n\n## 今天的灵感\n\n- [x] 写下一个小小的想法\n- [x] 用代码验证它\n- [ ] 整理成自己的知识树\n\n## 从笔记到实践\n\n```javascript\nconst ideas = ["记录", "尝试", "连接"];\nideas.forEach((idea, i) => {\n  console.log(`${i + 1}. ${idea}`);\n});\n```\n\n## 我的工作台\n\n| 能力 | 使用方式 |\n| --- | --- |\n| 自由书写 | Markdown 与所见即所得 |\n| 随手验证 | 可执行代码块 |\n| 知识连接 | 拖拽、折叠知识树 |\n\n**本地优先**，让每一页笔记都有自己的归处。\n';
 const runMd =
   '# 在笔记里，验证想法\n\n代码与解释留在同一页，结果紧跟思路。\n\n```javascript\nconst ideas = ["记录", "尝试", "连接"];\nideas.forEach((idea, i) => {\n  console.log(`${i + 1}. ${idea}`);\n});\n```\n\n> 下方输出展示来自示例脚本的运行结果。\n';
+/** 切换截图使用的界面主题。 */
 async function theme(value) {
   await page.evaluate(
     async (value) =>
@@ -51,6 +52,7 @@ async function theme(value) {
     value,
   );
 }
+/** 在演示工作区打开目标文件。 */
 async function openFile(name, content, mode = 'split') {
   await page.evaluate(
     async ({ name, content, mode }) => {
@@ -63,6 +65,7 @@ async function openFile(name, content, mode = 'split') {
     { name, content, mode },
   );
 }
+/** 保存当前演示画面。 */
 async function shot(name) {
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: path.join(output, name), animations: 'disabled' });

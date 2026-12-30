@@ -24,6 +24,7 @@ if (!existsSync(path.join(serverRoot, 'package.json'))) {
   throw new Error(`mde-server not found at ${serverRoot}; set MDE_SERVER_DIR.`);
 }
 
+/** 执行演示站发布命令并检查退出状态。 */
 function run(command, args, cwd = root) {
   const result = spawnSync(command, args, { cwd, stdio: 'inherit', shell: false });
   if (result.status !== 0) process.exit(result.status ?? 1);

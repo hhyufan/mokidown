@@ -22,6 +22,7 @@ export default function NoteTree({ nodes, initialKeys, onExpand, onSelect }) {
     return () => clearTimeout(timer);
   }, [jumpingKey]);
   const treeNodes = useMemo(() => toTreeNodes(nodes), [nodes]);
+  /** 为笔记树节点绘制标题。 */
   const renderTitle = (node) => (
     <TreeNodeRow node={node} highlighted={jumpingKey === node.key}>
       <span className="moki-tree__title">

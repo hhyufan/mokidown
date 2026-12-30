@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 
+/** 初始化标签驻留与资源统计环境。 */
 async function start(page, mode) {
   await page.goto('/');
   await page.locator('.editor-content__welcome').waitFor();
@@ -9,7 +10,9 @@ async function start(page, mode) {
     config.getState().setConfig('autoSave', false);
     store.getState().setViewMode(mode);
     store.getState().setSidebarVisible(false);
+    /** 取得当前活动文档的元数据。 */
     window.current = () => store.getState();
+    /** 在工作区中打开指定的驻留测试文档。 */
     window.openTestFile = (i, text = '段落') =>
       window.current().openFile({
         path: '/retention/' + i + '.md',
@@ -19,7 +22,9 @@ async function start(page, mode) {
     if (mode !== 'preview') {
       await (await import('/src/utils/monacoRuntimeBoot.js')).preloadMonacoEditor();
       const { editor } = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+      /** 读取目标文档尚未持久化的正文。 */
       window.source = () => editor.getEditors()[0];
+      /** 枚举仍在内存中的 Monaco 模型。 */
       window.openModels = () =>
         editor.getModels().filter((model) => model.uri.path.startsWith('/retention/'));
     }
@@ -38,6 +43,7 @@ for (const mode of ['edit', 'preview']) {
           : '.editor-content__editable-preview:not([data-inactive]) .ProseMirror',
       )
       .first();
+    /** 激活目标标签并等待编辑器可用。 */
     const open = async (i) => {
       await page.evaluate((i) => window.openTestFile(i), i);
       await expect(panel).toContainText('文档' + i, { timeout: 15000 });
@@ -62,6 +68,7 @@ for (const mode of ['edit', 'preview']) {
         draft: window.current().getTabContent('/retention/0.md'),
         first: modelExists(models),
       };
+      /** 检测指定文件的文本模型是否仍然存在。 */
       function modelExists(models) {
         return (
           models?.some((model) => model.uri.path === '/retention/1.md') ??
@@ -106,6 +113,7 @@ test('切换标签时新旧正文同时淡入淡出，减少动态效果时直�
     const start = surface.startViewTransition?.bind(surface);
     if (!start) return null;
     let transition;
+    /** 记录标签切换请求的视图过渡。 */
     surface.startViewTransition = (callback) => (transition = start(callback));
     tab.click();
     await transition.ready;
@@ -141,6 +149,7 @@ test('分栏跳过离屏段落排版，深处输入走增量路径，改变结�
   await page.evaluate(() => {
     const send = Worker.prototype.postMessage;
     window.analysisRequests = [];
+    /** 跟踪工作线程收发的后台分析请求。 */
     Worker.prototype.postMessage = function (message, ...rest) {
       if (
         message?.edit?.line ||
@@ -156,6 +165,7 @@ test('分栏跳过离屏段落排版，深处输入走增量路径，改变结�
   });
   const preview = page.locator('.md-preview[data-window-paragraphs]');
   await expect(preview.locator('strong')).toHaveCount(1800, { timeout: 20000 });
+  /** 统计切换期间仍可见的内容视图。 */
   const visibleCount = () =>
     preview.evaluate(
       (p) =>

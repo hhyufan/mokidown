@@ -8,6 +8,7 @@ await page.goto('http://127.0.0.1:3300/', { waitUntil: 'load' });
 await page.waitForTimeout(5000);
 const frame = page.frameLocator('.demo-app-frame');
 
+/** 提取当前通知文案。 */
 const noticeText = () =>
   frame.locator('body').evaluate(() => {
     const nodes = [...document.querySelectorAll('[class*="notif"], [class*="Notification"], .ant-notification-notice')];
@@ -35,13 +36,21 @@ await page.waitForTimeout(600);
 
 // 3) Footer breadcrumb needs an open file; mock the file picker.
 await frame.locator('body').evaluate(() => {
+  /** 构造虚拟文件句柄。 */
   const file = (name, content) => ({
     name,
+    /** 提供测试文件正文。 */
     text: async () => content,
     size: content.length,
     lastModified: Date.now(),
   });
-  const handle = { kind: 'file', name: 'README.md', getFile: async () => file('README.md', '# Hello') };
+  const handle = {
+    kind: 'file',
+    name: 'README.md',
+    /** 模拟选择器读取文件。 */
+    getFile: async () => file('README.md', '# Hello'),
+  };
+  /** 用预设文件替代原生选择对话框。 */
   window.showOpenFilePicker = async () => [handle];
 });
 await frame.locator('.moki-action').nth(1).click();

@@ -28,6 +28,7 @@ const MIME = {
 
 await mkdir(UPLOAD_DIR, { recursive: true });
 
+/** 设置响应格式并发送 JSON 数据。 */
 function sendJson(response, status, value) {
   const body = JSON.stringify(value);
   response.writeHead(status, {
@@ -38,6 +39,7 @@ function sendJson(response, status, value) {
   response.end(body);
 }
 
+/** 收集上传请求的正文。 */
 function readBody(request) {
   return new Promise((resolve, reject) => {
     const chunks = [];

@@ -30,12 +30,15 @@ export function materialIconIndex() {
   let config;
   return {
     name: 'mokidown-material-icon-index',
+    /** 保存构建器解析后的配置。 */
     configResolved(resolved) {
       config = resolved;
     },
+    /** 识别图标索引虚拟模块。 */
     resolveId(id) {
       return id === moduleName ? resolvedId : null;
     },
+    /** 生成文件图标的模块索引。 */
     load(id) {
       if (id !== resolvedId) return null;
       const manifest = resolve(

@@ -59,6 +59,7 @@ const scenes = [
   },
 ];
 
+/** 绘制单个功能介绍区。 */
 function FeatureBlock({ index, scene, active }) {
   return (
     <article
@@ -83,12 +84,14 @@ function FeatureBlock({ index, scene, active }) {
   );
 }
 
+/** 组合站点各功能章节。 */
 export default function FeatureSections() {
   const [active, setActive] = useState(() => new Set());
   const blocks = useRef([]);
   const [atDemo, setAtDemo] = useState(false);
 
   useEffect(() => {
+    /** 根据滚动位置同步展示状态。 */
     const onScroll = () => {
       const demo = document.getElementById('demo');
       setAtDemo(Boolean(demo && demo.getBoundingClientRect().top < window.innerHeight * 0.4));

@@ -32,6 +32,7 @@ export default defineConfig({
       entry: fileURLToPath(new URL('./src/main.jsx', import.meta.url)),
       name: 'MokiNotesViewer',
       formats: ['iife'],
+      /** 指定站点引用的阅读器脚本名。 */
       fileName: () => 'notes-viewer.js',
       cssFileName: 'notes-viewer',
     },

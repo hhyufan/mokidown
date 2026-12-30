@@ -12,6 +12,7 @@ import {
 export async function packagePlugin(projectDirectory, { outDirectory, minify = true } = {}) {
   const project = resolve(projectDirectory);
   const manifest = JSON.parse(await readFile(resolve(project, 'manifest.json'), 'utf8'));
+  /** 判断目标路径是否在允许的目录内。 */
   const inside = (path) => {
     const absolute = resolve(project, path);
     const rel = relative(project, absolute);

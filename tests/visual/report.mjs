@@ -12,10 +12,12 @@ const scenes = {
   export: '快速截图 · PNG 导出',
 };
 const names = Object.keys(scenes).flatMap((scene) => [scene + '-light', scene + '-dark']);
+/** 计算图像内容摘要以便核对基准文件。 */
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 /** 浏览器解码 PNG。比较原尺寸的全部 RGBA 通道，不忽略抗锯齿或颜色微差。 */
 async function comparePixels([before, after]) {
+  /** 将浏览器中的图片字节解码成可比较的像素数据。 */
   const decode = async (encoded) => {
     const bytes = Uint8Array.from(atob(encoded), (byte) => byte.charCodeAt(0));
     const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));

@@ -5,11 +5,13 @@ test('switching modes with delayed page reads never paints an empty list', async
   await expect(page.getByRole('treeitem', { name: 'src', exact: true })).toBeVisible();
   await page.evaluate(() => {
     const { invoke } = window.__TAURI_INTERNALS__;
+    /** 拦截当前场景涉及的原生命令，对未接管的请求沿用已有模拟。 */
     window.__TAURI_INTERNALS__.invoke = async (command, args) => {
       if (command === 'read_directory_page') await new Promise((resolve) => setTimeout(resolve, 180));
       return invoke(command, args);
     };
     window.blankFrames = 0;
+    /** 逐帧记录资源管理器行元素的视觉状态。 */
     const sample = () => {
       const row = document.querySelector('.explorer-mode__pane:not([data-incoming]) [data-path]');
       if (!row || !row.checkVisibility({ opacityProperty: true, visibilityProperty: true })) window.blankFrames++;
@@ -162,6 +164,7 @@ test('Up reveals the new root at the top even when the former root sorts far bel
   await page.evaluate(() => {
     window.rootTransitionFrames = [];
     const start = performance.now();
+    /** 采样树形区域画布在交互期间的绘制状态。 */
     const sample = () => {
       const canvas = document.querySelector('.project-tree__body > .project-tree__canvas');
       const overlay = document.querySelector('.project-tree__overlay');

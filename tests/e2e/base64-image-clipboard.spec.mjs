@@ -42,6 +42,7 @@ test('Monaco folds an embedded image on a single line and selects the real closi
     const { default: store } = await import('/src/store/useEditorStore.js');
     store.getState().openFile({ path: '/base64.md', name: 'base64.md', content });
     store.getState().setViewMode('edit');
+    /** 读取包含完整内嵌图片的源文。 */
     window.readSource = async () => {
       const { getBuffer } = await import('/src/utils/editorBuffer.js');
       return getBuffer(store.getState().activeTabId, content);
@@ -132,6 +133,7 @@ test('copying a selected Milkdown image writes a PNG and Monaco pastes image Mar
   await editor.locator('textarea').focus();
   await page.evaluate(() => {
     window.firstImagePaint = null;
+    /** 测量粘贴图片前后的文档与视图状态。 */
     const measure = () => {
       const lines = document.querySelector('.monaco-editor .view-lines');
       if (!lines?.textContent.includes('![')) return requestAnimationFrame(measure);
