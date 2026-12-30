@@ -23,7 +23,8 @@ import {
   recordMarkdownEdit,
 } from '@utils/markdownUndo';
 import { sha256 } from '../../../shared/plugin-package.mjs';
-import { historyCapture, onFileChanged, readFileContent, writeFileContent } from '@utils/tauriApi';
+import { watchGitReference, watchResource } from '@/services/resourceWatch';
+import { historyCapture, readFileContent, writeFileContent } from '@utils/tauriApi';
 import { withFileOperation } from '@/services/localFileGuard';
 import { reconcileFileChange } from '@/services/localFileOperations';
 import { reportRuntimeLog } from '@/services/runtimeLogs';
@@ -70,6 +71,13 @@ const NO_CHANGES = [];
 const COMPARISON_OPEN_TIMEOUT_MS = 15000;
 const defaultFoldState = () => ({ defaultExpanded: false, overrides: new Map() });
 const sourceHotkeys = Object.keys(MONACO_ACTION_IDS);
+
+async function readGitReference(external, { path, reference }) {
+  const content = await invoke('git_reference_text', {
+    directory: external.repository, gitPath: external.gitEdit.gitPath, path, reference,
+  });
+  return { success: true, content: content ?? '', missing: content === null };
+}
 
 function comparablePath(path) {
   const normalized = String(path || '').replaceAll('\\', '/');
@@ -694,7 +702,29 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     setMarkdownFoldSummary({ collapsedCount: 0, expandedCount: 0 });
   }, [diff, tab?.id]);
   useEffect(() => () => clearMarkdownUndo(diff), [diff]);
-  const historyContent = diff?.content;
+  // 手动对比和 Git 工作区的两端跟随磁盘。固定提交、历史、恢复草稿与浏览器选取的文件保留快照。
+  const [liveOriginal, setLiveOriginal] = useState(null);
+  useEffect(() => {
+    if (!active || !external?.originalPath || external.recoveryId || external.pickedFiles) return;
+    const base = external.gitBase;
+    if (external.repository && !base) return;
+    let request = 0;
+    const read = async () => {
+      const id = ++request;
+      const result = await (base
+        ? readGitReference(external, base)
+        : readFileContent(external.originalPath)).catch(() => null);
+      if (request !== id || (!result?.success && result?.blockedReason !== 'missing')) return;
+      const content = result.content ?? '';
+      setLiveOriginal((previous) => previous?.external === external && previous.content === content
+        ? previous : { external, content });
+    };
+    const stop = base ? watchGitReference(external.repository, base.reference, read)
+      : watchResource(external.originalPath, read);
+    if (window.__TAURI_INTERNALS__) void read();
+    return () => { request++; stop(); };
+  }, [active, external]);
+  const historyContent = liveOriginal && liveOriginal.external === external ? liveOriginal.content : diff?.content;
   useEffect(() => {
     if (historyContent == null || external) return undefined;
     let cancelled = false;
@@ -713,7 +743,8 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     };
   }, [historyContent, external]);
   const externalModifiedPath =
-    external && !recoveryId && (!external.repository || gitEdit?.layer === 'worktree')
+    active && external && !recoveryId && !external.pickedFiles &&
+    (!external.repository || external.gitBase || gitEdit?.layer === 'worktree')
       ? external.modifiedPath
       : null;
   useEffect(() => {
@@ -722,6 +753,9 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     let issued = 0;
     let applied = 0;
     const readCurrent = async () => {
+      if (external.gitEdit?.layer === 'index') {
+        return readGitReference(external, { path: external.gitEdit.path, reference: null });
+      }
       if (external.gitEdit?.layer === 'worktree') {
         const content = await invoke('git_workspace_read_worktree', {
           directory: external.repository,
@@ -756,20 +790,12 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
         .catch(() => {});
     };
     read();
-    const path = comparablePath(externalModifiedPath);
-    const stop = onFileChanged((payload) => {
-      if (comparablePath(payload?.path) === path) read();
-    }).catch(() => {});
-    window.addEventListener('focus', read);
-    // 参与对比的文件可能未在编辑器中打开，也没有原生监听器，因此定期检查磁盘内容。
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') read();
-    }, 2500);
+    const stop = external.gitEdit?.layer === 'index'
+      ? watchGitReference(external.repository, null, read)
+      : watchResource(externalModifiedPath, read);
     return () => {
       active = false;
-      window.removeEventListener('focus', read);
-      window.clearInterval(timer);
-      void stop.then((off) => off?.()).catch(() => {});
+      stop();
     };
   }, [external, externalModifiedPath]);
   const disk = liveModified?.external === external ? liveModified : null;
@@ -926,7 +952,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     );
   }
 
-  const hash = historyHash?.content === diff.content ? historyHash.hash : '';
+  const hash = historyHash?.content === historyContent ? historyHash.hash : '';
   const hasDraft = draft != null && modifiedText !== normalizeLines(current);
   const applySelection = !hasDraft && !rendered && !noChanges && selectionReady;
   const applyLabel = t(applySelection ? 'history.applySelectedChanges' : 'history.applyChanges');
@@ -955,7 +981,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     const endLineNumber = fromHistory ? change.originalEndLineNumber : change.modifiedEndLineNumber;
     applyRevert(
       restoreSelectedHistoryChanges(
-        diff.content,
+        historyContent,
         modified,
         [change],
         {
@@ -1130,7 +1156,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
         ...action.args,
         document: { id: tab.id, path: tab.path, content, checksum: await sha256(content) },
         draftContent: draft ?? content,
-        referenceContent: diff.content,
+        referenceContent: historyContent,
       });
       clearDiff(diff);
     } catch (error) {
@@ -1220,7 +1246,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
                   icon={<HistoryOutlined aria-hidden="true" />}
                   disabled={busy}
                   onClick={() =>
-                    gitEdit ? updateDraft(diff.content) : void saveExternal(diff.content)
+                    gitEdit ? updateDraft(historyContent) : void saveExternal(historyContent)
                   }
                 />
               </span>
@@ -1270,7 +1296,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
                       aria-label={diff.actionLabel || t('history.restore')}
                       icon={<HistoryOutlined aria-hidden="true" />}
                       disabled={busy}
-                      onClick={() => saveChanges(diff.content, !diff.label)}
+                      onClick={() => saveChanges(historyContent, !diff.label)}
                     />
                   </span>
                 </Tooltip>
@@ -1335,7 +1361,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
             tabId={comparisonId}
             originalPath={external?.originalPath}
             modifiedPath={external?.modifiedPath}
-            original={diff.content}
+            original={historyContent}
             draftContent={modified}
             comparison={preview?.layout}
             typography={typography}
@@ -1361,7 +1387,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
       {!rendered && (!showEmpty || draft != null) && (
         <MonacoHistoryDiff
           key={`${comparisonId}:${diff.timestamp}:${renderAttempt}`}
-          original={diff.content}
+          original={historyContent}
           modified={modified}
           fileName={external?.modifiedName ?? tab?.name}
           documentPath={external?.modifiedPath ?? tab?.path}

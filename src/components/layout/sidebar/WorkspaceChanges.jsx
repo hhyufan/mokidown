@@ -21,6 +21,7 @@ import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
 import { ExplorerIcon } from './explorer/ExplorerNavigation';
 import './explorer/file-tree.scss';
 import ChevronIcon from '@components/ui/ChevronIcon';
+import { watchGitReference } from '@/services/resourceWatch';
 import { fileName, filePath } from '@utils/gitHistory';
 import { textSearchRange } from '@utils/searchMatching';
 import { openEditorLink } from '@utils/editorLinks';
@@ -305,10 +306,11 @@ export default function WorkspaceChanges({ directory }) {
   }, [directory, gitPath, refresh]);
 
   useEffect(() => {
+    if (repository?.root) return; // 已连接仓库时由引用监听器合并窗口激活通知。
     const reload = () => setRefresh((value) => value + 1);
     window.addEventListener('focus', reload);
     return () => window.removeEventListener('focus', reload);
-  }, []);
+  }, [repository?.root]);
 
   useEffect(() => {
     const repositoryRoot = repository?.root;
@@ -334,20 +336,26 @@ export default function WorkspaceChanges({ directory }) {
         .toLowerCase();
       return path === root || path.startsWith(`${root}/`);
     };
-    const stops = [];
+    const stops = [
+      watchGitReference(repositoryRoot, null, schedule),
+      watchGitReference(repositoryRoot, 'HEAD', schedule),
+    ];
+    let disposed = false;
+    const subscribe = (stop) => disposed ? stop?.() : stops.push(stop);
     onFileChanged((payload) => {
       if (inside(payload?.path)) schedule();
     })
-      .then((stop) => stops.push(stop))
+      .then(subscribe)
       .catch(() => {});
     onDirectoryChanged((payload) => {
       if (inside(payload?.dir)) schedule();
     })
-      .then((stop) => stops.push(stop))
+      .then(subscribe)
       .catch(() => {});
     void startDirectoryWatching(repositoryRoot).catch(() => {});
     return () => {
       window.clearTimeout(timer);
+      disposed = true;
       void stopDirectoryWatching(repositoryRoot).catch(() => {});
       for (const stop of stops) stop?.();
     };
@@ -449,12 +457,14 @@ export default function WorkspaceChanges({ directory }) {
         layer: change.layer,
       });
       const staged = change.layer === 'index';
+      const base = { path: originalPath, reference: staged || change.code === 'U' ? 'HEAD' : null };
       return {
         original,
         label: change.path,
         external: {
           repository: repositoryRoot,
           modified,
+          gitBase: base,
           gitEdit: {
             gitPath,
             path: change.path,

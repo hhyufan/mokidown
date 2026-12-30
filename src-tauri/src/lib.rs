@@ -2173,6 +2173,10 @@ pub fn run() {
             #[cfg(desktop)]
             workspace_git::git_workspace_diff,
             #[cfg(desktop)]
+            workspace_git::git_image_blob,
+            #[cfg(desktop)]
+            workspace_git::git_reference_text,
+            #[cfg(desktop)]
             workspace_git::git_workspace_read_worktree,
             #[cfg(desktop)]
             workspace_git::git_workspace_apply,

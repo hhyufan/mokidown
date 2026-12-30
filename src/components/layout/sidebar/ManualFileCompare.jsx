@@ -65,6 +65,7 @@ export default function ManualFileCompare() {
         original,
         {
           modified,
+          pickedFiles: !!left.file,
           originalPath: left.path,
           modifiedPath: right.path,
           originalName: left.name,

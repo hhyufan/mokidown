@@ -1,4 +1,5 @@
 use crate::{process, text_file};
+use base64::{engine::general_purpose, Engine as _};
 use serde::{Deserialize, Serialize};
 use std::{
     cmp::Reverse,
@@ -258,11 +259,7 @@ fn parse_changes(list: &[u8]) -> Result<Vec<Change>, String> {
     Ok(changes)
 }
 
-fn blob_text(
-    exe: &Path,
-    root: &Path,
-    spec: &str,
-) -> Result<Option<text_file::TextDocument>, String> {
+fn blob_bytes(exe: &Path, root: &Path, spec: &str, limit: u64) -> Result<Option<Vec<u8>>, String> {
     let resolved = git(
         exe,
         Some(root),
@@ -281,13 +278,78 @@ fn blob_text(
         .trim()
         .parse()
         .map_err(|_| "invalidGitObject")?;
-    if size > text_file::MAX_TEXT_BYTES {
+    if size > limit {
         return Err("comparisonTooLarge".into());
     }
     let bytes = stdout(git(exe, Some(root), ["cat-file", "blob", id])?)?;
-    text_file::decode(&bytes, false)
-        .map(Some)
-        .map_err(|error| error.kind.into())
+    Ok(Some(bytes))
+}
+
+fn blob_text(
+    exe: &Path,
+    root: &Path,
+    spec: &str,
+) -> Result<Option<text_file::TextDocument>, String> {
+    blob_bytes(exe, root, spec, text_file::MAX_TEXT_BYTES)?
+        .map(|bytes| text_file::decode(&bytes, false).map_err(|error| error.kind.into()))
+        .transpose()
+}
+
+/// 空引用表示暂存区，缺少的一侧（新增、删除）保留为 None。只允许仓库相对路径。
+fn read_reference<T>(
+    directory: &str,
+    git_path: &str,
+    path: &str,
+    reference: Option<String>,
+    read: impl FnOnce(&Path, &Path, &str) -> Result<T, String>,
+) -> Result<T, String> {
+    if path.is_empty()
+        || !Path::new(path)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+    {
+        return Err("invalidGitPath".into());
+    }
+    let exe = executable(git_path)?;
+    let root = repository_root(&exe, directory)?;
+    let prefix = match reference {
+        None => ":0".to_owned(),
+        Some(value) if value == "HEAD" => value,
+        Some(value) => commit(&exe, &root, &value)?,
+    };
+    read(&exe, &root, &format!("{prefix}:{path}"))
+}
+
+#[tauri::command]
+pub(crate) async fn git_image_blob(
+    directory: String,
+    git_path: String,
+    path: String,
+    reference: Option<String>,
+) -> Result<Option<String>, String> {
+    background(move || {
+        read_reference(&directory, &git_path, &path, reference, |exe, root, spec| {
+            Ok(blob_bytes(exe, root, spec, 32 * 1024 * 1024)?
+                .map(|bytes| general_purpose::STANDARD.encode(bytes)))
+        })
+    })
+    .await
+}
+
+/// 文件已被还原、不再出现在 status 时，仍可刷新已打开对比的暂存区或 HEAD。
+#[tauri::command]
+pub(crate) async fn git_reference_text(
+    directory: String,
+    git_path: String,
+    path: String,
+    reference: Option<String>,
+) -> Result<Option<String>, String> {
+    background(move || {
+        read_reference(&directory, &git_path, &path, reference, |exe, root, spec| {
+            Ok(blob_text(exe, root, spec)?.map(|doc| doc.content))
+        })
+    })
+    .await
 }
 
 fn blob(exe: &Path, root: &Path, spec: &str, optional: bool) -> Result<String, String> {
@@ -1181,6 +1243,47 @@ mod tests {
     }
 
     #[test]
+    fn git_images_preserve_binary_head_and_index_without_reading_worktree() {
+        let Ok(exe) = executable("") else { return };
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let run = |args| stdout(git(&exe, Some(root), args).unwrap()).unwrap();
+        run(vec!["init", "-q"]);
+        let path = "a b.png";
+        let read = |reference: Option<&str>| {
+            tauri::async_runtime::block_on(git_image_blob(
+                root.to_string_lossy().into_owned(),
+                exe.to_string_lossy().into_owned(),
+                path.into(),
+                reference.map(str::to_owned),
+            ))
+            .unwrap()
+            .map(|value| general_purpose::STANDARD.decode(value).unwrap())
+        };
+        assert_eq!(read(None), None);
+        fs::write(root.join(path), [0, 255, 1]).unwrap();
+        run(vec!["add", "--", path]);
+        run(vec![
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "fixture",
+        ]);
+        let hash = String::from_utf8(run(vec!["rev-parse", "HEAD"])).unwrap();
+        fs::write(root.join(path), [0, 254, 2]).unwrap();
+        run(vec!["add", "--", path]);
+        fs::remove_file(root.join(path)).unwrap();
+        assert_eq!(read(None), Some(vec![0, 254, 2]));
+        assert_eq!(read(Some("HEAD")), Some(vec![0, 255, 1]));
+        assert_eq!(read(Some(hash.trim())), read(Some("HEAD")));
+    }
+
+    #[test]
     fn git_compares_head_index_and_working_tree_independently() {
         let Ok(exe) = executable("") else { return };
         let directory = tempfile::tempdir().unwrap();
@@ -1233,6 +1336,18 @@ mod tests {
             ))
             .unwrap()
         };
+        let reference = |name| {
+            tauri::async_runtime::block_on(git_reference_text(
+                root.to_string_lossy().into_owned(),
+                exe.to_string_lossy().into_owned(),
+                "a note.md".into(),
+                name,
+            ))
+            .unwrap()
+            .unwrap()
+        };
+        assert_eq!(reference(None).trim_end(), "staged");
+        assert_eq!(reference(Some("HEAD".into())).trim_end(), "original");
         let staged = compare(Layer::Index);
         assert_eq!(staged.original.trim_end(), "original");
         assert_eq!(staged.modified.trim_end(), "staged");
