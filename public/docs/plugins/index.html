@@ -8,13 +8,13 @@
 <a class="skip-link" href="#content">跳到正文</a>
 <header class="docs-header"><a class="brand" href="https://www.miaogu.xyz" target="_blank" rel="noopener"><img src="./brand.webp" alt="MokiDown" width="148" height="36"></a><span class="header-divider"></span><span class="header-label">开发者文档</span><span class="header-spacer"></span><a class="header-github" href="https://github.com/hhyufan/mokidown" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a><button id="theme-toggle" class="icon-button" aria-label="切换深浅主题" data-tooltip="切换深浅主题"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button id="menu-toggle" class="icon-button mobile-menu" aria-label="展开目录" aria-expanded="false">☰</button></header>
 <div class="docs-layout">
-<aside class="docs-sidebar" aria-label="文档导航"><label class="search-box"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="docs-search" type="search" placeholder="搜索文档…" aria-label="搜索文档"><kbd>/</kbd></label><div id="search-results" role="status" aria-live="polite" hidden></div><nav><div class="nav-group">开始构建</div><a href="#overview">概览</a><a href="#quickstart">快速开始</a><a href="#structure">项目结构</a><a href="#manifest">清单与配置</a><div class="nav-group">开发参考</div><a href="#api">API 能力</a><a href="#editor">文档与选区</a><a href="#ui">编辑器注入</a><a href="#styles">Markdown 样式</a><div class="nav-group">交付与维护</div><a href="#lifecycle">生命周期</a><a href="#distribution">打包与分发</a><a href="#troubleshooting">排查问题</a></nav><div class="sidebar-version"><span class="live-dot"></span> SDK 1.4.0<small>API 1 · 向后兼容</small></div></aside>
+<aside class="docs-sidebar" aria-label="文档导航"><label class="search-box"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="docs-search" type="search" placeholder="搜索文档…" aria-label="搜索文档"><kbd>/</kbd></label><div id="search-results" role="status" aria-live="polite" hidden></div><nav><div class="nav-group">开始构建</div><a href="#overview">概览</a><a href="#quickstart">快速开始</a><a href="#structure">项目结构</a><a href="#manifest">清单与配置</a><div class="nav-group">开发参考</div><a href="#api">API 能力</a><a href="#editor">文档与选区</a><a href="#ui">编辑器注入</a><a href="#components">自定义视图</a><a href="#styles">Markdown 样式</a><div class="nav-group">交付与维护</div><a href="#lifecycle">生命周期</a><a href="#distribution">打包与分发</a><a href="#troubleshooting">排查问题</a></nav><div class="sidebar-version"><span class="live-dot"></span> SDK 1.5.0<small>API 1 · 向后兼容</small></div></aside>
 <main id="content">
 <section id="overview" data-section class="docs-hero"><div class="eyebrow">MOKIDOWN / DEVELOPERS</div><h1>让你的想法，<br><em>成为编辑器的一部分。</em></h1><p class="hero-lead">用一个独立插件，扩展写作的每一步。<br>从 Markdown 样式到文档工具，让能力自然融入 MokiDown。</p><div class="hero-actions"><a class="button primary" href="#quickstart">创建第一个插件 <span>↗</span></a><a class="button secondary" href="#api">查阅 API <span>↓</span></a></div><div class="principles"><div><span>01</span><strong>自然融入编辑器</strong><p>状态、差异与版本，使用编辑器现有界面。</p></div><div><span>02</span><strong>独立开发与分发</strong><p>本机热重载，一个文件完成打包和交付。</p></div><div><span>03</span><strong>随时启用与卸载</strong><p>独立运行环境，关闭即撤销样式与界面贡献。</p></div></div></section>
 <section id="quickstart" data-section><div class="eyebrow">01 / GET STARTED</div><h2>从一个可运行的插件开始</h2><p>准备 Node.js 22.13+，在 MokiDown 源码目录安装依赖。脚手架会生成带配置、状态栏、选区操作和 Markdown 样式的阅读助手。</p><div class="code-block"><div class="code-header"><span>Terminal</span><button data-copy>复制</button></div><pre><code>npm ci
 npm run plugin:create -- ./my-plugins/reading example.reading
 npm run plugin:dev -- ./my-plugins/reading</code></pre></div><ol class="steps"><li><span>1</span><div><strong>连接开发服务</strong><p>打开「设置 → 语言服务 → 插件开发」，填写终端打印的 <code>http://127.0.0.1:3141/package</code>，点击连接。</p></div></li><li><span>2</span><div><strong>保存，即刻看到变化</strong><p>编辑 <code>src/index.mjs</code> 或样式。开发服务重新构建，编辑器校验新包并重载运行环境，通常约 2 秒生效。</p></div></li><li><span>3</span><div><strong>打包与交付</strong><p>执行下方命令，在 <code>releases/plugins</code> 取得带版本号和摘要的单文件包，可直接导入或发布到 GitHub Release。</p></div></li></ol><div class="code-block"><div class="code-header"><span>Terminal</span><button data-copy>复制</button></div><pre><code>npm run plugin:pack -- ./my-plugins/reading
-# 或进入生成的项目后执行 npm run dev / npm run build</code></pre></div><div class="note"><strong>开发会话只连接本机</strong><p>支持 127.0.0.1、localhost 和 IPv6 回环 HTTP 地址。会话不自动恢复，增加权限后需断开并重新连接；失败构建保留上次可用包。暂停插件即停止轮询，断开会话同时卸载运行环境。</p></div></section>
+# 或进入生成的项目后执行 npm run dev / npm run build</code></pre></div><div class="note"><strong>开发会话只连接本机</strong><p>支持 127.0.0.1、localhost 和 IPv6 回环 HTTP 地址。会话不自动恢复，增加权限后需断开并重新连接。构建失败会保留上次可用包。暂停插件即停止轮询，断开会话同时卸载运行环境。</p><p>正式安装同 ID 的插件后，宿主保留现有设置，停止开发轮询并丢弃迟到的更新。确认权限后再启用正式包。若校验失败，开发会话仍可使用。</p></div></section>
 <section id="structure" data-section><div class="eyebrow">02 / PROJECT</div><h2>小项目，完整结构</h2><div class="code-block"><div class="code-header"><span>Project</span><button data-copy>复制</button></div><pre><code>reading/
 ├─ manifest.json       # 元数据、权限和配置声明
 ├─ package.json        # dev / build 与本地 SDK 类型
@@ -22,7 +22,7 @@ npm run plugin:dev -- ./my-plugins/reading</code></pre></div><ol class="steps"><
 └─ src/
    ├─ index.mjs        # definePlugin 入口
    └─ reading.css     # 可撤销的 Markdown 样式</code></pre></div><p>插件只导入 <code>@mokidown/sdk</code>，不引用编辑器内部组件或 store。开发工具随 MokiDown 源码提供；移动插件目录后可设置 <code>MOKIDOWN_TOOLS</code> 指向此源码的 <code>scripts</code> 目录。执行 <code>npm install</code> 可安装脚手架声明的本地 SDK，供编辑器类型提示使用。</p></section>
-<section id="manifest" data-section><h2>用清单说明插件需要什么</h2><p>只声明实际使用的权限。<code>fileExtensions</code> 限定工作区读写类型；没有文件操作的样式插件可以省略它。配置表单由宿主生成，保存配置会重启插件并保留启用状态。</p><div class="code-block"><div class="code-header"><span>manifest.json</span><button data-copy>复制</button></div><pre><code>{
+<section id="manifest" data-section><h2>用清单说明插件需要什么</h2><p>只声明实际使用的权限。<code>fileExtensions</code> 限定工作区读写类型；没有文件操作的样式插件可以省略它。配置表单由宿主生成。一般设置保存后会通知运行中的插件。修改连接地址、工作区或凭据时，宿主会重启已启用的插件。</p><div class="code-block"><div class="code-header"><span>manifest.json</span><button data-copy>复制</button></div><pre><code>{
   "id": "example.reading",
   "name": "阅读助手",
   "version": "1.0.0",
@@ -34,11 +34,291 @@ npm run plugin:dev -- ./my-plugins/reading</code></pre></div><ol class="steps"><
     ]
   }
 }</code></pre></div><p>配置类型：<code>text</code>、<code>number</code>、<code>boolean</code>、<code>select</code>、<code>url</code>。<code>secret</code> 使用固定键 <code>credential</code>，<code>directory</code> 使用 <code>workspace</code>。访问密钥由宿主保存，不返回给插件；目录使用工作区 API 访问，不暴露绝对根路径。</p></section>
-<section id="api" data-section><div class="eyebrow">03 / API REFERENCE</div><h2>能力，就在需要的地方</h2><p>SDK 1.4.0 保持 <code>apiVersion: 1</code>。先查询能力，再调用新接口；旧插件保持兼容。卡片上的权限名称对应清单声明。</p><div class="code-block"><div class="code-header"><span>Capability discovery</span><button data-copy>复制</button></div><pre><code>const context = await sdk.context();
-if (await sdk.capabilities.has('editor.selection')) {
+<section id="api" data-section><div class="eyebrow">03 / API REFERENCE</div><h2>能力，就在需要的地方</h2><p>SDK 1.5.0 保持 <code>apiVersion: 1</code>。<code>sdk.sdkVersion</code> 是构建插件时的 SDK 版本。宿主支持的版本与能力由 <code>sdk.context()</code> 提供。卡片上的权限名称对应清单声明。</p><div class="code-block"><div class="code-header"><span>Capability discovery</span><button data-copy>复制</button></div><pre><code>const context = await sdk.context();
+if (context.capabilities?.includes('editor.selection')) {
   const selection = await sdk.editor.getSelection();
-  // selection: { documentId, from, to, text, checksum }
-}</code></pre></div><label class="api-search">筛选 API<input id="api-filter" type="search" placeholder="搜索名称、方法或权限" aria-label="筛选 API"></label><div id="api-list"><article class="api-card" data-capability="ui.filePresentation"><div class="api-card-header"><h3>文件列表显示</h3><span class="permission">ui.filePresentation</span></div><p>读取资源管理器中已声明扩展名文件的前 4 KiB，并提供列表标签或隐藏结果。</p><div class="api-methods"><code>sdk.filePresentation.register(definition, callback)</code><code>sdk.filePresentation.refresh(id)</code></div></article><article class="api-card" data-capability="editor.documents"><div class="api-card-header"><h3>文档快照</h3><span class="permission">editor.read</span></div><p>读取当前或指定已打开文档，获取未保存正文、语言及 SHA-256。</p><div class="api-methods"><code>sdk.editor.getActiveDocument()</code><code>sdk.editor.getDocument(documentId)</code><code>sdk.editor.listDocuments()</code><code>sdk.editor.readImageAsset(documentId, src)</code><code>sdk.editor.onDidChangeDocuments(callback)</code><code>sdk.editor.onDidChangeContent(callback)</code><code>sdk.editor.onDidSave(callback)</code></div></article><article class="api-card" data-capability="editor.selection"><div class="api-card-header"><h3>选区读取</h3><span class="permission">editor.read</span></div><p>读取源码编辑器的 UTF-16 选区与选中文本。</p><div class="api-methods"><code>sdk.editor.getSelection(documentId?)</code></div></article><article class="api-card" data-capability="editor.edit"><div class="api-card-header"><h3>文本编辑与定位</h3><span class="permission">editor.write</span></div><p>通过校验和编辑正文、聚焦标签与设置选区，保留撤销历史。</p><div class="api-methods"><code>sdk.editor.applyEdits(id, checksum, edits)</code><code>sdk.editor.setSelection(id, checksum, from, to?)</code><code>sdk.editor.focusDocument(id)</code><code>sdk.editor.pickImages(options?)</code><code>sdk.editor.reloadDocument(id) — also workspace.read</code></div></article><article class="api-card" data-capability="editor.diff"><div class="api-card-header"><h3>差异与版本</h3><span class="permission">editor.read</span></div><p>注入差异操作和历史列表，业务策略留在插件。</p><div class="api-methods"><code>sdk.editor.showDiff(options)</code><code>sdk.editor.showVersions(options)</code><code>sdk.versions.set(source) / remove(path)</code><code>sdk.versions.onDidSelect(callback)</code><code>sdk.versions.onDidRequestRefresh(callback)</code></div></article><article class="api-card" data-capability="languages.register"><div class="api-card-header"><h3>自定义语言与高亮</h3><span class="permission">languages</span></div><p>为自定义扩展名注册源码语言、Monarch 分词器与浅深主题配色。</p><div class="api-methods"><code>sdk.languages.register(definition) → unsubscribe</code><code>sdk.languages.remove(id)</code></div></article><article class="api-card" data-capability="ui.customEditors"><div class="api-card-header"><h3>自定义文档视图</h3><span class="permission">ui.customEditors</span></div><p>为指定扩展名注册沙箱化或宿主原生组件视图，支持双向消息、图片画廊与主题同步。</p><div class="api-methods"><code>sdk.customEditors.register(definition) → unsubscribe</code><code>sdk.customEditors.setViewModel(viewId, documentId, viewModel)</code><code>sdk.customEditors.remove(id)</code><code>sdk.customEditors.postMessage(viewId, documentId, payload)</code><code>sdk.customEditors.onDidReceiveMessage(callback)</code></div></article><article class="api-card" data-capability="clipboard.write"><div class="api-card-header"><h3>剪贴板写入</h3><span class="permission">clipboard.write</span></div><p>将提示词或生成的命令写入系统剪贴板。</p><div class="api-methods"><code>sdk.clipboard.writeText(text)</code></div></article><article class="api-card" data-capability="workspace.files"><div class="api-card-header"><h3>授权目录</h3><span class="permission">workspace.read</span></div><p>列出和读取授权目录内声明的文件类型。</p><div class="api-methods"><code>sdk.workspace.list(path?)</code><code>sdk.workspace.read(path)</code></div></article><article class="api-card" data-capability="workspace.write"><div class="api-card-header"><h3>文件写入</h3><span class="permission">workspace.write</span></div><p>通过预期校验和创建、更新或删除文件，拒绝覆盖未保存内容。</p><div class="api-methods"><code>sdk.workspace.write(path, content, expectedHash?)</code><code>sdk.workspace.delete(path, expectedHash)</code></div></article><article class="api-card" data-capability="storage.manage"><div class="api-card-header"><h3>插件存储</h3><span class="permission">storage</span></div><p>独立持久存储，支持读取、写入、列举及删除键。</p><div class="api-methods"><code>sdk.storage.get(key) / set(key, value)</code><code>sdk.storage.keys() / delete(key)</code></div></article><article class="api-card" data-capability="network.request"><div class="api-card-header"><h3>服务请求</h3><span class="permission">network</span></div><p>向配置的服务发送 JSON 请求，密钥由宿主附加。</p><div class="api-methods"><code>sdk.net.request('/path', { method, body })</code></div></article><article class="api-card" data-capability="commands.register"><div class="api-card-header"><h3>命令</h3><span class="permission">commands</span></div><p>注册异步命令并返回操作结果，卸载时清理。</p><div class="api-methods"><code>sdk.commands.register(id, title, asyncCallback) → unsubscribe</code></div></article><article class="api-card" data-capability="ui.status"><div class="api-card-header"><h3>状态与任务</h3><span class="permission">ui.statusBar</span></div><p>注入文档状态、菜单动作和任务进度。</p><div class="api-methods"><code>sdk.statusBar.set(id, item) / remove(id)</code><code>sdk.tasks.set(id, task) / remove(id)</code></div></article><article class="api-card" data-capability="ui.files"><div class="api-card-header"><h3>文件图标与标记</h3><span class="permission">ui.fileIcons</span></div><p>按扩展名或路径注入 SVG 图标和状态标记。</p><div class="api-methods"><code>sdk.fileIcons.set(id, decoration) / remove(id)</code><code>sdk.fileBadges.set(id, decoration) / remove(id)</code></div></article><article class="api-card" data-capability="ui.notifications"><div class="api-card-header"><h3>编辑器通知</h3><span class="permission">ui.notifications</span></div><p>发送使用编辑器主题的限时通知。</p><div class="api-methods"><code>sdk.notifications.show(message, { tone: 'success', duration: 4000 })</code></div></article><article class="api-card" data-capability="styles.markdown"><div class="api-card-header"><h3>Markdown 样式</h3><span class="permission">styles.markdown</span></div><p>注入限定到 Markdown 内容区域的样式，卸载即撤销。</p><div class="api-methods"><code>sdk.styles.setMarkdown(id, css) / remove(id)</code></div></article><article class="api-card" data-capability="host.theme"><div class="api-card-header"><h3>主题与生命周期</h3><span class="permission">无需额外权限</span></div><p>查询深浅主题、监听切换，通过 AbortSignal 与清理回调释放资源。</p><div class="api-methods"><code>sdk.context()</code><code>sdk.capabilities.get() / has(name)</code><code>sdk.theme.get() / onDidChange(callback)</code><code>sdk.onDispose(callback) / signal</code></div></article><article class="api-card" data-capability="configuration.read"><div class="api-card-header"><h3>插件配置</h3><span class="permission">无需额外权限</span></div><p>读取、监听或更新已声明的非密钥配置；不返回访问密钥和目录绝对路径。</p><div class="api-methods"><code>sdk.configuration.get()</code><code>sdk.configuration.update(patch)</code><code>sdk.configuration.onDidChange(callback)</code></div></article></div><p id="api-empty" hidden>没有匹配的接口，试试 editor、storage 或 theme。</p><a class="text-link" href="./sdk.d.ts" download>下载完整 TypeScript 类型 ↗</a></section>
+  // 有选区时，可使用 selection.text 和 selection.checksum。
+}</code></pre></div><label class="api-search">筛选 API<input id="api-filter" type="search" placeholder="搜索方法、参数、权限或说明" aria-label="筛选 API"></label><div id="api-list"><article class="api-card" data-capability="ui.filePresentation">
+<div class="api-card-header"><h3>文件列表显示</h3><span class="permission">ui.filePresentation</span></div>
+<p>读取资源管理器中已声明扩展名文件的前 4 KiB，并提供列表标签或隐藏结果。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.filePresentation</code> 根据文件头或搜索上下文添加徽章、隐藏文件，需要 ui.filePresentation 权限。</p><details class="api-member" data-member="filePresentation.register">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.filePresentation.register(definition, callback)</code></summary>
+<div class="api-description"><code>register(definition: { id: string; extensions: string[] }, callback: FilePresentationProvider): Promise&lt;Unsubscribe&gt;</code><p>注册文件展示回调。扩展名须与清单的 fileExtensions 有交集，只有匹配项会交给回调。
+声明此权限的插件须在启动后的 12 秒内完成至少一次注册。首批文件可能早于注册回执到达。</p></div>
+</details><details class="api-member" data-member="filePresentation.refresh">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.filePresentation.refresh(id)</code></summary>
+<div class="api-description"><code>refresh(id: string): Promise&lt;boolean&gt;</code><p>请求宿主重新计算该提供者负责的文件展示。返回 true 表示请求已处理，不等待各批次结果。</p></div>
+</details></div></article><article class="api-card" data-capability="editor.documents">
+<div class="api-card-header"><h3>文档快照</h3><span class="permission">editor.read</span></div>
+<p>读取当前或指定已打开文档，获取未保存正文、语言及 SHA-256。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.editor</code> 访问已打开的文档及编辑器界面。文档校验值对应当前编辑缓冲，工作区文件校验值则对应磁盘。</p><details class="api-member" data-member="editor.getActiveDocument">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.getActiveDocument()</code></summary>
+<div class="api-description"><code>getActiveDocument(): Promise&lt;PluginDocument | null&gt;</code><p>需要 editor.read。读取活动文档及其未保存内容，没有活动文档时返回 null。</p></div>
+</details><details class="api-member" data-member="editor.getDocument">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.getDocument(documentId)</code></summary>
+<div class="api-description"><code>getDocument(documentId: string): Promise&lt;PluginDocument | null&gt;</code><p>需要 editor.read。按标签标识读取正文快照，无需切换标签。文档不存在时返回 null。</p></div>
+</details><details class="api-member" data-member="editor.listDocuments">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.listDocuments()</code></summary>
+<div class="api-description"><code>listDocuments(): Promise&lt;DocumentInfo[]&gt;</code><p>需要 editor.read。按标签顺序返回全部文档元信息，不包含正文。</p></div>
+</details><details class="api-member" data-member="editor.readImageAsset">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.readImageAsset(documentId, src)</code></summary>
+<div class="api-description"><code>readImageAsset(documentId: string, src: string): Promise&lt;ImageAssetResult&gt;</code><p>需要 editor.read。相对地址优先按文档目录解析。本地图片超过 16 MiB 时拒绝读取，远程图片地址原样返回。</p></div>
+</details><details class="api-member" data-member="editor.onDidSave">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.onDidSave(callback)</code></summary>
+<div class="api-description"><code>onDidSave(callback: PluginListener&lt;PluginEvents['didSave']&gt;): Unsubscribe</code><p>监听成功保存或另存的文件路径与名称，无需额外权限。事件不含正文。</p></div>
+</details><details class="api-member" data-member="editor.onDidChangeDocuments">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.onDidChangeDocuments(callback)</code></summary>
+<div class="api-description"><code>onDidChangeDocuments(callback: PluginListener&lt;DocumentInfo[]&gt;): Unsubscribe</code><p>需要 editor.read。监听文档列表和元信息变化。若首次通知早于订阅，可调用 listDocuments 获取当前状态。</p></div>
+</details><details class="api-member" data-member="editor.onDidChangeContent">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.onDidChangeContent(callback)</code></summary>
+<div class="api-description"><code>onDidChangeContent(callback: PluginListener&lt;PluginEvents['documentContentChanged']&gt;): Unsubscribe</code><p>需要 editor.read。输入暂停 120 毫秒后合并推送仍处于打开状态的文档 ID。需要正文时按 ID 读取最新快照。</p></div>
+</details></div></article><article class="api-card" data-capability="editor.selection">
+<div class="api-card-header"><h3>选区读取</h3><span class="permission">editor.read</span></div>
+<p>读取源码编辑器的 UTF-16 选区与选中文本。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.editor</code> 访问已打开的文档及编辑器界面。文档校验值对应当前编辑缓冲，工作区文件校验值则对应磁盘。</p><details class="api-member" data-member="editor.getSelection">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.getSelection(documentId?)</code></summary>
+<div class="api-description"><code>getSelection(documentId?: string): Promise&lt;PluginSelection | null&gt;</code><p>需要 editor.read。读取目标文档的源码选区，缺省时使用活动文档。文档不存在时返回 null，未挂载源码编辑器时拒绝请求。</p></div>
+</details></div></article><article class="api-card" data-capability="editor.edit">
+<div class="api-card-header"><h3>文本编辑与定位</h3><span class="permission">editor.write</span></div>
+<p>通过校验和编辑正文、聚焦标签与设置选区，保留撤销历史。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.editor</code> 访问已打开的文档及编辑器界面。文档校验值对应当前编辑缓冲，工作区文件校验值则对应磁盘。</p><details class="api-member" data-member="editor.focusDocument">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.focusDocument(documentId)</code></summary>
+<div class="api-description"><code>focusDocument(documentId: string): Promise&lt;boolean&gt;</code><p>需要 editor.write。切换到已打开的标签，找不到文档时拒绝请求。</p></div>
+</details><details class="api-member" data-member="editor.setSelection">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.setSelection(documentId, expectedChecksum, from, to?)</code></summary>
+<div class="api-description"><code>setSelection(documentId: string, expectedChecksum: string, from: number, to?: number): Promise&lt;boolean&gt;</code><p>需要 editor.write。传入当前正文的校验值和从零开始的 UTF-16 半开区间，省略 to 仅移动光标。
+文档已变化、选区越界或没有对应的源码编辑器时拒绝请求。</p></div>
+</details><details class="api-member" data-member="editor.reloadDocument">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.reloadDocument(documentId)</code></summary>
+<div class="api-description"><code>reloadDocument(documentId: string): Promise&lt;boolean&gt;</code><p>需要 editor.write 和 workspace.read。从工作区重载已打开文档，成功返回 true，文件已删除时关闭标签并返回 false。
+文档位于工作区外、有未保存修改，或等待期间路径或正文发生变化时，拒绝覆盖。</p></div>
+</details><details class="api-member" data-member="editor.applyEdits">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.applyEdits(documentId, expectedChecksum, edits)</code></summary>
+<div class="api-description"><code>applyEdits(documentId: string, expectedChecksum: string, edits: TextEdit[]): Promise&lt;{ documentId: string; checksum: string }&gt;</code><p>需要 editor.write。提交 1 至 1000 条基于同一快照的编辑，范围不可重叠。校验值过期或区间非法时整批拒绝。
+可修改源码编辑器或自定义编辑器的文档缓冲，成功返回新正文的校验值。写入磁盘仍需另行保存。</p></div>
+</details><details class="api-member" data-member="editor.pickImages">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.pickImages(options?)</code></summary>
+<div class="api-description"><code>pickImages(options?: { documentId?: string; multiple?: boolean; title?: string; }): Promise&lt;PickedImageFile[]&gt;</code><p>需要 editor.write 或 ui.customEditors。打开系统选图框，默认多选，返回前 20 张，取消时返回空数组。
+传入 documentId 可指定计算相对路径的基准文档，缺省时使用活动标签。</p></div>
+</details></div></article><article class="api-card" data-capability="editor.diff">
+<div class="api-card-header"><h3>差异与版本</h3><span class="permission">editor.read</span></div>
+<p>注入差异操作和历史列表，业务策略留在插件。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.editor</code> 访问已打开的文档及编辑器界面。文档校验值对应当前编辑缓冲，工作区文件校验值则对应磁盘。</p><details class="api-member" data-member="editor.showDiff">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.showDiff(options)</code></summary>
+<div class="api-description"><code>showDiff(options: DiffOptions): Promise&lt;boolean&gt;</code><p>需要 editor.read。打开与指定参考正文的对比，目标文档须已打开。操作命令成功后关闭对比，失败时保留界面。</p></div>
+</details><details class="api-member" data-member="editor.showVersions">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.editor.showVersions(options)</code></summary>
+<div class="api-description"><code>showVersions(options: { path?: string; title?: string; items: VersionItem[]; }): Promise&lt;boolean&gt;</code><p>需要 editor.read。为已打开的文档显示前 100 个版本，省略 path 使用活动文档。
+用户选中时触发版本事件，若条目含 content 则同时打开对比。</p></div>
+</details></div><div class="api-methods"><p class="api-namespace"><code>sdk.versions</code> 管理侧栏时间线并接收版本事件，需要 editor.read 权限。</p><details class="api-member" data-member="versions.set">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.versions.set(source)</code></summary>
+<div class="api-description"><code>set(source: VersionSource): Promise&lt;boolean&gt;</code><p>注册或替换指定路径的版本来源。侧栏只保留前 100 条元信息，用户选择后由插件提供正文。</p></div>
+</details><details class="api-member" data-member="versions.remove">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.versions.remove(path)</code></summary>
+<div class="api-description"><code>remove(path: string): Promise&lt;boolean&gt;</code><p>使用提交来源时的原始路径移除该版本列表，其他路径不受影响。</p></div>
+</details><details class="api-member" data-member="versions.onDidSelect">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.versions.onDidSelect(callback)</code></summary>
+<div class="api-description"><code>onDidSelect(callback: PluginListener&lt;VersionSelection&gt;): Unsubscribe</code><p>监听侧栏或 editor.showVersions 弹窗中的选择。回调收到版本标识和可选的版本信息。</p></div>
+</details><details class="api-member" data-member="versions.onDidRequestRefresh">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.versions.onDidRequestRefresh(callback)</code></summary>
+<div class="api-description"><code>onDidRequestRefresh(callback: PluginListener&lt;undefined&gt;): Unsubscribe</code><p>用户点击侧栏的刷新按钮时触发。回调不含路径，可重读当前文档并更新版本列表。</p></div>
+</details></div></article><article class="api-card" data-capability="languages.register">
+<div class="api-card-header"><h3>自定义语言与高亮</h3><span class="permission">languages</span></div>
+<p>为自定义扩展名注册源码语言、Monarch 分词器与浅深主题配色。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.languages</code> 管理插件提供的 Monaco 语言，需要 languages 权限。</p><details class="api-member" data-member="languages.register">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.languages.register(definition)</code></summary>
+<div class="api-description"><code>register(definition: PluginLanguageDefinition): Promise&lt;Unsubscribe&gt;</code><p>注册分词器、配色和扩展名映射。定义无效时请求失败，成功后返回仅用于本次注册的注销函数。</p></div>
+</details><details class="api-member" data-member="languages.remove">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.languages.remove(id)</code></summary>
+<div class="api-description"><code>remove(id: string): Promise&lt;boolean&gt;</code><p>按语言标识移除本插件的贡献。重复调用仍返回 true，宿主可保留 Monaco 内部已登记的语言标识。</p></div>
+</details></div></article><article class="api-card" data-capability="ui.customEditors">
+<div class="api-card-header"><h3>自定义文档视图</h3><span class="permission">ui.customEditors</span></div>
+<p>为指定扩展名注册沙箱化或宿主原生组件视图，支持双向消息、图片画廊与主题同步。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.ui</code> 与模块导出的 ui 共用同一套控件构造工具。</p><details class="api-member" data-member="ui.components">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.ui.components</code></summary>
+<div class="api-description"><code>readonly components: readonly UiComponentName[]</code><p>当前 SDK 认识的控件名，只读。实际可用的控件还取决于宿主版本。</p></div>
+</details><details class="api-member" data-member="ui.component">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.ui.component(name, props?, children?)</code></summary>
+<div class="api-description"><code>component(name: UiComponentName, props?: UiComponentProps, children?: PluginUiBlock[]): UiComponentBlock</code><p>创建组件节点，将 props.id 提升为节点的 id。名称未知时同步抛出 TypeError。</p></div>
+</details></div><div class="api-methods"><p class="api-namespace"><code>sdk.customEditors</code> 管理宿主 UI 或隔离 HTML 视图，需要 ui.customEditors 权限。建议先订阅消息再注册，避免错过首次渲染。</p><details class="api-member" data-member="customEditors.register">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.customEditors.register(definition)</code></summary>
+<div class="api-description"><code>register(definition: CustomEditorDefinition): Promise&lt;Unsubscribe&gt;</code><p>注册或替换视图，成功返回注销函数。同名 UI 视图更新保留文档模型，改为 HTML 时释放该视图的全部模型。</p></div>
+</details><details class="api-member" data-member="customEditors.remove">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.customEditors.remove(id)</code></summary>
+<div class="api-description"><code>remove(id: string): Promise&lt;boolean&gt;</code><p>注销当前插件的指定视图并释放对应模型，重复移除仍返回 true。</p></div>
+</details><details class="api-member" data-member="customEditors.setViewModel">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.customEditors.setViewModel(viewId, documentId, viewModel)</code></summary>
+<div class="api-description"><code>setViewModel(viewId: string, documentId: string, viewModel: PluginUiViewModel): Promise&lt;boolean&gt;</code><p>按视图和文档标识替换完整 UI 模型，后台标签也可更新。文档已关闭或没有对应 UI 注册时返回 false。
+文档关闭、视图注销或插件停用会释放相关模型。异步更新应沿用原消息中的 documentId。</p></div>
+</details><details class="api-member" data-member="customEditors.postMessage">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.customEditors.postMessage(message)</code></summary>
+<div class="api-description"><code>postMessage(message: { viewId: string; documentId?: string | null; payload: unknown; }): Promise&lt;boolean&gt;</code><p>向已挂载的 HTML 视图发送消息。省略 documentId 或传 null 时广播给本插件的同名视图。
+返回值仅表示是否匹配已挂载视图。页面尚未就绪时可能忽略消息。</p></div>
+</details><details class="api-member" data-member="customEditors.postMessage">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.customEditors.postMessage(viewId, documentId, payload)</code></summary>
+<div class="api-description"><code>postMessage(viewId: string, documentId: string | null, payload: unknown): Promise&lt;boolean&gt;</code><p>按位置参数发送 HTML 视图消息，语义与对象形式相同。向所有同名视图广播时将 documentId 设为 null。</p></div>
+</details><details class="api-member" data-member="customEditors.onDidReceiveMessage">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.customEditors.onDidReceiveMessage(callback)</code></summary>
+<div class="api-description"><code>onDidReceiveMessage&lt;T = unknown&gt;(callback: PluginListener&lt;CustomEditorMessageEvent&lt;T&gt;&gt;): Unsubscribe</code><p>监听自定义视图消息。UI 视图使用 PluginUiMessage，HTML 视图通过 window.mokidownView.postMessage 发送自定义载荷。</p></div>
+</details></div></article><article class="api-card" data-capability="clipboard.write">
+<div class="api-card-header"><h3>剪贴板写入</h3><span class="permission">clipboard.write</span></div>
+<p>将提示词或生成的命令写入系统剪贴板。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.clipboard</code> 写入系统剪贴板，需要 clipboard.write 权限。</p><details class="api-member" data-member="clipboard.writeText">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.clipboard.writeText(text)</code></summary>
+<div class="api-description"><code>writeText(text: string): Promise&lt;boolean&gt;</code><p>将纯文本写入剪贴板。成功返回 true，剪贴板不可用或系统拒绝写入时请求失败。</p></div>
+</details></div></article><article class="api-card" data-capability="workspace.files">
+<div class="api-card-header"><h3>授权目录</h3><span class="permission">workspace.read</span></div>
+<p>列出和读取授权目录内声明的文件类型。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.workspace</code> 访问用户授权的工作区。路径相对于工作区根目录，以 / 分隔，不能含空路径段、点目录或上级目录。
+单文件读写和删除限清单声明的扩展名，文件和写入内容的上限均为 32 MiB。</p><details class="api-member" data-member="workspace.list">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.workspace.list(path?)</code></summary>
+<div class="api-description"><code>list(path?: string): Promise&lt;{ name: string; directory: boolean }[]&gt;</code><p>需要 workspace.read。列出目录直属条目，省略路径时列根目录。跳过点号开头的名称和符号链接。</p></div>
+</details><details class="api-member" data-member="workspace.read">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.workspace.read(path)</code></summary>
+<div class="api-description"><code>read(path: string): Promise&lt;{ content: string | null; checksum: string | null }&gt;</code><p>需要 workspace.read。读取磁盘上的 UTF-8 文本及其校验值。文件不存在时两项均为 null，空文件的正文为空字符串。</p></div>
+</details></div></article><article class="api-card" data-capability="workspace.write">
+<div class="api-card-header"><h3>文件写入</h3><span class="permission">workspace.write</span></div>
+<p>通过预期校验和创建、更新或删除文件，拒绝覆盖未保存内容。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.workspace</code> 访问用户授权的工作区。路径相对于工作区根目录，以 / 分隔，不能含空路径段、点目录或上级目录。
+单文件读写和删除限清单声明的扩展名，文件和写入内容的上限均为 32 MiB。</p><details class="api-member" data-member="workspace.write">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.workspace.write(path, content, expectedHash?)</code></summary>
+<div class="api-description"><code>write(path: string, content: string, expectedHash?: string | null): Promise&lt;boolean&gt;</code><p>需要 workspace.write。新建文件可省略 expectedHash，覆盖时传入 workspace.read 的 checksum。
+宿主按需创建父目录并原子写入。磁盘版本不符或文档有未保存修改时拒绝覆盖。</p></div>
+</details><details class="api-member" data-member="workspace.delete">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.workspace.delete(path, expectedHash)</code></summary>
+<div class="api-description"><code>delete(path: string, expectedHash: string): Promise&lt;boolean&gt;</code><p>需要 workspace.write。用 workspace.read 返回的校验值删除磁盘文件。版本不符或存在未保存修改时拒绝删除。</p></div>
+</details></div></article><article class="api-card" data-capability="storage.manage">
+<div class="api-card-header"><h3>插件存储</h3><span class="permission">storage</span></div>
+<p>独立持久存储，支持读取、写入、列举及删除键。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.storage</code> 按插件标识隔离的持久存储，需要 storage 权限。键长为 1 至 80，只接受英文字母、数字、下划线、点和短横线。</p><details class="api-member" data-member="storage.get">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.storage.get(key)</code></summary>
+<div class="api-description"><code>get&lt;T = unknown&gt;(key: string): Promise&lt;T | undefined&gt;</code><p>按键读取保存的 JSON 值。键不存在时返回 undefined。</p></div>
+</details><details class="api-member" data-member="storage.set">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.storage.set(key, value)</code></summary>
+<div class="api-description"><code>set(key: string, value: unknown): Promise&lt;boolean&gt;</code><p>覆盖指定键并持久化，保存成功返回 true。值须能序列化为 JSON，序列化后最多 16777216 个 UTF-16 码元。</p></div>
+</details><details class="api-member" data-member="storage.keys">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.storage.keys()</code></summary>
+<div class="api-description"><code>keys(): Promise&lt;string[]&gt;</code><p>列出当前插件存储中符合键名规则的所有键，不读取对应的值。</p></div>
+</details><details class="api-member" data-member="storage.delete">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.storage.delete(key)</code></summary>
+<div class="api-description"><code>delete(key: string): Promise&lt;boolean&gt;</code><p>删除指定键并保存。返回是否实际移除了该键，存储失败时拒绝请求。</p></div>
+</details></div></article><article class="api-card" data-capability="network.request">
+<div class="api-card-header"><h3>服务请求</h3><span class="permission">network</span></div>
+<p>向配置的服务发送 JSON 请求，密钥由宿主附加。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.net</code> 通过宿主访问已配置的服务，需要 network 权限和有效连接配置。凭据由宿主附加。</p><details class="api-member" data-member="net.request">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.net.request(path, options?)</code></summary>
+<div class="api-description"><code>request&lt;T = unknown&gt;(path: string, options?: { method?: 'GET' | 'PUT' | 'POST' | 'DELETE'; body?: unknown }): Promise&lt;{ status: number; data: T }&gt;</code><p>path 以单个 / 开头，相对于配置的服务目录解析。默认 GET，请求体按 JSON 编码。
+请求体和响应体各限 4 MiB，网络等待上限为 30 秒。重定向、非 JSON 响应和网络故障会使请求失败。
+其他响应即使是 HTTP 错误状态也会返回 status 和 data，请自行判断是否成功。</p></div>
+</details></div></article><article class="api-card" data-capability="commands.register">
+<div class="api-card-header"><h3>命令</h3><span class="permission">commands</span></div>
+<p>注册异步命令并返回操作结果，卸载时清理。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.commands</code> 注册供本插件的状态栏、任务或对比操作调用的命令，需要 commands 权限。</p><details class="api-member" data-member="commands.register">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.commands.register(id, title, callback)</code></summary>
+<div class="api-description"><code>register&lt;Args = unknown&gt;(id: string, title: string, callback: (args: Args) =&gt; unknown): Promise&lt;Unsubscribe&gt;</code><p>注册命令并返回注销函数。命令标识遵循 StatusAction.id 的格式，回调可同步返回或返回 Promise。
+宿主请求回执时，结果必须可结构化克隆。抛出异常或拒绝 Promise 会使本次命令失败。</p></div>
+</details></div></article><article class="api-card" data-capability="ui.status">
+<div class="api-card-header"><h3>状态与任务</h3><span class="permission">ui.statusBar</span></div>
+<p>注入文档状态、菜单动作和任务进度。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.statusBar</code> 在宿主状态栏展示文字、图标和文档操作，需要 ui.statusBar 权限。</p><details class="api-member" data-member="statusBar.set">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.statusBar.set(id, item)</code></summary>
+<div class="api-description"><code>set(id: string, item: StatusItem): Promise&lt;boolean&gt;</code><p>按标识新增或替换状态项。标识格式与 StatusAction.id 一致，图标或操作列表校验失败时保留上一项。</p></div>
+</details><details class="api-member" data-member="statusBar.remove">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.statusBar.remove(id)</code></summary>
+<div class="api-description"><code>remove(id: string): Promise&lt;boolean&gt;</code><p>移除本插件指定的状态项，不会注销关联命令。</p></div>
+</details></div><div class="api-methods"><p class="api-namespace"><code>sdk.tasks</code> 管理任务面板中的插件任务，与状态栏共用 ui.statusBar 权限。</p><details class="api-member" data-member="tasks.set">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.tasks.set(id, task)</code></summary>
+<div class="api-description"><code>set(id: string, task: PluginTask): Promise&lt;boolean&gt;</code><p>新增或更新任务。标识格式与 StatusAction.id 一致，只有 reveal 为 true 时才主动打开任务面板。</p></div>
+</details><details class="api-member" data-member="tasks.remove">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.tasks.remove(id)</code></summary>
+<div class="api-description"><code>remove(id: string): Promise&lt;boolean&gt;</code><p>从任务面板移除指定项。若有对应后台操作，插件须自行停止它。</p></div>
+</details></div></article><article class="api-card" data-capability="ui.files">
+<div class="api-card-header"><h3>文件图标与标记</h3><span class="permission">ui.fileIcons</span></div>
+<p>按扩展名或路径注入 SVG 图标和状态标记。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.fileIcons</code> 提供文件类型图标，需要 ui.fileIcons 权限。</p><details class="api-member" data-member="fileIcons.set">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.fileIcons.set(id, item)</code></summary>
+<div class="api-description"><code>set(id: string, item: FileDecoration): Promise&lt;boolean&gt;</code><p>新增或替换一项图标匹配规则。标识格式与 StatusAction.id 一致，静态 SVG 校验失败时拒绝请求。</p></div>
+</details><details class="api-member" data-member="fileIcons.remove">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.fileIcons.remove(id)</code></summary>
+<div class="api-description"><code>remove(id: string): Promise&lt;boolean&gt;</code><p>按标识移除文件图标规则，保留其他插件和本插件的其他规则。</p></div>
+</details></div><div class="api-methods"><p class="api-namespace"><code>sdk.fileBadges</code> 提供文件列表的静态 SVG 标记，与文件图标共用 ui.fileIcons 权限。</p><details class="api-member" data-member="fileBadges.set">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.fileBadges.set(id, item)</code></summary>
+<div class="api-description"><code>set(id: string, item: FileDecoration): Promise&lt;boolean&gt;</code><p>新增或替换一项文件标记，标识格式与 StatusAction.id 一致。title 可为图标补充悬停说明。</p></div>
+</details><details class="api-member" data-member="fileBadges.remove">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.fileBadges.remove(id)</code></summary>
+<div class="api-description"><code>remove(id: string): Promise&lt;boolean&gt;</code><p>按标识撤销静态文件标记，不影响文件展示提供者生成的文字徽章。</p></div>
+</details></div></article><article class="api-card" data-capability="ui.notifications">
+<div class="api-card-header"><h3>编辑器通知</h3><span class="permission">ui.notifications</span></div>
+<p>发送使用编辑器主题的限时通知。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.notifications</code> 使用宿主通知中心，需要 ui.notifications 权限。</p><details class="api-member" data-member="notifications.show">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.notifications.show(message, options?)</code></summary>
+<div class="api-description"><code>show(message: string, options?: { tone?: Tone; duration?: number }): Promise&lt;boolean&gt;</code><p>显示以插件名为标题的通知，正文最多 500 个 UTF-16 码元。duration 单位为毫秒，默认 4000，范围 1500 至 10000。
+每个会话在 10 秒内最多发送 8 条，超过限制时请求以 RATE_LIMITED 失败。</p></div>
+</details></div></article><article class="api-card" data-capability="styles.markdown">
+<div class="api-card-header"><h3>Markdown 样式</h3><span class="permission">styles.markdown</span></div>
+<p>注入限定到 Markdown 内容区域的样式，卸载即撤销。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.styles</code> 管理限定在 Markdown 内容区的样式，需要 styles.markdown 权限。</p><details class="api-member" data-member="styles.setMarkdown">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.styles.setMarkdown(id, css)</code></summary>
+<div class="api-description"><code>setMarkdown(id: string, css: string): Promise&lt;boolean&gt;</code><p>新增或替换本插件的样式，id 以小写字母或数字开头，仅含小写字母、数字、点和短横线，最长 80。
+样式文本最多 131072 个 UTF-16 码元。支持普通规则、`@media` 和 `@supports`，拒绝外部资源和未展开的嵌套规则。</p></div>
+</details><details class="api-member" data-member="styles.remove">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.styles.remove(id)</code></summary>
+<div class="api-description"><code>remove(id: string): Promise&lt;boolean&gt;</code><p>按标识撤销一项样式。插件停用时宿主会一并清除剩余样式。</p></div>
+</details></div></article><article class="api-card" data-capability="host.theme">
+<div class="api-card-header"><h3>主题与生命周期</h3><span class="permission">无需额外权限</span></div>
+<p>查询深浅主题、监听切换，通过 AbortSignal 与清理回调释放资源。</p>
+<div class="api-methods"><details class="api-member" data-member="apiVersion">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.apiVersion</code></summary>
+<div class="api-description"><code>readonly apiVersion: 1</code><p>当前客户端使用的消息协议版本。</p></div>
+</details><details class="api-member" data-member="sdkVersion">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.sdkVersion</code></summary>
+<div class="api-description"><code>readonly sdkVersion: string</code><p>插件打包时的 SDK 版本。检查宿主能力时请使用 context 或 capabilities。</p></div>
+</details><details class="api-member" data-member="signal">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.signal</code></summary>
+<div class="api-description"><code>readonly signal: AbortSignal</code><p>停止时先于清理回调触发。异步操作可监听此信号，避免停用后再提交结果。</p></div>
+</details><details class="api-member" data-member="rpc">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.rpc(method, args?)</code></summary>
+<div class="api-description"><code>rpc&lt;T = unknown&gt;(method: string, args?: Record&lt;string, unknown&gt;): Promise&lt;T&gt;</code><p>通过端口调用完整的宿主方法名。参数须可结构化克隆，结果类型 T 由调用方确认。常规操作优先使用对应命名空间。</p></div>
+</details><details class="api-member" data-member="context">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.context()</code></summary>
+<div class="api-description"><code>context(): Promise&lt;PluginContext&gt;</code><p>读取当前宿主的版本、授权、连接状态和主题。无需额外权限，不返回凭据或工作区绝对路径。</p></div>
+</details><details class="api-member" data-member="on">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.on&lt;K&gt;(name, callback)</code></summary>
+<div class="api-description"><code>on&lt;K extends keyof PluginEvents&gt;(name: K, callback: PluginListener&lt;PluginEvents[K]&gt;): Unsubscribe</code><p>按事件名订阅已知载荷类型。同一事件重复订阅同一函数时仅最后一次有效。取消订阅不会中止已开始的回调。</p></div>
+</details><details class="api-member" data-member="on">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.on(name, callback)</code></summary>
+<div class="api-description"><code>on(name: string, callback: PluginListener&lt;unknown&gt;): Unsubscribe</code><p>按字符串订阅扩展事件。回调应先检查未知载荷的结构，再读取具体字段。</p></div>
+</details><details class="api-member" data-member="onDispose">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.onDispose&lt;T&gt;(callback)</code></summary>
+<div class="api-description"><code>onDispose&lt;T extends PluginCleanup&gt;(callback: T): T</code><p>登记本地资源清理函数并返回该函数本身。停用后登记会立即执行。清理时请勿依赖新的宿主请求。</p></div>
+</details><details class="api-member" data-member="dispose">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.dispose()</code></summary>
+<div class="api-description"><code>dispose(): void</code><p>立即中止 signal、关闭端口并以 PLUGIN_STOPPED 拒绝未完成和后续请求，再逆序调用清理函数。可重复调用。</p></div>
+</details></div><div class="api-methods"><p class="api-namespace"><code>sdk.capabilities</code> 从宿主查询当前会话可用的能力，无需额外权限。</p><details class="api-member" data-member="capabilities.get">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.capabilities.get()</code></summary>
+<div class="api-description"><code>get(): Promise&lt;string[]&gt;</code><p>返回当前插件的可用能力名称列表，旧宿主未提供列表时返回空数组。</p></div>
+</details><details class="api-member" data-member="capabilities.has">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.capabilities.has(name)</code></summary>
+<div class="api-description"><code>has(name: string): Promise&lt;boolean&gt;</code><p>按能力全名判断是否可用，例如 editor.selection。缺少对应权限时也会返回 false。</p></div>
+</details></div><div class="api-methods"><p class="api-namespace"><code>sdk.theme</code> 读取或订阅宿主的实际主题，无需额外权限。</p><details class="api-member" data-member="theme.get">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.theme.get()</code></summary>
+<div class="api-description"><code>get(): Promise&lt;PluginTheme&gt;</code><p>取得当前主题，可用于首次渲染。</p></div>
+</details><details class="api-member" data-member="theme.onDidChange">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.theme.onDidChange(callback)</code></summary>
+<div class="api-description"><code>onDidChange(callback: PluginListener&lt;PluginTheme&gt;): Unsubscribe</code><p>仅在主题发生切换时通知，订阅时不补发初值。</p></div>
+</details></div></article><article class="api-card" data-capability="configuration.read">
+<div class="api-card-header"><h3>插件配置</h3><span class="permission">无需额外权限</span></div>
+<p>读取、监听或更新已声明的非密钥配置；不返回访问密钥和目录绝对路径。</p>
+<div class="api-methods"><p class="api-namespace"><code>sdk.configuration</code> 读取或更新本插件清单声明的公开配置。无需额外权限。密钥和授权目录不会出现在返回值或变更事件中。</p><details class="api-member" data-member="configuration.get">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.configuration.get()</code></summary>
+<div class="api-description"><code>get&lt;T = Record&lt;string, unknown&gt;&gt;(): Promise&lt;T&gt;</code><p>读取完整公开配置。未设置的字段采用清单默认值，没有默认值时返回 null。</p></div>
+</details><details class="api-member" data-member="configuration.update">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.configuration.update(patch)</code></summary>
+<div class="api-description"><code>update(patch: Record&lt;string, unknown&gt;): Promise&lt;Record&lt;string, unknown&gt;&gt;</code><p>按键合并普通字段并返回最新公开配置。宿主忽略未声明、不可修改或不符合选项约束的值。连接参数须由用户修改。</p></div>
+</details><details class="api-member" data-member="configuration.onDidChange">
+<summary><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg><code>sdk.configuration.onDidChange(callback)</code></summary>
+<div class="api-description"><code>onDidChange&lt;T = Record&lt;string, unknown&gt;&gt;(callback: PluginListener&lt;T&gt;): Unsubscribe</code><p>监听普通设置变化，每次收到完整公开配置。服务地址、工作区或凭据变动会重启插件，旧订阅随会话释放。</p></div>
+</details></div></article></div><p id="api-empty" hidden>没有匹配的接口，试试 editor、storage 或 theme。</p><a class="text-link" href="./sdk.d.ts" download>下载完整 TypeScript 类型 ↗</a></section>
 <section id="editor" data-section><h2>读取、选择，再原子编辑</h2><p>文档快照包含未保存正文和校验和。编辑及设置选区都要求 <code>expectedChecksum</code>，避免异步返回覆盖用户后续输入。偏移使用 UTF-16，与 JavaScript 字符串一致；多个编辑范围不得重叠。</p><div class="code-block"><div class="code-header"><span>src/index.mjs</span><button data-copy>复制</button></div><pre><code>import { definePlugin } from '@mokidown/sdk';
 
 definePlugin(async (sdk) =&gt; {
@@ -51,7 +331,7 @@ definePlugin(async (sdk) =&gt; {
     }]);
   });
   sdk.onDispose(stop);
-});</code></pre></div><div class="note"><strong>源码与富文本</strong><p>读取文档和样式注入支持两种模式。选区读取、选区定位及文本编辑当前使用源码编辑器，富文本模式下返回 SOURCE_EDITOR_REQUIRED。编辑走原生编辑器事务，可撤销；应用修改不会自动保存磁盘文件。</p></div><p><code>onDidChangeContent</code> 在输入暂停约 120ms 后发送 <code>{documentIds}</code>，不携带整篇正文。按需调用 <code>getDocument(id)</code> 读取；<code>onDidChangeDocuments</code> 负责标签打开、切换与关闭，<code>onDidSave</code> 负责保存事件。</p></section>
+});</code></pre></div><div class="note"><strong>源码与富文本</strong><p>读取文档和样式注入支持两种模式。选区读取和定位需要源码编辑器。<code>applyEdits</code> 可以修改源码编辑器或已注册的自定义文档缓冲区，普通富文本视图不支持此操作。修改后仍需保存到磁盘。</p></div><p><code>onDidChangeContent</code> 在输入暂停约 120ms 后发送 <code>{documentIds}</code>，不携带整篇正文。按需调用 <code>getDocument(id)</code> 读取；<code>onDidChangeDocuments</code> 负责标签打开、切换与关闭，<code>onDidSave</code> 负责保存事件。</p></section>
 <section id="ui" data-section><h2>融入界面，把业务留在插件</h2><p>插件在隐藏的隔离运行环境里执行。通过 SDK 注册编辑器贡献：状态栏可绑定文档，任务显示进度，文件图标支持路径或扩展名，历史源进入版本列表。无需创建独立插件页面。</p><div class="code-block"><div class="code-header"><span>Document status &amp; diff</span><button data-copy>复制</button></div><pre><code>await sdk.statusBar.set('reading.state', {
   documentId: doc.id, text: '检查完成', tone: 'success',
   command: 'reading.review',
@@ -60,6 +340,64 @@ await sdk.editor.showDiff({
   path: doc.path, content: referenceText, label: '修改建议',
   actions: [{id: 'apply.edits', title: '应用修改', command: 'reading.apply'}],
 });</code></pre></div><p>差异动作回调收到 <code>document</code>、<code>draftContent</code> 和 <code>referenceContent</code>。返回成功结果后关闭对比，抛出异常则保留界面。宿主不解释动作标题，也不承担同步、翻译或其他业务策略。编辑器只显示当前标签对应的状态；版本列表的选择和刷新通过 <code>sdk.versions</code> 事件交给插件。</p></section>
+<section id="components" data-section>
+<h2>用宿主控件创建自定义视图</h2>
+<p>SDK 1.5 增加 <code>sdk.ui.component(name, props, children)</code>。控件通过可序列化的数据描述，宿主负责主题、图标和事件。交互控件的 <code>id</code> 对应 <code>uiAction.actionId</code>，输入和选择结果通过 <code>uiAction.value</code> 返回。</p>
+<h3>可用控件</h3><div class="api-methods"><code>Alert</code><code>AppMark</code><code>AutoComplete</code><code>Button</code><code>Checkbox</code><code>ColorPicker</code><code>ColorPickerPanel</code><code>ColoredOptionDropdown</code><code>Compact</code><code>Dropdown</code><code>Empty</code><code>FloatingSurface</code><code>Image</code><code>Input</code><code>InputNumber</code><code>JsonCodeEditor</code><code>Modal</code><code>NoteMarkColor</code><code>Paragraph</code><code>Password</code><code>PluginBadge</code><code>Popover</code><code>PreviewGroup</code><code>SearchHighlight</code><code>Segmented</code><code>SegmentedSwitch</code><code>Select</code><code>Slider</code><code>Space</code><code>StepSlider</code><code>Switch</code><code>Tag</code><code>TaskRing</code><code>TaskStatusIndicator</code><code>Text</code><code>TextArea</code><code>Tooltip</code><code>Tree</code></div>
+<h3>示例 · 文档摘要</h3>
+<p>将以下文件作为清单的 <code>entry</code>，声明 <code>fileExtensions: ["mnote"]</code> 以及 <code>ui.customEditors</code>、<code>clipboard.write</code> 权限。打开一个 <code>.mnote</code> 文件后，摘要随正文更新。只有旧式视图能力的宿主仍能显示字符数。</p>
+<div class="code-block"><div class="code-header"><span>src/summary.ts</span><button data-copy>复制</button></div><pre><code>import { definePlugin, type PluginUiMessage } from '@mokidown/sdk';
+
+// 清单中声明 ui.customEditors 和 clipboard.write，并将 mnote 加入 fileExtensions。
+definePlugin(async (sdk) =&gt; {
+  const viewId = 'example.summary';
+  const { capabilities = [], sdkVersion = '' } = await sdk.context();
+  if (!capabilities.includes('ui.customEditors')) return;
+  const [major, minor] = sdkVersion.split('.').map(Number);
+  const supportsControls = major &gt; 1 || (major === 1 &amp;&amp; minor &gt;= 5);
+  const canCopy = capabilities.includes('clipboard.write');
+  const { component } = sdk.ui;
+
+  // 先监听再注册视图，避免遗漏已经打开的文档发来的首次 viewReady。
+  const stop = sdk.customEditors.onDidReceiveMessage&lt;PluginUiMessage&gt;(
+    async ({ viewId: source, documentId, payload }) =&gt; {
+      if (source !== viewId) return;
+      if (payload.type === 'viewReady') {
+        const count = Array.from(payload.content).length;
+        const text = '字符数 ' + count;
+        if (!supportsControls) {
+          return sdk.customEditors.setViewModel(viewId, documentId, {
+            blocks: [{ type: 'quote', text }],
+          });
+        }
+        await sdk.customEditors.setViewModel(viewId, documentId, {
+          blocks: [
+            component('Text', { text }),
+            component('Button', {
+              id: 'copy',
+              label: '复制字符数',
+              value: count,
+              disabled: !canCopy,
+            }),
+          ],
+        });
+      } else if (canCopy &amp;&amp; payload.actionId === 'copy' &amp;&amp; typeof payload.value === 'number') {
+        await sdk.clipboard.writeText(String(payload.value));
+      }
+    },
+  );
+  sdk.onDispose(stop);
+  return sdk.customEditors.register({
+    id: viewId,
+    title: '文档摘要',
+    extensions: ['mnote'],
+    kind: 'ui',
+    defaultMode: 'split',
+    newFileMode: 'edit',
+  });
+});</code></pre></div>
+<p>宿主在视图初始化和内容变化时发出 <code>viewReady</code>。先监听消息再注册视图，并按 <code>viewId</code> 过滤，使用消息中的 <code>documentId</code> 更新对应的文档。</p>
+</section>
 <section id="styles" data-section><h2>写自己的 Markdown 风格</h2><p>静态样式在清单声明，动态样式通过 SDK 注入；两者都限定在 Markdown 内容内，不影响设置和工具栏。后启用的插件遵循 CSS 层叠，禁用后全部撤销。</p><div class="code-block"><div class="code-header"><span>Runtime styles</span><button data-copy>复制</button></div><pre><code>const { fontSize = 16 } = await sdk.configuration.get();
 await sdk.styles.setMarkdown('reading', `
   :scope { font-size: ${fontSize}px; }
@@ -70,13 +408,18 @@ const stopTheme = sdk.theme.onDidChange(async (theme) =&gt; {
   // 可以按深浅主题计算需要的样式变量。
 });
 sdk.onDispose(stopTheme);</code></pre></div><p><code>:scope</code> / <code>:root</code> 代表 Markdown 容器。支持普通规则、<code>@media</code> 和 <code>@supports</code>；嵌套语法需预先展开。不支持外部 URL、@import、@font-face、fixed / sticky。单张样式上限 128 KiB；样式 ID 相同会替换。</p></section>
-<section id="lifecycle" data-section><div class="eyebrow">04 / BUILD WITH CONFIDENCE</div><h2>明确的生命周期</h2><div class="lifecycle"><span>启用</span><i>→</i><span>独立环境</span><i>→</i><span>激活 SDK</span><i>→</i><span>注入能力</span><i>→</i><span>卸载清理</span></div><p><code>definePlugin</code> 的激活函数可返回清理函数；也可用 <code>onDispose</code> 注册多个清理回调，按注册逆序执行。关闭或更新插件后，宿主移除命令、状态、图标、版本源、样式、事件订阅和运行环境，取消宿主网络请求。</p><div class="code-block"><div class="code-header"><span>Dispose resources</span><button data-copy>复制</button></div><pre><code>definePlugin(async (sdk) =&gt; {
-  const timer = setInterval(() =&gt; refresh(), 10000);
-  sdk.onDispose(() =&gt; clearInterval(timer));
-  const stop = sdk.editor.onDidSave(() =&gt; refresh());
-  sdk.onDispose(stop);
-  // 可将 sdk.signal 交给接受 AbortSignal 的异步任务。
-  return () =&gt; releaseLocalResources();
+<section id="lifecycle" data-section><div class="eyebrow">04 / BUILD WITH CONFIDENCE</div><h2>注册、消息与资源清理</h2><div class="lifecycle"><span>启用</span><i>→</i><span>独立环境</span><i>→</i><span>激活 SDK</span><i>→</i><span>注入能力</span><i>→</i><span>卸载清理</span></div><p><code>definePlugin</code> 的激活函数可返回清理函数；也可用 <code>onDispose</code> 注册多个清理回调，按注册逆序执行。关闭或更新插件后，宿主移除命令、状态、图标、版本源、样式、事件订阅和运行环境，取消宿主网络请求。</p><p>注册命令、语言、文件展示提供者或自定义编辑器时，等待 <code>register</code> 返回注销函数。同类型同 ID 会依次提交，旧注销函数不会删除后续注册。事件订阅立即返回取消订阅函数。</p>
+<p>停止时 <code>sdk.signal</code> 先中止，未完成与后续请求以 <code>PLUGIN_STOPPED</code> 拒绝。清理函数应当同步释放资源，页面关闭时无法保证异步清理完成。单次请求默认等待 35 秒，收到 <code>RPC_TIMEOUT</code> 后重试写入前应先重读状态。</p>
+<p>同一类型、相同 ID 的注册与注销依次执行。首次注册超时会请求撤销。替换或注销超时会重发最后一次成功注册的定义。SDK 只尝试恢复一次，若恢复也失败，可以重新注册该项。</p>
+<div class="code-block"><div class="code-header"><span>Dispose resources</span><button data-copy>复制</button></div><pre><code>import { definePlugin } from '@mokidown/sdk';
+
+definePlugin((sdk) =&gt; {
+  let timer;
+  sdk.onDispose(() =&gt; clearTimeout(timer));
+  return sdk.editor.onDidSave(({ name }) =&gt; {
+    clearTimeout(timer);
+    timer = setTimeout(() =&gt; console.log('最近保存的文档', name), 500);
+  });
 });</code></pre></div><p>激活失败或未捕获异常会显示运行错误并停用插件；启动未完成会报超时。开发会话在错误运行环境卸载后继续等待构建，修复源码会自动恢复。命令的业务异常仅返回给调用方，不自动停用。不要吞掉业务失败后返回成功。</p></section>
 <section id="distribution" data-section><h2>一次构建，独立交付</h2><p>打包器将 JavaScript 依赖合并为单文件 IIFE，并收集清单中声明的 CSS。不要从 JavaScript import CSS。生成的文件名含版本和摘要前缀；每次正式变更应增加版本号，不替换已发布版本的资产。</p><div class="code-block"><div class="code-header"><span>Catalog entry</span><button data-copy>复制</button></div><pre><code>{
   "id": "example.reading",
