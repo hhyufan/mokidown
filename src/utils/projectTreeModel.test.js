@@ -201,7 +201,7 @@ it('rolls back a denied new-file target and leaves its error indicator available
 
 it('ignores a superseded draft preparation and keeps only the newer draft', async () => {
   const resolvers = [], close = vi.fn(), entry = folder('/root/empty');
-  const model = tree({ items: [entry], openDirectory: () => ({ owned: true, close, ready: new Promise((resolve) => resolvers.push(resolve)) }) });
+  const model = tree({ items: [entry], openDirectory: () => ({ owned: true, close, ready: new Promise((resolve) => { resolvers.push(resolve); }) }) });
   const first = model.startDraft(entry);
   await vi.waitFor(() => expect(resolvers).toHaveLength(1));
   const second = model.startDraft(entry);

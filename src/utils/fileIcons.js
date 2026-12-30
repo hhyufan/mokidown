@@ -5,29 +5,10 @@
  * 先按文件名（Dockerfile、.gitignore 等），再按扩展名（rs、csproj、mdx 等），
  * 命中后返回对应 SVG 的打包 URL，未命中返回 null 由上层回退。
  */
-import {
-  fileNames,
-  fileExtensions,
-  iconDefinitions,
-} from 'material-icon-theme/dist/material-icons.json';
+import { fileNames, fileExtensions, iconUrls } from 'virtual:mokidown-material-icons';
 import tmpIconUrl from '../assets/file-icons/tmp.svg?url';
 import mysqlDolphinUrl from '../assets/file-icons/mysql-dolphin.svg?url';
 import swidtagIconUrl from '../assets/file-icons/swidtag.svg?url';
-
-// 只引用图标资源，不把 SVG 内联进 JS；Vite 会为每个文件生成一个 URL。
-const assets = import.meta.glob('/node_modules/material-icon-theme/icons/*.svg', {
-  eager: true,
-  query: '?url&no-inline',
-  import: 'default',
-});
-
-/** 图标文件名（不含 .svg）→ 打包后的 URL。 */
-const iconUrls = Object.fromEntries(
-  Object.entries(assets).map(([path, url]) => [
-    path.split('/').pop().replace(/\.svg$/, ''),
-    url,
-  ]),
-);
 
 /** 文件名映射的小写索引：官方键区分大小写，这里兜底一次大小写不敏感匹配。 */
 const lowerFileNames = new Map(
@@ -53,11 +34,7 @@ const LOCAL_EXTENSION_ICONS = {
 
 /** 图标定义名 → SVG URL。 */
 function iconUrl(iconName) {
-  if (!iconName) return null;
-  const path = iconDefinitions[iconName]?.iconPath;
-  if (!path) return null;
-  const base = path.split('/').pop().replace(/\.svg$/, '');
-  return iconUrls[base] || null;
+  return iconName && Object.hasOwn(iconUrls, iconName) ? iconUrls[iconName] : null;
 }
 
 /**
@@ -88,6 +65,6 @@ export function getFileIconUrl(fileName = '', extension = '') {
   const raw = String(extension || '').trim() || (name.includes('.') ? name.split('.').pop() : '');
   const normalized = raw.replace(/^\./, '').toLowerCase();
   if (!normalized) return null;
-  if (LOCAL_EXTENSION_ICONS[normalized]) return LOCAL_EXTENSION_ICONS[normalized];
+  if (Object.hasOwn(LOCAL_EXTENSION_ICONS, normalized)) return LOCAL_EXTENSION_ICONS[normalized];
   return iconUrl(lowerExtensions.get(normalized) || fileExtensions[normalized]) || null;
 }

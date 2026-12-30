@@ -1,9 +1,24 @@
-// Sparse visible-tree index: expanding a folder adds a segment, never an array
-// entry for every descendant. A ten-million-file directory remains one segment.
+// 所有展开的分支共享分页缓存上限，避免内存占用随单个目录的文件总量增长。
 export const PROJECT_CACHE_PAGES = 16;
 import { explorerPathKey, parentDirectory } from './explorerPaths';
 
+/**
+ * 维护项目树的可见行索引。节点只记录直接子项总数、已展开的分支及其可见行数，
+ * 大目录通过分页源按需取行，无需为每个文件构造节点或在展开时铺平整棵树。
+ * 视图可先调用 ensureRange 请求可见区，再用 get 同步取行。页面就绪后按帧通知 onChange，
+ * 销毁时须调用 dispose 释放自有的目录索引。
+ */
 export class ProjectTreeModel {
+  /**
+   * 从已取得的根目录快照建立展开的根行。传入分页源时，直接采用它的总数和已有页面。
+   * @param {Object} options 当前项目的快照、目录读取入口和视图回调。
+   * @param {Object} options.root 根目录条目，含 path、name 和 is_dir。
+   * @param {Array} [options.items] 未提供分页源时使用的有序直接子项。
+   * @param {Object} [options.source] 根目录分页源，提供 total、pageSize、read(page)、locate(path) 和可选的 pages。
+   * @param {boolean} [options.loading=false] 根目录加载期间仅显示根行。
+   * @param {(path:string) => Object} options.openDirectory 同步返回子目录数据源，初始数据由其 ready 异步提供。
+   * @param {() => void} options.onChange 可见行或页面改变后，通知视图按最新状态重新取行。
+   */
   constructor({ root, items = [], source, loading = false, openDirectory, onChange }) {
     this.onChange = onChange;
     this.openDirectory = openDirectory;
@@ -28,22 +43,30 @@ export class ProjectTreeModel {
     this.recount(this.root);
   }
 
+  /** 为目录条目创建尚未挂入树的节点。index 是父目录中的直接子项序号，根节点使用 null 和 -1。 */
   node(file, parent, index) {
     return { file, parent, index, id: ++this.serial, depth: parent ? parent.depth + 1 : 0,
       expanded: false, branches: [], total: 0, addedFiles: [], size: 1, loading: false, error: '', disposed: false, source: null, items: null };
   }
 
+  /** 将节点实例标识和从零开始的页码组合成缓存键，重新展开同一路径不会命中旧节点的页面。 */
   key(node, page) { return `${node.id}:${page}`; }
+  /** 当前可见总行数，包含根行、错误行、命名行以及尚未读入缓存的文件行。 */
   get count() { return this.root.size; }
 
-  /** Last expansion error for a path, kept after the node is collapsed. */
+  /** 读取该路径最近一次展开失败的原因，折叠目录时保留，成功读取后清除。 */
   failureOf(path) { return this.failures.get(explorerPathKey(path)) || ''; }
 
-  /** Whether a directory is known to be empty (kept after it is collapsed). */
+  /** 判断该路径是否已确认是空目录，折叠后仍保留判断结果。 */
   isEmpty(path) { return this.empties.has(explorerPathKey(path)); }
 
+  /** 优先返回最近读取该目录得到的状态，尚未读取时沿用父目录快照中的 directoryState。 */
   directoryStateOf(file) { return this.directoryStates.get(explorerPathKey(file.path)) || file.directoryState; }
 
+  /**
+   * 从变更节点向上更新各子树占用的行数。直接子项总数已包含每个分支的首行，
+   * 所以展开分支只补计后代。失败额外占一行，加载中或空目录不设占位行。
+   */
   recount(node) {
     while (node) {
       node.size = 1 + (node.expanded ? (node.error ? 1 : node.loading ? 0
@@ -52,6 +75,7 @@ export class ProjectTreeModel {
     }
   }
 
+  /** 将同一帧内的多次更新合并成一次 onChange，销毁后不再通知视图。 */
   changed() {
     if (this.disposed || this.frame != null) return;
     this.frame = requestAnimationFrame(() => {
@@ -60,6 +84,10 @@ export class ProjectTreeModel {
     });
   }
 
+  /**
+   * 按父目录内从零开始的直接子项序号同步取行，不计展开分支的后代。
+   * 原快照范围外按顺序取本地新增项，缺页时保留行位置并让 file 为 undefined。
+   */
   directRow(parent, index) {
     const page = Math.floor(index / (parent.source?.pageSize || 256));
     const file = index >= parent.total ? parent.addedFiles[index - parent.total]
@@ -67,6 +95,7 @@ export class ProjectTreeModel {
     return { file, parent, index, depth: parent.depth + 1, node: null };
   }
 
+  /** 按从 0 开始的可见行号定位。越界返回 null，未缓存的分页行可能还没有 file。 */
   get(position, node = this.root) {
     if (position < 0 || position >= node.size) return null;
     if (position === 0) return { file: node.file, node, parent: node.parent, index: node.index, depth: node.depth };
@@ -85,6 +114,10 @@ export class ProjectTreeModel {
     return this.directRow(node, cursor + offset);
   }
 
+  /**
+   * 递归废弃节点及其后代，移除相关草稿、缓存和待取页，只关闭标有 owned 的目录源。
+   * 已发出的分页读取结束后自行释放并发名额。调用方负责从父分支移除节点并更新行数。
+   */
   closeNode(node) {
     if (this.draft?.node === node) this.draft = null;
     if (this.draftSession?.node === node) { this.draftSession = null; this.draftGeneration++; }
@@ -95,6 +128,7 @@ export class ProjectTreeModel {
     for (const [key, entry] of this.wanted) if (entry.node === node) this.wanted.delete(key);
   }
 
+  /** 收起指定目录并中止本轮递归展开。子目录释放索引，根目录保留自身快照供再次展开。 */
   collapse(node) {
     this.expansion++;
     if (node === this.root) {
@@ -111,6 +145,7 @@ export class ProjectTreeModel {
     this.changed();
   }
 
+  /** 收起全部分支至只剩根行，同时使正在定位目录或预读页面的命名请求失效。 */
   collapseAll() {
     this.expansion++;
     this.draftGeneration++;
@@ -118,12 +153,16 @@ export class ProjectTreeModel {
     for (const child of this.root.branches) this.closeNode(child);
     this.root.branches = [];
     this.draft = null;
-    // Collapse the root as well: the tree shows only the root row.
+    // 根目录也收起，树中只保留根行。
     this.root.expanded = false;
     this.recount(this.root);
     this.changed();
   }
 
+  /**
+   * 按 get 返回的当前行切换目录。展开时立即返回节点，子目录可等待 node.ready 后检查 node.error。
+   * 收起时或行内没有可用目录条目时返回 undefined。
+   */
   toggle(row) {
     if (!row?.file?.is_dir || this.disposed) return;
     if (row.node?.expanded) { this.collapse(row.node); return; }
@@ -140,6 +179,7 @@ export class ProjectTreeModel {
     return node;
   }
 
+  /** 重试读取失败的子目录。先释放自有旧索引，清除错误行并重新加载，结果按 load 的约定处理。 */
   retry(node) {
     if (node.source?.owned) void Promise.resolve(node.source.close()).catch(() => {});
     node.error = ''; node.loading = true;
@@ -147,6 +187,10 @@ export class ProjectTreeModel {
     return this.load(node);
   }
 
+  /**
+   * 打开子目录，等内存列表或分页首屏到齐后再公布子项数量。已关闭节点的迟到结果直接丢弃。
+   * 读取失败记录到 node.error 和路径状态中，等待 node.ready 完成后仍需检查错误字段。
+   */
   load(node) {
     const path = node.file?.path;
     const track = (result) => {
@@ -161,8 +205,7 @@ export class ProjectTreeModel {
       node.ready = node.source.ready.then(async (result) => {
         if (this.disposed || node.disposed) return;
         Object.assign(node.source, result);
-        // Commit an expansion only after its first children are resident. Empty
-        // and pending folders do not insert status/skeleton rows into the tree.
+        // 首屏数据到达后再增加可见行数。空目录和加载中的目录不插入占位行。
         if (!result.items && result.total > 0) {
           const rows = await node.source.read(0);
           if (this.disposed || node.disposed) return;
@@ -188,12 +231,17 @@ export class ProjectTreeModel {
     return node.ready;
   }
 
+  /** 沿父链累加前方展开分支的额外行数，返回节点或带 parent、index 的直接子项在整棵树中的零基行号。 */
   position(node) {
     if (!node.parent) return 0;
     return this.position(node.parent) + 1 + node.index + node.parent.branches
       .filter((child) => child.index < node.index).reduce((sum, child) => sum + child.size - 1, 0);
   }
 
+  /**
+   * 在一个目录内按路径查找直接子项。优先查本地新增项，分页源先定位序号，再按需读取目标页。
+   * 返回对应行，找不到时返回 null。父目录加载错误及定位、读页错误会传给调用方。
+   */
   async child(node, path) {
     if (node.loading) await node.ready;
     if (node.error) throw new Error(node.error);
@@ -216,6 +264,10 @@ export class ProjectTreeModel {
     return expanded ? this.get(0, expanded) : this.directRow(node, index);
   }
 
+  /**
+   * 用 files 整体替换目录末尾的新增文件，保持原分页序号不变。
+   * 内存目录会剔除快照中已有的路径，分页目录由调用方提供尚未纳入索引的条目。
+   */
   setAddedFiles(node, files) {
     if (this.disposed || node.disposed) return;
     if (node.items && files.length) {
@@ -233,6 +285,7 @@ export class ProjectTreeModel {
     this.changed();
   }
 
+  /** 逐级展开目标的祖先并返回可见行号。查找期间请求失效或找不到目标时返回 null。 */
   async reveal(file, isCurrent = () => true) {
     const rootKey = explorerPathKey(this.root.file.path);
     if (explorerPathKey(file.path) === rootKey) return 0;
@@ -260,6 +313,10 @@ export class ProjectTreeModel {
     return this.position(row.node || { parent: row.parent, index: row.index });
   }
 
+  /**
+   * 重新读取指定子目录，等新分支加载结束后再替换原分支，根目录由外层刷新。
+   * 若等待期间父节点或整棵树已释放，则关闭新取得的索引并放弃替换。
+   */
   async refreshDirectory(file) {
     const position = await this.reveal(file);
     if (position == null || this.disposed) return;
@@ -276,6 +333,7 @@ export class ProjectTreeModel {
     this.recount(row.parent); this.changed();
   }
 
+  /** 在目标目录的末尾准备新文件命名行。切换草稿后，旧的异步加载不能再插入命名行。 */
   async startDraft(file) {
     this.cancelExpansion();
     this.cancelDraft();
@@ -306,8 +364,10 @@ export class ProjectTreeModel {
     }
   }
 
+  /** 按目录当前大小计算末尾命名行的零基行号，尚未插入或已取消时返回 -1。 */
   get draftPosition() { return this.draft ? this.position(this.draft.node) + this.draft.node.size - 1 : -1; }
 
+  /** 使准备中的命名请求失效并移除命名行。新建成功时传 restore: false，保持目标目录展开。 */
   cancelDraft({ restore = true } = {}) {
     this.draftGeneration++;
     const session = this.draftSession || this.draft;
@@ -315,12 +375,15 @@ export class ProjectTreeModel {
     this.draft = null;
     this.draftSession = null;
     if (!node || node.disposed) return;
-    // An empty child temporarily gains children while naming. Cancelling must
-    // return it to its empty, closed state; existing expanded folders stay open.
+    // 命名时暂时展开的空目录应恢复收起，原先已展开且有内容的目录保持展开。
     if (restore && (!session.wasExpanded || (node !== this.root && !node.loading && !node.error && !node.total))) this.collapse(node);
     else { this.recount(node); this.changed(); }
   }
 
+  /**
+   * 去重后依次读取可见行区间 [start, end) 缺失的页面，用于首次展示或跳转前准备。
+   * 不替换滚动视口的待取页，也不触发视图通知。调用方等待完成后需复核原请求是否仍有效。
+   */
   async preload(start, end) {
     const needed = new Map();
     for (let index = start; index < Math.min(end, this.count); index++) {
@@ -340,6 +403,7 @@ export class ProjectTreeModel {
     }
   }
 
+  /** 分页递归展开子目录。用祖先的规范路径检测循环，由操作序号中断已过期的遍历。 */
   async expandDescendants(file) {
     const operation = ++this.expansion;
     const current = () => !this.disposed && operation === this.expansion;
@@ -369,17 +433,18 @@ export class ProjectTreeModel {
           const child = existing || this.toggle({ file: entries[index], parent: node, index: offset + index });
           if (child) await visit(child, nextAncestors);
         }
-        // Yield even for in-memory providers; a deep/large tree must remain
-        // interruptible by Collapse all, navigation and mode changes.
-        if (current()) await new Promise((resolve) => setTimeout(resolve, 0));
+        // 内存数据源也要让出执行时间，让全部折叠、导航和模式切换能及时中断大型遍历。
+        if (current()) await new Promise((resolve) => { setTimeout(resolve, 0); });
       }
     };
     await visit(selected);
     if (current()) this.changed();
   }
 
+  /** 使递归遍历在下一次检查时停止，已展开的目录保持现状，发出的读取仍可能完成。 */
   cancelExpansion() { this.expansion++; }
 
+  /** 按半开行区间更新待取页面，优先满足实际视口，再沿滚动方向多取一页。 */
   ensureRange(start, end, motion) {
     if (this.disposed) return;
     const wanted = new Map();
@@ -392,7 +457,7 @@ export class ProjectTreeModel {
     };
     const visibleStart = motion?.visibleStart ?? start;
     const visibleEnd = motion?.visibleEnd ?? end;
-    // Request actual visible rows before the directional render buffer.
+    // 缓存槽位有限，先登记实际可见行，再考虑渲染缓冲区。
     for (let position = visibleStart; position < Math.min(visibleEnd, visibleStart + 256); position += 1) add(this.get(position));
     for (let position = start; position < Math.min(end, start + 256); position += 1) add(this.get(position));
     const edge = this.get(motion?.direction < 0 ? start : Math.max(start, end - 1));
@@ -408,6 +473,7 @@ export class ProjectTreeModel {
     this.pump();
   }
 
+  /** 同时最多读取两个视口分页。视口已移开时忽略过期的读取结果和错误。 */
   pump() {
     if (this.disposed) return;
     for (const [key, { node, page }] of this.wanted) {
@@ -438,6 +504,7 @@ export class ProjectTreeModel {
     }
   }
 
+  /** 模型退出使用时调用，取消待发送的帧通知和异步遍历，递归释放自有索引，保留外部共享的根索引。 */
   dispose() {
     this.expansion++;
     this.draftGeneration++;

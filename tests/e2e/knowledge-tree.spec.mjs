@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
 
 async function expectAlignedSwitcher(tree) {
-  const switcher = tree.locator('.ant-tree-switcher:not(.ant-tree-switcher-noop)').first();
+  const switcher = tree.locator('.moki-ui-tree-switcher:not(.moki-ui-tree-switcher-noop)').first();
   await switcher.hover();
   const geometry = await switcher.evaluate(async (element) => {
-    const arrow = element.querySelector('.ant-tree-switcher-line-icon');
+    const arrow = element.querySelector('.moki-ui-tree-switcher-line-icon');
     // A rotating square has a wider bounding box until it reaches its final angle.
     await Promise.all(arrow.getAnimations().map((animation) => animation.finished));
     const box = element.getBoundingClientRect();
@@ -66,11 +66,16 @@ async function openDocument(page, mode = 'split') {
 
 test('companion and inline trees navigate language indexes, and sidebar resizing persists', async ({ page }) => {
   await openDocument(page);
+  await expect(page.locator('.monaco-editor .view-lines').first()).toBeVisible();
   await expect(page.locator('.md-preview pre[data-code-language="javascript"]')).toHaveCount(2);
   await page.locator('.sidebar__tab').filter({ hasText: /知识树|Knowledge tree/ }).click();
   const sidebar = page.locator('.sidebar');
   await expect(sidebar).toContainText('Learning map');
   await expect(sidebar).toContainText('Inline map');
+  await sidebar.evaluate(async (element) => {
+    await document.fonts.ready;
+    await Promise.allSettled(element.getAnimations().map((animation) => animation.finished));
+  });
   await sidebar.getByText('Second example', { exact: false }).click();
   const target = page.locator('.md-preview pre.knowledge-tree-target');
   await expect(target).toContainText('console.log("second")');
@@ -82,7 +87,7 @@ test('companion and inline trees navigate language indexes, and sidebar resizing
   expect(await target.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('none');
   expect(await target.evaluate((element) => getComputedStyle(element, '::after').boxShadow)).toMatch(/0px 0px 0px 1px inset/);
   await expect(sidebar.locator('.moki-tree__node--jumping')).toContainText('Second example');
-  await expect(sidebar.locator('.ant-tree-node-selected')).toHaveCount(0);
+  await expect(sidebar.locator('.moki-ui-tree-node-selected')).toHaveCount(0);
   await sidebar.getByText('First example', { exact: false }).click();
   await expect(target).toContainText('console.log("first")');
   const initialWidth = await sidebar.evaluate((element) => element.getBoundingClientRect().width);
@@ -132,10 +137,10 @@ test('collapsed root siblings retain their guides and tree icons scale with text
   });
   const tree = page.locator('.editor-content__preview.moki-tree');
   await expect(tree.locator('svg[data-moki-expanded="false"]')).toHaveCount(3);
-  const arrow = tree.locator('.ant-tree-switcher-line-icon').first();
+  const arrow = tree.locator('.moki-ui-tree-switcher-line-icon').first();
   await expect(arrow).toHaveCSS('transition-property', 'transform');
   await expect(arrow).toHaveCSS('transition-duration', '0.16s');
-  const sizes = await tree.locator('.moki-tree__root > .ant-tree-switcher').evaluateAll((elements) => elements.map((element) => ({
+  const sizes = await tree.locator('.moki-tree__root > .moki-ui-tree-switcher').evaluateAll((elements) => elements.map((element) => ({
     image: getComputedStyle(element).backgroundImage,
     size: getComputedStyle(element).backgroundSize,
   })));
@@ -144,7 +149,7 @@ test('collapsed root siblings retain their guides and tree icons scale with text
   expect(sizes[1].size).toMatch(/^1px .+, 1px/);
   expect(sizes[2].size).toMatch(/, 0px 0px$/);
   await expectAlignedSwitcher(tree);
-  const before = await tree.locator('.ant-tree-switcher-line-icon').first().boundingBox();
+  const before = await tree.locator('.moki-ui-tree-switcher-line-icon').first().boundingBox();
   await tree.getByRole('button', { name: /Expand all|全部展开|展开全部/ }).click();
   await expect(arrow).toHaveAttribute('data-moki-expanded', 'true');
   const codeBefore = await tree.locator('.moki-tree__icon').first().boundingBox();
@@ -153,7 +158,7 @@ test('collapsed root siblings retain their guides and tree icons scale with text
     const current = config.getState().previewFontSize || config.getState().fontSize || 14;
     config.getState().setConfig('previewFontSize', current * 2);
   });
-  await expect.poll(async () => (await tree.locator('.ant-tree-switcher-line-icon').first().boundingBox()).width).toBeCloseTo(before.width * 2, 0);
+  await expect.poll(async () => (await tree.locator('.moki-ui-tree-switcher-line-icon').first().boundingBox()).width).toBeCloseTo(before.width * 2, 0);
   expect((await tree.locator('.moki-tree__icon').first().boundingBox()).width).toBeCloseTo(codeBefore.width * 2, 0);
   await expectAlignedSwitcher(tree);
   await tree.getByRole('button', { name: /Collapse all|全部折叠|折叠全部/ }).click();
@@ -199,11 +204,11 @@ test('nested branch and leaf guides stay connected through expanded and wrapped 
   await tree.getByRole('button', { name: /Expand all|全部展开|展开全部/ }).click();
   // Limit the canvas width to exercise wrapping without changing the app layout.
   await tree.locator('.moki-tree__canvas').evaluate((element) => { element.style.width = '420px'; element.style.minWidth = '0'; });
-  const geometry = await tree.locator('.ant-tree-treenode:not([aria-hidden])').evaluateAll((rows) => rows.map((row) => {
-    const switcher = row.querySelector(':scope > .ant-tree-switcher');
+  const geometry = await tree.locator('.moki-ui-tree-treenode:not([aria-hidden])').evaluateAll((rows) => rows.map((row) => {
+    const switcher = row.querySelector(':scope > .moki-ui-tree-switcher');
     const box = row.getBoundingClientRect();
     return { top: box.top, bottom: box.bottom, guides: getComputedStyle(switcher).backgroundImage,
-      activeAncestors: [...row.querySelectorAll('.ant-tree-indent-unit:not(.ant-tree-indent-unit-end)')].map((unit) => ({
+      activeAncestors: [...row.querySelectorAll('.moki-ui-tree-indent-unit:not(.moki-ui-tree-indent-unit-end)')].map((unit) => ({
         height: unit.getBoundingClientRect().height, rowHeight: box.height,
         line: getComputedStyle(unit, '::before').backgroundColor,
       })) };
@@ -373,7 +378,7 @@ test('visual jump settings edit all reference modes without exposing title sourc
     const { getBuffer } = await import('/src/utils/editorBuffer.js');
     return getBuffer('C:/notes/jumps.mgtree');
   });
-  const popup = page.locator('.ant-popover:not(.ant-popover-hidden)');
+  const popup = page.locator('.moki-ui-popover:not(.moki-ui-popover-hidden)');
   const chooseMode = async (name) => {
     await popup.getByRole('radio', { name, exact: true }).check();
   };
@@ -454,7 +459,7 @@ test('jump popups are exclusive and reuse the opaque wallpaper surface in both t
       const { default: store } = await import('/src/store/useThemeStore.js');
       store.getState().setTheme(value);
     }, theme);
-    await expect.poll(() => visible.locator('.ant-popover-inner').evaluate((element) => {
+    await expect.poll(() => visible.locator('.moki-ui-popover-inner').evaluate((element) => {
       const style = getComputedStyle(element);
       const context = document.createElement('canvas').getContext('2d');
       context.fillStyle = style.backgroundColor;

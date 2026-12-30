@@ -1,7 +1,4 @@
-import {
-  folderNames,
-  folderNamesExpanded,
-} from 'material-icon-theme/dist/material-icons.json';
+import { folders, iconUrls } from 'virtual:mokidown-material-icons';
 import folderCsharpUrl from '../assets/file-icons/folder-csharp.svg?url';
 import folderMvnUrl from '../assets/file-icons/folder-mvn.svg?url';
 import folderMysqlUrl from '../assets/file-icons/mysql.svg?url';
@@ -14,19 +11,12 @@ import folderUserUrl from '../assets/file-icons/user.svg?url';
 const localOpenAssets = import.meta.glob('../assets/file-icons/*-open.svg', { eager: true, query: '?url', import: 'default' });
 const localOpenUrls = Object.fromEntries(Object.entries(localOpenAssets).map(([path, url]) => [path.split('/').pop().replace('-open.svg', ''), url]));
 
-// Only bundle folder assets. Keep SVGs as local files instead of inlining the
-// entire collection into JavaScript; Vite also resolves these URLs in web demos.
-const assets = import.meta.glob('/node_modules/material-icon-theme/icons/folder*.svg', {
-  eager: true,
-  query: '?url&no-inline',
-  import: 'default',
-});
-const iconUrls = Object.fromEntries(
-  Object.entries(assets).map(([path, url]) => [
-    path.split('/').pop().replace(/(?:\.clone)?\.svg$/, ''),
-    url,
-  ]),
-);
+// 将同义名指向同一对开合图标，避免在启动脚本中重复数千个完整图标名。
+const folderIcons = new Map();
+for (const [closed, open, names] of folders) {
+  const pair = [closed, open];
+  for (const name of names) folderIcons.set(name, pair);
+}
 
 /**
  * 上游有图标、但 folderNames 没登记目录名的情况（含跨库语义映射）。
@@ -94,15 +84,16 @@ const LOCAL_FOLDER_ICONS = {
   user: folderUserUrl,
 };
 
+/** 按路径末级目录名和展开状态查找图标，依次匹配主题、别名和本地资源，未匹配时返回 null。 */
 export function getFolderIconUrl(folderName = '', isExpanded = false) {
   const name = String(folderName).replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop().toLowerCase();
-  const names = isExpanded ? folderNamesExpanded : folderNames;
-  if (Object.hasOwn(names, name)) return iconUrls[names[name]] || null;
+  const icon = folderIcons.get(name)?.[isExpanded ? 1 : 0];
+  if (icon) return iconUrls[icon] || null;
 
-  const alias = FOLDER_ALIASES[name];
+  const alias = Object.hasOwn(FOLDER_ALIASES, name) ? FOLDER_ALIASES[name] : null;
   if (alias) return iconUrls[isExpanded ? `${alias}-open` : alias] || iconUrls[alias] || null;
 
-  const local = LOCAL_FOLDER_ICONS[name];
+  const local = Object.hasOwn(LOCAL_FOLDER_ICONS, name) ? LOCAL_FOLDER_ICONS[name] : null;
   if (local) {
     const localNames = { csharp: 'folder-csharp', 'c-sharp': 'folder-csharp', cs: 'folder-csharp', dotnet: 'folder-csharp', mvn: 'folder-mvn', '.mvn': 'folder-mvn', maven: 'folder-mvn', english: 'en' };
     return isExpanded ? localOpenUrls[localNames[name] || name] || local : local;

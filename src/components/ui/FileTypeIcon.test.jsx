@@ -13,9 +13,14 @@ globalThis.React = React;
 vi.mock('@utils/materialIcons', () => {
   const icons = {
     FileIcon: ({ fileName, isFolder, isExpanded, size, className }) => (
-      <svg data-file-name={fileName} data-is-folder={String(Boolean(isFolder))} data-is-expanded={String(Boolean(isExpanded))} width={size} className={className} />
+      <svg
+        data-file-name={fileName}
+        data-is-folder={String(Boolean(isFolder))}
+        data-is-expanded={String(Boolean(isExpanded))}
+        width={size}
+        className={className}
+      />
     ),
-    Tree: () => <svg data-tree-icon="true" />,
   };
   return {
     getMaterialIcons: () => icons,
@@ -23,13 +28,19 @@ vi.mock('@utils/materialIcons', () => {
   };
 });
 
-afterEach(() => { cleanup(); usePluginContributions.setState({ fileIcons: [] }); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  usePluginContributions.setState({ fileIcons: [] });
+  vi.clearAllMocks();
+});
 
 describe('folder icon integration', () => {
   it('resolves distinct named icons and the upstream cloned assets', () => {
     const fallback = getFolderIconUrl('unrecognized-folder-name');
     expect(fallback).toBeNull();
-    const urls = ['src', 'docs', 'images', 'node_modules', 'dev'].map((name) => getFolderIconUrl(name));
+    const urls = ['src', 'docs', 'images', 'node_modules', 'dev'].map((name) =>
+      getFolderIconUrl(name),
+    );
     expect(new Set(urls).size).toBe(urls.length);
     for (const url of urls) expect(url).not.toBe(fallback);
     expect(getFolderIconUrl('dev')).toContain('folder-development.clone.svg');
@@ -51,7 +62,19 @@ describe('folder icon integration', () => {
     for (const name of ['mysql', 'tomcat', 'en', 'zh', 'users', 'user']) {
       expect(getFolderIconUrl(name)).toMatch(/data:image\/svg|\.svg/);
     }
-    for (const name of ['csharp', 'dotnet', '.mvn', 'maven', 'mysql', 'tomcat', 'en', 'english', 'zh', 'users', 'user']) {
+    for (const name of [
+      'csharp',
+      'dotnet',
+      '.mvn',
+      'maven',
+      'mysql',
+      'tomcat',
+      'en',
+      'english',
+      'zh',
+      'users',
+      'user',
+    ]) {
       expect(getFolderIconUrl(name, true)).not.toBe(getFolderIconUrl(name));
     }
     expect(getFolderIconUrl('ssh')).toContain('folder-console');
@@ -77,8 +100,12 @@ describe('folder icon integration', () => {
   });
 
   it('updates mapped folder icons on rename and expansion', async () => {
-    const { container, rerender } = render(<FileTypeIcon fileName="src" isFolder size={20} className="test-icon" />);
-    await waitFor(() => expect(container.querySelector('img')).toHaveAttribute('src', getFolderIconUrl('src')));
+    const { container, rerender } = render(
+      <FileTypeIcon fileName="src" isFolder size={20} className="test-icon" />,
+    );
+    await waitFor(() =>
+      expect(container.querySelector('img')).toHaveAttribute('src', getFolderIconUrl('src')),
+    );
     expect(container.querySelector('img')).toHaveAttribute('width', '20');
     expect(container.querySelector('img')).toHaveClass('test-icon');
     rerender(<FileTypeIcon fileName="docs" isFolder isExpanded />);
@@ -89,7 +116,15 @@ describe('folder icon integration', () => {
   it('uses the original folder icon when a name has no mapping, including after renaming', async () => {
     const { container, rerender } = render(<FileTypeIcon fileName="src" isFolder />);
     await waitFor(() => expect(container.querySelector('img')).toBeInTheDocument());
-    rerender(<FileTypeIcon fileName="my-custom-folder" isFolder isExpanded size={20} className="test-icon" />);
+    rerender(
+      <FileTypeIcon
+        fileName="my-custom-folder"
+        isFolder
+        isExpanded
+        size={20}
+        className="test-icon"
+      />,
+    );
     expect(container.querySelector('img')).not.toBeInTheDocument();
     expect(container.querySelector('svg')).toHaveAttribute('data-file-name', 'my-custom-folder');
     expect(container.querySelector('svg')).toHaveAttribute('data-is-folder', 'true');
@@ -126,11 +161,25 @@ describe('folder icon integration', () => {
     }
   });
 
-  it('falls back to the library for unknown files and keeps the tree icon', () => {
+  it('falls back to the library for unknown files', () => {
     const { container, rerender } = render(<FileTypeIcon fileName="blob.unknownxyz" />);
     expect(container.querySelector('svg')).toHaveAttribute('data-file-name', 'blob.unknownxyz');
     rerender(<FileTypeIcon fileName="notes.mgtree" />);
-    expect(container.querySelector('svg')).toHaveAttribute('data-tree-icon', 'true');
+    expect(container.querySelector('svg')).toHaveClass('@Tree');
+  });
+
+  it('侧栏与文件行的知识树图标和原库逐节点一致，初始渲染不加载整套图标', async () => {
+    const { Tree } = await import('react-material-vscode-icons/icons');
+    const { container, rerender } = render(<FileTypeIcon extension="mgtree" size={14} />);
+    const expected = render(<Tree width={14} height={14} aria-hidden="true" />);
+    expect(container.firstElementChild.isEqualNode(expected.container.firstElementChild)).toBe(
+      true,
+    );
+    rerender(<FileTypeIcon fileName="notes.mgtree" size={14} />);
+    expect(container.firstElementChild.isEqualNode(expected.container.firstElementChild)).toBe(
+      true,
+    );
+    expect(loadMaterialIcons).not.toHaveBeenCalled();
   });
 
   it('renders the SVG registered for a custom format', () => {
@@ -147,8 +196,13 @@ describe('folder icon integration', () => {
     expect(wrap).toBeInTheDocument();
     expect(wrap).toHaveStyle({ width: '18px', height: '18px' });
     const brandIcon = new DOMParser().parseFromString(exampleManifest.iconSvg, 'image/svg+xml');
-    expect(wrap.querySelector('path[fill="#4A67A1"]')).toHaveAttribute('d', brandIcon.querySelector('path').getAttribute('d'));
+    expect(wrap.querySelector('path[fill="#4A67A1"]')).toHaveAttribute(
+      'd',
+      brandIcon.querySelector('path').getAttribute('d'),
+    );
   });
 });
 
-function actFallback(fn) { fn(); }
+function actFallback(fn) {
+  fn();
+}

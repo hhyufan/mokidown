@@ -1,16 +1,14 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { materialIconIndex } from './scripts/material-icon-index.mjs';
 import { monacoLocalization } from './scripts/monaco-localization.mjs';
 import { resolve } from 'path';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'node:url';
 import { checkOfficialPluginResources } from './scripts/official-plugin-resources.mjs';
 
-// Monaco ships a vendored copy of marked.js with a //# sourceMappingURL=marked.umd.js.map
-// comment, but the .map file is not included in the npm package. Vite's loadAndTransform
-// tries to extract the source map from the loaded code and errors with ENOENT. We intercept
-// the file in a load hook, strip the sourceMappingURL comment, AND return a valid empty
-// source map so Vite's `map == null` guard short-circuits and the extraction never runs.
+// Monaco 内置的 marked.js 引用了未随 npm 包发布的源码映射。
+// 在 Vite 读取文件前去掉引用并返回空映射，避免开发服务器反复读取不存在的文件。
 const stripMonacoBrokenSourcemaps = {
   name: 'strip-monaco-broken-sourcemaps',
   enforce: 'pre',
@@ -34,9 +32,7 @@ const stripMonacoBrokenSourcemaps = {
 
 const host = process.env.TAURI_DEV_HOST;
 
-// The marketing site (mde-server) embeds the built app in a browser iframe.
-// Those builds set VITE_WEB_DEMO=1 so browser-only file access and friendly
-// fallbacks are compiled in; the desktop app never sees them.
+// 站点通过 iframe 嵌入体验版。构建时根据标记启用浏览器文件访问和降级提示，桌面端不引入这段代码。
 const webDemo = process.env.VITE_WEB_DEMO === '1';
 
 const webDemoEntry = (enabled) => ({
@@ -72,6 +68,7 @@ export default defineConfig(async ({ mode }) => ({
     webDemoEntry(mode === 'demo' || webDemo),
     stripMonacoBrokenSourcemaps,
     monacoLocalization(),
+    materialIconIndex(),
     react(),
   ],
 
@@ -105,7 +102,7 @@ export default defineConfig(async ({ mode }) => ({
       '@hooks': resolve(__dirname, './src/hooks'),
       '@utils': resolve(__dirname, './src/utils'),
       '@store': resolve(__dirname, './src/store'),
-      // Markdown parsing runs inside workers too, where the browser export has no DOM.
+      // Markdown 分析还会在无 DOM 的后台线程里运行，因此固定使用不依赖 document 的实现。
       'decode-named-character-reference': fileURLToPath(
         import.meta.resolve('decode-named-character-reference'),
       ),
@@ -113,26 +110,19 @@ export default defineConfig(async ({ mode }) => ({
   },
 
   build: {
-    // WKWebView and Android System WebView can lag behind Chromium Evergreen.
+    // WKWebView 和 Android 系统内核的更新常滞后于桌面 Chromium。
     target: ['chrome105', 'edge105', 'safari16.4'],
-    // Disable BOTH the polyfill and the auto-injected `<link rel="modulepreload">`
-    // tags. Reasoning:
-    //   1) The polyfill is unnecessary on Tauri's modern WebViews.
-    //   2) Vite preloads the dependencies of *every* dynamic import (e.g. it
-    //      eagerly preloads monaco-vendor because LazyMonacoEditor exists).
-    //      In a Tauri app the assets are read from disk over a custom
-    //      protocol, so there's no network latency to hide — modulepreload
-    //      only adds fetch+parse cost for code that may never run during
-    //      this session (the user might never open the editor). For our
-    //      heaviest chunk (monaco-vendor ≈ 3.3 MB) this saved up to a full
-    //      second of V8 parse time off the cold-start path.
+    // Tauri 从本地读取资源。关闭预加载脚本和自动注入的模块预加载标签，
+    // 避免未打开文档时就读取、解析 Monaco 等可选的大型依赖。
     modulePreload: false,
-    // CSS for lazy chunks (Monaco, etc.) shouldn't block first paint.
+    // 懒加载组件的样式随对应脚本载入，避免阻塞首屏。
     cssCodeSplit: true,
     minify: 'terser',
     chunkSizeWarningLimit: 5000,
     reportCompressedSize: false,
     terserOptions: {
+      // 每个压缩线程都要解析大模块，限制并行度以降低多核环境下的峰值内存。
+      maxWorkers: 3,
       compress: {
         drop_console: false,
         drop_debugger: false,
@@ -144,13 +134,8 @@ export default defineConfig(async ({ mode }) => ({
         dragPreview: resolve(__dirname, 'drag-preview.html'),
       },
       output: {
-        // Keep the entry chunk as small as possible. Heavy deps go into
-        // their own vendor chunks so they only download/parse on demand.
-        //
-        // Use a function instead of Rollup's object form so Vite's internal
-        // preload helper does not accidentally get placed into monaco-vendor.
-        // If the entry imports that helper from monaco-vendor, Monaco executes
-        // at app startup before the highlight/theme bootstrap can run.
+        // 大依赖独立分块，按功能加载。使用函数分组，避免把 Vite 的公共辅助函数
+        // 打入 Monaco，导致入口在高亮和主题初始化之前执行编辑器代码。
         manualChunks(id) {
           if (id.includes('\x00vite/preload-helper')) return 'vite-preload-helper';
           if (id.replace(/\\/g, '/').endsWith('/src/i18n/language.js')) return 'app-language';
@@ -161,20 +146,26 @@ export default defineConfig(async ({ mode }) => ({
           const pkgMatch = norm.match(/node_modules\/(@[^/]+\/[^/]+|[^/]+)/);
           const pkgName = pkgMatch ? pkgMatch[1] : '';
 
-          // Keep Monaco in exactly one chunk. Monaco registers its editor
-          // contributions, languages and keybindings as module side effects, so
-          // it must never be duplicated across chunks: a second copy would
-          // create an editor whose tokenizers and keybinding service are
-          // registered on a different module registry.
+          // Monaco 的语言、快捷键等通过模块副作用注册。只保留一个模块实例，
+          // 确保编辑器、分词器和按键服务共享同一份注册表。
           if (pkgName === 'monaco-editor') return 'monaco-vendor';
           if (pkgName === 'axios') return 'axios-vendor';
-          // Read-only windows must never download the Milkdown runtime.
+          // 只读窗口无需加载 Milkdown 运行时。
           if (pkgName.startsWith('@milkdown/')) return 'milkdown-vendor';
+          // 大纲和源码折叠只需要语法解析，避免连带加载预览的 KaTeX 和 HTML 渲染器。
+          // micromark 的数学扩展从同一入口导出语法和 HTML。后者引用 KaTeX，归入
+          // 渲染分块后，Rollup 可从解析入口移除这条未使用的再导出，避免循环加载。
+          if (norm.endsWith('/micromark-extension-math/lib/html.js')) return 'markdown-vendor';
+          // 富文本编辑器直接调用 KaTeX。单独分块，避免为公式引入整套 React Markdown 渲染器。
+          if (pkgName === 'katex') return 'katex-vendor';
+          // 解析器和预览共用 unist 遍历工具，放在解析器一侧可避免分块循环依赖。
+          if (
+            pkgName.startsWith('unist-util-') ||
+            ['unified', 'remark-parse', 'remark-gfm', 'remark-math'].includes(pkgName)
+          )
+            return 'markdown-parser';
           if (
             pkgName === 'react-markdown' ||
-            pkgName === 'katex' ||
-            pkgName === 'remark-gfm' ||
-            pkgName === 'remark-math' ||
             pkgName === 'rehype-raw' ||
             pkgName === 'rehype-highlight' ||
             pkgName === 'rehype-katex' ||
@@ -212,20 +203,17 @@ export default defineConfig(async ({ mode }) => ({
 
   optimizeDeps: {
     entries: ['index.html', 'showcase.html'],
-    // Shiki and its Monaco bridge are loaded lazily by the highlight bootstrap.
-    // Pre-bundling them keeps a cold `vite dev` start from discovering them
-    // mid-session and triggering an extra full reload.
+    // 预先处理按需加载的 Shiki 及其 Monaco 桥，避免首次打开编辑器时触发 Vite 二次优化和整页重载。
     include: [
       'shiki',
       '@shikijs/monaco',
-      // Optimize the GFM and standalone table entry points together. Both
-      // share one CellSelection registration with the same ProseMirror state.
+      // 一起预处理 GFM 与独立表格入口，保证 CellSelection 只在同一个 ProseMirror 状态实例中注册一次。
       '@milkdown/kit/preset/gfm',
       '@milkdown/kit/prose/state',
       '@milkdown/kit/prose/tables',
       'prosemirror-state',
       'prosemirror-tables',
-      // Both engines and the syntax parser are discovered only on the first diagram.
+      // 图表引擎及其语法解析器在首次绘图时才会加载。
       'agentic-mermaid/browser/lazy',
       'agentic-mermaid/svg/styles',
       '@mermaid-js/diagram-agentflow/language',
@@ -236,9 +224,7 @@ export default defineConfig(async ({ mode }) => ({
       '@mermaid-js/diagram-flowchart/language',
       'mermaid',
     ],
-    // Monaco is intentionally served/processed as source: the highlight and
-    // theme bootstrap must run against the same module instance the editor is
-    // created from, and esbuild prebundling would duplicate it.
+    // 排除 Monaco 的预构建，确保高亮、主题和编辑器引用同一个模块实例。
     exclude: ['monaco-editor'],
   },
 
@@ -246,7 +232,7 @@ export default defineConfig(async ({ mode }) => ({
   server: {
     port: 1420,
     strictPort: true,
-    // Keep the standard exclusions and prevent serving local drafts or WebView data.
+    // 保留 Vite 的默认限制，并防止开发服务器公开本地草稿和 WebView 数据。
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.cache/**'] },
     host: host || false,
     sourcemapIgnoreList: (sourcePath) => sourcePath.includes('node_modules'),
