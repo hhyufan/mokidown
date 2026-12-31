@@ -484,6 +484,7 @@ export default function WorkspaceChanges({ directory }) {
           repository: repositoryRoot,
           modified,
           gitBase: base,
+          changeCode: change.code,
           imageComparison: images ? {
             left: { git: true, ...base },
             right: staged ? { git: true, path: change.path, reference: null }
@@ -515,7 +516,7 @@ export default function WorkspaceChanges({ directory }) {
         (right.mtime || 0) - (left.mtime || 0) || left.path.localeCompare(right.path),
     )
     .filter(({ path, oldPath }) => {
-      if (markdownOnly && !/\.(?:md|markdown|mdx)$/i.test(path)) return false;
+      if (markdownOnly && ![path, oldPath].some((value) => value && isMarkdownPath(value))) return false;
       return `${path} ${oldPath || ''}`.toLowerCase().includes(normalizedQuery);
     });
 
@@ -579,7 +580,7 @@ export default function WorkspaceChanges({ directory }) {
             aria-label={`${title} · ${statusLabel}`}
             onClick={() => compareChange(change)}
           >
-            <FileTypeIcon fileName={name} size={18} />
+            <FileTypeIcon fileName={name} filePath={path} size={18} />
             <span className="workspace-changes__name">
               <span>
                 <Highlight text={name} query={query} />

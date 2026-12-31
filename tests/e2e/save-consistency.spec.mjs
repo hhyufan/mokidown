@@ -377,3 +377,27 @@ test('意外退出后同一会话接续自动保存，未命名稿回到原标�
   await expect(page.locator('.editor-content__workspace')).toContainText('内容 untitled.md', { timeout: 30000 });
   await expect(page.locator('[data-recovery-tab]')).toHaveCount(0);
 });
+
+test('恢复页校订经过重启后仍保留，确认时移交最新文字，未确认不写磁盘', async ({ page }) => {
+  test.setTimeout(60000);
+  const path = '/review.md';
+  await bootRecoveryWorkspace(page, [{
+    tabId: path, recoveryId: path, name: 'review.md', path, content: 'Recovered',
+    recoveryHash: createHash('sha256').update('Recovered').digest('hex'),
+  }], [{ id: path, name: 'review.md', path }]);
+  const pane = page.locator('.history-markdown-draft__pane[data-side="modified"] .ProseMirror');
+  await expect(pane).toBeVisible({ timeout: 25000 });
+  await pane.locator('p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' with revision');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('trial-recovery')).tabs[0].content.trim())).toBe('Recovered with revision');
+  await page.reload();
+  await expect(pane).toContainText('Recovered with revision', { timeout: 20000 });
+  expect(await page.evaluate(() => localStorage.getItem('trial-save-disk'))).toBe('base');
+  await pane.locator('p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText('!');
+  await page.getByRole('button', { name: /恢复草稿|Restore draft/ }).click();
+  await expect(page.locator('[data-recovery-tab]')).toHaveCount(0);
+  await expect(page.locator('.editor-content__workspace')).toContainText('Recovered with revision!');
+});

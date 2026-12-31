@@ -20,6 +20,8 @@ import useNotificationStore from '@store/useNotificationStore';
 import useHistoryStore from '@store/useHistoryStore';
 import { useComparisonImage } from './useComparisonImage';
 import { centeredBox, compareImages, paintDifference } from './difference';
+import { comparisonFiles } from '../comparisonFiles';
+import ComparisonFileLabel from '../ComparisonFileLabel';
 import './image-comparison.scss';
 
 /** 将字节数转换为可读单位。 */
@@ -37,19 +39,17 @@ function sizeDelta(a, b) {
 }
 
 /** 显示对比侧名称和图片尺寸。 */
-function SideLabel({ label, name, path, side, item }) {
+function SideLabel({ label, file, side, item }) {
   return (
-    <Tooltip title={path}>
-      <div className="image-diff__label" data-side={side}>
-        {label && <strong>{label}</strong>}
-        <span>{name}</span>
-        {item.image && (
-          <small>
-            {item.width} × {item.height} px · {bytes(item.size)}
-          </small>
-        )}
-      </div>
-    </Tooltip>
+    <div className="image-diff__label" data-side={side}>
+      <ComparisonFileLabel file={file} className="image-diff__filename" />
+      {label && <strong>{label}</strong>}
+      {item.image && (
+        <small>
+          {item.width} × {item.height} px · {bytes(item.size)}
+        </small>
+      )}
+    </div>
   );
 }
 
@@ -83,6 +83,7 @@ function ModeIcon({ pair }) {
 
 /** 承载图片缩放与差异展示。 */
 function ComparisonCanvas({ left, right, external, mode, setMode, edit, close }) {
+  const files = comparisonFiles({ external });
   const single = left.missing ? 'after' : right.missing ? 'before' : null;
   const difference = !single && mode === 'difference';
   const { t } = useTranslation();
@@ -306,15 +307,13 @@ function ComparisonCanvas({ left, right, external, mode, setMode, edit, close })
         <div className="image-diff__labels">
           <SideLabel
             label={external.originalLabel || t('imageDiff.before')}
-            name={external.originalName}
-            path={external.originalPath}
+            file={files.original}
             item={left}
             side="before"
           />
           <SideLabel
             label={external.modifiedLabel || t('imageDiff.after')}
-            name={external.modifiedName}
-            path={external.modifiedPath}
+            file={files.modified}
             item={right}
             side="after"
           />
@@ -331,8 +330,7 @@ function ComparisonCanvas({ left, right, external, mode, setMode, edit, close })
       <div className="image-diff__footer">
         {single ? (
           <SideLabel
-            name={left.missing ? external.modifiedName : external.originalName}
-            path={left.missing ? external.modifiedPath : external.originalPath}
+            file={left.missing ? files.modified : files.original}
             item={left.missing ? right : left}
             side={single}
           />

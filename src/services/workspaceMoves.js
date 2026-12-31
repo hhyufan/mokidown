@@ -4,6 +4,7 @@
  */
 import useEditorStore from '@store/useEditorStore';
 import useFileStore from '@store/useFileStore';
+import useHistoryStore from '@store/useHistoryStore';
 import { explorerPathKey, getFileName } from '@utils/pathUtils';
 import { isAndroidRuntime } from '@utils/platform';
 import { startFileWatching, stopFileWatching } from '@utils/tauriApi';
@@ -62,6 +63,7 @@ export function applyWorkspaceMove(source, destination, name = getFileName(desti
     if (tab) {
       moveDiskBaseline(path, target);
       editor.updateTabPath(tab.id, target, fileName, { preserveConflict: true });
+      useHistoryStore.getState().moveLocalComparison(tab.id, target);
       if (!isAndroidRuntime() && !tab.image && path !== target) {
         void stopFileWatching(path).catch(() => {});
         void startFileWatching(target).catch(() => {});

@@ -3,14 +3,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Tooltip } from '@components/ui';
 import { invoke } from '@tauri-apps/api/core';
-import { CheckOutlined, CloseOutlined, HistoryOutlined } from '@components/ui/icons';
+import { CheckOutlined, CloseOutlined, EditOutlined, EyeOutlined, HistoryOutlined, SwapOutlined } from '@components/ui/icons';
 import ScrollEdgeShadows from '@components/editor/ScrollEdgeShadows';
-import useHistoryStore, { isMarkdownComparison } from '@store/useHistoryStore';
+import useHistoryStore, { comparisonDrafts, comparisonForTab, isMarkdownComparison } from '@store/useHistoryStore';
 import useEditorStore from '@store/useEditorStore';
 import useThemeStore from '@store/useThemeStore';
 import { installIndentRainbow } from '@utils/monacoIndentRainbow';
 import useConfigStore from '@store/useConfigStore';
 import useNotificationStore from '@store/useNotificationStore';
+import { updateRecoveryDraft } from '@/services/recoveryService';
+import { bindMonacoInlineAi } from '@components/editor/monacoInlineAi';
 import { useFileManager } from '@hooks/useFileManager';
 import { useEditorBufferContent } from '@hooks/useEditorBufferContent';
 import useComparisonTypography from '@hooks/useComparisonTypography';
@@ -60,6 +62,8 @@ import MarkdownHistoryDiff, {
 import { useMarkdownHistoryComparison } from './useMarkdownHistoryComparison';
 import { prepareMonacoRuntime } from '@utils/monacoRuntimeBoot';
 import { buildMonacoFontFamily, watchMonacoFonts } from '@utils/monacoFonts';
+import { comparisonFiles } from './comparisonFiles';
+import ComparisonFileLabel from './ComparisonFileLabel';
 import './history.scss';
 
 /** 格式化历史时间戳。 */
@@ -120,6 +124,7 @@ async function captureAppliedHistory(path, previousContent, content, restoredFro
 function MonacoHistoryDiff({
   original,
   modified,
+  originalName,
   fileName,
   documentPath,
   active,
@@ -158,11 +163,13 @@ function MonacoHistoryDiff({
   const updatingRef = useRef(false);
   const latestRef = useRef(null);
 
+  const originalLanguage = useMemo(() => getFileLanguage(originalName || ''), [originalName]);
   const language = useMemo(() => getFileLanguage(fileName || ''), [fileName]);
   const mono = useMemo(() => buildMonacoFontFamily(fontFamily), [fontFamily]);
   latestRef.current = {
     original,
     modified,
+    originalLanguage,
     language,
     fileName,
     documentPath,
@@ -247,13 +254,14 @@ function MonacoHistoryDiff({
         });
         diffRef.current = diff;
         listeners.push({ dispose: bindMonacoDiffFolds(containerRef.current) });
-        const originalModel = monaco.editor.createModel(props.original, props.language);
+        const originalModel = monaco.editor.createModel(props.original, props.originalLanguage);
         originalModelRef.current = originalModel;
         const modifiedModel = monaco.editor.createModel(props.modified, props.language);
         modifiedModelRef.current = modifiedModel;
         const originalEditor = diff.getOriginalEditor(),
           modifiedEditor = diff.getModifiedEditor();
         contextEditorRef.current = modifiedEditor;
+        listeners.push({ dispose: bindMonacoInlineAi(monaco, modifiedEditor) });
         for (const editor of [originalEditor, modifiedEditor]) {
           listeners.push({ dispose: bindMonacoBase64Folds(editor, monaco) });
         }
@@ -555,10 +563,10 @@ function MonacoHistoryDiff({
     const monaco = runtimeRef.current?.monaco;
     if (!monaco) return;
     if (originalModelRef.current)
-      monaco.editor.setModelLanguage(originalModelRef.current, language);
+      monaco.editor.setModelLanguage(originalModelRef.current, originalLanguage);
     if (modifiedModelRef.current)
       monaco.editor.setModelLanguage(modifiedModelRef.current, language);
-  }, [language]);
+  }, [originalLanguage, language]);
 
   useEffect(() => {
     const runtime = runtimeRef.current;
@@ -684,12 +692,12 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
 
   const [pendingDiff, setPendingDiff] = useState(null);
   const busy = diff != null && pendingDiff === diff;
-  const [draftState, setDraftState] = useState(null);
+  const [draftState, setDraftState] = useState(() => comparisonDrafts.get(diff) ?? null);
   const [liveModified, setLiveModified] = useState(null);
   const externalWrite = useRef(0);
   const saveHunkRef = useRef(null);
   const saveInFlight = useRef(false);
-  const draftRef = useRef(null);
+  const draftRef = useRef(draftState);
   const [selectionReady, setSelectionReady] = useState(false);
   const [historyHash, setHistoryHash] = useState(null);
   const [splitOffset, setSplitOffset] = useState(null);
@@ -710,6 +718,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
 
   const tab = tabs.find((item) => item.id === (diff?.sourceTabId ?? diff?.tabId)) || null;
   const external = diff?.external;
+  const files = useMemo(() => comparisonFiles(diff, tab), [diff, tab]);
   const recoveryId = external?.recoveryId;
   const rendered = mode === 'preview' && isMarkdownComparison(tab, diff);
   const comparisonKey = tab || external ? `${diff.tabId}:${diff.timestamp}` : null;
@@ -717,16 +726,18 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
   const bufferContent = useEditorBufferContent(tab?.id, tab?.content || '');
   const gitEdit = external?.gitEdit;
   const editable = !recoveryId && (!external || Boolean(gitEdit) || !external.repository);
+  // 恢复页可以校订候选，但只有“恢复草稿”能移交给文档，不能借回退操作写原文件。
+  const canEditDraft = editable || Boolean(recoveryId && onResolveRecovery);
   const comparisonId = external ? `external:${diff.timestamp}` : tab?.id;
   const pluginActions = diff?.pluginId && diff.actions?.length ? diff.actions : null;
   useEffect(() => {
-    draftRef.current = null;
-    setDraftState(null);
+    draftRef.current = comparisonDrafts.get(diff) ?? null;
+    setDraftState(draftRef.current);
     setSelectionReady(false);
     setActionError('');
     setMarkdownFolds(defaultFoldState());
     setMarkdownFoldSummary({ collapsedCount: 0, expandedCount: 0 });
-  }, [diff, tab?.id]);
+  }, [diff]);
   useEffect(() => () => clearMarkdownUndo(diff), [diff]);
   // 手动对比和 Git 工作区的两端跟随磁盘。固定提交、历史、恢复草稿与浏览器选取的文件保留快照。
   const [liveOriginal, setLiveOriginal] = useState(null);
@@ -841,14 +852,17 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
           ? previous.base
           : { content: current, missing: currentMissing };
       draftRef.current = content === current ? null : { comparison: diff, content, base };
+      if (draftRef.current) comparisonDrafts.set(diff, draftRef.current);
+      else comparisonDrafts.delete(diff);
+      if (recoveryId) updateRecoveryDraft(recoveryId, content);
       setDraftState(draftRef.current);
     },
-    [current, currentMissing, diff],
+    [current, currentMissing, diff, recoveryId],
   );
   /** 同步未保存的草稿状态。 */
   const updateDraft = useCallback(
     (content) => {
-      if (!diff || useHistoryStore.getState().diff !== diff) return;
+      if (!diff || comparisonForTab(useHistoryStore.getState(), diff.tabId) !== diff) return;
       const previous = draftRef.current?.comparison === diff ? draftRef.current.content : current;
       if (previous === content) return;
       recordMarkdownEdit(diff, null, previous, content);
@@ -857,7 +871,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     [current, diff, writeDraft],
   );
   useEffect(() => {
-    if (!active || !diff || !editable || busy) return undefined;
+    if (!active || !diff || !canEditDraft || busy) return undefined;
     /** 处理对比页面快捷键。 */
     const onKeyDown = (event) => {
       const direction = markdownUndoDirection(event);
@@ -892,7 +906,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [active, busy, current, currentMissing, diff, editable, gitEdit, t, writeDraft]);
+  }, [active, busy, canEditDraft, current, currentMissing, diff, gitEdit, t, writeDraft]);
   /** 在源码编辑器就绪后连接控制器。 */
   const handleMonacoReady = useCallback(
     (value) => setMonacoReady(value ? { diff, renderAttempt } : null),
@@ -926,12 +940,12 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
     originalText,
     modifiedText,
     rendered,
-    draft != null || Boolean(gitEdit),
+    draft != null || Boolean(gitEdit || recoveryId || files.modified.relation),
     renderAttempt,
   );
   const currentDiff = (rendered ? preview : renderedDiff)?.modified === modifiedText;
   const noChanges = identical || (rendered && currentDiff && Boolean(preview?.identical));
-  const showEmpty = !gitEdit && noChanges && (!rendered || draft == null);
+  const showEmpty = !gitEdit && !recoveryId && !files.modified.relation && noChanges && draft == null;
   /** 忽略过期加载尝试。 */
   const isCurrentAttempt = (state) =>
     state?.diff === diff && state?.renderAttempt === renderAttempt;
@@ -1171,7 +1185,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
   const applyRevert = async (content) => {
     if (busy || content === modified) return;
     // showDiff 的改动留给插件或用户确认。版本列表沿用历史回退，已有编辑稿时仍先更新草稿。
-    if (draftRef.current?.comparison === diff || (diff.pluginId && !diff.fromVersionList)) {
+    if (recoveryId || draftRef.current?.comparison === diff || (diff.pluginId && !diff.fromVersionList)) {
       updateDraft(content);
     } else {
       const saved = await saveHunkRef.current(content);
@@ -1224,7 +1238,14 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
         </div>
       )}
       <header className="history-diff__bar">
+        <span className="history-diff__kind" aria-hidden="true">
+          {recoveryId ? <HistoryOutlined /> : <SwapOutlined />}
+        </span>
         <span className="history-diff__title">{diff.label || t('history.title')}</span>
+        {files.modified.relation && identical && (
+          <span className="history-diff__unchanged">{t('history.sameText')}</span>
+        )}
+        {hasDraft && <span className="history-diff__pending">{t('history.draftChanged')}</span>}
         <div className="history-diff__actions">
           {[true, false].map((expanded) => {
             const label = t(
@@ -1272,7 +1293,8 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
                   loading={busy}
                   disabled={busy || (!discardRecovery && !hasDraft)}
                   onClick={() => {
-                    if (discardRecovery) void onResolveRecovery(recoveryId, true);
+                    if (discardRecovery && draft != null) void onResolveRecovery(recoveryId, true, draft);
+                    else if (discardRecovery) void onResolveRecovery(recoveryId, true);
                     else if (draft != null && draft !== current) void saveExternal(draft);
                   }}
                 />
@@ -1361,10 +1383,8 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
         }
         {...layout.variable('--history-split', rendered || splitOffset == null ? '50%' : splitOffset + 'px')}
       >
-        <div className="history-diff__file" role="group" aria-label={t('history.title')}>
-          <Tooltip title={external?.originalPath} placement="top">
-            <span className="history-diff__filename">{external?.originalName ?? tab?.name}</span>
-          </Tooltip>
+        <div className="history-diff__file" data-side="original" role="group" aria-label={t('history.title')}>
+          <ComparisonFileLabel file={files.original} className="history-diff__filename" />
           {hash && (
             <Tooltip title={`SHA-256: ${hash}`} placement="top" mouseEnterDelay={0.3}>
               <code className="history-diff__hash">{hash.slice(0, 8)}</code>
@@ -1377,13 +1397,16 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
               {formatTime(diff.timestamp)}
             </time>
           )}
+          <span className="history-diff__access"><EyeOutlined />{t('reader.readOnly')}</span>
         </div>
-        <div className="history-diff__file" role="group" aria-label={t('history.current')}>
-          <Tooltip title={external?.modifiedPath} placement="top">
-            <span className="history-diff__filename">{external?.modifiedName ?? tab?.name}</span>
-          </Tooltip>
+        <div className="history-diff__file" data-side="modified" role="group" aria-label={t('history.current')}>
+          <ComparisonFileLabel file={files.modified} className="history-diff__filename" />
           <span className="history-diff__version">
             {external?.modifiedLabel ?? t('history.current')}
+          </span>
+          <span className="history-diff__access" data-editable={canEditDraft}>
+            {canEditDraft ? <EditOutlined /> : <EyeOutlined />}
+            {canEditDraft ? t('history.editable') : t('reader.readOnly')}
           </span>
         </div>
       </div>
@@ -1405,8 +1428,8 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
           <MarkdownHistoryDiff
             key={`${comparisonId}:${diff.timestamp}:${renderAttempt}`}
             tabId={comparisonId}
-            originalPath={external?.originalPath}
-            modifiedPath={external?.modifiedPath}
+            originalPath={diff.originalName ? tab?.path : files.original.path}
+            modifiedPath={files.modified.path}
             original={historyContent}
             draftContent={modified}
             comparison={preview?.layout}
@@ -1416,8 +1439,8 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
             foldState={markdownFolds}
             ready={currentDiff}
             busy={busy}
-            onRevert={editable ? revertPreviewChange : undefined}
-            onDraftChange={editable ? updateDraft : undefined}
+            onRevert={canEditDraft ? revertPreviewChange : undefined}
+            onDraftChange={canEditDraft ? updateDraft : undefined}
             onFoldSummary={setMarkdownFoldSummary}
             onAlignedChange={handleMarkdownAligned}
             onToggleFold={({ key }, expanded) => {
@@ -1435,8 +1458,9 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
           key={`${comparisonId}:${diff.timestamp}:${renderAttempt}`}
           original={historyContent}
           modified={modified}
-          fileName={external?.modifiedName ?? tab?.name}
-          documentPath={external?.modifiedPath ?? tab?.path}
+          originalName={files.original.name}
+          fileName={files.modified.name}
+          documentPath={files.modified.path}
           active={active}
           theme={theme}
           fontSize={typography.fontSize}
@@ -1444,7 +1468,7 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
           lineHeight={typography.lineHeight}
           tabSize={tabSize}
           arrowLabels={arrowLabels}
-          busy={busy || !editable}
+          busy={busy || !canEditDraft}
           noChanges={showEmpty}
           initiallyExpanded={markdownFolds.defaultExpanded}
           onDraftChange={updateDraft}

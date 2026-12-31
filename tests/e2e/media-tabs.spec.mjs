@@ -494,9 +494,10 @@ test('manual image comparison links both panes, computes pixel deltas and follow
     window.mediaPng = window.makePng(100, true);
   });
   const diff = await comparePictures(page);
-  await expect(diff.locator('img')).toHaveCount(2);
+  await expect(diff.locator('.image-diff__labels .comparison-file__icon')).toHaveCount(2);
+  await expect(diff.locator('.image-diff__canvas img')).toHaveCount(2);
   await expect(diff.locator('small').first()).toContainText('100 × 64 px');
-  await diff.locator('img').last().hover({ force: true });
+  await diff.locator('.image-diff__canvas img').last().hover({ force: true });
   await page.mouse.wheel(0, -100);
   const layers = diff.locator('.image-diff__layer');
   await expect.poll(() => layers.evaluateAll(list => list.map(layer => layer.style.transform.includes('1.25')))).toEqual([true, true]);
@@ -650,12 +651,13 @@ test('Git image tabs use one pane for additions and deletions and follow the ind
     await rows.filter({ hasText: file }).click();
     await expect(diff.locator('.image-diff__status')).toHaveText(status);
     await expect(diff.locator('.image-diff__viewport:visible')).toHaveCount(1);
-    await expect(diff.locator('img')).toHaveCount(1);
+    await expect(diff.locator('.image-diff__footer .comparison-file__icon')).toHaveCount(1);
+    await expect(diff.locator('.image-diff__canvas img')).toHaveCount(1);
     await expect(diff.getByRole('radiogroup')).toHaveCount(0);
   }
   await rows.filter({ hasText: 'image.png' }).click();
-  await expect(diff.locator('img').first()).toHaveJSProperty('naturalWidth', 80);
-  await expect(diff.locator('img').last()).toHaveJSProperty('naturalWidth', 200);
+  await expect(diff.locator('.image-diff__canvas img').first()).toHaveJSProperty('naturalWidth', 80);
+  await expect(diff.locator('.image-diff__canvas img').last()).toHaveJSProperty('naturalWidth', 200);
   await expect(diff.locator('.image-diff__percent')).toHaveCSS('border-top-width', '0px');
   const delta = diff.locator('[data-delta]');
   await expect(delta).toHaveText(/^\+/);
@@ -666,7 +668,7 @@ test('Git image tabs use one pane for additions and deletions and follow the ind
     window.otherPng = window.makePng(8);
     window.mediaEvent('resource-changed', { directory: '/fixtures/.git', names: ['index'] });
   });
-  await expect(diff.locator('img').last()).toHaveJSProperty('naturalWidth', 8);
+  await expect(diff.locator('.image-diff__canvas img').last()).toHaveJSProperty('naturalWidth', 8);
   await expect(delta).toHaveText(/^−/);
   expect(await delta.evaluate(color)).toBe(await diff.locator('[data-side="before"] strong').evaluate(color));
   expect(await page.evaluate(() => window.mediaCalls.some(call => call.command === 'git_workspace_diff'))).toBe(false);

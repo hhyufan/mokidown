@@ -6,6 +6,9 @@ import { explorerPathKey } from '@utils/explorerPaths';
 const hotData = import.meta.hot?.data;
 let comparisonSequence = Date.now();
 
+// 草稿随对比记录回收。改名导致编辑器重新挂载时，也可将同一份草稿交给更新后的记录。
+export const comparisonDrafts = new WeakMap();
+
 /** 判断当前对比能否使用 Markdown 预览。外部文件需左右两侧都是 Markdown，历史记录则需匹配源标签及其文档类型。 */
 export function isMarkdownComparison(tab, diff) {
   if (diff?.external) {
@@ -14,6 +17,8 @@ export function isMarkdownComparison(tab, diff) {
   return Boolean(
     tab &&
     (diff?.sourceTabId ?? diff?.tabId) === tab.id &&
+    (!diff?.originalPath || isMarkdownPath(diff.originalPath)) &&
+    (!diff?.originalName || isMarkdownPath(diff.originalName)) &&
     (/^(?:md|markdown|mdx)$/i.test(tab.ext || '') ||
       isMarkdownPath(tab.name || tab.path)),
   );
@@ -62,6 +67,19 @@ const createHistoryState = (set, get) => ({
       prepareComparisonRenderer(viewMode === 'preview' && isMarkdownComparison(source, diff));
     }
     set({ diff, viewMode });
+  },
+
+  /** 只让本地历史的右栏跟随已确认的移动，保持历史路径、未提交正文和冲突检查基线。 */
+  moveLocalComparison: (source, destination) => {
+    const { diff } = get();
+    if (!diff || diff.tabId !== source || diff.external || diff.pluginId || source === destination) return;
+    const next = { ...diff, tabId: destination, originalPath: diff.originalPath || source };
+    const draft = comparisonDrafts.get(diff);
+    if (draft) {
+      comparisonDrafts.set(next, { ...draft, comparison: next });
+      comparisonDrafts.delete(diff);
+    }
+    set({ diff: next });
   },
 
   /** 打开对比并返回标签标识。同一变更复用已打开的对比标签，恢复草稿按恢复标识独立管理。 */

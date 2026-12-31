@@ -107,13 +107,15 @@ export default function Timeline() {
   }, [eligible, tab?.path, load]);
 
   /** 为选中版本打开对比。 */
-  const openDiff = async (timestamp) => {
+  const openDiff = async ({ timestamp, originalPath }) => {
     if (!tab?.path) return;
-    prepareComparisonRenderer(isMarkdownComparison(tab, { tabId: activeTabId }));
+    const version = { tabId: activeTabId, timestamp, originalPath: originalPath || tab.path };
+    prepareComparisonRenderer(isMarkdownComparison(tab, version));
     try {
       const content = await historyRead(tab.path, timestamp);
-      if (useEditorStore.getState().activeTabId !== activeTabId) return;
-      setDiff({ tabId: activeTabId, timestamp, content });
+      const editor = useEditorStore.getState();
+      if (editor.activeTabId !== activeTabId || editor.tabs.find((item) => item.id === activeTabId)?.path !== tab.path) return;
+      setDiff({ ...version, content });
     } catch {
       /* 版本可能已被清理，忽略。 */
     }
@@ -177,7 +179,7 @@ export default function Timeline() {
                     'timeline__item' +
                     (diff && diff.timestamp === entry.timestamp ? ' is-selected' : '')
                   }
-                  onClick={() => openDiff(entry.timestamp)}
+                  onClick={() => openDiff(entry)}
                 >
                   {entry.restoredFrom != null && (
                     <Tooltip

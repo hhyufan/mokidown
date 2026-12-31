@@ -28,6 +28,10 @@ vi.mock('./MarkdownComparisonEditor', () => ({
   /** 在用例中省略 MarkdownComparisonEditor 的渲染，隔离其加载与挂载副作用。 */
   default: () => null,
 }));
+vi.mock('@components/editor/monacoInlineAi', () => ({
+  /** 单元测试使用精简的差异模型，补全生命周期交由浏览器用例验证。 */
+  bindMonacoInlineAi: () => () => {},
+}));
 vi.mock('@components/editor/monacoBase64Folds', () => ({
   /** 模拟对比编辑器的图片折叠绑定。 */
   bindMonacoBase64Folds: () => () => {},
@@ -83,11 +87,12 @@ vi.mock('monaco-editor', () => ({
     /** 创建可驱动左右编辑器事件的对比实例。 */
     createDiffEditor: (...args) => mock.createDiff(...args),
     /** 构造用于差异计算的内存文本模型。 */
-    createModel: (initial) => {
+    createModel: (initial, language) => {
       let value = initial,
         version = 1;
       const listeners = new Set();
       const model = {
+        language,
         /** 读取模拟文本模型当前持有的内容。 */
         getValue: () => value,
         /** 返回当前测试模型版本，供编辑缓存判断是否失效。 */
@@ -316,6 +321,7 @@ it('shows a rollback icon and its source on the marked entry, while old plain en
   await waitFor(() =>
     expect(useHistoryStore.getState().diff).toEqual({
       tabId: path,
+      originalPath: path,
       timestamp: 20,
       content: 'older',
     }),
@@ -583,8 +589,9 @@ it('keeps a fully restored draft applicable and keeps the editor alive to reveal
   expect(screen.queryByRole('status')).toBeNull();
   expect(container.querySelector('.history-diff__editor')).toBeVisible();
   act(() => mock.models[1].setValue('older'));
-  expect(screen.getByRole('status')).toHaveTextContent('没有更改');
-  expect(container.querySelector('.history-diff__editor')).not.toBeVisible();
+  // 正在校订的草稿短暂与左栏一致时也不能销毁焦点或隐藏编辑器。
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(container.querySelector('.history-diff__editor')).toBeVisible();
   expect(mock.diff.dispose).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: '应用修改' })).toBeEnabled();
   act(() => mock.models[1].setValue('another change'));
@@ -625,4 +632,26 @@ it('does not render loading placeholders or reveal the comparison view before th
   expect(container.querySelector('.history-diff')).toHaveAttribute('data-ready', 'false');
   expect(screen.queryByText('editor.loading')).toBeNull();
   clearBuffer(mdPath);
+});
+
+it('改后缀的本地版本分别使用当时和当前的文件图标及源码语言，正文相同也能打开', async () => {
+  const current = 'C:/notes/component.ts';
+  useEditorStore.getState().openFile({ path: current, name: 'component.ts', content: 'same' });
+  historyList.mockResolvedValueOnce([{ timestamp: 88, bytes: 4, originalPath: 'C:/notes/component.html' }]);
+  historyRead.mockResolvedValueOnce('same');
+  const { container } = render(<><Timeline /><HistoryDiffView /></>);
+  fireEvent.click(screen.getByRole('button', { name: '本地历史' }));
+  await waitFor(() => expect(container.querySelector('.timeline__item')).not.toBeNull());
+  fireEvent.click(container.querySelector('.timeline__item'));
+  await waitFor(() => expect(mock.models).toHaveLength(2));
+  expect(historyRead).toHaveBeenCalledWith(current, 88);
+  expect(mock.models.map((model) => model.language)).toEqual(['html', 'typescript']);
+  const [left, right] = container.querySelectorAll('.history-diff__file');
+  expect(left).toHaveTextContent('component.html');
+  expect(right).toHaveTextContent('component.ts');
+  expect(right).toHaveTextContent('workspaceDiff.status.renamed');
+  expect(left.querySelector('.comparison-file__icon').src).toBeTruthy();
+  expect(left.querySelector('.comparison-file__icon').src).not.toBe(right.querySelector('.comparison-file__icon').src);
+  expect(container.querySelector('.history-diff__unchanged')).toHaveTextContent('history.sameText');
+  expect(container.querySelector('.history-diff__empty')).toBeNull();
 });

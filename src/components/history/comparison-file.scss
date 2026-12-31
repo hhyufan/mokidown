@@ -1,0 +1,42 @@
+.comparison-file__icon {
+  flex: none;
+}
+
+.comparison-file__name {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.comparison-file__parent,
+.comparison-file__basename {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.comparison-file__basename {
+  // 从左侧省略长名称，内部 bdi 保持原始书写方向和连续可复制的文件名。
+  direction: rtl;
+  text-align: left;
+}
+
+.comparison-file__parent {
+  flex-shrink: 2;
+  max-width: 50%;
+  color: var(--text-sec);
+}
+
+.comparison-file__relation {
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+@container (max-width: 520px) {
+  .comparison-file__relation { display: none; }
+}

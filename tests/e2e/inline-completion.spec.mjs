@@ -90,3 +90,368 @@ test('Monaco 内联候选可用 Tab 接受', async ({ page }) => {
   await expect(editor.locator('.view-lines')).toContainText(/Hello\s+world/);
   await expect(editor.locator('.ghost-text,.ghost-text-decoration')).toHaveCount(0);
 });
+
+for (const mode of ['preview', 'edit']) {
+  test(mode + ' 自动补全只显示停顿后的候选，Esc 不改正文', async ({ page }) => {
+    await start(page, mode, ' visible');
+    const rich = mode === 'preview';
+    const panel = page
+      .locator(
+        rich
+          ? '.editor-content__editable-preview:not([data-inactive]) .ProseMirror'
+          : '.monaco-editor .view-lines',
+      )
+      .first();
+    await panel.click();
+    await page.keyboard.press('Control+End');
+    await page.evaluate(async () => {
+      const { applyCompletionPreferences } = await import('/src/services/inlineCompletion.js');
+      applyCompletionPreferences({ automatic: true, delay: 180 });
+    });
+    await page.keyboard.type('abc');
+    const ghost = page
+      .locator(
+        rich
+          ? '.moki-ai-ghost'
+          : '.monaco-editor .ghost-text,.monaco-editor .ghost-text-decoration',
+      )
+      .first();
+    await expect(ghost).toBeVisible();
+    await expect(page.locator('.moki-completion-toolbar')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.moki-completion-toolbar')).toHaveCount(0);
+    await expect(ghost).toHaveCount(0);
+    await expect(panel).toContainText('Helloabc');
+    await expect(panel).not.toContainText('visible');
+  });
+}
+
+/** 提供真实 Milkdown 的可编辑区域，避免取到后台标签里的镜像。 */
+function richEditor(page) {
+  return page
+    .locator('.editor-content__editable-preview:not([data-inactive]) .ProseMirror')
+    .first();
+}
+
+test('代码围栏按语言补全，在 CodeMirror 中接受和撤销，不发送围栏外文本', async ({ page }) => {
+  await start(page, 'preview', 'onsole.log(42);', 'Outside\n\n```javascript\nc\n```');
+  const code = richEditor(page).locator('.cm-content');
+  await code.click();
+  await page.keyboard.press('End');
+  const sent = page.waitForRequest('https://completion.invalid/**', { timeout: 4000 });
+  await page.keyboard.press('Alt+Backslash');
+  const body = (await sent).postDataJSON();
+  expect(JSON.parse(body.messages[1].content)).toMatchObject({
+    language: 'javascript',
+    prefix: 'c',
+    suffix: '',
+  });
+  const ghost = code.locator('.moki-ai-ghost');
+  await expect(ghost).toHaveText('onsole.log(42);');
+  await expect(page.locator('.moki-completion-toolbar')).toBeVisible();
+  await expect
+    .poll(() =>
+      ghost
+        .locator('span')
+        .evaluateAll((nodes) => new Set(nodes.map((node) => getComputedStyle(node).color)).size),
+    )
+    .toBeGreaterThan(1);
+  await page.keyboard.press('Escape');
+  await expect(ghost).toHaveCount(0);
+  await page.keyboard.press('Alt+Backslash');
+  await expect(ghost).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(ghost).toHaveCount(0);
+  await expect(code).toHaveText('console.log(42);');
+  await page.keyboard.press('Control+z');
+  await expect(code).toHaveText('c');
+  await page.evaluate(async () => {
+    const { applyCompletionPreferences } = await import('/src/services/inlineCompletion.js');
+    applyCompletionPreferences({ automatic: true, delay: 180 });
+  });
+  await page.keyboard.type('x');
+  await expect(ghost).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(code).toHaveText('cx');
+});
+
+for (const heading of ['Head', ''])
+  test(
+    '补全接在' + (heading ? '已有' : '空') + '标题光标处，后续段落和子标题在 Tab 前后位置一致',
+    async ({ page }) => {
+      await start(page, 'preview', 'tail\n\n### Chapter\n\nMore', heading ? '## Head' : 'Hello');
+      const editor = richEditor(page);
+      const title = editor.locator('h2');
+      if (heading) {
+        await title.click();
+        await page.keyboard.press('End');
+      } else {
+        await editor.click();
+        await page.keyboard.press('Control+End');
+        await page.keyboard.press('Enter');
+        await page.keyboard.type('## ');
+        await expect(title).toBeVisible();
+      }
+      await page.keyboard.press('Alt+Backslash');
+      const suffix = title.locator('.moki-ai-ghost');
+      await expect(suffix).toHaveText('tail');
+      await expect(editor.locator('h3')).toHaveText('Chapter');
+      await page.evaluate(() => document.fonts.ready);
+      const before = await suffix.boundingBox();
+      const next = await editor.locator('h3').boundingBox();
+      await page.keyboard.press('Tab');
+      await expect(editor.locator('.moki-ai-ghost')).toHaveCount(0);
+      await expect(title).toContainText(heading + 'tail');
+      const after = await title.evaluate((el) => {
+        const range = document.createRange();
+        const node =
+          Array.from(el.childNodes).find(
+            (n) => n.nodeType === 3 && n.textContent.includes('tail'),
+          ) ?? el.lastChild;
+        range.setStart(node, node.length - 4);
+        range.setEnd(node, node.length);
+        return range.getBoundingClientRect().toJSON();
+      });
+      const accepted = await editor.locator('h3').boundingBox();
+      for (const axis of ['x', 'y']) {
+        expect(Math.abs(after[axis] - before[axis])).toBeLessThan(2);
+        expect(Math.abs(next[axis] - accepted[axis])).toBeLessThan(2);
+      }
+    },
+  );
+
+for (const [kind, content, selector] of [
+  ['表格', '| Header | Next |\n| --- | --- |\n| Hello | Bye |', 'td'],
+  ['列表', '- Hello', 'li p'],
+  ['引用', '> Hello', 'blockquote p'],
+])
+  test(kind + '中优先在光标所在行接受补全', async ({ page }) => {
+    await start(page, 'preview', ' world', content);
+    const editor = richEditor(page);
+    const target = editor.locator(selector).first();
+    await target.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Alt+Backslash');
+    await expect(target.locator('.moki-ai-ghost')).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(target.locator('.moki-ai-ghost')).toHaveCount(0);
+    await expect(target).toContainText('Hello world');
+    if (kind === '表格') {
+      await page.keyboard.press('Tab');
+      await page.keyboard.type('Next');
+      await expect(editor.locator('td').nth(1)).toContainText('Next');
+    }
+  });
+
+for (const block of [true, false])
+  test((block ? '块级' : '行内') + '公式中按 LaTeX 续写，保留反斜线', async ({ page }) => {
+    await start(page, 'preview', '\\frac{1}{2}');
+    const editor = richEditor(page);
+    await editor.click();
+    await page.keyboard.press('Control+End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(block ? '$$ x+' : '$x+');
+    const sent = page.waitForRequest('https://completion.invalid/**', { timeout: 4000 });
+    await page.keyboard.press('Alt+Backslash');
+    const request = JSON.parse((await sent).postDataJSON().messages[1].content);
+    expect(request.language).toBe('latex');
+    await expect(editor.locator('.moki-ai-ghost')).toHaveText('\\frac{1}{2}');
+    await page.keyboard.press('Tab');
+    await expect(editor.locator('.moki-ai-ghost')).toHaveCount(0);
+    await expect(editor).toContainText('x+\\frac{1}{2}');
+  });
+
+test('行内代码按字面插入星号，不把代码变成加粗文字', async ({ page }) => {
+  await start(page, 'preview', '**z**', 'a `test` b');
+  const editor = richEditor(page);
+  await editor.locator('code').first().click();
+  await page.keyboard.press('Alt+Backslash');
+  await expect(editor.locator('.moki-ai-ghost')).toHaveText('**z**');
+  await page.keyboard.press('Tab');
+  await expect(editor.locator('strong')).toHaveCount(0);
+  await expect(editor.locator('code').first()).toContainText('**z**');
+});
+
+test('重复标题只显示一次，后续章节与带颜色的代码块单独排版', async ({ page }) => {
+  const fence = '\x60\x60\x60';
+  await start(
+    page,
+    'preview',
+    '\n# Mermaid 演示\n\n## 概述\n\n' + fence + 'js\nconst n = 42\n' + fence,
+    '# Mermaid演示',
+  );
+  const editor = richEditor(page);
+  const title = editor.locator('h1');
+  await title.click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Alt+Backslash');
+  await expect(editor.locator('h2.moki-ai-ghost')).toHaveText('概述');
+  await expect(editor.locator('pre.moki-ai-ghost .moki-ai-token').first()).toBeVisible();
+  await expect(title).toHaveText('Mermaid演示');
+  await page.keyboard.press('Tab');
+  await expect(title).toHaveText('Mermaid演示');
+  await expect(editor.locator('h2')).toHaveText('概述');
+  await expect(editor.locator('.cm-content')).toHaveText('const n = 42');
+  await page.keyboard.press('Control+z');
+  await expect(editor.locator('h2')).toHaveCount(0);
+});
+
+test('Mermaid 围栏里只显示新边的语法高亮，接受后不会产生嵌套围栏', async ({ page }, testInfo) => {
+  const fence = '\x60\x60\x60';
+  const source = 'flowchart TD\n    A[Start] --> B{Decision}';
+  const body = '    B -->|Yes| C[Action 1]\n    B -->|No| D[Action 2]';
+  await start(
+    page,
+    'preview',
+    '\n' + fence + 'mermaid\n' + source + '\n' + body + '\n' + fence,
+    fence + 'mermaid\n' + source + '\n' + fence,
+  );
+  const block = richEditor(page).locator('.milkdown-code-block').first();
+  await page.evaluate(async () => {
+    const { default: store } = await import('/src/store/useThemeStore.js');
+    store.getState().setTheme('dark');
+    document.documentElement.dataset.theme = 'dark';
+  });
+  await block.hover();
+  const code = block.locator('.cm-content');
+  await block.locator('.preview-toggle-button').click();
+  await code.locator('.cm-line').last().click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Alt+Backslash');
+  const ghost = code.locator('.moki-ai-ghost');
+  await expect(ghost.locator('.mermaid-token-operator').first()).toBeVisible();
+  expect(await ghost.textContent()).toBe('\n' + body);
+  await expect(ghost).toHaveCSS('opacity', '0.68');
+  await expect(ghost.locator('.mermaid-token-node').first()).toBeVisible();
+  const before = await ghost.locator('.mermaid-token-node').first().boundingBox();
+  await code.screenshot({ path: testInfo.outputPath('diagram-ghost-dark.png') });
+  await page.keyboard.press('Tab');
+  await expect(ghost).toHaveCount(0);
+  await expect(code.locator('.cm-line')).toHaveText((source + '\n' + body).split('\n'));
+  const accepted = code.locator('.cm-line').nth(2).locator('.mermaid-token-node').first();
+  await expect(accepted).toHaveText('B');
+  const after = await accepted.boundingBox();
+  await code.screenshot({ path: testInfo.outputPath('diagram-accepted-dark.png') });
+  for (const axis of ['x', 'y'])
+    expect(Math.abs(before[axis] - after[axis]), '连线起始位置 ' + axis).toBeLessThan(2);
+  await block.hover();
+  await block.locator('.preview-toggle-button').click();
+  await expect(block.locator('.md-preview__mermaid svg').first()).toBeVisible({ timeout: 12000 });
+  await expect(block.locator('.mermaid-diagnostic')).toHaveCount(0);
+});
+
+test('转义换行的多幅图独立预览，Tab 后保留章节层级和图表', async ({ page }) => {
+  const text =
+    '2. 時序圖\\nsequenceDiagram\\n A->>B: 請求\\n B->>A: 回應\\n\\n3. 類別圖\\nclassDiagram\\n class A {\\n +method()\\n }';
+  await start(page, 'preview', text, '## 1. 流程圖');
+  const editor = richEditor(page);
+  await editor.locator('h2').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Alt+Backslash');
+  await expect(editor.locator('h2')).toHaveText(['1. 流程圖', '2. 時序圖', '3. 類別圖']);
+  await expect(editor.locator('.moki-ai-ghost .md-preview__mermaid svg')).toHaveCount(2, {
+    timeout: 12000,
+  });
+  await page.keyboard.press('Tab');
+  await expect(editor.locator('h2')).toHaveText(['1. 流程圖', '2. 時序圖', '3. 類別圖']);
+  await expect(editor.locator('.milkdown-code-block')).toHaveCount(2);
+  await expect(editor).not.toContainText('\\n');
+});
+
+test('Monaco 源码围栏只发送代码，候选分色并在取消后释放高亮', async ({ page }, testInfo) => {
+  const fence = '\x60\x60\x60';
+  await start(
+    page,
+    'edit',
+    'onsole.log(42);\nconst label = "MokiDown";',
+    '文档\n\n' + fence + 'javascript\nc\n' + fence,
+  );
+  const editor = page.locator('.monaco-editor').first();
+  await editor.locator('.view-lines').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('End');
+  const sent = page.waitForRequest('https://completion.invalid/**', { timeout: 5000 });
+  await page.keyboard.press('Alt+Backslash');
+  const request = JSON.parse((await sent).postDataJSON().messages[1].content);
+  expect(request).toMatchObject({ language: 'javascript', prefix: 'c', suffix: '' });
+  await expect(editor.locator('.ghost-text-decoration').first()).toBeVisible();
+  /** 只统计本次临时候选创建的高亮范围。 */
+  const colors = () =>
+    page.evaluate(
+      () => [...CSS.highlights.keys()].filter((k) => k.startsWith('moki-ghost-')).length,
+    );
+  await expect.poll(colors).toBeGreaterThan(1);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        [...CSS.highlights]
+          .filter(([key]) => key.startsWith('moki-ghost-'))
+          .flatMap(([, group]) => [...group].map((range) => range.toString()))
+          .join(' '),
+      ),
+    )
+    .toContain('MokiDown');
+  await editor.screenshot({ path: testInfo.outputPath('monaco-ghost-light.png') });
+  await page.keyboard.press('Escape');
+  await expect.poll(colors).toBe(0);
+});
+
+for (const mode of ['preview', 'edit']) {
+  test(mode + ' 恢复比较仅在右栏补全，工具栏可以重试、取消并接受校订', async ({ page }) => {
+    test.setTimeout(60000);
+    await start(page, 'preview', ' world');
+    await page.evaluate(async (mode) => {
+      const { default: history } = await import('/src/store/useHistoryStore.js');
+      const file = '/inline/demo.md';
+      const id = history.getState().openFileComparison(file, 'Original text', {
+        recoveryId: 'demo', originalPath: file, modifiedPath: file,
+        originalName: 'demo.md', modifiedName: 'demo.md',
+        originalLabel: 'Disk', modifiedLabel: 'Draft', modified: 'Hello',
+      }, 'Recovery');
+      if (mode === 'edit') history.getState().toggleViewMode(id);
+    }, mode);
+    const review = page.locator('.history-diff');
+    const rich = mode === 'preview';
+    const editor = review.locator(rich
+      ? '.history-markdown-draft__pane[data-side="modified"] .ProseMirror'
+      : '.editor.modified .view-lines');
+    const original = review.locator(rich
+      ? '.history-markdown-draft__pane[data-side="original"] .ProseMirror'
+      : '.editor.original .view-lines');
+    await expect(original).toContainText('Original text', { timeout: 25000 });
+    if (rich) await expect(original).toHaveAttribute('contenteditable', 'false');
+    await original.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Alt+Backslash');
+    await expect(page.locator('.moki-completion-toolbar')).toHaveCount(0);
+    await editor.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Alt+Backslash');
+    const bar = page.locator('.moki-completion-toolbar');
+    await expect(bar).toBeVisible();
+    const fileBar = await review.locator('.history-diff__files').boundingBox();
+    expect((await bar.boundingBox()).y).toBeGreaterThanOrEqual(fileBar.y + fileBar.height);
+    await page.screenshot({ path: '.cache/inline-diff-' + mode + '.png' });
+    await bar.locator('[data-action="dismiss"]').click();
+    await expect(bar).toHaveCount(0);
+    await expect(editor).not.toContainText('world');
+    await page.keyboard.press('Alt+Backslash');
+    await expect(bar).toBeVisible();
+    const regenerated = page.waitForRequest('https://completion.invalid/**', { timeout: 7000 });
+    await bar.locator('[data-action="retry"]').click();
+    await regenerated;
+    await bar.locator('[data-action="accept"]').click();
+    await expect(bar).toHaveCount(0);
+    await expect(editor).toContainText(/Hello\s+world/);
+    await expect(original).toContainText('Original text');
+    await expect(review.locator('.history-diff__pending')).toBeVisible();
+    await page.keyboard.insertText('!');
+    await expect(editor).toContainText('world!');
+    await page.evaluate(async () => {
+      const { default: history } = await import('/src/store/useHistoryStore.js');
+      history.getState().toggleViewMode();
+    });
+    await expect(review.locator(rich ? '.editor.modified .view-lines' : '.history-markdown-draft__pane[data-side="modified"] .ProseMirror')).toContainText(/Hello\s+world!/, { timeout: 15000 });
+  });
+}

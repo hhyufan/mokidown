@@ -676,3 +676,38 @@ test('unrelated replacement blocks start side by side and leave one trailing gap
   })).toBeCloseTo(0, 0);
   await expect(preview.locator('[data-history-line]')).toHaveCount(1);
 });
+
+test('本地历史在改后缀时保留右侧草稿、旧图标和两种语言，窄栏不溢出', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width: 1280, height: 710 });
+  await localHistory(page, '/component-AutoComplete.html', 'const enabled = true', '<input />', 'zh');
+  const diff = page.locator('.history-diff');
+  const labels = diff.locator('.history-diff__file');
+  const icons = labels.locator('.comparison-file__icon');
+  const editor = diff.locator('.editor.modified .view-lines');
+  await expect(editor).toBeVisible({ timeout: 25000 });
+  const previous = await icons.first().getAttribute('src');
+  expect(previous).toBeTruthy();
+  await expect(icons.last()).toHaveAttribute('src', previous);
+  await editor.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.insertText(' // draft');
+  await expect(diff.locator('.history-diff__pending')).toBeVisible();
+  await page.evaluate(async () => {
+    const { applyWorkspaceMove } = await import('/src/services/workspaceMoves.js');
+    applyWorkspaceMove('/component-AutoComplete.html', '/component-AutoComplete.ts');
+  });
+  await expect(labels.first()).toContainText('component-AutoComplete.html');
+  await expect(labels.last()).toContainText('component-AutoComplete.ts');
+  await expect(labels.last()).toContainText('已重命名');
+  await expect(icons.first()).toHaveAttribute('src', previous);
+  await expect(icons.last()).not.toHaveAttribute('src', previous);
+  await expect(editor).toContainText('draft');
+  await expect(diff.locator('.editor.original .view-lines')).toContainText('<input');
+  await expect(diff.locator('.history-diff__pending')).toBeVisible();
+  await diff.screenshot({ path: '.cache/renamed-comparison.png' });
+  await page.setViewportSize({ width: 480, height: 710 });
+  await expect.poll(() => labels.evaluateAll((list) =>
+    list.every((label) => label.scrollWidth <= label.clientWidth + 1),
+  )).toBe(true);
+});

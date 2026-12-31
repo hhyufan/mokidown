@@ -100,8 +100,8 @@
   }
   &__labels {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 28px;
-    padding-block: 9px;
+    gap: 0;
+    padding: 0;
   }
   [data-side='before'] {
     --side-color: var(--image-removed);
@@ -110,6 +110,9 @@
     --side-color: var(--image-added);
   }
   &__label {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--side-color) 7%, transparent), transparent 85%);
+    padding: 8px 14px;
+    &[data-side='before'] { border-inline-end: 1px solid var(--border); }
     display: flex;
     align-items: center;
     gap: 8px;
@@ -121,18 +124,11 @@
       gap: 6px;
       color: var(--side-color);
       font-weight: 600;
-      &::before {
-        content: '';
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: currentColor;
-      }
-    }
-    span {
-      color: var(--text);
-      text-overflow: ellipsis;
-      overflow: hidden;
+      font-size: 11px;
+      line-height: 20px;
+      border-radius: 5px;
+      padding-inline: 6px;
+      background: color-mix(in srgb, currentColor 10%, transparent);
     }
     small {
       margin-inline-start: auto;
@@ -237,7 +233,7 @@
     &__label small {
       flex-basis: 100%;
     }
-    &__label span {
+    &__label .image-diff__filename {
       flex: 1;
     }
     &__toolbar {
