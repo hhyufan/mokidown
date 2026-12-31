@@ -697,7 +697,11 @@
         font: inherit;
         margin-inline-end: var(--md-heading-marker-gap);
       }
-      .moki-markdown-heading-source::before {
+      // 预览首行时沿用接受后的标题前缀宽度，隐藏编辑用的 Markdown 定界符。
+      .moki-markdown-heading-source:has(.moki-ai-ghost) .moki-markdown-heading-marker {
+        display: none;
+      }
+      .moki-markdown-heading-source:not(:has(.moki-ai-ghost))::before {
         content: none;
       }
     }
@@ -1103,7 +1107,8 @@
     }
   }
 
-  .milkdown-code-block {
+  .milkdown-code-block,
+  .moki-ai-diagram {
     position: relative;
     margin: 1em 0;
     overflow: hidden;
@@ -1354,6 +1359,25 @@
       --moki-wrap-indent: min(var(--moki-code-indent), 50cqi);
       padding-inline-start: var(--moki-wrap-indent);
       text-indent: calc(-1 * var(--moki-wrap-indent));
+
+      // 预览的新行已含源码缩进，不能再叠加原行的折行缩进。
+      &:has(.moki-ai-ghost--multiline) {
+        @supports (text-indent: 1ch each-line) {
+          text-indent: calc(-1 * var(--moki-wrap-indent)) each-line;
+        }
+        @supports not (text-indent: 1ch each-line) {
+          padding-inline-start: 0;
+          text-indent: 0;
+        }
+      }
+    }
+
+    // 编辑器用空图片标记装饰边界，正文图片的留白不应撑高代码行。
+    .cm-content img.cm-widgetBuffer {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      box-shadow: none;
     }
 
     .moki-code-indent-tab {
@@ -1439,6 +1463,7 @@
     overflow-x: auto;
     border-radius: var(--radius-sm);
   }
+  &.moki-ai-ghost > .moki-table__scroll,
   &:has(> .moki-table__tools:not([hidden])) > .moki-table__scroll {
     margin-inline-end: var(--moki-table-row-gutter);
   }

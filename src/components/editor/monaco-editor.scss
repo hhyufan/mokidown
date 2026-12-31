@@ -183,31 +183,16 @@
     background-color: transparent !important;
   }
 
-  .inline-completion-text-to-insert {
-    opacity: 0.6 !important;
-    color: #888 !important;
-    font-style: italic !important;
-  }
-
-  .ghost-text {
-    opacity: 0.6 !important;
-    color: #888 !important;
-    font-style: italic !important;
-  }
-
-  .inline-completion-text {
-    opacity: 0.6 !important;
-    color: #888 !important;
-    font-style: italic !important;
-  }
-
+  .inline-completion-text-to-insert,
+  .inline-completion-text,
+  .ghost-text,
   .ghost-text-decoration {
-    opacity: 0.5 !important;
-    color: #999 !important;
-    font-style: italic !important;
-    background-color: rgba(255, 255, 0, 0.1) !important;
-    border-radius: 2px !important;
-    padding: 0 2px !important;
+    opacity: 0.68;
+    filter: saturate(0.86);
+    font-style: normal !important;
+    background: transparent !important;
+    border: 0 !important;
+    color: color-mix(in srgb, var(--text) 78%, var(--accent)) !important;
   }
 
   .suggest-widget {
@@ -274,30 +259,5 @@
   .minimap-slider,
   .minimap-slider-horizontal {
     display: none !important;
-  }
-}
-
-[data-theme='dark'] {
-  .monaco-editor {
-    .inline-completion-text-to-insert {
-      opacity: 0.6 !important;
-      color: #aaa !important;
-    }
-
-    .ghost-text {
-      opacity: 0.6 !important;
-      color: #aaa !important;
-    }
-
-    .inline-completion-text {
-      opacity: 0.6 !important;
-      color: #aaa !important;
-    }
-
-    .ghost-text-decoration {
-      opacity: 0.5 !important;
-      color: #bbb !important;
-      background-color: rgba(255, 255, 0, 0.15) !important;
-    }
   }
 }

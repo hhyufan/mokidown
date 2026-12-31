@@ -58,6 +58,7 @@ import { useResponsiveLayout } from '@hooks/useResponsiveLayout';
 import { getResolvedHotkeys } from '@hooks/useHotkeys';
 import { configureMonacoHotkeys, disposeMonacoHotkeys } from '@/services/monacoHotkeys';
 import { bindMonacoMarkdownPairs } from './monacoMarkdownPairs';
+import { bindMonacoInlineAi } from './monacoInlineAi';
 import { bindMermaidMonaco } from './mermaidMonaco';
 import MarkdownCodeLanguageMenu from './MarkdownCodeLanguageMenu';
 import './monaco-editor.scss';
@@ -1133,6 +1134,10 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     if (!editorInstance) return;
     return bindMonacoMarkdownPairs(monaco, editorInstance, setCodeLanguageMenu);
   }, [editorInstance]);
+
+  useEffect(() => {
+    if (editorInstance && activeTabId != null) return bindMonacoInlineAi(monaco, editorInstance);
+  }, [editorInstance, activeTabId]);
 
   useEffect(() => {
     if (editorInstance) return bindMermaidMonaco(monaco, editorInstance);

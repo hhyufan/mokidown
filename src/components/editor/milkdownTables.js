@@ -175,15 +175,22 @@ export function configureEditingTables(ctx) {
   ctx.update(tableSchema.key, (getSchema) => (editorCtx) => ({ ...getSchema(editorCtx), content: 'table_header_row table_row*' }));
 }
 
-export const milkdownTableView = $view(tableSchema.node, () => (initialNode, view, getPos) => {
-  let node = initialNode, pickerRoot = null, hoverCell = null, disposed = false;
+/** 编辑表格与临时预览共享同一滚动容器，行列操作仅在正式的节点视图中注册。 */
+export function createTableFrame() {
   const dom = document.createElement('div'); dom.className = 'moki-table tableWrapper';
   const scroll = document.createElement('div'); scroll.className = 'moki-table__scroll';
   const table = document.createElement('table'), contentDOM = document.createElement('tbody'); table.append(contentDOM); scroll.append(table);
+  dom.append(scroll);
+  return { dom, scroll, contentDOM };
+}
+
+export const milkdownTableView = $view(tableSchema.node, () => (initialNode, view, getPos) => {
+  let node = initialNode, pickerRoot = null, hoverCell = null, disposed = false;
+  const { dom, scroll, contentDOM } = createTableFrame();
   const controls = document.createElement('div'); controls.className = 'moki-table__tools'; controls.contentEditable = 'false';
   controls.hidden = !view.editable;
   const panel = document.createElement('div'); panel.className = 'moki-table__picker';
-  dom.append(scroll, controls); controls.append(panel);
+  dom.append(controls); controls.append(panel);
   /** 保证表格操作具有可用的单元格选区。 */
   const ensureCell = (row = 0, col = 0) => {
     const pos = getPos();

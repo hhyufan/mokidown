@@ -1,0 +1,42 @@
+.moki-completion-toolbar {
+  position: fixed;
+  z-index: 920;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  user-select: none;
+  color: var(--text-sec);
+  font: 500 12px/1.4 var(--font-app);
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 27px;
+    padding: 0 8px;
+    border: none;
+    border-radius: var(--radius-sm);
+    font: inherit;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    &:hover { background: var(--hover); color: var(--text); }
+    &[data-action='accept'] {
+      color: var(--accent);
+      background: var(--accent-bg);
+      &:hover { color: #fff; background: var(--accent); }
+    }
+  }
+
+  kbd {
+    padding: 0 4px;
+    border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+    border-radius: 4px;
+    font: 500 10px/1.5 var(--font-editor);
+  }
+}

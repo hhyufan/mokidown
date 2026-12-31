@@ -22,6 +22,10 @@ $mermaid-colors: (
 );
 
 @each $name, $colors in $mermaid-colors {
+  .monaco-editor {
+    --mermaid-token-#{$name}: #{list.nth($colors, 1)};
+    [data-theme='dark'] & { --mermaid-token-#{$name}: #{list.nth($colors, 2)}; }
+  }
   :is(.cm-editor, .monaco-editor, .mermaid-diagnostic) .mermaid-token-#{$name} {
     color: list.nth($colors, 1);
     [data-theme='dark'] & { color: list.nth($colors, 2); }

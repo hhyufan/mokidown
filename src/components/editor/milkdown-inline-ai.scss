@@ -1,0 +1,32 @@
+.moki-ai-ghost {
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.68;
+  filter: saturate(0.86);
+  color: color-mix(in srgb, var(--text) 78%, var(--accent));
+
+  :is(strong, u) {
+    color: var(--md-code-heading);
+  }
+  :is(em, s) {
+    color: var(--md-code-keyword);
+  }
+  code {
+    color: var(--md-code-string);
+  }
+  .moki-ai-token {
+    color: var(--ghost-light);
+  }
+  [data-theme='dark'] & .moki-ai-token {
+    color: var(--ghost-dark);
+  }
+  &--code {
+    white-space: pre-wrap;
+    color: var(--md-code-text);
+    font: inherit;
+  }
+}
+
+.ProseMirror .moki-ai-replaced {
+  display: none;
+}

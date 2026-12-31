@@ -50,7 +50,9 @@ export async function getPluginDocument(documentId) {
 export async function getPluginSelection(documentId) {
   const document = readSnapshot(documentId);
   if (!document) return null;
-  const handler = [...handlers].reverse().find((entry) => entry.getDocumentId() === document.id);
+  const handler = [...handlers]
+    .reverse()
+    .find((entry) => entry.getSelection && entry.getDocumentId() === document.id);
   if (!handler?.getSelection) throw new Error(i18n.t('pluginErrors.sourceEditor'));
   const { from, to } = handler.getSelection();
   return {
@@ -85,14 +87,16 @@ export async function setPluginSelection({ documentId, expectedChecksum, from, t
   const current = useEditorStore.getState().tabs.find((tab) => tab.id === document.id);
   if (!current || getBuffer(document.id, current.content) !== document.content)
     throw new Error(i18n.t('pluginErrors.documentChanged'));
-  const handler = [...handlers].reverse().find((entry) => entry.getDocumentId() === document.id);
+  const handler = [...handlers]
+    .reverse()
+    .find((entry) => entry.setSelection && entry.getDocumentId() === document.id);
   if (!handler?.setSelection) throw new Error(i18n.t('pluginErrors.sourceEditor'));
   handler.setSelection({ from, to });
   return true;
 }
 
-/** 自定义视图没有可回读的模型。按原文顺序一次性拼接，避免每条编辑都复制整篇长文。 */
-function mergeEdits(source, sorted) {
+/** Markdown 即时视图和自定义视图按原文顺序一次性拼接，避免每条编辑都复制整篇长文。 */
+export function mergeEdits(source, sorted) {
   const parts = [];
   let cursor = 0;
   for (const { from, to, text } of sorted) {

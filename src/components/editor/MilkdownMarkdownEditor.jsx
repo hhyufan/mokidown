@@ -43,6 +43,9 @@ import {
   mapComparisonDecorations,
 } from './milkdownComparisonLayout';
 import { reportReactError } from '@/services/runtimeLogs';
+import { registerPluginEditor, mergeEdits } from '@/services/pluginEditor';
+import { codeBlockInlineAi } from './codeBlockInlineAi';
+import { createMilkdownInlineAi, ghostDiagramPreview } from './milkdownInlineAi';
 import { Milkdown, MilkdownProvider, useEditor } from '@milkdown/react';
 import {
   Editor,
@@ -1400,12 +1403,19 @@ function renderMilkdownMath(root) {
   });
 }
 
-/**
- * 核心 Milkdown 实例。
- *
- * 负责挂载编辑器、向外暴露工具栏操作能力，并把编辑中的 Markdown
- * 通过 `editorBuffer`、脏状态与自动保存节流器同步给应用其余部分。
- */
+/** 同步已解析的 Markdown，仅派发最小差异，保留光标及单步撤销。 */
+function applyParsedMarkdown(view, next) {
+  const { doc } = view.state;
+  const start = doc.content.findDiffStart(next.content);
+  if (start != null) {
+    const { a, b } = doc.content.findDiffEnd(next.content);
+    const overlap = Math.max(0, start - Math.min(a, b));
+    const tr = view.state.tr.replace(start, a + overlap, next.slice(start, b + overlap));
+    if (!tr.doc.eq(next)) tr.replaceWith(0, tr.doc.content.size, next.content);
+    view.dispatch(tr);
+  }
+}
+
 const milkdownFirstLinePlaceholder = $prose(() => new Plugin({
   props: {
     /** 提供即时渲染的节点装饰。 */
@@ -1456,6 +1466,12 @@ function readMilkdownSelection(view) {
 }
 
 /** 创建并连接即时渲染编辑器的各项交互。 */
+/**
+ * 核心 Milkdown 实例。
+ *
+ * 负责挂载编辑器、向外暴露工具栏操作能力，并把编辑中的 Markdown
+ * 通过 `editorBuffer`、脏状态与自动保存节流器同步给应用其余部分。
+ */
 function MilkdownInner(
   {
     activeTabId,
@@ -1705,7 +1721,16 @@ function MilkdownInner(
           });
           ctx.set(codeBlockConfig.key, {
             ...ctx.get(codeBlockConfig.key),
-            extensions: codeBlockExtensions,
+            extensions: readOnly ? codeBlockExtensions : [
+              ...codeBlockExtensions,
+              codeBlockInlineAi(
+                () => activeRef.current,
+                (cm) => {
+                  const block = cm.dom.closest('.milkdown-code-block');
+                  return resolveCodeBlockNodeFromDom(ctx.get(editorViewCtx), block)?.node.attrs.language || 'plaintext';
+                },
+              ),
+            ],
             languages: codeLanguages,
             expandIcon: '',
             searchIcon: '',
@@ -1832,6 +1857,14 @@ function MilkdownInner(
       if (foldBridge) {
         editor.use($prose(() => createMilkdownHeadingFoldsPlugin(foldBridge)));
         editor.use(milkdownOutlineHighlight);
+      }
+      if (!readOnly) {
+        editor.use(
+          $prose((ctx) => createMilkdownInlineAi(
+            (source) => ctx.get(parserCtx)(source),
+            () => activeRef.current,
+          )),
+        );
       }
       if (!readOnly && !isComparison) {
         editor.use(milkdownFirstLinePlaceholder);
@@ -1970,6 +2003,38 @@ function MilkdownInner(
     if (viewportReady) onReady?.();
   }, [onReady, viewportReady]);
 
+  useEffect(() => {
+    if (!active || isComparison || readOnly || editorInfo.loading) return;
+    return registerPluginEditor(
+      () => (activeRef.current ? activeTabId : null),
+      (edits) => {
+        const tab = useEditorStore.getState().tabs.find((t) => t.id === activeTabId);
+        if (!tab || (tab.contentRevision ?? 0) !== contentRevision || !editorRef.current)
+          throw new Error(i18n.t('pluginErrors.readBeforeEdit'));
+        const source = mergeEdits(getBuffer(tab.id, tab.content), edits);
+        return editorRef.current.action((ctx) => {
+          const view = getLiveMilkdownView(ctx);
+          if (!view || view.composing) throw new Error(i18n.t('pluginErrors.composing'));
+          const next = ctx.get(parserCtx)(source);
+          if (!next) throw new Error(i18n.t('pluginErrors.richTextEdits'));
+          applyParsedMarkdown(view, next);
+          publishedDocumentRef.current = persistentMilkdownDocument(view.state);
+          publishedMarkdownRef.current = ctx.get(serializerCtx)(publishedDocumentRef.current);
+          scheduleEditorSideEffects(source);
+          return source;
+        });
+      },
+    );
+  }, [
+    active,
+    activeTabId,
+    contentRevision,
+    editorInfo.loading,
+    isComparison,
+    readOnly,
+    scheduleEditorSideEffects,
+  ]);
+
   useLayoutEffect(() => {
     if (!isComparison || editorInfo.loading || syncedComparisonRef.current === comparisonSource)
       return;
@@ -1979,15 +2044,7 @@ function MilkdownInner(
       const next = ctx.get(parserCtx)(comparisonSource);
       if (!next) return;
       const view = ctx.get(editorViewCtx);
-      const { doc } = view.state;
-      const start = doc.content.findDiffStart(next.content);
-      if (start != null) {
-        const { a, b } = doc.content.findDiffEnd(next.content);
-        const overlap = Math.max(0, start - Math.min(a, b));
-        const tr = view.state.tr.replace(start, a + overlap, next.slice(start, b + overlap));
-        if (!tr.doc.eq(next)) tr.replaceWith(0, tr.doc.content.size, next.content);
-        view.dispatch(tr);
-      }
+      applyParsedMarkdown(view, next);
       publishedDocumentRef.current = persistentMilkdownDocument(view.state);
       publishedMarkdownRef.current = comparisonSource;
     });
@@ -2297,7 +2354,7 @@ function MilkdownInner(
       const next = [...wrapper.querySelectorAll('[data-inline-preview]')]
         .flatMap((element) => {
           const id = element.dataset.inlinePreview;
-          const preview = inlinePreviewSources.current.get(id);
+          const preview = ghostDiagramPreview(element) ?? inlinePreviewSources.current.get(id);
           return preview ? [{ element, id, ...preview }] : [];
         });
       setInlinePreviews((entries) => {
@@ -2623,7 +2680,8 @@ function MilkdownInner(
           entry.mermaid ? (
             <MermaidRenderer
               code={entry.source}
-              onLocate={readOnly ? undefined : diagnostic => locateMermaidError(entry.element, diagnostic)}
+              eager={entry.ghost}
+              onLocate={readOnly || entry.ghost ? undefined : diagnostic => locateMermaidError(entry.element, diagnostic)}
             />
           ) : (
             <MarkdownTreeBlock source={entry.source} filePath={documentPath} onJump={jumpToCode} />
