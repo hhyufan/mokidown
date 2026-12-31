@@ -8,6 +8,13 @@ import { intro, done, wizard } from './lib/plugin-wizard.mjs';
 const root = resolve(import.meta.dirname, '..');
 const templates = [
   {
+    key: 'nest',
+    dir: '_nest',
+    title: 'Nest + DI · TypeScript + TSX',
+    name: '文档摘要',
+    hint: '模块、控制器、构造器注入与视图',
+  },
+  {
     key: 'starter',
     dir: '_template',
     title: 'TypeScript + TSX',
@@ -66,7 +73,7 @@ const validate = {
 /** 生成带缩进的配置文本。 */
 const json = (data) => JSON.stringify(data, null, 2) + '\n';
 
-/** 保留原有阅读助手工程调用方式。交互向导默认推荐独立的 TSX 模板。 */
+/** 保留原有阅读助手工程调用方式。交互向导默认推荐模块化的 Nest 模板。 */
 export async function createPluginProject(directory, id = 'example.reading', options = {}) {
   const template = templates.find((item) => item.key === (options.template ?? 'reading'));
   if (!template) throw new Error('未知模板，请使用 --help 查看可用模板');
@@ -80,7 +87,7 @@ export async function createPluginProject(directory, id = 'example.reading', opt
   const toolsPath = relative(project, join(root, 'scripts')).replaceAll('\\', '/');
   const sdkPath = relative(project, join(root, 'plugins/sdk')).replaceAll('\\', '/');
   const { sdkSource } = options;
-  const ts = template.key === 'starter';
+  const ts = template.key === 'starter' || template.key === 'nest';
   await mkdir(dirname(project), { recursive: true });
   await mkdir(project);
   // 目录由 mkdir 独占创建，复制时只向其中写入新条目，避免新版 Node 拒绝已有目标目录。
@@ -138,6 +145,12 @@ export async function createPluginProject(directory, id = 'example.reading', opt
       '# ' + name,
       '',
       template.hint,
+      ...(template.key === 'nest'
+        ? [
+            '在 src/index.ts 中组装模块。src/stats.service.ts 导出共享服务，src/summary.tsx 的控制器通过 @Inject 使用它。',
+            '保留 experimentalDecorators。每次激活独立创建服务，定时器和订阅可在 onModuleDestroy 中清理。',
+          ]
+        : []),
       '',
       '运行 `npm install` 安装 SDK。' + (ts ? '使用 `npm run check` 检查类型。' : ''),
       '运行 `npm run check:ui` 按当前安装的 SDK 检查界面。dev、热更新和 build 自动执行。默认 strictSdkUI 为 true，如需局部例外请在定义上一行写 // @mokidown-allow-custom-ui。',
@@ -182,7 +195,7 @@ export async function runCreate({ sdkSource, command = 'npm run plugin:create --
     throw new Error('未知模板，请使用 --help 查看可用模板');
   const answers = useWizard ? await wizard(templates, initial, validate) : initial;
   const folder = answers.directory ?? 'my-moki-plugin';
-  const template = answers.template ?? 'starter';
+  const template = answers.template ?? 'nest';
   const project = await createPluginProject(folder, answers.id ?? validate.suggest(folder), {
     template,
     name: answers.name,

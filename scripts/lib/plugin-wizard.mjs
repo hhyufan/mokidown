@@ -29,7 +29,7 @@ async function select(choices) {
       const active = i === index;
       const marker = active ? blue('  ›  ● ') : muted('     ○ ');
       const label = active ? blue(item.title) : item.title;
-      const tag = item.key === 'starter' ? mint('  推荐') : '';
+      const tag = item.key === 'nest' ? mint('  推荐') : '';
       line(marker + label + tag + (detail ? muted('    ' + item.hint) : ''));
     }
     line(muted('     ↑ ↓ 选择   Enter 确认   Esc 退出'));
@@ -124,7 +124,8 @@ export function done(path, manifest, template) {
     line(muted('  │  ') + step);
   line();
   line(lilac('  ✦  ') + '设置 → 插件 → 插件开发，连接终端输出的本机地址。');
-  if (template === 'starter') line('     打开 example.mnote，编辑文字即可看到实时统计。');
+  if (template === 'starter' || template === 'nest')
+    line('     打开 example.mnote，编辑文字即可看到实时统计。');
   line(muted('     npm run check:ui 检查当前 SDK 支持的界面，dev 和 build 自动执行。'));
   line(muted('     npm run build 生成可安装的插件包。'));
 }

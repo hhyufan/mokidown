@@ -46,35 +46,44 @@ test('scaffold builds independently and development serves verified changes with
   }
 });
 
-test('official TSX starter handles a first frame before registration confirmation and copies the result', async (t) => {
-  const base = await mkdtemp(join(tmpdir(), 'moki-starter-'));
-  t.after(() => rm(base, { recursive: true, force: true }));
-  await execute(
-    process.execPath,
-    [join(import.meta.dirname, 'create-plugin.mjs'), 'notes', 'local.notes', '--name', '小笔记'],
-    { cwd: base },
-  );
-  const project = join(base, 'notes');
-  const manifest = JSON.parse(await readFile(join(project, 'manifest.json'), 'utf8'));
-  assert.equal(manifest.name, '小笔记');
-  assert.equal(manifest.entry, 'src/index.ts');
-  const host = await mountTestPlugin(t, project, (method, args, ui) => {
-    if (method === 'editor.getActiveDocument')
-      return { id: 'a', name: 'example.mnote', content: 'A B' };
-    if (method === 'customEditor.register') ui(args.id, 'a', { type: 'viewReady', content: 'A B' });
-    return true;
+for (const template of ['nest', 'starter'])
+  test(template + ' handles the first frame, actions and commands', async (t) => {
+    const base = await mkdtemp(join(tmpdir(), 'moki-starter-'));
+    t.after(() => rm(base, { recursive: true, force: true }));
+    await execute(
+      process.execPath,
+      [
+        join(import.meta.dirname, 'create-plugin.mjs'),
+        'notes',
+        'local.notes',
+        '--name',
+        '小笔记',
+        ...(template === 'starter' ? ['-t', 'starter'] : []),
+      ],
+      { cwd: base },
+    );
+    const project = join(base, 'notes');
+    const manifest = JSON.parse(await readFile(join(project, 'manifest.json'), 'utf8'));
+    assert.equal(manifest.name, '小笔记');
+    assert.equal(manifest.entry, 'src/index.ts');
+    const host = await mountTestPlugin(t, project, (method, args, ui) => {
+      if (method === 'editor.getActiveDocument')
+        return { id: 'a', name: 'example.mnote', content: 'A B' };
+      if (method === 'customEditor.register')
+        ui(args.id, 'a', { type: 'viewReady', content: 'A B' });
+      return true;
+    });
+    const status = await host.waitFor('statusBar.addItem');
+    assert.equal(status.text, '2 字符');
+    const { viewModel, viewId } = await host.waitFor('customEditor.setViewModel');
+    const [label, button] = viewModel.blocks[0].children;
+    assert.equal(label.props.text, '正文共 2 个字符');
+    assert.equal(button.component, 'Button');
+    host.ui(viewId, 'a', { type: 'uiAction', actionId: button.id, value: button.props.value });
+    assert.deepEqual(await host.waitFor('clipboard.writeText'), { text: '2' });
+    host.send({ type: 'command', id: 'stats.copy' });
+    assert.deepEqual(await host.waitFor('clipboard.writeText'), { text: '2' });
   });
-  const status = await host.waitFor('statusBar.addItem');
-  assert.equal(status.text, '2 字符');
-  const { viewModel, viewId } = await host.waitFor('customEditor.setViewModel');
-  const [label, button] = viewModel.blocks[0].children;
-  assert.equal(label.props.text, '正文共 2 个字符');
-  assert.equal(button.component, 'Button');
-  host.ui(viewId, 'a', { type: 'uiAction', actionId: button.id, value: button.props.value });
-  assert.deepEqual(await host.waitFor('clipboard.writeText'), { text: '2' });
-  host.send({ type: 'command', id: 'stats.copy' });
-  assert.deepEqual(await host.waitFor('clipboard.writeText'), { text: '2' });
-});
 
 test('all optional templates package, old imperative entries still start once', async (t) => {
   const base = await mkdtemp(join(tmpdir(), 'moki-templates-'));

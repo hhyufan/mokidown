@@ -85,6 +85,40 @@ await api.customEditors.setViewModel(viewId, documentId, { blocks });
 
 参阅[语法与分析](https://www.miaogu.xyz/docs/plugins/syntax.html)、[工作台插槽](https://www.miaogu.xyz/docs/plugins/locations.html)和[宿主绘制示例](https://www.miaogu.xyz/docs/plugins/component-block-legend.html)。
 
+## Nest 模块与依赖注入
+
+用 `npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -t nest` 创建模块化 TypeScript 工程。保持 `experimentalDecorators: true`，使用显式构造参数令牌。容器运行在插件沙箱内，无需 Node 服务、NestJS 运行时或 reflect-metadata。
+
+```ts
+import { Command, Controller, Inject, Injectable, Module, PLUGIN_API, nestPlugin, type PluginApi } from '@mokidown/sdk';
+
+@Injectable()
+class Notes {
+  /** 读取当前插件被授权访问的文档。 */
+  constructor(@Inject(PLUGIN_API) private readonly api: PluginApi) {}
+  /** 获取活动文档名称。 */
+  async name() { return (await this.api.editor.getActiveDocument())?.name; }
+}
+
+@Controller()
+class Commands {
+  /** 注入本次启用的文档服务。 */
+  constructor(@Inject(Notes) private readonly notes: Notes) {}
+  /** 响应文档名称查询。 */
+  @Command('notes.name', '文档名称')
+  current() { return this.notes.name(); }
+}
+
+@Module({providers: [Notes], controllers: [Commands]})
+class AppModule {}
+
+export default nestPlugin(AppModule);
+```
+
+示例清单需要 `editor.read` 和 `commands`。子模块通过 `exports` 暴露服务，调用方把子模块列入 `imports`。服务可以是装饰过的类、旧的 `service()` 或带 `provide` 的 `useValue`、`useClass`、`useFactory` 提供者。异步工厂的 `inject` 按参数顺序列出令牌。构造器使用 `@Inject(PLUGIN_SCOPE)` 可获得当前模块作用域。
+
+控制器可用 `@On('didSave')` 订阅事件，或在 `features()` 返回 `[view(...)]`。已有的命令和视图也可直接放进模块的 `features`。每次激活独立构造服务，`useValue` 原样复用。初始化时可实现 `onModuleInit()`。停用或激活失败时，按登记的逆序调用 `onModuleDestroy()` 和清理函数。宿主不会等待异步清理。
+
 ## SDK 界面校验
 
 脚手架的所有模板都注册了 `npm run check:ui`，不生成安装包。开发启动、每次热更新和生产打包自动检查当前工程实际依赖的 SDK 声明。升级 SDK 后重启开发服务即可使用新版本的工具与定义。编辑器安装或重新启用旧包时按宿主版本重新检查。

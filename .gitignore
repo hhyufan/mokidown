@@ -88,6 +88,8 @@ plugins/*
 !plugins/sdk/**
 !plugins/_template/
 !plugins/_template/**
+!plugins/_nest/
+!plugins/_nest/**
 !plugins/examples/
 !plugins/examples/**
 !plugins/SDK.md

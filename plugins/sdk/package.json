@@ -1,6 +1,6 @@
 {
   "name": "@mokidown/sdk",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "license": "GPL-3.0-only",
   "type": "module",
   "exports": {
@@ -20,6 +20,7 @@
     "runtime.mjs",
     "views.mjs",
     "composition.mjs",
+    "nest.mjs",
     "jsx-runtime.mjs",
     "jsx-runtime.d.ts",
     "index.d.ts",

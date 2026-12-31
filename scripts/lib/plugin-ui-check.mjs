@@ -109,7 +109,7 @@ export function pluginUiCheck(project, sdk, tokens) {
             attachComment: false,
             plugins: [
               'estree',
-              ...(loader.startsWith('ts') ? ['typescript'] : []),
+              ...(loader.startsWith('ts') ? ['decorators-legacy', 'typescript'] : []),
               ...(loader.endsWith('x') ? ['jsx'] : []),
             ],
           });
