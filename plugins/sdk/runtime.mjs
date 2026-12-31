@@ -86,7 +86,10 @@ function createRegistrations(rpc, signal) {
     /** 登记资源并提供撤销操作。 */
     async register(type, definition, callback) {
       if (signal.aborted) throw stopped();
-      if ((type === 'command' || type === 'filePresentation') && typeof callback !== 'function') {
+      if (
+        (type === 'command' || type === 'filePresentation' || type === 'inlineCompletion') &&
+        typeof callback !== 'function'
+      ) {
         throw new TypeError('A callback is required for ' + type);
       }
       // 在排队前固定注册内容，避免调用方后续改动影响发送或恢复。注销函数只需保留身份。
@@ -113,7 +116,10 @@ function createRegistrations(rpc, signal) {
     },
     /** 查找当前生效的命令。 */
     command(id) {
-      const key = id.startsWith('filePresentation:') ? id : 'command:' + id;
+      const key =
+        id.startsWith('filePresentation:') || id.startsWith('inlineCompletion:')
+          ? id
+          : 'command:' + id;
       return owners.get(key)?.callback;
     },
   };
@@ -152,12 +158,25 @@ export function connect(port, timeoutMs) {
     });
   }
 
+  const suggestions = new Map();
+  signal.addEventListener(
+    'abort',
+    () => {
+      for (const task of suggestions.values()) task.abort();
+      suggestions.clear();
+    },
+    { once: true },
+  );
   /** 执行宿主请求的命令回调。 */
   async function runCommand({ id, args, requestId }) {
     const callback = typeof id === 'string' && registrations.command(id);
     try {
       if (!callback) throw new PluginError('Unknown plugin command');
-      const value = await callback(args);
+      const inline = id.startsWith('inlineCompletion:') && requestId != null;
+      if (inline) suggestions.set(requestId, new AbortController());
+      const value = await callback(
+        inline ? { ...args, signal: suggestions.get(requestId).signal } : args,
+      );
       if (requestId != null && !signal.aborted) {
         port.postMessage({ type: 'command-result', requestId, value });
       }
@@ -166,12 +185,19 @@ export function connect(port, timeoutMs) {
       if (signal.aborted) return;
       if (requestId == null) report(error);
       else port.postMessage({ type: 'command-result', requestId, error: errorMessage(error) });
+    } finally {
+      suggestions.delete(requestId);
     }
   }
 
   /** 分派端口收到的响应和事件。 */
   function handle({ data }) {
     if (signal.aborted || !data) return;
+    if (data.type === 'command-cancel') {
+      suggestions.get(data.requestId)?.abort();
+      suggestions.delete(data.requestId);
+      return;
+    }
     if (data.type === 'command') {
       void runCommand(data).catch(report);
       return;

@@ -1,3 +1,9 @@
+import {
+  registerInlineProvider,
+  removeInlineProvider,
+  useInlineAi,
+  completionPreferences,
+} from '../inlineCompletion';
 import { hostThemeTokens } from '../hostThemeTokens';
 import i18n from '@/i18n';
 import useExtensionStore from '@store/useExtensionStore';
@@ -53,6 +59,23 @@ export function createHostApi({ entry, permit, check, send }) {
         development: Boolean(entry.development),
         permissions: pkg.permissions,
       };
+    }
+    if (method === 'inlineCompletion.register' || method === 'inlineCompletion.unregister') {
+      permit('editor.read');
+      if (method === 'inlineCompletion.register') registerInlineProvider(send, pkg, args);
+      else removeInlineProvider(send, args.id);
+      return true;
+    }
+    if (method === 'settings.getInlineCompletion' || method === 'settings.get') {
+      permit('editor.read');
+      const inlineCompletion = {
+        ...completionPreferences(),
+        hasKey: useInlineAi.getState().config.stored,
+      };
+      if (method === 'settings.getInlineCompletion') return inlineCompletion;
+      const { getLocalSettingsSnapshot } = await import('@utils/settingsSnapshot');
+      check();
+      return { ...getLocalSettingsSnapshot(), inlineCompletion };
     }
     if (method === 'configuration.get') {
       // 普通设置允许在运行中变更，优先读取最新配置，再过滤密钥和目录字段。

@@ -18,7 +18,7 @@ export { expressPlugin } from './express.mjs';
 export { PluginError } from './runtime.mjs';
 export { plugin, service, command, on, view } from './composition.mjs';
 
-export const SDK_VERSION = '2.5.0';
+export const SDK_VERSION = '2.6.0';
 
 /** 只生成可通过消息端口传递的视图描述。具体控件和交互由宿主负责。 */
 export const ui = Object.freeze({
@@ -57,6 +57,7 @@ function serializeLanguagePayload(value) {
 
 /** 使用已连接的 MessagePort 创建独立客户端。组合入口由打包工具自动连接。 */
 export function createPluginClient(port, { timeoutMs = 35000 } = {}) {
+  let nextNetworkTask = 0;
   const { rpc, registrations, signal, on, onDispose, dispose } = connect(port, timeoutMs);
   /** 从宿主上下文读取可用能力列表。 */
   const capabilities = async () => (await rpc('context')).capabilities || [];
@@ -75,6 +76,19 @@ export function createPluginClient(port, { timeoutMs = 35000 } = {}) {
       get: capabilities,
       /** 判断宿主是否提供指定能力。 */
       has: async (name) => (await capabilities()).includes(name),
+    },
+    settings: {
+      /** 获取宿主公开偏好，排除工作区路径、快捷键文件和密钥。 */
+      get: () => rpc('settings.get'),
+      /** 获取所选补全源以及触发和上下文限制。 */
+      getInlineCompletion: () => rpc('settings.getInlineCompletion'),
+      /** 文件与面板变更使用同一事件。 */
+      onDidChangeInlineCompletion: (callback) => on('inlineSettingsChanged', callback),
+    },
+    inlineCompletion: {
+      /** 注册两种编辑器共用的补全函数，返回注销函数。 */
+      register: ({ id, title }, callback) =>
+        registrations.register('inlineCompletion', { id, title }, callback),
     },
     configuration: {
       /** 读取当前插件配置。 */
@@ -125,7 +139,21 @@ export function createPluginClient(port, { timeoutMs = 35000 } = {}) {
     },
     net: {
       /** 通过宿主发起授权服务请求。 */
-      request: (path, options = {}) => rpc('net.request', { path, ...options }),
+      async request(path, { signal: abort, ...options } = {}) {
+        if (!abort) return rpc('net.request', { path, ...options });
+        abort.throwIfAborted();
+        const task = ++nextNetworkTask;
+        /** 仅取消当前端口内分配的任务，不暴露宿主请求标识。 */
+        const cancel = () => void rpc('net.cancel', { task }).catch(() => {});
+        abort.addEventListener('abort', cancel, { once: true });
+        try {
+          const result = await rpc('net.request', { path, ...options, task });
+          abort.throwIfAborted();
+          return result;
+        } finally {
+          abort.removeEventListener('abort', cancel);
+        }
+      },
     },
     commands: {
       /** 统一命令描述与回调的注册入口。 */

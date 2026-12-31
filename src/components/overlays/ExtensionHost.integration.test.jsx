@@ -13,6 +13,11 @@ import useEditorStore from '@store/useEditorStore';
 import useHistoryStore from '@store/useHistoryStore';
 import useVersionListStore from '@store/useVersionListStore';
 import { clearBuffer, getBuffer, setBuffer } from '@utils/editorBuffer';
+import {
+  completionQueue,
+  useInlineAi,
+  applyCompletionPreferences,
+} from '@/services/inlineCompletion';
 import { executePluginCommand } from '@utils/pluginBus';
 import i18n from '@/i18n';
 import HistoryDiffView from '../history/HistoryDiffView';
@@ -425,4 +430,95 @@ it('重载等待期间发生另存为，旧路径的删除结果不会关闭当�
   read.resolve({ content: null, checksum: null });
   await expect(result).rejects.toThrow('changed while reloading');
   expect(useEditorStore.getState().tabs).toEqual([renamed]);
+});
+
+it('内联来源需授权并经设置选中，热更新和停用都撤销旧订阅', async () => {
+  const original = useInlineAi.getState();
+  const sdk = await activate(['editor.read']);
+  const listener = vi.fn();
+  const stop = sdk.settings.onDidChangeInlineCompletion(listener);
+  const provide = vi.fn(async (req) => (req.editor === 'milkdown' ? '**内容**' : 'example()'));
+  const dispose = await sdk.inlineCompletion.register({ id: 'test', title: 'Local test' }, provide);
+  try {
+    const provider = pluginId + ':test';
+    applyCompletionPreferences({ provider, enabled: true, context: 300 });
+    const settings = await sdk.settings.getInlineCompletion();
+    expect(settings).toMatchObject({ provider, enabled: true, context: 300 });
+    expect(listener).toHaveBeenCalledWith(settings);
+    const all = await sdk.settings.get();
+    expect(all).not.toHaveProperty('workspacePath');
+    expect(all.inlineCompletion).toEqual(settings);
+    const queue = completionQueue();
+    for (const editor of ['milkdown', 'monaco']) {
+      const suggestion = await queue.suggest(
+        useInlineAi.getState().config,
+        () => ({
+          editor,
+          language: 'markdown',
+          prefix: 'ab '.repeat(500),
+          suffix: ' d'.repeat(500),
+          path: 'private',
+        }),
+        true,
+      );
+      expect(suggestion).toBe(editor === 'milkdown' ? '**内容**' : 'example()');
+      const request = provide.mock.lastCall[0];
+      expect(request.prefix.length + request.suffix.length).toBe(300);
+      expect(request.trigger).toBe('manual');
+      expect(request).not.toHaveProperty('path');
+    }
+    const entered = Promise.withResolvers();
+    provide.mockImplementationOnce(({ signal }) => {
+      entered.resolve(signal);
+      return new Promise((resolve) => {
+        signal.addEventListener('abort', () => resolve('old'));
+      });
+    });
+    const old = queue.suggest(
+      useInlineAi.getState().config,
+      () => ({ editor: 'milkdown', language: 'markdown', prefix: 'a', suffix: '' }),
+      true,
+    );
+    const signal = await entered.promise;
+    queue.cancel();
+    expect(await old).toBe('');
+    await waitFor(() => expect(signal.aborted).toBe(true));
+    stop();
+    dispose();
+    await waitFor(() => expect(useInlineAi.getState().providers).toHaveLength(0));
+    await sdk.inlineCompletion.register({ id: 'test', title: 'Reloaded' }, provide);
+    await act(async () => useExtensionStore.getState().toggle(pluginId, false));
+    expect(useInlineAi.getState().providers).toHaveLength(0);
+  } finally {
+    useInlineAi.setState(original, true);
+    localStorage.removeItem('mokidown-inline-completion');
+  }
+});
+
+it('未授权插件不能订阅正文补全或读取 AI 配置', async () => {
+  const sdk = await activate([]);
+  await expect(
+    sdk.inlineCompletion.register({ id: 'test', title: 'Test' }, () => null),
+  ).rejects.toThrow('editor.read');
+  await expect(sdk.settings.getInlineCompletion()).rejects.toThrow('editor.read');
+});
+
+it('终止模型生成不阻塞同一会话的其他操作', async () => {
+  const sdk = await activate(['network']);
+  const entered = Promise.withResolvers();
+  const response = Promise.withResolvers();
+  invoke.mockImplementation(async (name, args) => {
+    if (name === 'extension_http_request') {
+      entered.resolve(args.requestId);
+      return response.promise;
+    }
+  });
+  const controller = new AbortController();
+  const request = sdk.net.request('/chat/completions', { signal: controller.signal });
+  const id = await entered.promise;
+  controller.abort();
+  await expect(request).rejects.toThrow('REQUEST_CANCELLED');
+  expect(invoke).toHaveBeenCalledWith('extension_cancel_request', { requestId: id });
+  expect(await sdk.configuration.get()).toMatchObject({ label: 'Notes' });
+  response.resolve({ status: 200, body: '{}' });
 });

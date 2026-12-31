@@ -30,6 +30,7 @@ async function loadExtensionStorage(id) {
  * 未授权、路径不合规、文档存在未保存修改或原生调用失败时，对应请求会被拒绝。
  */
 export function createResourceApi({ pkg, settings, check, permit, pending }) {
+  const abortable = new Map();
   let storage;
   return async (method, args) => {
     if (method.startsWith('storage.')) {
@@ -60,7 +61,15 @@ export function createResourceApi({ pkg, settings, check, permit, pending }) {
         return true;
       }
     }
+    if (method === 'net.cancel') {
+      permit('network');
+      const stop = abortable.get(args.task);
+      stop?.();
+      return !!stop;
+    }
     if (method === 'net.request') {
+      const task = Number.isSafeInteger(args.task) ? args.task : null;
+      if (task !== null && abortable.has(task)) throw new Error('Duplicate network task');
       permit('network');
       if (!settings.endpoint) throw new Error('Configure a service URL first');
       if (
@@ -80,13 +89,25 @@ export function createResourceApi({ pkg, settings, check, permit, pending }) {
       const requestId = crypto.randomUUID();
       pending.add(requestId);
       try {
-        const result = await invoke('extension_http_request', {
+        const response = invoke('extension_http_request', {
           url: url.href,
           method: args.method || 'GET',
           body: args.body === undefined ? null : JSON.stringify(args.body),
           ...serviceAuth(pkg, settings),
           requestId,
         });
+        const result =
+          task === null
+            ? await response
+            : await Promise.race([
+                response,
+                new Promise((_, reject) => {
+                  abortable.set(task, () => {
+                    void invoke('extension_cancel_request', { requestId }).catch(() => {});
+                    reject(new Error('REQUEST_CANCELLED: stopped'));
+                  });
+                }),
+              ]);
         check();
         // 拒绝重定向与非 JSON 响应，其他状态码随数据交由插件处理。
         if (result.status >= 300 && result.status < 400)
@@ -97,6 +118,7 @@ export function createResourceApi({ pkg, settings, check, permit, pending }) {
           throw new Error(i18n.t('pluginErrors.invalidResponse', { status: result.status }));
         }
       } finally {
+        if (task !== null) abortable.delete(task);
         pending.delete(requestId);
       }
     }

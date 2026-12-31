@@ -43,6 +43,8 @@ function createRouter(context) {
   const routes = {
     context: host,
     configuration: host,
+    inlineCompletion: host,
+    settings: host,
     host,
     markdown: host,
     theme: host,
@@ -128,7 +130,11 @@ export function createExtensionBridge(entry, port) {
     }
     if (!Number.isSafeInteger(data?.id)) return;
     // 激活失败后 SDK 会立即关闭端口，上报不能排在未结束的网络请求或系统对话框之后。
-    if (data.method === 'host.reportError') {
+    if (
+      data.method === 'host.reportError' ||
+      data.method === 'net.cancel' ||
+      (data.method === 'net.request' && Number.isSafeInteger(data.args?.task))
+    ) {
       void respond(data);
       return;
     }

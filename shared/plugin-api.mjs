@@ -1,6 +1,11 @@
-export const SDK_VERSION = '2.5.0';
+export const SDK_VERSION = '2.6.0';
 // 宿主按这份清单筛选会话能力，文档构建也从这里读取权限与分组说明。
 export const PLUGIN_CAPABILITIES = {
+  'editor.inlineCompletion': {
+    permission: 'editor.read',
+    title: '内联补全与编辑器设置',
+    description: '注册 Markdown 和 Monaco 幽灵文本来源，读取公开设置。由用户选择来源并确认插入。',
+  },
   'ui.filePresentation': {
     permission: 'ui.filePresentation',
     title: '文件列表显示',

@@ -802,6 +802,23 @@ export type FilePresentationProvider = (
  * 注册操作超时时，SDK 在下一次同名操作之前尝试恢复原注册一次。普通写入超时后，请先重读状态再决定是否重试。
  */
 export interface PluginApi {
+  /** 只读宿主设置，插件自身的配置仍由 configuration 管理。 */
+  settings: {
+    /** 需要 editor.read。读取可迁移的宿主偏好与本机补全设置，不含私密路径和凭据。 */
+    get(): Promise<Record<string, unknown> & { inlineCompletion: InlineCompletionSettings }>;
+    /** 需要 editor.read。获取与设置页一致的选项。hasKey 只表示桌面端是否保存了密钥。 */
+    getInlineCompletion(): Promise<InlineCompletionSettings>;
+    /** 需要 editor.read。保存设置页或本机配置文件后接收完整选项，返回取消订阅函数。 */
+    onDidChangeInlineCompletion(callback: PluginListener<InlineCompletionSettings>): Unsubscribe;
+  };
+  /** 在即时编辑和源码编辑器之间共享内联建议。 */
+  inlineCompletion: {
+    /** 需要 editor.read。用户在 AI 设置选中该来源后才调用。仅返回待插入文字，返回 null 放弃，不直接修改正文。 */
+    register(
+      definition: { id: string; title: string },
+      provide: (request: InlineCompletionRequest) => string | null | Promise<string | null>,
+    ): Promise<Unsubscribe>;
+  };
   /** 与模块导出的 ui 共用同一套控件构造工具。 */
   readonly ui: typeof ui;
   /** 当前客户端使用的消息协议版本。 */
@@ -887,11 +904,15 @@ export interface PluginApi {
     /**
      * path 以单个 / 开头，相对于配置的服务目录解析。默认 GET，请求体按 JSON 编码。
      * 请求体和响应体各限 4 MiB，网络等待上限为 30 秒。重定向、非 JSON 响应和网络故障会使请求失败。
-     * 其他响应即使是 HTTP 错误状态也会返回 status 和 data，请自行判断是否成功。
+     * 传 signal 可停止等待并请求宿主取消传输，已到达服务端的操作无法撤回。其他响应即使是 HTTP 错误状态也会返回 status 和 data，请自行判断是否成功。
      */
     request<T = unknown>(
       path: string,
-      options?: { method?: 'GET' | 'PUT' | 'POST' | 'DELETE'; body?: unknown },
+      options?: {
+        method?: 'GET' | 'PUT' | 'POST' | 'DELETE';
+        body?: unknown;
+        signal?: AbortSignal;
+      },
     ): Promise<{ status: number; data: T }>;
   };
   /** 访问已打开的文档及编辑器界面。文档校验值对应当前编辑缓冲，工作区文件校验值则对应磁盘。 */
@@ -934,7 +955,7 @@ export interface PluginApi {
     reloadDocument(documentId: string): Promise<boolean>;
     /**
      * 需要 editor.write。提交 1 至 1000 条基于同一快照的编辑，范围不可重叠。校验值过期或区间非法时整批拒绝。
-     * 可修改源码编辑器或自定义编辑器的文档缓冲，成功返回新正文的校验值。写入磁盘仍需另行保存。
+     * 可修改源码、活动的 Markdown 即时编辑器或自定义编辑器的文档缓冲，成功返回新正文的校验值。写入磁盘仍需另行保存。
      */
     applyEdits(
       documentId: string,
@@ -1122,6 +1143,31 @@ export class PluginError extends Error {
   constructor(message: string, code?: string);
 }
 
+/** 设置面板与本机文件共享的非敏感偏好。 */
+export interface InlineCompletionSettings {
+  enabled: boolean;
+  automatic: boolean;
+  markdown: boolean;
+  code: boolean;
+  provider: string;
+  endpoint: string;
+  model: string;
+  delay: number;
+  context: number;
+  tokens: number;
+  hasKey: boolean;
+}
+/** 插件只收到当前光标两边的有限上下文。 */
+export interface InlineCompletionRequest {
+  /** 输入继续、光标移动、候选取消或插件停用时中止，可直接传给 net.request。 */
+  signal: AbortSignal;
+  editor: 'monaco' | 'milkdown';
+  trigger: 'automatic' | 'manual';
+  language: string;
+  prefix: string;
+  suffix: string;
+  maxTokens: number;
+}
 /** 通过已有端口创建独立插件客户端时使用的连接选项。 */
 export interface PluginClientOptions {
   /** 单次 RPC 的等待上限，默认 35000 毫秒，含宿主排队时间。超时不会取消宿主操作。 */

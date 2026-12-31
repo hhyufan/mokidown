@@ -1,3 +1,4 @@
+import { removeInlineProvider, useInlineAi, completionPreferences } from '../inlineCompletion';
 import useEditorStore from '@store/useEditorStore';
 import usePluginContributions from '@store/usePluginContributions';
 import useThemeStore from '@store/useThemeStore';
@@ -81,6 +82,16 @@ export function subscribeHostEvents({ pkg, settings, send }) {
           if (slots) state.retainSlots(pkg.id, tabs);
         })
       : null;
+  const stopCompletions = pkg.permissions.includes('editor.read')
+    ? useInlineAi.subscribe(({ config }, prev) => {
+        if (config !== prev.config)
+          send({
+            type: 'event',
+            name: 'inlineSettingsChanged',
+            payload: { ...completionPreferences(config), hasKey: config.stored },
+          });
+      })
+    : null;
   const stopDocuments = pkg.permissions.includes('editor.read')
     ? observeDocuments(settings.workspace, send)
     : null;
@@ -91,6 +102,8 @@ export function subscribeHostEvents({ pkg, settings, send }) {
     send({ type: 'event', name: 'themeChanged', payload: theme });
   });
   return () => {
+    stopCompletions?.();
+    removeInlineProvider(send);
     stopModels?.();
     stopDocuments?.();
     stopTheme();
