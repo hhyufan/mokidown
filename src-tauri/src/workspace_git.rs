@@ -1,3 +1,5 @@
+pub(crate) mod editor_moves;
+
 use crate::{process, text_file};
 use base64::{engine::general_purpose, Engine as _};
 use serde::{Deserialize, Serialize};
@@ -214,7 +216,9 @@ fn changes(exe: &Path, root: &Path) -> Result<Vec<Change>, String> {
             "--ignore-submodules=all",
         ],
     )?)?;
-    parse_changes(&list)
+    let mut entries = parse_changes(&list)?;
+    editor_moves::reconcile(root, &mut entries);
+    Ok(entries)
 }
 
 /// 解析独立状态和重命名来源。
@@ -1217,9 +1221,22 @@ pub(crate) async fn git_file_history(
             Some(&root),
             ["ls-files", "--error-unmatch", "--", &path],
         )?;
-        let mut revisions = file_revisions(&exe, &root, &path, offset)?;
-        if revisions.is_empty() && offset == 0 && !tracked.status.success() {
-            return Ok(None);
+        // 新路径尚无提交时，沿已核对的重命名回看旧路径；未跟踪的同名新文件不继承旧提交。
+        let mut revisions = if tracked.status.success() {
+            file_revisions(&exe, &root, &path, offset)?
+        } else {
+            Vec::new()
+        };
+        if revisions.is_empty() {
+            let previous = changes(&exe, &root)?
+                .into_iter()
+                .find(|change| change.path == path && change.code == 'R')
+                .and_then(|change| change.old_path);
+            if let Some(previous) = previous {
+                revisions = file_revisions(&exe, &root, &previous, offset)?;
+            } else if !tracked.status.success() {
+                return Ok(None);
+            }
         }
         let read_config = |args| {
             git(&exe, Some(&root), args)

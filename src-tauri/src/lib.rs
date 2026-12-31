@@ -19,6 +19,7 @@ mod color_picker;
 mod directory_index;
 mod extensions;
 mod file_drop;
+mod history_move;
 mod hotkeys;
 mod html_preview;
 mod inline_ai;
@@ -851,9 +852,8 @@ fn editor_data_dir(_app: &AppHandle) -> tauri::Result<PathBuf> {
 /// 本地历史快照目录：同一文件按绝对路径的 sha256 分组。
 /// 每个文档一个子目录，避免路径转义与跨文件污染。
 fn history_directory(app: &AppHandle, file_path: &str) -> Result<PathBuf, String> {
-    let hash = format!("{:x}", Sha256::digest(file_path.as_bytes()));
     editor_data_dir(app)
-        .map(|path| path.join("history").join(hash))
+        .map(|path| history_move::directory(&path.join("history"), file_path))
         .map_err(|error| format!("Failed to resolve history directory: {error}"))
 }
 
@@ -988,6 +988,8 @@ struct HistoryEntry {
     timestamp: u64,
     bytes: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    original_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     restored_from: Option<u64>,
 }
 
@@ -1004,6 +1006,8 @@ fn list_history_entries(dir: &Path) -> Result<Vec<HistoryEntry>, String> {
     if !dir.exists() {
         return Ok(Vec::new());
     }
+    // 旧索引损坏不应阻止查看仍可用的快照。
+    let mut origins = history_move::origins(dir).unwrap_or_default();
     let mut entries = Vec::new();
     for ts in list_history_timestamps(dir)? {
         if let Ok(meta) = fs::metadata(dir.join(ts.to_string())) {
@@ -1014,6 +1018,7 @@ fn list_history_entries(dir: &Path) -> Result<Vec<HistoryEntry>, String> {
             entries.push(HistoryEntry {
                 timestamp: ts,
                 bytes: meta.len(),
+                original_path: origins.remove(&ts),
                 restored_from,
             });
         }
@@ -1057,6 +1062,9 @@ async fn history_capture(
 /// 删除指定文件对应的整个本地历史目录，包含快照和回滚来源。原文件不受影响，历史目录不存在时视为成功。
 #[tauri::command]
 async fn history_clear(app: AppHandle, file_path: String) -> Result<(), String> {
+    let _guard = HISTORY_WRITE_LOCK
+        .lock()
+        .map_err(|error| error.to_string())?;
     let dir = history_directory(&app, &file_path)?;
     if dir.exists() {
         fs::remove_dir_all(&dir).map_err(|error| format!("Failed to clear history: {error}"))?;
@@ -1482,7 +1490,11 @@ async fn get_directory_contents(dir_path: String) -> Result<Vec<FileInfo>, Strin
 /// 重命名或移动文件系统条目。操作前检查源路径存在且目标路径未占用，不自动创建目标父目录。
 /// 成功时返回新路径和名称。路径无效、目标冲突及系统重命名失败均通过结果中的 success 和 message 报告。
 #[tauri::command]
-async fn rename_file(old_path: String, new_path: String) -> Result<FileOperationResult, String> {
+async fn rename_file(
+    app: AppHandle,
+    old_path: String,
+    new_path: String,
+) -> Result<FileOperationResult, String> {
     if old_path.is_empty() || new_path.is_empty() {
         return Ok(FileOperationResult {
             success: false,
@@ -1524,6 +1536,9 @@ async fn rename_file(old_path: String, new_path: String) -> Result<FileOperation
 
     match fs::rename(&old_path, &new_path) {
         Ok(_) => {
+            if new_file_path.is_file() {
+                history_move::follow(&app, Some(&old_path), &new_path);
+            }
             let new_file_name = new_file_path
                 .file_name()
                 .and_then(|name| name.to_str())

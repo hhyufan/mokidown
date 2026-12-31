@@ -53,7 +53,7 @@ fn same_volume(source: &Path, destination: &Path) -> io::Result<bool> {
 
 /// 在目标不存在时移动条目。
 #[cfg(windows)]
-fn move_entry(source: &Path, target: &Path) -> io::Result<()> {
+pub(crate) fn move_entry(source: &Path, target: &Path) -> io::Result<()> {
     use windows::{
         core::PCWSTR,
         Win32::Storage::FileSystem::{MoveFileExW, MOVE_FILE_FLAGS},
@@ -70,7 +70,7 @@ fn move_entry(source: &Path, target: &Path) -> io::Result<()> {
 
 /// 执行平台对应的文件移动。
 #[cfg(not(windows))]
-fn move_entry(source: &Path, target: &Path) -> io::Result<()> {
+pub(crate) fn move_entry(source: &Path, target: &Path) -> io::Result<()> {
     if target.symlink_metadata().is_ok() {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
@@ -179,18 +179,28 @@ fn transfer(
 /// 成功结果包含目标路径和是否移动。符号链接、无效名称及文件系统操作失败会返回错误。
 #[tauri::command]
 pub(crate) async fn transfer_dropped_entry(
+    app: tauri::AppHandle,
     source: String,
     directory: String,
     name: Option<String>,
     effect: Option<String>,
 ) -> Result<Transfer, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        transfer(
+        let result = transfer(
             Path::new(&source),
             Path::new(&directory),
             name.as_deref(),
             effect.as_deref(),
-        )
+        )?;
+        if let Transfer::Finished {
+            path,
+            moved,
+            directory: false,
+        } = &result
+        {
+            super::history_move::follow(&app, moved.then_some(source.as_str()), path);
+        }
+        Ok::<_, io::Error>(result)
     })
     .await
     .map_err(|error| error.to_string())?
