@@ -1,0 +1,35 @@
+{
+  "format": "mokidown-extension-v2",
+  "apiVersion": 1,
+  "strictSdkUI": true,
+  "id": "example.document-agent",
+  "name": "文档助手 · Agent",
+  "version": "1.0.0",
+  "description": "Chat, search the attached document and review changes before applying them.",
+  "descriptionZh": "在编辑区侧栏对话。可选附带当前文档，助手可分段阅读、查找并提出替换，确认后才修改。",
+  "entry": "src/index.jsx",
+  "permissions": ["editor.read", "editor.write", "ui.slots", "commands", "network"],
+  "configuration": {
+    "groupLabel": "模型服务",
+    "help": "使用兼容 Chat Completions 的服务。填写服务基础地址、模型和密钥。本机免密服务可填 local 作为占位密钥。发送消息或启用此插件作为补全来源时会访问服务。",
+    "fields": [
+      {
+        "key": "endpoint",
+        "type": "url",
+        "label": "接口地址",
+        "placeholder": "http://127.0.0.1:11434/v1"
+      },
+      {
+        "key": "credential",
+        "type": "secret",
+        "label": "API 密钥"
+      },
+      {
+        "key": "model",
+        "type": "text",
+        "label": "模型名称",
+        "default": ""
+      }
+    ]
+  }
+}
