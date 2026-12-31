@@ -57,32 +57,83 @@ async function readCatalogPackage(entry) {
   return verifyPluginPackage(response.body, entry);
 }
 
+/** 关闭、断开或持久化时只保留真正安装过的版本，沿用同 ID 的最新设置和凭据。 */
+function restoreReleases(installed, sources) {
+  return installed.flatMap(entry => {
+    if (!entry.development) return entry;
+    const source = sources.find(item => item.id === entry.package.id);
+    if (!source) return entry;
+    if (!source.release) return [];
+    return {
+      ...source.release,
+      settings: entry.settings,
+      ...(entry.credentialRevision && { credentialRevision: entry.credentialRevision }),
+    };
+  });
+}
+
+/** 关闭开发开关时仅缓存已通过校验的开发包，断开时移除缓存。已恢复的本地版不再受断开操作影响。 */
+function stopDevelopment(state, source, keepConnection) {
+  const { id, url, token } = source;
+  connecting.delete(url);
+  const current = state.installed.find(item => item.package.id === id && item.development);
+  const developmentSources = state.developmentSources.flatMap(item => {
+    if (item !== source) return item;
+    if (!keepConnection || !current) return [];
+    return { id, url, token, pausedEntry: { ...current, enabled: false }, error: '' };
+  });
+  if (!current) return { developmentSources };
+  return {
+    developmentSources,
+    installed: restoreReleases(state.installed, [source]),
+    runtimeErrors: { ...state.runtimeErrors, [id]: '' },
+  };
+}
+
+/** 插件列表展示被暂停的安装版本，配置表单和开发开关仍操作当前开发包。 */
+export function pluginManagementEntries({ installed, developmentSources }) {
+  return installed.map((entry) => {
+    const source = entry.development && developmentSources.find((item) => item.id === entry.package.id);
+    return source ? { ...(source.release || entry), enabled: false, developmentEntry: entry } : entry;
+  });
+}
+
 /**
- * 包校验通过后一次性替换安装记录和开发源。正式安装始终脱离旧开发会话，
- * 开发热重载沿用原令牌，避免宿主因中间的禁用状态重复拆装定时器。
+ * 每个 ID 只给宿主一个运行位置。每次开启开发版时暂存正式包，热重载和重连沿用这份备份。
+ * 显式安装正式包结束同名开发会话，保证迟到的响应无法覆盖新安装。
  */
-function replacePackage(state, pkg, digest, source, enabled = Boolean(source)) {
+function replacePackage(state, pkg, digest, source, enabled = false) {
   const { id } = pkg;
   const previous = state.installed.find(item => item.package.id === id);
-  const sources = state.developmentSources.filter(item => item.id !== id);
-  if (source) sources.push(source);
-  else {
-    const disconnected = state.developmentSources.find(item => item.id === id);
-    if (disconnected) connecting.delete(disconnected.url);
+  const session = state.developmentSources.find(item => item.id === id);
+  let sources = state.developmentSources;
+  if (source) {
+    const release = previous?.development ? session?.release : previous;
+    const nextSource = { ...source, release };
+    // 热重载时原位更新，防止多个服务之间的开关在用户操作时换位。
+    sources = session
+      ? sources.map(item => item === session ? nextSource : item)
+      : [...sources, nextSource];
+  } else if (session) {
+    connecting.delete(session.url);
+    sources = sources.filter(item => item !== session);
   }
+  const settingsEntry = previous || session?.pausedEntry;
+  const next = {
+    package: pkg,
+    packageDigest: digest || null,
+    settings: settingsEntry?.settings || {},
+    enabled: Boolean(source) || enabled,
+    ...(settingsEntry?.credentialRevision && { credentialRevision: settingsEntry.credentialRevision }),
+    ...(source && { development: true }),
+  };
   return {
-    installed: [
-      ...state.installed.filter(item => item.package.id !== id),
-      {
-        package: pkg,
-        packageDigest: digest || null,
-        settings: previous?.settings || {},
-        enabled,
-        ...(source && { development: true }),
-      },
-    ],
+    installed: previous
+      ? state.installed.map(item => item === previous ? next : item)
+      : [...state.installed, next],
     runtimeErrors: { ...state.runtimeErrors, [id]: '' },
     developmentSources: sources,
+    ...(source && (!session || session.pausedEntry) && { pendingUpdates: state.pendingUpdates.filter(item => item.entry.id !== id) }),
   };
 }
 
@@ -105,15 +156,17 @@ const useExtensionStore = create(persist((set, get) => ({
     connecting.set(url, token);
     const { installed, developmentSources } = get();
     const source = developmentSources.find(item => item.url === url);
-    const previous = source && installed.find(item => item.package.id === source.id);
+    const previous = source?.pausedEntry || (source && installed.find(item => item.package.id === source.id));
     try {
       const { pkg, digest } = await readDevelopmentPackage(url, previous?.package);
       if (connecting.get(url) !== token) return;
       const current = get().installed.find(item => item.package.id === pkg.id);
       // 等待期间已正式安装、卸载或停用，迟到的开发连接不能接管新状态。
       if (current !== installed.find(item => item.package.id === pkg.id)) return;
-      if (!source && developmentSources.some(item => item.id === pkg.id)) {
-        checkDevelopmentPermissions(pkg, current?.package);
+      const session = developmentSources.find(item => item.id === pkg.id);
+      if (session !== get().developmentSources.find(item => item.id === pkg.id)) return;
+      if (!source && session) {
+        checkDevelopmentPermissions(pkg, (session.pausedEntry || current)?.package);
       }
       set(state => replacePackage(state, pkg, digest, { id: pkg.id, url, token, error: '' }));
     } catch (error) {
@@ -149,16 +202,23 @@ const useExtensionStore = create(persist((set, get) => ({
       set((state) => ({ developmentSources: state.developmentSources.map((item) => item.token === source.token ? { ...item, error: String(error?.message || error) } : item) }));
     }
   },
-  /** 移除开发源、使重连请求失效并停用对应开发包，保留安装记录和设置。无开发源时跳过。 */
+  /** 开启时重新接管当前本地版，关闭时立即恢复它。没有安装版的插件只保留在开发面板。 */
+  toggleDevelopment: (id, enabled) => {
+    const state = get();
+    const source = state.developmentSources.find(item => item.id === id);
+    if (!source || enabled !== Boolean(source.pausedEntry)) return;
+    if (!enabled) {
+      set(stopDevelopment(state, source, true));
+      return;
+    }
+    const { package: pkg, packageDigest } = source.pausedEntry;
+    set(replacePackage(state, pkg, packageDigest, { id, url: source.url, token: source.token, error: '' }));
+  },
+  /** 移除开发连接。开发版还在运行时同步恢复安装版，已关闭时不再改动本地版。 */
   disconnectDevelopment: (id) => {
-    const source = get().developmentSources.find(item => item.id === id);
-    if (!source) return;
-    connecting.delete(source.url);
-    set(state => ({
-      installed: state.installed.map(item =>
-        item.package.id === id && item.development ? { ...item, enabled: false } : item),
-      developmentSources: state.developmentSources.filter(item => item.id !== id),
-    }));
+    const state = get();
+    const source = state.developmentSources.find(item => item.id === id);
+    if (source) set(stopDevelopment(state, source, false));
   },
   /** 记录插件运行错误，空字符串清除提示。是否停用由上报方决定。 */
   setRuntimeError: (id, message) => set((state) => ({ runtimeErrors: { ...state.runtimeErrors, [id]: message } })),
@@ -173,7 +233,10 @@ const useExtensionStore = create(persist((set, get) => ({
   checkUpdates: async () => {
     const startedAt = Date.now();
     set({ updateState: { id: 'catalog', name: '', stage: 'checking' } });
-    const installed = get().installed;
+    const installed = new Map(get().installed.map(item => [item.package.id, item]));
+    for (const source of get().developmentSources) {
+      if (!source.pausedEntry) installed.delete(source.id);
+    }
     const candidates = await Promise.all(OFFICIAL_EXTENSIONS.map(async (builtin) => {
       if (!builtin.updateCatalog) return builtin;
       try {
@@ -188,7 +251,7 @@ const useExtensionStore = create(persist((set, get) => ({
       } catch { return builtin; } // 离线时仍可使用随应用分发的插件。
     }));
     const updates = candidates.map((entry) => {
-      const current = installed.find((item) => item.package.id === entry.id);
+      const current = installed.get(entry.id);
       if (current && /^\d+\.\d+\.\d+$/.test(current.package.version)) {
         const parts = entry.version.split('.').map(Number), previous = current.package.version.split('.').map(Number);
         const changed = parts.findIndex((part, index) => part !== previous[index]);
@@ -198,14 +261,18 @@ const useExtensionStore = create(persist((set, get) => ({
       return { entry, currentVersion: current?.package.version || null };
     }).filter(Boolean);
     await new Promise((resolve) => { setTimeout(resolve, Math.max(0, 500 - (Date.now() - startedAt))); });
-    set({ pendingUpdates: updates, updateState: null });
-    return updates;
+    // 目录请求或最短展示时间内可能开始开发，只发布仍属于原安装版本的更新。
+    const pendingUpdates = updates.filter(({ entry }) =>
+      get().installed.some(item => item.package === installed.get(entry.id).package));
+    set({ pendingUpdates, updateState: null });
+    return pendingUpdates;
   },
   /**
    * 按目录条目更新已安装的插件，提交时沿用最新启用状态和设置。
    * 卸载、重装或后续更新使旧下载失效。下载或校验失败时抛错，保留旧包和待更新项。
    */
   updatePlugin: async (entry) => {
+    if (get().developmentSources.some(source => source.id === entry.id && !source.pausedEntry)) return;
     const target = get().installed.find(item => item.package.id === entry.id)?.package;
     if (!target || packageOperations.get(target)?.stage === 'uninstalling') return;
     const task = { id: entry.id, name: entry.name, stage: 'updating' };
@@ -340,13 +407,18 @@ const useExtensionStore = create(persist((set, get) => ({
     }));
     return publicPluginConfiguration(current.package, nextSettings);
   },
-  /** 仅调整已安装插件的启用标记，宿主据此挂载或释放运行会话。停用时保留开发源。 */
-  toggle: (id, enabled) => set((state) => ({ installed: state.installed.map((item) => item.package.id === id ? { ...item, enabled } : item) })),
+  /** 开发期间锁定普通启停入口，避免旧卡片的异步操作误切开发包。 */
+  toggle: (id, enabled) => {
+    if (get().developmentSources.some(item => item.id === id && !item.pausedEntry)) return;
+    set(state => ({ installed: state.installed.map(item => item.package.id === id ? { ...item, enabled } : item) }));
+  },
   /**
-   * 立即断开开发源并停用插件，排队删除凭据后才移除原安装记录。
+   * 开发服务接管的正式包必须先断开再卸载，避免误删共享凭据。
+   * 其余插件先停用，排队删除凭据后才移除原安装记录。
    * 删除失败时保留已停用的记录并抛错，迟到的成功回执不会移除重装的新包。
    */
   uninstall: async (id) => {
+    if (get().developmentSources.some(item => item.id === id && item.release)) return;
     get().disconnectDevelopment(id);
     get().toggle(id, false);
     const removing = get().installed.find(item => item.package.id === id)?.package;
@@ -370,9 +442,12 @@ const useExtensionStore = create(persist((set, get) => ({
   name: 'mokidown-service-extensions',
   storage: createPreferenceStorage(),
   /** 只持久化安装记录及尚未交由外部配置管理的目录地址，开发连接和运行错误限当前会话。 */
-  partialize: ({ installed, catalogUrl, externalConfigLoaded }) => ({ installed, ...(!externalConfigLoaded && { catalogUrl }) }),
-  /** 恢复安装记录时强制停用开发包，清除旧版写入的默认官方目录地址。 */
-  merge: (persisted, current) => ({ ...current, ...persisted, installed: (persisted?.installed || []).map((entry) => entry.development ? { ...entry, enabled: false } : entry), catalogUrl: persisted?.catalogUrl?.includes('/hhyufan/mokidown/main/plugins/catalog.json') ? '' : persisted?.catalogUrl || '' }),
+  partialize: ({ installed, developmentSources, catalogUrl, externalConfigLoaded }) => ({
+    installed: restoreReleases(installed, developmentSources).filter(entry => !entry.development),
+    ...(!externalConfigLoaded && { catalogUrl }),
+  }),
+  /** 丢弃旧版写入安装列表的临时开发包，清除旧版默认官方目录地址。 */
+  merge: (persisted, current) => ({ ...current, ...persisted, installed: (persisted?.installed || []).filter(entry => !entry.development), catalogUrl: persisted?.catalogUrl?.includes('/hhyufan/mokidown/main/plugins/catalog.json') ? '' : persisted?.catalogUrl || '' }),
 }));
 
 export default useExtensionStore;

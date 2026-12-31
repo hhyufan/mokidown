@@ -215,6 +215,37 @@ it('相同摘要的开发包重新连接也更换沙箱，上一会话的迟到�
   expect(mocks.stop).toHaveBeenCalledOnce();
 });
 
+it('同 ID 仅挂载一个沙箱，关闭开发开关时停止轮询并立即恢复已启用的安装版', async () => {
+  vi.useFakeTimers();
+  const release = { package: pkg, enabled: true, settings: {} };
+  const refreshDevelopment = vi.fn();
+  useExtensionStore.setState({ installed: [release], refreshDevelopment });
+  const { container } = render(<ExtensionHost />);
+  const dev = { ...release, development: true, package: { ...pkg, name: 'Dev' } };
+  act(() => useExtensionStore.setState({
+    installed: [dev],
+    developmentSources: [{ id: pkg.id, token: 'dev', release }],
+  }));
+  expect(container.querySelectorAll('iframe')).toHaveLength(1);
+  expect(screen.getByTitle('Dev')).toBeInTheDocument();
+  expect(mocks.stop).toHaveBeenCalledTimes(1);
+  act(() => useExtensionStore.getState().toggleDevelopment(pkg.id, false));
+  expect(container.querySelectorAll('iframe')).toHaveLength(1);
+  expect(screen.getByTitle(pkg.name)).toBeInTheDocument();
+  expect(screen.queryByTitle('Dev')).toBeNull();
+  expect(mocks.stop).toHaveBeenCalledTimes(2);
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(refreshDevelopment).not.toHaveBeenCalled();
+  act(() => useExtensionStore.getState().toggleDevelopment(pkg.id, true));
+  await act(() => vi.advanceTimersByTimeAsync(1500));
+  expect(refreshDevelopment).toHaveBeenCalledExactlyOnceWith(pkg.id);
+  expect(screen.getByTitle('Dev')).toBeInTheDocument();
+  act(() => useExtensionStore.getState().disconnectDevelopment(pkg.id));
+  expect(container.querySelectorAll('iframe')).toHaveLength(1);
+  expect(screen.getByTitle(pkg.name)).toBeInTheDocument();
+  expect(mocks.stop).toHaveBeenCalledTimes(4);
+});
+
 it('严格模式的临时挂载不发起空白导航，最终只加载一次运行器', async () => {
   const write = vi.spyOn(HTMLIFrameElement.prototype, 'srcdoc', 'set');
   useExtensionStore.setState({ installed: [{ package: pkg, enabled: true, settings: {} }] });
