@@ -72,6 +72,18 @@ function restoreReleases(installed, sources) {
   });
 }
 
+let releaseSnapshot;
+/** 安装记录和开发会话都按不可变方式更新。复用上次的正式包列表，让运行错误等临时变化跳过持久化。 */
+function persistedReleases(installed, sources) {
+  if (releaseSnapshot?.installed !== installed || releaseSnapshot.sources !== sources) {
+    const releases = installed.some(entry => entry.development)
+      ? restoreReleases(installed, sources).filter(entry => !entry.development)
+      : installed;
+    releaseSnapshot = { installed, sources, releases };
+  }
+  return releaseSnapshot.releases;
+}
+
 /** 关闭开发开关时仅缓存已通过校验的开发包，断开时移除缓存。已恢复的本地版不再受断开操作影响。 */
 function stopDevelopment(state, source, keepConnection) {
   const { id, url, token } = source;
@@ -443,7 +455,7 @@ const useExtensionStore = create(persist((set, get) => ({
   storage: createPreferenceStorage(),
   /** 只持久化安装记录及尚未交由外部配置管理的目录地址，开发连接和运行错误限当前会话。 */
   partialize: ({ installed, developmentSources, catalogUrl, externalConfigLoaded }) => ({
-    installed: restoreReleases(installed, developmentSources).filter(entry => !entry.development),
+    installed: persistedReleases(installed, developmentSources),
     ...(!externalConfigLoaded && { catalogUrl }),
   }),
   /** 丢弃旧版写入安装列表的临时开发包，清除旧版默认官方目录地址。 */

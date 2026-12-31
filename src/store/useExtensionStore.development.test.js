@@ -257,6 +257,7 @@ it.each([true, false])('开发时独占同一 ID，断开或重启恢复正式�
   const expected = [{ ...release, settings: { label: '保留设置' } }];
   expect(merge(saved, useExtensionStore.getInitialState()).installed).toEqual(expected);
   get().setRuntimeError(id, '开发包失败');
+  expect(partialize(get()).installed).toBe(saved.installed);
   get().disconnectDevelopment(id);
   expect(get().installed).toEqual(expected);
   expect(get().runtimeErrors[id]).toBe('');
