@@ -1,7 +1,13 @@
 import { PercentWidth } from '@components/ui/Primitives';
 import { useId, useRef, useState } from 'react';
 import { Button, Segmented, Select, Tooltip } from '@components/ui';
-import { CompressOutlined, ZoomInOutlined, ZoomOutOutlined } from '@components/ui/icons';
+import {
+  ApartmentOutlined,
+  CompressOutlined,
+  EyeOutlined,
+  ZoomInOutlined,
+  ZoomOutOutlined,
+} from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import MermaidRenderer from '@components/editor/MermaidRenderer';
 import useConfigStore from '@store/useConfigStore';
@@ -59,7 +65,10 @@ function BackdropPatternPicker({ label, options, value, onChange }) {
   const chipRefs = useRef([]);
   const dragging = useRef(false);
   const count = options.length;
-  const selected = Math.max(0, options.findIndex((option) => option.value === value));
+  const selected = Math.max(
+    0,
+    options.findIndex((option) => option.value === value),
+  );
 
   /** 将焦点移到相邻背景选项。 */
   const moveSelection = (nextIndex) => {
@@ -89,16 +98,26 @@ function BackdropPatternPicker({ label, options, value, onChange }) {
   };
 
   return (
-    <div className="mermaid-backdrop-picker" role="radiogroup" aria-label={label}
-      onPointerDown={(event) => { dragging.current = event.pointerType === 'mouse' && event.button === 0; }}
-      onPointerLeave={() => { dragging.current = false; }}
-      onPointerUp={() => { dragging.current = false; }}
+    <div
+      className="mermaid-backdrop-picker"
+      role="radiogroup"
+      aria-label={label}
+      onPointerDown={(event) => {
+        dragging.current = event.pointerType === 'mouse' && event.button === 0;
+      }}
+      onPointerLeave={() => {
+        dragging.current = false;
+      }}
+      onPointerUp={() => {
+        dragging.current = false;
+      }}
       onPointerMove={(event) => {
         if (!dragging.current || event.buttons !== 1) return;
         const chip = event.target.closest('[role="radio"]');
         const index = chipRefs.current.indexOf(chip);
         if (index >= 0 && index !== selected) moveSelection(index);
-      }}>
+      }}
+    >
       {options.map((option, index) => {
         const active = index === selected;
         return (
@@ -144,75 +163,18 @@ export default function MermaidSettings() {
   };
 
   return (
-    <div className="settings-section mermaid-settings">
-      <SettingGroup label={t('settings.notes.mermaid.title')} />
-      <div className="mermaid-settings__controls">
-        <SettingRow label={t('settings.notes.mermaid.drawingStyle')}>
-          <Select
-            aria-label={t('settings.notes.mermaid.drawingStyle')}
-            virtual={false}
-            showSearch
-            optionFilterProp="label"
-            value={preferences.drawingStyle}
-            options={groupOptions(MERMAID_DRAWING_STYLES, t)}
-            onChange={(value) => update('drawingStyle', value)}
+    <div className="settings-studio mermaid-settings">
+      <figure
+        className="settings-studio__preview mermaid-settings__preview"
+        aria-labelledby={previewLabel}
+      >
+        <div className="settings-studio__toolbar">
+          <SettingGroup
+            label={<span id={previewLabel}>{t('settings.notes.mermaid.preview')}</span>}
+            icon={<EyeOutlined />}
           />
-        </SettingRow>
-        <SettingRow label={t('settings.notes.mermaid.palette')}>
-          <Select
-            aria-label={t('settings.notes.mermaid.palette')}
-            virtual={false}
-            showSearch
-            optionFilterProp="label"
-            value={preferences.palette}
-            options={[
-              { value: 'style', label: t('settings.notes.mermaid.followStyle') },
-              ...groupOptions(MERMAID_PALETTES, t),
-            ]}
-            onChange={(value) => update('palette', value)}
-          />
-        </SettingRow>
-        <SettingRow label={t('settings.notes.mermaid.fallbackTheme')}>
-          <Select
-            aria-label={t('settings.notes.mermaid.fallbackTheme')}
-            aria-describedby={fallbackDescription}
-            virtual={false}
-            showSearch
-            optionFilterProp="label"
-            value={preferences.fallbackTheme}
-            options={[
-              { value: 'auto', label: t('settings.notes.mermaid.followApp') },
-              ...groupOptions(MERMAID_FALLBACK_THEMES, t),
-            ]}
-            onChange={(value) => update('fallbackTheme', value)}
-          />
-        </SettingRow>
-      </div>
-      <p id={fallbackDescription} className="mermaid-settings__description">
-        {t('settings.notes.mermaid.fallbackDesc')}
-      </p>
-      <div className="mermaid-settings__backdrop">
-        <SettingRow label={t('settings.notes.mermaid.backdrop')}>
-          <BackdropPatternPicker
-            label={t('settings.notes.mermaid.backdrop')}
-            value={preferences.backdrop}
-            options={MERMAID_BACKDROPS.map((value) => ({
-              value,
-              label: t(`settings.notes.mermaid.backdrop.${value}`),
-            }))}
-            onChange={(value) => update('backdrop', value)}
-          />
-        </SettingRow>
-      </div>
-
-      <figure className="mermaid-settings__preview" aria-labelledby={previewLabel}>
-        <div className="mermaid-settings__toolbar">
-          <span id={previewLabel} className="mermaid-settings__preview-title">
-            {t('settings.notes.mermaid.preview')}
-          </span>
           <Segmented
             aria-label={t('settings.notes.mermaid.previewEngine')}
-            size="small"
             className="settings-indent-segmented"
             value={engine}
             onChange={setEngine}
@@ -221,33 +183,120 @@ export default function MermaidSettings() {
               { value: 'official', label: 'Mermaid 13' },
             ]}
           />
-          <div className="mermaid-settings__zoom">
-            <Tooltip title={t('tree.zoomOut')}>
-              <Button size="small" type="text" icon={<ZoomOutOutlined />}
-                aria-label={t('tree.zoomOut')} disabled={zoom <= 50}
-                onClick={() => setZoom((value) => value - 25)} />
-            </Tooltip>
-            <span>{zoom}%</span>
-            <Tooltip title={t('tree.zoomIn')}>
-              <Button size="small" type="text" icon={<ZoomInOutlined />}
-                aria-label={t('tree.zoomIn')} disabled={zoom >= 200}
-                onClick={() => setZoom((value) => value + 25)} />
-            </Tooltip>
-            <Tooltip title={t('settings.notes.mermaid.fit')}>
-              <Button size="small" type="text" icon={<CompressOutlined />}
-                aria-label={t('settings.notes.mermaid.fit')} onClick={() => setZoom(100)} />
-            </Tooltip>
-          </div>
         </div>
         <div className="mermaid-settings__stage" ref={surfaceRef}>
-          <div className="snapshot-modal__canvas-scroll" tabIndex={0} role="region" aria-labelledby={previewLabel}>
+          <div
+            className="snapshot-modal__canvas-scroll"
+            tabIndex={0}
+            role="region"
+            aria-labelledby={previewLabel}
+          >
             <PercentWidth className="mermaid-settings__paper" percent={zoom}>
-              <MermaidRenderer code={t('settings.notes.mermaid.sample')} engine={engine}
-                eager settingsPreview surfaceRef={surfaceRef} />
+              <MermaidRenderer
+                code={t('settings.notes.mermaid.sample')}
+                engine={engine}
+                eager
+                settingsPreview
+                surfaceRef={surfaceRef}
+              />
             </PercentWidth>
           </div>
         </div>
+
+        <div className="mermaid-settings__zoom">
+          <Tooltip title={t('tree.zoomOut')}>
+            <Button
+              size="small"
+              type="text"
+              icon={<ZoomOutOutlined />}
+              aria-label={t('tree.zoomOut')}
+              disabled={zoom <= 50}
+              onClick={() => setZoom((value) => value - 25)}
+            />
+          </Tooltip>
+          <span>{zoom}%</span>
+          <Tooltip title={t('tree.zoomIn')}>
+            <Button
+              size="small"
+              type="text"
+              icon={<ZoomInOutlined />}
+              aria-label={t('tree.zoomIn')}
+              disabled={zoom >= 200}
+              onClick={() => setZoom((value) => value + 25)}
+            />
+          </Tooltip>
+          <Tooltip title={t('settings.notes.mermaid.fit')}>
+            <Button
+              size="small"
+              type="text"
+              icon={<CompressOutlined />}
+              aria-label={t('settings.notes.mermaid.fit')}
+              onClick={() => setZoom(100)}
+            />
+          </Tooltip>
+        </div>
       </figure>
+      <section className="mermaid-settings__options">
+        <SettingGroup label={t('settings.notes.mermaid.title')} icon={<ApartmentOutlined />} />
+        <div className="mermaid-settings__controls">
+          <SettingRow label={t('settings.notes.mermaid.drawingStyle')}>
+            <Select
+              aria-label={t('settings.notes.mermaid.drawingStyle')}
+              virtual={false}
+              showSearch
+              optionFilterProp="label"
+              value={preferences.drawingStyle}
+              options={groupOptions(MERMAID_DRAWING_STYLES, t)}
+              onChange={(value) => update('drawingStyle', value)}
+            />
+          </SettingRow>
+          <SettingRow label={t('settings.notes.mermaid.palette')}>
+            <Select
+              aria-label={t('settings.notes.mermaid.palette')}
+              virtual={false}
+              showSearch
+              optionFilterProp="label"
+              value={preferences.palette}
+              options={[
+                { value: 'style', label: t('settings.notes.mermaid.followStyle') },
+                ...groupOptions(MERMAID_PALETTES, t),
+              ]}
+              onChange={(value) => update('palette', value)}
+            />
+          </SettingRow>
+          <SettingRow label={t('settings.notes.mermaid.fallbackTheme')}>
+            <Select
+              aria-label={t('settings.notes.mermaid.fallbackTheme')}
+              aria-describedby={fallbackDescription}
+              virtual={false}
+              showSearch
+              optionFilterProp="label"
+              value={preferences.fallbackTheme}
+              options={[
+                { value: 'auto', label: t('settings.notes.mermaid.followApp') },
+                ...groupOptions(MERMAID_FALLBACK_THEMES, t),
+              ]}
+              onChange={(value) => update('fallbackTheme', value)}
+            />
+          </SettingRow>
+        </div>
+        <p id={fallbackDescription} className="mermaid-settings__description">
+          {t('settings.notes.mermaid.fallbackDesc')}
+        </p>
+        <div className="mermaid-settings__backdrop">
+          <SettingRow label={t('settings.notes.mermaid.backdrop')}>
+            <BackdropPatternPicker
+              label={t('settings.notes.mermaid.backdrop')}
+              value={preferences.backdrop}
+              options={MERMAID_BACKDROPS.map((value) => ({
+                value,
+                label: t(`settings.notes.mermaid.backdrop.${value}`),
+              }))}
+              onChange={(value) => update('backdrop', value)}
+            />
+          </SettingRow>
+        </div>
+      </section>
     </div>
   );
 }

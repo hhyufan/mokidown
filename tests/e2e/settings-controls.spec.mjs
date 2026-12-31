@@ -121,6 +121,34 @@ test('常用窗口下 AI 和快速截图没有空白滚动区，切换导出动�
   await expect(rail.locator('.moki-ui-segmented-thumb')).toHaveCSS('transition-duration', '0s');
 });
 
+test('Mermaid 背板按钮的图标居中，切换语言和调整宽度后文字仍留有间距', async ({ page }) => {
+  await page.getByRole('button', { name: '笔记', exact: true }).click();
+  const chips = page.locator('.mermaid-backdrop-chip');
+  await expect(chips).toHaveCount(3);
+  for (const width of [1024, 800, 390]) {
+    if (width === 800) {
+      await page.evaluate(async () => (await import('/src/i18n/index.js')).default.changeLanguage('en'));
+    }
+    await page.setViewportSize({ width, height: 733 });
+    for (const chip of await chips.all()) {
+      const spacing = await chip.evaluate((el) => {
+        const sample = el.querySelector('.mermaid-backdrop-chip__sample');
+        const svg = sample.querySelector('svg').getBoundingClientRect();
+        const box = sample.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(el.querySelector('.mermaid-backdrop-chip__label'));
+        const text = range.getBoundingClientRect();
+        return {
+          offset: Math.abs(svg.x + svg.width / 2 - box.x - sample.clientWidth / 2),
+          gap: Math.min(text.left - box.right, el.getBoundingClientRect().right - text.right),
+        };
+      });
+      expect(spacing.offset).toBeLessThan(1);
+      expect(spacing.gap).toBeGreaterThanOrEqual(5);
+    }
+  }
+});
+
 test('quick snapshot value sliders follow a handle drag in both directions', async ({ page }) => {
   await page.getByRole('button', { name: '快速截图', exact: true }).click();
   const rails = page.locator('.snapshot-quick-settings .moki-ui-slider');

@@ -1,16 +1,23 @@
 .mermaid-settings {
   margin-bottom: 24px;
 
+  &__options,
   &__controls {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
+  }
 
+  &__options .settings-group__label {
+    margin: 8px 0 4px;
+  }
+
+  &__controls {
     .setting-row {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      gap: 6px;
-      padding: 8px 0 0;
+      gap: 5px;
+      padding: 0;
     }
 
     .moki-ui-select {
@@ -19,63 +26,61 @@
   }
 
   &__description {
-    margin: 8px 0 14px;
-    color: var(--text-sec);
+    margin: -4px 0 0;
+    color: var(--settings-muted);
+    line-height: 1.6;
     font-size: 12px;
   }
 
-  &__backdrop {
-    margin-bottom: 14px;
-
-    .setting-row {
-      padding: 2px 0;
-    }
-
-    .setting-row__control {
-      min-width: 0;
-    }
+  &__backdrop .setting-row {
+    padding: 10px 0 0;
+    gap: 10px;
+    border-top: 1px solid var(--settings-line);
   }
 
-  &__preview {
-    margin: 0;
+  &__backdrop .setting-row__info {
+    flex: none;
+  }
+
+  &__backdrop .setting-row__control {
+    container: mermaid-patterns / inline-size;
     min-width: 0;
-    overflow: hidden;
-    border: 1px solid var(--border-light);
-    border-radius: var(--radius);
+    flex: 1;
+    max-width: 308px;
   }
 
-  &__toolbar,
   &__zoom {
     display: flex;
     align-items: center;
-  }
-
-  &__toolbar {
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--border-light);
-    color: var(--text-sec);
+    justify-content: center;
+    gap: 6px;
     font-size: 12px;
-  }
-
-  &__preview-title {
-    margin-inline-end: auto;
-    font-weight: 600;
-  }
-
-  &__zoom {
-    gap: 4px;
+    color: var(--text-sec);
     font-variant-numeric: tabular-nums;
+
+    > span {
+      min-width: 42px;
+      text-align: center;
+    }
+
+    .moki-ui-btn {
+      width: 28px;
+      height: 28px;
+    }
   }
 
   &__stage {
+    flex: 1 0 auto;
     display: flex;
     min-width: 0;
-    min-height: clamp(210px, 34vh, 340px);
+    min-height: 215px;
+    overflow: hidden;
+    border: 1px solid var(--border-light);
+    border-radius: 12px;
 
     .snapshot-modal__canvas-scroll {
-      padding: clamp(12px, 2vw, 24px);
+      min-width: 0;
+      padding: clamp(12px, 1.5cqi, 18px);
       overflow-y: hidden;
     }
   }
@@ -98,8 +103,9 @@
 }
 
 .mermaid-backdrop-picker {
-  display: inline-grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  width: 100%;
   gap: 8px;
 }
 
@@ -108,9 +114,10 @@
   --chip-sample-ink: color-mix(in srgb, var(--text) 38%, transparent);
   --chip-divider: color-mix(in srgb, var(--border) 75%, transparent);
 
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: 32px minmax(max-content, 1fr);
   align-items: stretch;
-  min-width: 92px;
+  min-width: 0;
   height: 34px;
   padding: 0;
   overflow: hidden;
@@ -183,7 +190,7 @@
     flex: none;
     display: grid;
     place-items: center;
-    width: 36px;
+    min-width: 0;
     height: 100%;
     overflow: hidden;
     border-inline-end: 1px solid var(--chip-divider);
@@ -196,8 +203,9 @@
 
     svg {
       display: block;
-      width: 36px;
-      height: 32px;
+      width: 100%;
+      height: 100%;
+      max-height: 32px;
     }
 
     &[data-pattern='none'] {
@@ -216,9 +224,7 @@
     align-items: center;
     justify-content: center;
     min-width: 0;
-    padding: 0 11px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    padding: 0 9px;
   }
 }
 
@@ -248,41 +254,53 @@ html[data-theme='dark'] .mermaid-backdrop-chip {
   }
 }
 
-@container settings-page (max-width: 540px) {
-  .mermaid-settings__controls {
-    grid-template-columns: 1fr;
-    gap: 4px;
-  }
-
-  .mermaid-settings__backdrop {
-    .setting-row {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 8px;
-    }
-
-    .setting-row__control {
-      width: 100%;
-    }
-  }
-
+@container mermaid-patterns (max-width: 272px) {
   .mermaid-backdrop-picker {
-    display: grid;
-    width: 100%;
     gap: 6px;
   }
 
   .mermaid-backdrop-chip {
-    min-width: 0;
-
-    &__sample {
-      width: 30px;
-    }
+    grid-template-columns: 26px minmax(max-content, 1fr);
 
     &__label {
-      padding: 0 6px;
+      padding-inline: 6px;
       font-size: 12px;
     }
+  }
+}
+
+@container mermaid-patterns (max-width: 234px) {
+  .mermaid-backdrop-chip {
+    grid-template-columns: 22px minmax(max-content, 1fr);
+  }
+}
+
+@container settings-page (max-width: 780px) {
+  .mermaid-settings__options {
+    gap: 10px;
+  }
+
+  .mermaid-settings__controls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .mermaid-settings__backdrop .setting-row__control {
+    max-width: 330px;
+  }
+}
+
+@container settings-page (max-width: 600px) {
+  .mermaid-settings__controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mermaid-settings__backdrop .setting-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mermaid-settings__backdrop .setting-row__control {
+    flex: none;
   }
 }
 
