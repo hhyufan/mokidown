@@ -90,11 +90,11 @@ function stopDevelopment(state, source, keepConnection) {
   };
 }
 
-/** 插件列表展示被暂停的安装版本，配置表单和开发开关仍操作当前开发包。 */
+/** 开发期间列表和详情读取当前开发包的清单，普通启停入口保持锁定。本地包只在恢复时使用。 */
 export function pluginManagementEntries({ installed, developmentSources }) {
   return installed.map((entry) => {
     const source = entry.development && developmentSources.find((item) => item.id === entry.package.id);
-    return source ? { ...(source.release || entry), enabled: false, developmentEntry: entry } : entry;
+    return source ? { ...entry, enabled: false, developmentEntry: entry } : entry;
   });
 }
 

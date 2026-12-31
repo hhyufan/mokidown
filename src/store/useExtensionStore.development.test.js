@@ -6,13 +6,13 @@ import { developmentPackageUrl } from '@/services/pluginDevelopment';
 import { invoke } from '@tauri-apps/api/core';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 /** 构造开发服务返回的可热更新插件包。 */
-const pkg = (script = 'one', permissions = ['editor.read'], pluginId = 'example.development') => {
+const pkg = (script = 'one', permissions = ['editor.read'], pluginId = 'example.development', version = '1.0.0') => {
   const raw = {
     format: 'mokidown-extension-v2',
     apiVersion: 1,
     id: pluginId,
     name: 'Development',
-    version: '1.0.0',
+    version,
     permissions,
     fileExtensions: [],
     assets: { script, styles: [] },
@@ -229,7 +229,7 @@ it.each([true, false])('开发时独占同一 ID，断开或重启恢复正式�
   expect(get().installed).toHaveLength(1);
   expect(get().installed[0]).toMatchObject({ enabled: true, development: true });
   expect(pluginManagementEntries(get())[0]).toMatchObject({
-    package: release.package,
+    package: get().installed[0].package,
     enabled: false,
     developmentEntry: get().installed[0],
   });
@@ -241,9 +241,11 @@ it.each([true, false])('开发时独占同一 ID，断开或重启恢复正式�
   expect(get().installed[0].enabled).toBe(true);
 
   await get().configure(id, { label: '保留设置' });
-  invoke.mockResolvedValue({ status: 200, body: pkg('reloaded') });
+  invoke.mockResolvedValue({ status: 200, body: pkg('reloaded', ['editor.read'], id, '1.0.1') });
   await get().refreshDevelopment(id);
   expect(get().installed[0].package.script).toBe('reloaded');
+  expect(pluginManagementEntries(get())[0].package.version).toBe('1.0.1');
+  expect(get().developmentSources[0].release).toBe(release);
   get().toggleDevelopment(id, false);
   expect(get().installed).toEqual([{ ...release, settings: { label: '保留设置' } }]);
   expect(pluginManagementEntries(get())[0].developmentEntry).toBeUndefined();
