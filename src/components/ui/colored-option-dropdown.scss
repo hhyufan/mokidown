@@ -1,3 +1,7 @@
+:root {
+  --moki-colored-option-font-size: 12.5px;
+}
+
 .moki-colored-option-label {
   display: inline-flex;
   align-items: center;
@@ -21,7 +25,7 @@
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--moki-colored-option-font-size);
   font-weight: 600;
   cursor: pointer;
 

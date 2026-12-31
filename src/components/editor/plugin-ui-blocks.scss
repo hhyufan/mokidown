@@ -216,6 +216,7 @@
 
 // 先按图片的首选宽度分行，再以每张图的宽高比为权重分配行内剩余空间。
 .plugin-ui-view__table-grid {
+  --gallery-caption-width: 320px;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -239,6 +240,21 @@
     margin: 0;
     table-layout: fixed;
 
+    // 让只读标题先撑开卡片。排除图片和标签的固有宽度，避免大图占满一整行。
+    &:has(.plugin-ui-view__table-title:not(:empty)) {
+      table-layout: auto;
+      min-width: max-content;
+
+      .plugin-ui-view__table-head-bar {
+        max-width: min(calc(100cqw - var(--gallery-card-inset)), max(var(--gallery-caption-width), var(--gallery-image-grow-width)));
+      }
+      .plugin-ui-view__table-media,
+      .plugin-ui-view__gallery-tags {
+        contain: inline-size;
+        width: 100%;
+      }
+    }
+
     &:only-child {
       --gallery-row-height: clamp(148px, 40cqw, 320px);
     }
@@ -254,6 +270,12 @@
       background: var(--md-row-alt);
     }
   }
+
+  // 过滤后标题可能为空。同组卡片按图片比例预留宽度，空间不足时换行，避免蒙版缩成小图。
+  &:has(.plugin-ui-view__redacted-media) table.plugin-ui-view__image-table {
+    --gallery-media-width: min(var(--gallery-caption-width), var(--gallery-image-max-width));
+    --gallery-min-card-width: min(100%, max(128px, calc(var(--gallery-media-width) + var(--gallery-card-inset))));
+  }
 }
 
 .plugin-ui-view__table-head-bar {
@@ -262,13 +284,14 @@
   align-items: center;
   gap: 8px;
   width: 100%;
+  font-size: var(--moki-colored-option-font-size);
+  line-height: 1.45;
 }
 
 .plugin-ui-view__table-title {
   text-align: center;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 
