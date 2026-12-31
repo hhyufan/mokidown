@@ -26,8 +26,23 @@ test('the real settings modal exposes the shortcuts panel and records a binding'
   await expect(previewButton).toContainText('Ctrl+Alt+J');
   expect(await page.evaluate(() => window.trial.hotkeys().togglePreview)).toBe('Ctrl+Alt+KeyJ');
 
-  // 恢复默认，避免污染后续本地存储。
-  await page.evaluate(() => window.trial.resetHotkeys());
+  const reset = page.getByRole('button', { name: '恢复默认', exact: true });
+  const search = page.locator('.shortcuts-settings__search');
+  await expect(reset.locator('svg')).toBeVisible();
+  await expect(reset).toHaveText('');
+  for (const width of [1000, 360]) {
+    await page.setViewportSize({ width, height: 740 });
+    const field = await search.boundingBox();
+    const button = await reset.boundingBox();
+    expect(button.width).toBe(button.height);
+    expect(button.height).toBe(field.height);
+    expect(button.y).toBeCloseTo(field.y, 1);
+  }
+  await reset.hover();
+  await expect(page.getByRole('tooltip', { name: '恢复默认' })).toBeVisible();
+  await reset.click();
+  await expect(previewButton).toContainText('Ctrl+Shift+/');
+  await expect(reset).toBeDisabled();
 });
 
 test('the reset tooltip stays inside the scrollable settings panel', async ({ page }) => {

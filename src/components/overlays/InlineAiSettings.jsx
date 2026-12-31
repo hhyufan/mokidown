@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckOutlined, LinkOutlined } from '@components/ui/icons';
+import { ApiOutlined, CheckOutlined, LinkOutlined, SettingOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
-import { Button, Input, InputNumber, Switch } from '@components/ui';
-import { SettingRow } from './SettingsFields';
+import { Button, Input, InputNumber } from '@components/ui';
+import { SettingFeature, SettingRow } from './SettingsFields';
 import { nativeAi, requestInsertion, useInlineAi } from '@/services/inlineCompletion';
 import { editInlineSetting, flushInlineSettings } from '@/services/inlineAiPreferences';
 import './inline-ai.scss';
@@ -107,17 +107,13 @@ export default function InlineAiSettings() {
   const testing = status === 'testing';
   return (
     <div className="settings-section inline-ai-settings">
-      <div className="inline-ai-settings__intro">
-        <span className="inline-ai-settings__icon">
-          <SparklesIcon />
-        </span>
-        <SettingRow label={t('settings.ai.enabled')} desc={t('settings.ai.enabledDesc')}>
-          <Switch
-            aria-label={t('settings.ai.enabled')}
-            checked={fields.enabled}
-            onChange={(value) => change('enabled', value)}
-          />
-        </SettingRow>
+      <SettingFeature
+        title={t('settings.ai.enabled')}
+        description={t('settings.ai.enabledDesc')}
+        section="ai"
+        checked={fields.enabled}
+        onChange={(value) => change('enabled', value)}
+      >
         <div className="inline-ai-settings__keys">
           <span>
             <kbd>Alt</kbd> + <kbd>\</kbd> {t('ai.manual')}
@@ -129,69 +125,77 @@ export default function InlineAiSettings() {
             <kbd>Esc</kbd> {t('ai.dismiss')}
           </span>
         </div>
-      </div>
+      </SettingFeature>
       <section className="inline-ai-settings__service">
         <div className="inline-ai-settings__heading">
-          <h3>{t('ai.service')}</h3>
+          <h3 className="settings-group__label">
+            <ApiOutlined />
+            {t('ai.service')}
+          </h3>
           {builtin && (
             <Button icon={<LinkOutlined />} loading={testing} onClick={probe}>
               {t('ai.test')}
             </Button>
           )}
         </div>
-        {builtin ? (
-          <>
-            <SettingRow label={t('settings.ai.endpoint')} desc={t('settings.ai.endpointDesc')}>
-              <Input
-                aria-label={t('settings.ai.endpoint')}
-                autoComplete="off"
-                spellCheck={false}
-                value={fields.endpoint}
-                onChange={(event) => change('endpoint', event.target.value)}
-                onBlur={flushInlineSettings}
-              />
-            </SettingRow>
-            <SettingRow label={t('settings.ai.model')}>
-              <Input
-                aria-label={t('settings.ai.model')}
-                placeholder={t('ai.model')}
-                spellCheck={false}
-                value={fields.model}
-                onChange={(event) => change('model', event.target.value)}
-                onBlur={flushInlineSettings}
-              />
-            </SettingRow>
-            <SettingRow
-              label={t('settings.ai.key')}
-              desc={nativeAi() ? t('ai.vault') : t('ai.session')}
-            >
-              <Input.Password
-                aria-label={t('settings.ai.key')}
-                autoComplete="off"
-                value={key}
-                placeholder={stored ? t('ai.existing') : t('ai.optional')}
-                onChange={(event) => change('key', event.target.value)}
-                onBlur={() => {
-                  void flushInlineSettings();
-                  setKey('');
-                }}
-              />
-            </SettingRow>
-          </>
-        ) : (
-          <p>{t('ai.pluginConfig', { provider: fields.provider })}</p>
-        )}
-        <div
-          role="status"
-          className="inline-ai-settings__status"
-          data-kind={connected ? 'success' : testing ? 'busy' : 'error'}
-        >
-          {connected && <CheckOutlined />}
-          {feedback(t, status)}
+        <div className="settings-group__body">
+          {builtin ? (
+            <>
+              <SettingRow label={t('settings.ai.endpoint')} desc={t('settings.ai.endpointDesc')}>
+                <Input
+                  aria-label={t('settings.ai.endpoint')}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={fields.endpoint}
+                  onChange={(event) => change('endpoint', event.target.value)}
+                  onBlur={flushInlineSettings}
+                />
+              </SettingRow>
+              <SettingRow label={t('settings.ai.model')}>
+                <Input
+                  aria-label={t('settings.ai.model')}
+                  placeholder={t('ai.model')}
+                  spellCheck={false}
+                  value={fields.model}
+                  onChange={(event) => change('model', event.target.value)}
+                  onBlur={flushInlineSettings}
+                />
+              </SettingRow>
+              <SettingRow
+                label={t('settings.ai.key')}
+                desc={nativeAi() ? t('ai.vault') : t('ai.session')}
+              >
+                <Input.Password
+                  aria-label={t('settings.ai.key')}
+                  autoComplete="off"
+                  value={key}
+                  placeholder={stored ? t('ai.existing') : t('ai.optional')}
+                  onChange={(event) => change('key', event.target.value)}
+                  onBlur={() => {
+                    void flushInlineSettings();
+                    setKey('');
+                  }}
+                />
+              </SettingRow>
+            </>
+          ) : (
+            <p>{t('ai.pluginConfig', { provider: fields.provider })}</p>
+          )}
+          <div
+            role="status"
+            className="inline-ai-settings__status"
+            data-kind={connected ? 'success' : testing ? 'busy' : 'error'}
+          >
+            {connected && <CheckOutlined />}
+            {feedback(t, status)}
+          </div>
         </div>
       </section>
       <section className="inline-ai-settings__parameters">
-        <h3>{t('ai.behavior')}</h3>
+        <h3 className="settings-group__label">
+          <SettingOutlined />
+          {t('ai.behavior')}
+        </h3>
         <div className="inline-ai-settings__grid">
           {[
             ['delay', 150, 3000, 50],

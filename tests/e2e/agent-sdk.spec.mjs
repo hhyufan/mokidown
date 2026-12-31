@@ -94,11 +94,12 @@ test('设置面板可打开，保存补全后重新打开本机 JSON，凭据不
   await page.getByLabel('模型名称', { exact: true }).fill('test-model');
   await page.getByLabel('API 密钥', { exact: true }).fill('test-only-secret');
   const form = page.locator('.inline-ai-settings');
+  await expect(form.getByRole('heading', { name: '内联补全', exact: true })).toBeVisible();
   await expect(form.locator('[role=switch]')).toHaveCount(1);
   await expect(
     form.getByText(/补全来源|停止输入后自动补全|Markdown 文档|其他源码文件|保存设置|删除密钥/),
   ).toHaveCount(0);
-  await form.locator('[role=switch]').click();
+  await form.getByRole('switch', { name: '内联补全', exact: true }).click();
   await expect
     .poll(() =>
       page.evaluate(async () => {

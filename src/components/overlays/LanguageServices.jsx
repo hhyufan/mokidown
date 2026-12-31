@@ -1,6 +1,6 @@
 import { layout } from '@components/ui/layout';
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Input, Select, Switch, Tooltip } from '@components/ui';
+import { Button, Input, Select, Tooltip } from '@components/ui';
 import useNotificationStore from '@store/useNotificationStore';
 import {
   ArrowLeftOutlined,
@@ -26,6 +26,7 @@ import PluginDeveloperTools from './PluginDeveloperTools';
 // https://github.com/devicons/devicon
 import javascriptLogo from '@/assets/devicon/javascript-original.svg';
 import typescriptLogo from '@/assets/devicon/typescript-original.svg';
+import { SettingFeature } from './SettingsFields';
 import './language-services.scss';
 
 const BUSY = new Set(['preparing', 'downloading', 'extracting', 'installing', 'uninstalling']);
@@ -311,18 +312,115 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
   return (
     <section className="language-services" aria-label={t('settings.nav.languages')}>
       {!selectedExt && (
-        <div className="language-services__heading">
-          <div>
-            <h3>{t('languageServices.title')}</h3>
-            <p>{t('languageServices.subtitle')}</p>
-          </div>
-          <Switch
-            size="small"
-            checked={state.enabled}
-            onChange={state.setEnabled}
-            aria-label={t('languageServices.enabled')}
-          />
-        </div>
+        <SettingFeature
+          title={t('languageServices.title')}
+          description={t('languageServices.subtitle')}
+          switchLabel={t('languageServices.enabled')}
+          section="languages"
+          checked={state.enabled}
+          onChange={state.setEnabled}
+        >
+          {!selected && (
+            <div className="language-services__search">
+              <Input
+                prefix={<SearchOutlined />}
+                allowClear
+                placeholder={t('languageServices.search')}
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label={t('languageServices.search')}
+              />
+              {onOpenConfig && (
+                <Tooltip
+                  title={t('settings.documents.languagePlugins')}
+                  placement="top"
+                  mouseEnterDelay={0.3}
+                >
+                  <Button
+                    icon={<PlusOutlined />}
+                    aria-label={t('settings.documents.languagePlugins')}
+                    onClick={() => onOpenConfig('languagePlugins')}
+                  />
+                </Tooltip>
+              )}
+              {onOpenConfig && (
+                <Tooltip
+                  title={t('settings.documents.servicePlugins')}
+                  placement="top"
+                  mouseEnterDelay={0.3}
+                >
+                  <Button
+                    icon={<FileTextOutlined />}
+                    aria-label={t('settings.documents.servicePlugins')}
+                    onClick={() => onOpenConfig('servicePlugins')}
+                  />
+                </Tooltip>
+              )}
+              <Tooltip title={t('extensions.import')} placement="top" mouseEnterDelay={0.3}>
+                <Button
+                  icon={<ImportOutlined />}
+                  aria-label={t('extensions.import')}
+                  disabled={!desktop}
+                  onClick={() =>
+                    act(async () => {
+                      const [{ open }, { readTextFile }] = await Promise.all([
+                        import('@tauri-apps/plugin-dialog'),
+                        import('@tauri-apps/plugin-fs'),
+                      ]);
+                      const path = await open({
+                        multiple: false,
+                        filters: [{ name: 'MokiDown plugin', extensions: ['json'] }],
+                      });
+                      if (typeof path === 'string') {
+                        await extState.installPackage(await readTextFile(path));
+                      }
+                    })
+                  }
+                />
+              </Tooltip>
+              <Tooltip title={t('languageServices.refresh')} placement="top" mouseEnterDelay={0.3}>
+                <Button
+                  icon={<ReloadOutlined />}
+                  aria-label={t('languageServices.refresh')}
+                  loading={state.loading}
+                  disabled={!desktop}
+                  onClick={() =>
+                    act(async () => {
+                      for (const url of state.sources) await state.addCatalog(url);
+                      if (extState.catalogUrl) await extState.refreshCatalog();
+                      await state.refresh();
+                    })
+                  }
+                />
+              </Tooltip>
+              <Tooltip title={t('extensions.checkUpdates')} placement="top" mouseEnterDelay={0.3}>
+                <Button
+                  icon={<CloudDownloadOutlined />}
+                  aria-label={t('extensions.checkUpdates')}
+                  disabled={!desktop}
+                  onClick={async () => {
+                    const updates = await extState.checkUpdates();
+                    if (!updates.length)
+                      useNotificationStore.getState().notify('success', t('extensions.upToDate'));
+                  }}
+                />
+              </Tooltip>
+              <Tooltip
+                title={t('languageServices.accelerator')}
+                placement="top"
+                mouseEnterDelay={0.3}
+              >
+                <Button
+                  icon={<LinkOutlined />}
+                  aria-label={t('languageServices.accelerator')}
+                  className={state.githubAccelerator ? 'is-active' : ''}
+                  disabled={!desktop}
+                  onClick={() => setShowAccelerator((visible) => !visible)}
+                />
+              </Tooltip>
+            </div>
+          )}
+        </SettingFeature>
       )}
       {!desktop && (
         <div className="language-services__notice">{t('languageServices.desktopOnly')}</div>
@@ -377,18 +475,22 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                 <PluginActions
                   disabled={!desktop}
                   enabled={selectedExt.entry?.enabled}
-                  onManageDevelopment={selectedExt.entry?.developmentEntry
-                    ? () => manageDevelopment(selectedExt.descriptor.id)
-                    : undefined}
+                  onManageDevelopment={
+                    selectedExt.entry?.developmentEntry
+                      ? () => manageDevelopment(selectedExt.descriptor.id)
+                      : undefined
+                  }
                   onToggle={(value) =>
                     act(async () => {
                       if (value) await extState.ensureInstalled(selectedExt.descriptor.id);
                       extState.toggle(selectedExt.descriptor.id, value);
                     })
                   }
-                  onUninstall={selectedExt.official
-                    ? undefined
-                    : () => act(() => extState.uninstall(selectedExt.descriptor.id))}
+                  onUninstall={
+                    selectedExt.official
+                      ? undefined
+                      : () => act(() => extState.uninstall(selectedExt.descriptor.id))
+                  }
                 />
               </div>
               <ExtensionSettings
@@ -396,96 +498,16 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                 entry={selectedExt.entry.developmentEntry || selectedExt.entry}
                 act={act}
               />
-              <ServiceFeedback status="error" message={extState.runtimeErrors[selectedExt.descriptor.id]} />
+              <ServiceFeedback
+                status="error"
+                message={extState.runtimeErrors[selectedExt.descriptor.id]}
+              />
             </>
           )}
           <ServiceFeedback status="error" message={extState.error} />
         </div>
       ) : !selected ? (
         <>
-          <div className="language-services__search">
-            <Input
-              prefix={<SearchOutlined />}
-              allowClear
-              placeholder={t('languageServices.search')}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              aria-label={t('languageServices.search')}
-            />
-            {onOpenConfig && <Tooltip title={t('settings.documents.languagePlugins')} placement="top" mouseEnterDelay={0.3}>
-              <Button
-                icon={<PlusOutlined />}
-                aria-label={t('settings.documents.languagePlugins')}
-                onClick={() => onOpenConfig('languagePlugins')}
-              />
-            </Tooltip>}
-            {onOpenConfig && <Tooltip title={t('settings.documents.servicePlugins')} placement="top" mouseEnterDelay={0.3}>
-              <Button icon={<FileTextOutlined />} aria-label={t('settings.documents.servicePlugins')}
-                onClick={() => onOpenConfig('servicePlugins')} />
-            </Tooltip>}
-            <Tooltip title={t('extensions.import')} placement="top" mouseEnterDelay={0.3}>
-              <Button
-                icon={<ImportOutlined />}
-                aria-label={t('extensions.import')}
-                disabled={!desktop}
-                onClick={() =>
-                  act(async () => {
-                    const [{ open }, { readTextFile }] = await Promise.all([
-                      import('@tauri-apps/plugin-dialog'),
-                      import('@tauri-apps/plugin-fs'),
-                    ]);
-                    const path = await open({
-                      multiple: false,
-                      filters: [{ name: 'MokiDown plugin', extensions: ['json'] }],
-                    });
-                    if (typeof path === 'string') {
-                      await extState.installPackage(await readTextFile(path));
-                    }
-                  })
-                }
-              />
-            </Tooltip>
-            <Tooltip title={t('languageServices.refresh')} placement="top" mouseEnterDelay={0.3}>
-              <Button
-                icon={<ReloadOutlined />}
-                aria-label={t('languageServices.refresh')}
-                loading={state.loading}
-                disabled={!desktop}
-                onClick={() =>
-                  act(async () => {
-                    for (const url of state.sources) await state.addCatalog(url);
-                    if (extState.catalogUrl) await extState.refreshCatalog();
-                    await state.refresh();
-                  })
-                }
-              />
-            </Tooltip>
-            <Tooltip title={t('extensions.checkUpdates')} placement="top" mouseEnterDelay={0.3}>
-              <Button
-                icon={<CloudDownloadOutlined />}
-                aria-label={t('extensions.checkUpdates')}
-                disabled={!desktop}
-                onClick={async () => {
-                  const updates = await extState.checkUpdates();
-                  if (!updates.length)
-                    useNotificationStore.getState().notify('success', t('extensions.upToDate'));
-                }}
-              />
-            </Tooltip>
-            <Tooltip
-              title={t('languageServices.accelerator')}
-              placement="top"
-              mouseEnterDelay={0.3}
-            >
-              <Button
-                icon={<LinkOutlined />}
-                aria-label={t('languageServices.accelerator')}
-                className={state.githubAccelerator ? 'is-active' : ''}
-                disabled={!desktop}
-                onClick={() => setShowAccelerator((visible) => !visible)}
-              />
-            </Tooltip>
-          </div>
           {showAccelerator && (
             <div className="language-services__accelerator">
               <Input
@@ -498,7 +520,11 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
               <p>{t('languageServices.acceleratorHint')}</p>
             </div>
           )}
-          <PluginDeveloperTools desktop={desktop} onOpenDocs={onOpenDocs} focusRequest={developmentTarget} />
+          <PluginDeveloperTools
+            desktop={desktop}
+            onOpenDocs={onOpenDocs}
+            focusRequest={developmentTarget}
+          />
           <div className="language-services__list">
             {filtered.map((plugin) => (
               <article key={plugin.id} className="language-services__card">
@@ -574,9 +600,9 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                   ) : (
                     <PluginActions
                       enabled={entry?.enabled}
-                      onManageDevelopment={entry?.developmentEntry
-                        ? () => manageDevelopment(descriptor.id)
-                        : undefined}
+                      onManageDevelopment={
+                        entry?.developmentEntry ? () => manageDevelopment(descriptor.id) : undefined
+                      }
                       disabled={!desktop}
                       onToggle={(value) =>
                         act(async () => {
@@ -618,7 +644,12 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
           <div className="language-services__detail-actions">
             {actions(selected, true)}
             {installedIds.has(selected.id) && (
-              <Button type="text" size="small" icon={<ReloadOutlined />} onClick={() => state.restart(selected.id)}>
+              <Button
+                type="text"
+                size="small"
+                icon={<ReloadOutlined />}
+                onClick={() => state.restart(selected.id)}
+              >
                 {t('languageServices.restart')}
               </Button>
             )}
