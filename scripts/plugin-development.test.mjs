@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
-import { createPluginProject } from './create-plugin.mjs';
+import { createPluginProject, resolveTemplate } from './create-plugin.mjs';
 import { createPluginDevServer } from './plugin-dev.mjs';
 import { verifyPluginPackage } from '../shared/plugin-package.mjs';
 import { mountTestPlugin } from './lib/plugin-test-host.mjs';
@@ -46,11 +46,23 @@ test('scaffold builds independently and development serves verified changes with
   }
 });
 
+test('脚手架默认选择 TypeScript 注入，JavaScript 不提供 DI，旧组合入口仍可创建', () => {
+  assert.equal(resolveTemplate({}), 'nest');
+  assert.equal(resolveTemplate({ language: 'ts', di: false }), 'starter');
+  assert.equal(resolveTemplate({ language: 'js' }), 'starter');
+  assert.equal(resolveTemplate({ template: 'starter' }), 'starter');
+  for (const options of [
+    { language: 'js', di: true },
+    { language: 'javascript', template: 'nest' },
+    { template: 'jimple' },
+  ])
+    assert.throws(() => resolveTemplate(options), /JavaScript 不支持 DI/);
+});
+
 for (const [template, language] of [
   ['express', 'ts'],
   ['express', 'js'],
   ['nest', 'ts'],
-  ['jimple', 'js'],
   ['starter', 'ts'],
   ['starter', 'js'],
   ['legacy', 'ts'],
@@ -67,10 +79,10 @@ for (const [template, language] of [
         'local.notes',
         '--name',
         '小笔记',
-        ...(['nest', 'jimple'].includes(template)
+        ...(template === 'nest'
           ? ['--di']
           : template === 'starter'
-            ? []
+            ? ['--no-di']
             : ['-t', template]),
         ...(language === 'js' ? ['--language', 'js'] : []),
       ],
@@ -84,15 +96,7 @@ for (const [template, language] of [
     if (template === 'express') assert.match(entry, /expressPlugin\(/);
     const pkg = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
     assert.equal(!!pkg.devDependencies.typescript, language === 'ts');
-    assert.equal(pkg.dependencies?.jimple, template === 'jimple' ? '1.5.0' : undefined);
-    if (template === 'jimple') {
-      await cp(
-        join(import.meta.dirname, '../node_modules/jimple'),
-        join(project, 'node_modules/jimple'),
-        { recursive: true },
-      );
-      assert.match(await readFile(join(project, 'src/di/container.js'), 'utf8'), /new Jimple\(/);
-    }
+    assert.equal(pkg.dependencies?.jimple, undefined);
     if (template === 'nest') assert.match(entry, /@Module\(/);
     // 修改生成的视图后检查宿主实际输出，防止只创建了未接入的组件文件。
     const view = join(project, 'src/views/summary.' + language + 'x');

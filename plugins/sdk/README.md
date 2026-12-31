@@ -85,26 +85,23 @@ await api.customEditors.setViewModel(viewId, documentId, { blocks });
 
 参阅[语法与分析](https://www.miaogu.xyz/docs/plugins/syntax.html)、[工作台插槽](https://www.miaogu.xyz/docs/plugins/locations.html)和[宿主绘制示例](https://www.miaogu.xyz/docs/plugins/component-block-legend.html)。
 
-## 按语言开启依赖注入
+## 选择语言和项目结构
 
-先选语言，再选择是否使用 DI。两种语言默认使用组合函数，视图由宿主渲染。传入 `--di` 后，脚手架根据语言配置依赖。
+向导先让你选择语言。选 TypeScript 后会询问是否使用 DI 模板，默认选“是”。选 JavaScript 直接进入目录设置。两种语言的视图都交给 MokiDown 渲染。
 
-| 参数 | 实现 | 入口与服务 |
+| 创建参数 | 入口 | 主要文件 |
 | --- | --- | --- |
-| `-l ts --di` | SDK 模块、装饰器和构造器注入 | `src/index.ts` 组装模块，控制器从 `src/services` 注入统计服务 |
-| `-l js --di` | Jimple 1.5.0 | `src/di/container.js` 每次激活装配一个容器，工厂从容器取出剪贴板 |
-| `-l ts --no-di` 或 `-l js --no-di` | SDK 组合函数 | `src/features` 处理命令与事件，`src/views` 绘制摘要 |
+| `-l ts --di`（默认） | `src/index.ts` 组装模块 | `services/stats.service.ts`、`controllers/summary.ts`、`views/summary.tsx` |
+| `-l js` | `src/index.js` 组合功能 | `services/stats.js`、`features/preview.jsx`、`views/summary.jsx` |
 
 ```sh
 npx --yes github:hhyufan/create-mokidown-plugin sync local.sync -l ts --di
-npx --yes github:hhyufan/create-mokidown-plugin notes local.notes -l js --di
+npx --yes github:hhyufan/create-mokidown-plugin notes local.notes -l js
 ```
 
-TypeScript 保留 `experimentalDecorators`，用 `@Inject(StatsService)` 指明运行时令牌。参见[增量同步](https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/incremental-sync/src)。
+TypeScript 项目保留 `experimentalDecorators`，用 `@Inject(StatsService)` 指定运行时令牌。参见[增量同步](https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/incremental-sync/src)。想用组合函数并保留类型检查时选“否”或传 `-l ts --no-di`。
 
-JavaScript 选择 `--di` 时，脚手架会将 Jimple 写入项目依赖。用 `container.set(key, factory)` 注册普通同步工厂，首次 `get(key)` 创建实例，后续访问复用它。将容器放在 SDK 的 `service()` 回调内，防止热更新后沿用旧客户端。
-
-[NovelAI V5](https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/novelaiv5-prompt/src) 演示 `-l js --no-di`。`service()` 在每次激活时创建独立的分级缓存。`features/preview.jsx` 处理文档操作，`views/PromptView.jsx` 负责渲染。
+[NovelAI V5](https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/novelaiv5-prompt/src) 演示 JavaScript 组合方式。每次激活时，`service()` 建立分级缓存，`features/preview.jsx` 注册视图，`views/PromptView.jsx` 负责渲染。JavaScript 不提供 DI，误用 `-l js --di` 会在创建目录前报错。已有插件的依赖不会被修改。
 
 ## TypeScript 模块与依赖注入
 

@@ -7,14 +7,14 @@
 在任意目录使用 `npx --yes github:hhyufan/create-mokidown-plugin` 或 `npm create --yes github:hhyufan/mokidown-plugin` 启动向导。需要 Node.js 22.13+、npm 和 Git。免 Git 方式见[插件工坊](https://github.com/hhyufan/create-mokidown-plugin)。
 
 ```sh
-npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -l ts --no-di
+npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -l ts --di
 cd studio
 npm install
 npm run check
 npm run dev
 ```
 
-两种语言均支持 `--di` 和 `--no-di`。启用时 TypeScript 使用 [SDK 装饰器](./sdk/README.md)，JavaScript 使用 Jimple。默认使用组合函数，`-t legacy` 生成经典入口。连接本机开发地址，打开 `example.mnote` 验证视图和命令。停止服务后执行 `npm run build`。项目通过 GitHub Release 安装配套 SDK 和构建命令，换一台机器后可用 `npm ci` 恢复依赖。已有插件也可以直接运行 `npx --yes github:hhyufan/create-mokidown-plugin build ./studio` 或 `npx --yes github:hhyufan/create-mokidown-plugin dev ./studio`。
+TypeScript 默认使用 [SDK 装饰器](./sdk/README.md)，向导选择“否”或传 `--no-di` 可改用组合函数。JavaScript 用 `-l js`，跳过 DI 步骤，视图保留 JSX。`-t legacy` 生成经典入口。连接本机开发地址，打开 `example.mnote` 验证视图和命令。停止服务后执行 `npm run build`。项目通过 GitHub Release 安装配套 SDK 和构建命令，换一台机器后可用 `npm ci` 恢复依赖。已有插件也可以直接运行 `npx --yes github:hhyufan/create-mokidown-plugin build ./studio` 或 `npx --yes github:hhyufan/create-mokidown-plugin dev ./studio`。
 
 ## 本机源码开发
 

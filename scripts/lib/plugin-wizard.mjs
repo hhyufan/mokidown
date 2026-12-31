@@ -75,7 +75,7 @@ export async function wizard(templates, defaults, validate) {
     { key: 'ts', title: 'TypeScript', hint: 'TSX · 类型检查', recommended: true },
     { key: 'js', title: 'JavaScript', hint: 'JSX · 无需类型编译' },
   ];
-  let language = defaults.language ?? specified?.language;
+  let language = defaults.language ?? specified?.language ?? (defaults.di ? 'ts' : undefined);
   if (!language) {
     line(blue('  ◆ ') + '选择开发语言');
     language = (await select(languages)).key;
@@ -83,21 +83,17 @@ export async function wizard(templates, defaults, validate) {
   line(mint('  ✓  ') + languages.find((item) => item.key === language).title);
   let choice = specified;
   if (!choice) {
-    const implementation = language === 'js' ? 'jimple' : 'nest';
     let di = defaults.di;
-    if (di == null) {
-      line(blue('  ◆ ') + '是否开启依赖注入（DI）？');
-      const answer = await select([
-        { key: false, title: '否', hint: '组合函数 · 直接注册服务与视图' },
-        {
-          key: true,
-          title: '是',
-          hint: language === 'js' ? 'Jimple · 服务工厂' : '装饰器 · 构造器注入',
-        },
-      ]);
-      di = answer.key;
+    if (language === 'ts' && di == null) {
+      line(blue('  ◆ ') + '是否使用依赖注入（DI）模板？');
+      di = (
+        await select([
+          { key: true, title: '是', hint: 'SDK 装饰器 · 构造器注入', recommended: true },
+          { key: false, title: '否', hint: '组合函数 · 直接注册服务与视图' },
+        ])
+      ).key;
     }
-    choice = templates.find((item) => item.key === (di ? implementation : 'starter'));
+    choice = templates.find((item) => item.key === (di ? 'nest' : 'starter'));
   }
   const template = choice.key;
   line(mint('  ✓  ') + choice.title + muted('  ' + choice.hint));
@@ -151,7 +147,7 @@ export function done(path, manifest, template) {
     line(muted('  │  ') + step);
   line();
   line(lilac('  ✦  ') + '设置 → 插件 → 插件开发，连接终端输出的本机地址。');
-  if (['express', 'nest', 'jimple', 'starter', 'legacy'].includes(template))
+  if (['express', 'nest', 'starter', 'legacy'].includes(template))
     line('     打开 example.mnote，编辑文字即可看到实时统计。');
   line(muted('     npm run check:ui 检查当前 SDK 支持的界面，dev 和 build 自动执行。'));
   line(muted('     npm run build 生成可安装的插件包。'));
