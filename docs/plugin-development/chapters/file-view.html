@@ -1,4 +1,4 @@
-<p>让 <code>.mnote</code> 新文件先进入源码编辑，再次打开时直接显示正文。先用脚手架创建 starter 项目，在现有清单里保留入口和版本，合并下面两项。</p>
+<p>让 <code>.mnote</code> 新文件先进入源码编辑，再次打开时直接显示正文。先用脚手架创建摘要项目，在现有清单里保留入口和版本，合并下面两项。</p>
 <h2 id="manifest">声明文件类型</h2>
 <pre data-file="manifest.json" data-lang="json">{
   "fileExtensions": ["mnote"],
@@ -26,8 +26,9 @@ export default plugin(view({
 <h2 id="case">阅读 .naiv5 实现</h2>
 <p>打开 <a href="https://github.com/hhyufan/novelaiv5-prompt/tree/main/src">示例插件源码</a>，沿一次打开文件的过程阅读下表。迁移到自己的格式时，替换扩展名、字段解析和业务规则，保留宿主绘制路径。</p>
 <table><thead><tr><th>入口</th><th>输入与输出</th></tr></thead><tbody>
-<tr><td>presentation.ts</td><td>将 naiv5 注册给图标、语言和文件展示服务。配置改变后刷新列表和已打开的视图。</td></tr>
+<tr><td>features/files.js、services/presentation.js</td><td>将 naiv5 注册给图标、语言和文件展示服务。配置改变后刷新列表和已打开的视图。</td></tr>
 <tr><td>language.mjs</td><td>用 Monarch 识别命令、权重等词法单元，用<a href="./drawing.html">高亮角色</a>选择主题前景。</td></tr>
 <tr><td>parser.mjs</td><td>解析字段、分级和搜索规则，决定哪些片段需要薄涂，哪些图片需要遮罩。</td></tr>
-<tr><td>preview.ts 和 view.ts</td><td>把解析结果组合为界面块、图例和操作，交给宿主渲染。每个标签分别保存筛选状态。</td></tr>
+<tr><td>features/actions.js</td><td>检查按钮回传的行号、图片数据和备注，按最新文档校验值提交修改，成功后刷新对应预览。</td></tr>
+<tr><td>features/preview.jsx 和 views/PromptView.jsx</td><td>把解析结果组合为界面块、图例和操作，交给宿主渲染。每个标签分别保存筛选状态。</td></tr>
 </tbody></table>

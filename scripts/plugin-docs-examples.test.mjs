@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { resolve } from 'node:path';
 import ts from 'typescript';
+import { transformSync } from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { guides, exampleCode } from '../docs/plugin-development/component-guides.js';
 import { ui } from '../plugins/sdk/index.mjs';
 
-test('SDK 组件与命令章节示例都可以独立作为 TSX 插件入口', () => {
+test('分别按 TSX 装饰器和 JSX 语法编译组件与指南中的完整示例', () => {
   assert.deepEqual(Object.keys(guides).sort(), [...ui.components].sort());
   const root = resolve(import.meta.dirname, '..');
   const sources = new Map();
@@ -33,23 +34,48 @@ test('SDK 组件与命令章节示例都可以独立作为 TSX 插件入口', ()
       'const complete: Missing extends never ? true : false = true;',
     ].join('\n'),
   );
-  for (const name of ui.components) entry(name, exampleCode(name));
+  for (const name of ui.components) {
+    entry(name, exampleCode(name));
+    transformSync(exampleCode(name, 'js'), { loader: 'jsx' });
+  }
   const dom = new JSDOM(readFileSync(resolve(root, 'public/docs/plugins/commands.html'), 'utf8'));
   const examples = dom.window.document.querySelectorAll('pre[data-file="src/index.ts"]');
   assert.equal(examples.length, 2);
+  for (const js of dom.window.document.querySelectorAll('pre[data-file="src/index.js"]'))
+    transformSync(js.textContent, { loader: 'js' });
   examples.forEach((pre, i) => entry('command-' + i, pre.textContent));
   dom.window.close();
-  for (const chapter of ['file-view', 'presentation', 'locations', 'drawing', 'syntax', 'bridge']) {
+  for (const chapter of [
+    'file-view',
+    'presentation',
+    'locations',
+    'drawing',
+    'syntax',
+    'bridge',
+    'editor',
+    'views',
+  ]) {
     const guide = new JSDOM(
-      readFileSync(resolve(root, 'docs/plugin-development/chapters', chapter + '.html'), 'utf8'),
+      readFileSync(resolve(root, 'public/docs/plugins', chapter + '.html'), 'utf8'),
     );
-    const snippets = guide.window.document.querySelectorAll('pre[data-file="src/index.ts"]');
-    assert.ok(snippets.length, chapter);
-    snippets.forEach((pre, i) => entry(chapter + '-' + i, pre.textContent));
+    const snippets = guide.window.document.querySelectorAll(
+      'pre[data-arch][data-file^="src/index."],pre[data-arch][data-file^="src/summary."]',
+    );
+    assert.ok(snippets.length >= 2, chapter);
+    snippets.forEach((pre, i) => {
+      assert.match(
+        pre.textContent,
+        pre.dataset.arch === 'di' ? /@Module\(/ : /export default plugin\(/,
+      );
+      if (pre.dataset.arch === 'js')
+        transformSync(pre.textContent, { loader: pre.dataset.file.endsWith('jsx') ? 'jsx' : 'js' });
+      else entry(chapter + '-' + i, pre.textContent);
+    });
     guide.window.close();
   }
   const options = {
     noEmit: true,
+    experimentalDecorators: true,
     strict: true,
     types: [],
     target: ts.ScriptTarget.ES2022,

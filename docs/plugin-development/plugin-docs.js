@@ -5,6 +5,36 @@
   const root = document.documentElement;
   const page = document.body.dataset.page;
   const params = new URLSearchParams(location.search);
+  const choices = document.querySelectorAll('[data-choose]');
+  /** 同步教程、命令和运行示例，用户禁用存储时仍可在当前页切换。 */
+  function selectSource(source) {
+    document.documentElement.dataset.source = source;
+    for (const button of choices)
+      button.setAttribute('aria-pressed', String(button.dataset.choose === source));
+    window.dispatchEvent(new Event('docs-source-change'));
+  }
+  for (const button of choices) {
+    button.addEventListener('click', () => {
+      selectSource(button.dataset.choose);
+      try {
+        localStorage.setItem('mokidown-docs-source', button.dataset.choose);
+      } catch {
+        // 仅保留当前页选择。
+      }
+    });
+  }
+  /** 返回历史页面时也读取最新语言偏好。 */
+  function restoreSource() {
+    let source = document.documentElement.dataset.source;
+    try {
+      source = localStorage.getItem('mokidown-docs-source') || source;
+    } catch {
+      // 沿用当前页面的临时选择。
+    }
+    selectSource(source === 'js' ? 'js' : 'di');
+  }
+  restoreSource();
+  window.addEventListener('pageshow', restoreSource);
   const embedded = window.parent !== window;
   /** 在站内跳转时保留宿主显示参数。 */
   function localUrl(href) {
@@ -683,7 +713,7 @@
       const code = button.closest('.code-block')?.querySelector('pre:not([hidden]) code');
       clearTimeout(timer);
       try {
-        await navigator.clipboard.writeText(url || code.textContent);
+        await navigator.clipboard.writeText(url || code.innerText);
         button.classList.add('copied');
         button.setAttribute('aria-label', url ? '已复制链接' : '已复制');
       } catch {

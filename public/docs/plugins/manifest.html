@@ -8,9 +8,9 @@
 <link rel="icon" href="./app-icon.png">
 <!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
 <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
-<script src="./docs-theme.js?v=3073f038874b"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=34f15e8f72c3">
-<script src="./plugin-docs.js?v=a67b6d248f5a" defer></script>
+<script src="./docs-theme.js?v=4f665f25df4d"></script>
+<link rel="stylesheet" href="./plugin-docs.css?v=8a6633ffc4e5">
+<script src="./plugin-docs.js?v=11d815b49827" defer></script>
 
 </head>
 <body data-page="manifest">
@@ -57,10 +57,10 @@
   </aside>
   <button id="scrim" aria-label="关闭目录" hidden></button>
   <main id="content" tabindex="-1">
-    <div class="crumbs"><a href="./index.html">开发指南</a><svg aria-hidden="true" class="glyph glyph-next" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg>开始使用</div>
+    <div class="crumbs"><a href="./index.html">开发指南</a><svg aria-hidden="true" class="glyph glyph-next" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg>开始使用<div class="source-switch" role="group" aria-label="示例源码架构"><button type="button" data-choose="di" aria-pressed="true">TS + DI</button><button type="button" data-choose="js" aria-pressed="false">JavaScript</button></div></div>
     <article class="guide"><h1>清单与权限</h1><p><code>manifest.json</code> 告诉宿主从哪里加载插件、允许它做什么。先对照文档摘要插件的清单，再决定自己的项目要保留哪些权限。</p>
 <h2 id="fields">声明入口</h2>
-<div class="code-block"><div class="code-header"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"></path></svg><span>manifest.json</span><button data-copy="" aria-label="复制代码" data-tooltip=""><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div><pre data-file="manifest.json"><code><span class="token punctuation">{</span>
+<div class="code-block" data-arch="di"><div class="code-header"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"></path></svg><span>manifest.json</span><button data-copy="" aria-label="复制代码" data-tooltip=""><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div><pre data-arch="di" data-file="manifest.json"><code><span class="token punctuation">{</span>
   <span class="token property">"format"</span><span class="token operator">:</span> <span class="token string">"mokidown-extension-v2"</span><span class="token punctuation">,</span>
   <span class="token property">"apiVersion"</span><span class="token operator">:</span> <span class="token number">1</span><span class="token punctuation">,</span>
   <span class="token property">"strictSdkUI"</span><span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span>
@@ -68,6 +68,25 @@
   <span class="token property">"name"</span><span class="token operator">:</span> <span class="token string">"文档摘要"</span><span class="token punctuation">,</span>
   <span class="token property">"version"</span><span class="token operator">:</span> <span class="token string">"1.0.0"</span><span class="token punctuation">,</span>
   <span class="token property">"entry"</span><span class="token operator">:</span> <span class="token string">"src/index.ts"</span><span class="token punctuation">,</span>
+  <span class="token property">"permissions"</span><span class="token operator">:</span> <span class="token punctuation">[</span>
+    <span class="token string">"editor.read"</span><span class="token punctuation">,</span>
+    <span class="token string">"ui.customEditors"</span><span class="token punctuation">,</span>
+    <span class="token string">"commands"</span><span class="token punctuation">,</span>
+    <span class="token string">"ui.statusBar"</span><span class="token punctuation">,</span>
+    <span class="token string">"clipboard.write"</span>
+  <span class="token punctuation">]</span><span class="token punctuation">,</span>
+  <span class="token property">"fileExtensions"</span><span class="token operator">:</span> <span class="token punctuation">[</span>
+    <span class="token string">"mnote"</span>
+  <span class="token punctuation">]</span>
+<span class="token punctuation">}</span></code></pre></div>
+<div class="code-block" data-arch="js"><div class="code-header"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"></path></svg><span>manifest.json</span><button data-copy="" aria-label="复制代码" data-tooltip=""><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div><pre data-arch="js" data-file="manifest.json"><code><span class="token punctuation">{</span>
+  <span class="token property">"format"</span><span class="token operator">:</span> <span class="token string">"mokidown-extension-v2"</span><span class="token punctuation">,</span>
+  <span class="token property">"apiVersion"</span><span class="token operator">:</span> <span class="token number">1</span><span class="token punctuation">,</span>
+  <span class="token property">"strictSdkUI"</span><span class="token operator">:</span> <span class="token boolean">true</span><span class="token punctuation">,</span>
+  <span class="token property">"id"</span><span class="token operator">:</span> <span class="token string">"local.studio"</span><span class="token punctuation">,</span>
+  <span class="token property">"name"</span><span class="token operator">:</span> <span class="token string">"文档摘要"</span><span class="token punctuation">,</span>
+  <span class="token property">"version"</span><span class="token operator">:</span> <span class="token string">"1.0.0"</span><span class="token punctuation">,</span>
+  <span class="token property">"entry"</span><span class="token operator">:</span> <span class="token string">"src/index.js"</span><span class="token punctuation">,</span>
   <span class="token property">"permissions"</span><span class="token operator">:</span> <span class="token punctuation">[</span>
     <span class="token string">"editor.read"</span><span class="token punctuation">,</span>
     <span class="token string">"ui.customEditors"</span><span class="token punctuation">,</span>

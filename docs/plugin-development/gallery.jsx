@@ -93,6 +93,7 @@ function Example({ name, live }) {
     if (!live) return;
     const options = {
       source: live.source,
+      path: live.path,
       input: 'Moki 📝',
       manifest: JSON.stringify({
         title: guides[name].title,
@@ -268,7 +269,7 @@ function ExampleAction({ label, icon: Icon, onClick }) {
 }
 
 /** 将组件说明、示例和源码操作组合为参考页。 */
-function Reference({ name }) {
+function Reference({ name, architecture, drafts }) {
   const { title, description, fields, event } = guides[name];
   const [copied, setCopied] = useState(false);
   const node = sample(name);
@@ -277,18 +278,21 @@ function Reference({ name }) {
   const keys = event ? ['id', ...fields] : fields;
   const items = Object.keys(guides);
   const index = items.indexOf(name);
-  const code = exampleCode(name);
-  const draft = useRef(code);
-  const [editing, edit] = useState(false);
+  const typed = architecture === 'di';
+  const path = typed ? 'src/index.tsx' : 'src/index.jsx';
+  const code = exampleCode(name, architecture);
+  const draft = useRef(drafts[architecture] ?? code);
+  const [editing, edit] = useState(drafts[architecture] !== undefined);
   const [live, setLive] = useState(null);
   const [runId, bump] = useState(0);
   /** 用当前草稿重新挂载示例。 */
   function run() {
-    setLive({ source: draft.current });
+    setLive({ source: draft.current, path });
     bump((n) => n + 1);
   }
   /** 将编辑区恢复为初始示例。 */
   function restore() {
+    delete drafts[architecture];
     draft.current = code;
     setLive(null);
     bump((n) => n + 1);
@@ -322,7 +326,7 @@ function Reference({ name }) {
       <div className="component-example">
         <Example name={name} live={live} key={runId} />
         <div className="demo-toolbar" role="group" aria-label="示例操作">
-          <code>src/index.tsx</code>
+          <code>{path}</code>
           <ExampleAction
             label={editing ? '运行' : '编辑示例'}
             onClick={editing ? run : () => edit(true)}
@@ -336,7 +340,9 @@ function Reference({ name }) {
           />
         </div>
         {editing ? (
-          <CodeInput value={code} tsx onChange={(value) => (draft.current = value)} onRun={run} />
+          <CodeInput value={draft.current} tsx={typed} jsx={!typed} onChange={(value) => {
+            draft.current = drafts[architecture] = value;
+          }} onRun={run} />
         ) : (
           <pre>
             <Code code={code} />
@@ -355,7 +361,7 @@ function Reference({ name }) {
         </p>
       )}
       <p>
-        将示例用作入口，给清单添加 <code>ui.customEditors</code>
+        将示例保存到 <code>{path}</code>，把清单的 <code>entry</code> 改为该路径。{typed ? "控制器通过 features() 挂载视图，tsconfig.json 需开启 experimentalDecorators。" : "入口使用 plugin() 组合视图。"}给清单添加 <code>ui.customEditors</code>
         {hasAction && (
           <>
             {' '}
@@ -430,4 +436,13 @@ function Reference({ name }) {
 
 const entry = document.getElementById('catalog-entry');
 const drawing = drawings[entry.dataset.name];
-createRoot(entry).render(drawing ? <DrawingExample guide={drawing} Code={Code} ExampleAction={ExampleAction} /> : <Reference name={entry.dataset.name} />);
+const root = createRoot(entry);
+const drafts = {};
+/** 切换架构时卸载旧沙箱，当前页面中每种语言的编辑草稿独立保留。 */
+function renderReference() {
+  const architecture = document.documentElement.dataset.source || 'di';
+  root.render(drawing ? <DrawingExample guide={drawing} Code={Code} ExampleAction={ExampleAction} /> :
+    <Reference key={architecture} name={entry.dataset.name} architecture={architecture} drafts={drafts} />);
+}
+window.addEventListener('docs-source-change', renderReference);
+renderReference();

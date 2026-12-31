@@ -1,5 +1,5 @@
 // 只在无同源权限的 iframe 创建的 Worker 内运行。这里的宿主是内存实现。
-import { transform } from 'sucrase';
+import ts from 'typescript';
 import * as sdk from '../../plugins/sdk/index.mjs';
 import * as jsx from '../../plugins/sdk/jsx-runtime.mjs';
 
@@ -149,18 +149,29 @@ function invoke(id) {
   host.postMessage({ type: 'command', id, args: {}, requestId: id });
 }
 /** 用初始正文和清单启动隔离的示例。 */
-async function start({ source, manifest, input, save }) {
+async function start({ source, path, manifest, input, save }) {
   content = input;
   const config = JSON.parse(manifest);
   if (!Array.isArray(config.permissions)) throw Error('manifest.json 缺少 permissions 数组');
   grants = new Set(config.permissions);
-  const { code } = transform(source, {
-    transforms: ['typescript', 'jsx', 'imports'],
-    jsxRuntime: 'automatic',
-    jsxImportSource: '@mokidown/sdk',
-    production: true,
-    filePath: 'src/index.tsx',
+  const { outputText: code, diagnostics } = ts.transpileModule(source, {
+    fileName: path,
+    reportDiagnostics: true,
+    compilerOptions: {
+      allowJs: true,
+      experimentalDecorators: true,
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      jsxImportSource: '@mokidown/sdk',
+    },
   });
+  const error = diagnostics?.find((item) => item.category === ts.DiagnosticCategory.Error);
+  if (error) {
+    const line = error.file?.getLineAndCharacterOfPosition(error.start ?? 0).line;
+    throw Error(path + (line == null ? '' : ':' + (line + 1)) + ' · ' +
+      ts.flattenDiagnosticMessageText(error.messageText, '\n'));
+  }
   const output = {};
   /** 仅解析演示环境提供的模块。 */
   const load = (name) => {
@@ -170,7 +181,7 @@ async function start({ source, manifest, input, save }) {
   };
   new Function('exports', 'require', code)(output, load);
   if (output.default?.kind !== 'mokidown.plugin')
-    throw Error('请用 export default plugin(...) 导出入口');
+    throw Error('请默认导出 nestPlugin(AppModule) 或 plugin(...)');
   const dispose = await output.default.activate(api);
   api.onDispose(dispose);
   send({ kind: 'ready', commands: [...commands] });

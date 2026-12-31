@@ -1,6 +1,11 @@
 // 在正文和样式表之前确定主题，避免首帧闪白。内置文档不读取或修改官网偏好。
 (() => {
   const root = document.documentElement;
+  try {
+    if (localStorage.getItem('mokidown-docs-source') === 'js') root.dataset.source = 'js';
+  } catch {
+    // 禁用持久存储时默认展示 TypeScript 入口。
+  }
   const frame = window.frameElement;
   const params = new URLSearchParams(location.search);
   /** 应用宿主传入的主题与背景偏好。 */

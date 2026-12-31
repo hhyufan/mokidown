@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { JSDOM } from 'jsdom';
+import { projectSources, expandSources } from './lib/plugin-docs-sources.mjs';
 import Prism from 'prismjs';
 import loadLanguages from 'prismjs/components/index.js';
 import { codeIcons } from '../docs/plugin-development/code-icons.js';
@@ -11,7 +12,7 @@ const categories = { ...widgets, 宿主绘制: { ...widgets.宿主绘制, ...dra
 import { SDK_VERSION } from '../shared/plugin-api.mjs';
 import { SITE_URL } from '../src/configs/repository.js';
 
-loadLanguages(['bash', 'json', 'typescript', 'tsx', 'markdown']);
+loadLanguages(['bash', 'json', 'typescript', 'jsx', 'tsx', 'markdown']);
 const signatureGrammar = Prism.languages.extend('typescript', {
   'sdk-type': /\b[A-Z]\w*\b/,
   'sdk-root': /^sdk\b/,
@@ -290,10 +291,18 @@ function highlight(document) {
     const output = type
       ? Prism.highlight(code, Prism.languages[type], type)
       : Prism.util.encode(code);
-    pre.innerHTML = '<code>' + output + '</code>';
+    const body = pre.hasAttribute('data-create')
+      ? '<span data-arch="di">' +
+        output +
+        '</span><span data-arch="js">' +
+        Prism.highlight(code.replace('-l ts --di', '-l js'), Prism.languages.bash, 'bash') +
+        '</span>'
+      : output;
+    pre.innerHTML = '<code>' + body + '</code>';
     if (pre.parentElement.classList.contains('command-tabs')) continue;
     const wrap = document.createElement('div');
     wrap.className = 'code-block';
+    if (pre.dataset.arch) wrap.dataset.arch = pre.dataset.arch;
     const head = document.createElement('div');
     head.className = 'code-header';
     head.innerHTML =
@@ -332,22 +341,8 @@ export async function publishPages({ source, publish, rendered, escape }) {
   const file = (path) => readFile(resolve(source, path), 'utf8');
   const template = await file('index.template.html');
   const snippets = { ...rendered, ILLUSTRATION: await file('plugin-art.svg'), SDK_VERSION };
-  for (const [key, path] of Object.entries({
-    STARTER: '_template/src/index.ts',
-    ENTRY: '_nest/src/index.ts',
-    CONTROLLER: '_nest/src/controllers/summary.ts',
-    DI_VIEW: '_nest/src/views/summary.tsx',
-    SUMMARY_VIEW: '_template/src/views/summary.tsx',
-    STATUS: '_template/src/features/status.ts',
-    STATS: '_nest/src/services/stats.service.ts',
-    JIMPLE: '_variants/jimple.js',
-    JS_STATS: '_variants/stats.js',
-    MANIFEST: '_template/manifest.json',
-  })) {
-    let text = await file('../../plugins/' + path);
-    if (key === 'MANIFEST') text = text.replace('example.studio', 'local.studio');
+  for (const [key, text] of Object.entries(await projectSources()))
     snippets[key] = escape(text.trim());
-  }
   const search = [];
   const pages = [...guidePages, { slug: 'api', title: 'SDK 方法与权限', group: 'API 参考' }];
   for (const page of pages) {
@@ -367,6 +362,7 @@ export async function publishPages({ source, publish, rendered, escape }) {
       link.rel = 'noopener';
     }
     article.className = 'guide';
+    await expandSources(document);
     highlight(document);
     const sidebar = page.slug === 'api' ? apiNav(article, escape) : guideNav(page.slug);
     const headings = [...article.querySelectorAll('h2, .api-card, h3[id^="block-"]')];
@@ -436,7 +432,7 @@ export async function publishPages({ source, publish, rendered, escape }) {
     article:
       '<article class="guide"><h1>组件总览</h1><p>插件可以使用 ' +
       Object.keys(guides).length +
-      ' 个 TSX 组件和 ' +
+      ' 个 JSX / TSX 组件和 ' +
       Object.keys(drawings).length +
       ' 个宿主绘制示例。选择一项查看实际效果、配置和交互数据。</p>' +
       listing +
@@ -497,6 +493,10 @@ export async function publishPages({ source, publish, rendered, escape }) {
         : section === 'api'
           ? htmlLink('api', 'API 参考')
           : htmlLink('index', '开发指南');
+    const switcher =
+      (component && !drawings[component]) || article.includes('data-arch=')
+        ? '<div class="source-switch" role="group" aria-label="示例源码架构"><button type="button" data-choose="di" aria-pressed="true">TS + DI</button><button type="button" data-choose="js" aria-pressed="false">JavaScript</button></div>'
+        : '';
     const fields = {
       NAV: nav,
       PAGE: slug,
@@ -509,7 +509,10 @@ export async function publishPages({ source, publish, rendered, escape }) {
         : '',
       SIDEBAR: sidebar ?? componentNav(component),
       CRUMBS:
-        parent + icon('next') + escape(slug === 'components' || section === 'api' ? title : group),
+        parent +
+        icon('next') +
+        escape(slug === 'components' || section === 'api' ? title : group) +
+        switcher,
       OUTLINE_TITLE: section === 'api' ? '本组成员' : '本页目录',
       OUTLINE: outline
         .map(([id, label]) => '<a href="#' + id + '">' + escape(label) + '</a>')

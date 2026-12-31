@@ -22,6 +22,21 @@ function bootstrap() {
   );
 }
 
+let compiler;
+/** 首次运行时才加载本站打包的编译器。网络失败后允许下一次运行重试。 */
+function loadCompiler() {
+  compiler ??= fetch(__PRACTICE_WORKER__, { signal: AbortSignal.timeout(30000) })
+    .then((response) => {
+      if (!response.ok) throw new Error('加载示例编译器失败 · ' + response.status);
+      return response.text();
+    })
+    .catch((error) => {
+      compiler = undefined;
+      throw error;
+    });
+  return compiler;
+}
+
 /** 创建隔离框架并启动一次示例会话。 */
 export function launch(options, receive) {
   const frame = document.createElement('iframe');
@@ -30,7 +45,7 @@ export function launch(options, receive) {
   frame.sandbox = 'allow-scripts';
   frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; worker-src blob:; script-src 'unsafe-inline' 'unsafe-eval'; base-uri 'none'; form-action 'none'"><script>(${bootstrap.toString()})()</script>`;
   const { port1, port2 } = new MessageChannel();
-  let last = Date.now(),
+  let last = Infinity,
     ready = false,
     count = 0;
   /** 停止轮询，关闭端口并移除框架。 */
@@ -70,7 +85,13 @@ export function launch(options, receive) {
   frame.addEventListener(
     'load',
     () => {
-      frame.contentWindow.postMessage({ runner: __PRACTICE_WORKER__, options }, '*', [port2]);
+      loadCompiler().then((runner) => {
+        if (!frame.isConnected) return;
+        last = Date.now();
+        frame.contentWindow.postMessage({ runner, options }, '*', [port2]);
+      }).catch((error) => {
+        if (frame.isConnected) fail(error.message);
+      });
     },
     { once: true },
   );

@@ -802,7 +802,40 @@ kbd {
   outline: none;
   padding: 41px max(min(4.4vw, 76px), calc(50% - 432px)) 76px;
 }
+html[data-source='js'] [data-arch='di'],
+html:not([data-source='js']) [data-arch='js'] {
+  display: none !important;
+}
+.source-switch {
+  display: inline-flex;
+  gap: 2px;
+  margin-inline-start: auto;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.source-switch button {
+  border-radius: 6px;
+  padding: 5px 10px;
+  font: 500 12px/1.4 var(--font-app);
+  color: var(--text-sec);
+  transition:
+    color 150ms,
+    background 150ms;
+}
+.source-switch button:hover {
+  color: var(--accent);
+  background: var(--hover);
+}
+.source-switch button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 1px 4px #1629571a;
+}
 .crumbs {
+  flex-wrap: wrap;
   font-size: 13px;
   color: var(--text-sec);
   display: flex;

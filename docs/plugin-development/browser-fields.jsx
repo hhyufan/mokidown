@@ -16,7 +16,7 @@ import { Button } from '../../src/components/ui/Controls';
 
 // 组件参考只需要演示消息回传，无需启动桌面 Monaco 服务或原图写入流程。
 /** 在浏览器示例中编辑代码并回传内容。 */
-export function CodeInput({ value, onChange, tsx = false, onRun }) {
+export function CodeInput({ value, onChange, tsx = false, jsx = false, onRun }) {
   const root = useRef(null);
   const callback = useRef();
   callback.current = { onChange, onRun };
@@ -26,7 +26,7 @@ export function CodeInput({ value, onChange, tsx = false, onRun }) {
       doc: value,
       extensions: [
         lineNumbers(),
-        tsx ? javascript({ jsx: true, typescript: true }) : jsonLanguage,
+        tsx || jsx ? javascript({ jsx: true, typescript: tsx }) : jsonLanguage,
         syntaxHighlighting(classHighlighter),
         highlightActiveLine(),
         highlightActiveLineGutter(),
@@ -48,7 +48,7 @@ export function CodeInput({ value, onChange, tsx = false, onRun }) {
           ...defaultKeymap,
           ...historyKeymap,
         ]),
-        EditorView.contentAttributes.of({ 'aria-label': tsx ? 'src/index.tsx' : 'JSON' }),
+        EditorView.contentAttributes.of({ 'aria-label': tsx ? 'src/index.tsx' : jsx ? 'src/index.jsx' : 'JSON' }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) callback.current.onChange(update.state.doc.toString());
         }),
@@ -58,7 +58,7 @@ export function CodeInput({ value, onChange, tsx = false, onRun }) {
   }, []);
   return (
     <div
-      className={`example-syntax example-editor ${tsx ? 'tsx-sample' : 'json-sample'}`}
+      className={`example-syntax example-editor ${tsx || jsx ? 'tsx-sample' : 'json-sample'}`}
       ref={root}
     />
   );

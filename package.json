@@ -165,7 +165,6 @@
     "jsdom": "^26.1.0",
     "prettier": "^3.9.6",
     "sass-embedded": "^1.86.1",
-    "sucrase": "3.35.1",
     "terser": "^5.44.0",
     "typescript": "~5.9.3",
     "vite": "^6.2.4",

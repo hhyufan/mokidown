@@ -1,4 +1,4 @@
-<p>把需要用户主动触发的行为写成命令，把保存、切换标签等宿主变化交给事件订阅。下面两个例子都可以作为独立的 <code>src/index.ts</code> 入口。</p>
+<p>把需要用户主动触发的行为写成命令，把保存、切换标签等宿主变化交给事件订阅。下面两个例子都可以作为独立的 <code data-arch="di">src/index.ts</code><code data-arch="js">src/index.js</code> 入口。</p>
 <h2 id="command">按需运行命令</h2>
 <p>声明 <code>commands</code>、<code>editor.read</code> 和 <code>ui.notifications</code>。运行命令时再读取活动文档，这样即使用户已经切换标签，也会统计正确的内容。</p>
 <pre data-file="src/index.ts">import { command, plugin } from '@mokidown/sdk'
@@ -11,6 +11,7 @@ const count = command('notes.count', '统计字符', async ({ api }) =&gt; {
 })
 
 export default plugin(count)</pre>
+<p data-arch="di">模块把命令放进 <code>features</code>，SDK 在激活时完成注册。命令要访问多个服务时，可以改用本页下方的控制器写法。</p>
 <p>第一个参数是命令 ID，状态栏通过它找到命令。第二个参数是显示名称。第三个参数是执行回调。<code>Array.from</code> 按 Unicode 码点遍历字符串，其中空格也会被统计。</p>
 <h2 id="events">监听保存事件</h2>
 <p>只想知道刚保存的文件名时，直接读取 <code>didSave</code> 提供的事件参数即可。下面的示例只需要通知权限。</p>
@@ -22,6 +23,7 @@ export default plugin(
   }),
 )</pre>
 <h2 id="combine">组合命令和订阅</h2>
-<p>将两段代码中的定义放进同一个模块时，合并导入并只保留一次默认导出。<code>starter</code> 模板的 <code>src/features/status.ts</code> 把命令、两个事件监听和初始化函数组成数组，入口可以把整个数组交给 <code>plugin</code>。</p>
-<pre data-file="src/features/status.ts">__STATUS__</pre>
-<p>末尾的 <code>update</code> 使插件启用时立刻更新一次状态栏，后续更新则来自事件。处理网络请求或计时器时，请同时安排<a href="./lifecycle.html">停止和清理</a>。</p>
+<div data-arch="di"><p>下面是脚手架的完整控制器。<code>@Command</code> 登记命令，<code>@On</code> 订阅宿主事件。<code>onModuleInit()</code> 负责第一次刷新，后续回调共用一个 <code>StatsService</code>。</p><pre data-file="src/controllers/summary.ts">__CONTROLLER__</pre></div>
+<div data-arch="js"><p>将两段代码中的定义放进同一个模块时，合并导入并只保留一次默认导出。<code>src/features/status.js</code> 把命令、两个事件监听和初始化函数组成数组，入口可以把整个数组交给 <code>plugin</code>。</p>
+<pre data-file="src/features/status.js" data-lang="javascript">__JS_STATUS__</pre>
+<p>末尾的 <code>update</code> 使插件启用时立刻更新一次状态栏，后续更新则来自事件。</p></div><p>处理网络请求或计时器时，请同时安排<a href="./lifecycle.html">停止和清理</a>。</p>

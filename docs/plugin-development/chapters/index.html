@@ -7,21 +7,21 @@
 </header>
 <div class="requirements"><span>准备工作</span><a href="https://nodejs.org/zh-cn/download">Node.js 22.13+</a><i></i>npm<i></i>Git<i></i>MokiDown 桌面端</div>
 <h2 id="create">创建项目</h2>
-<p>在准备存放项目的目录里打开终端。推荐使用 <a href="https://github.com/hhyufan/create-mokidown-plugin">MokiDown 插件工坊</a>，它会生成 TypeScript 项目，并配置好 SDK、类型检查和打包命令。</p>
+<p>在准备存放项目的目录里打开终端。推荐使用 <a href="https://github.com/hhyufan/create-mokidown-plugin">MokiDown 插件工坊</a>，在本页顶部切换源码架构，下面的命令、路径和示例会跟着改变。</p>
 <div class="command-tabs">
-<pre data-file="npx" data-lang="bash">npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -l ts --no-di</pre>
-<pre data-file="npm create" data-lang="bash">npm create --yes github:hhyufan/mokidown-plugin -- studio local.studio -l ts --no-di</pre>
-<pre data-file="本地源码" data-lang="bash"># 在 MokiDown 源码根目录中运行
+<pre data-file="npx" data-lang="bash" data-create>npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -l ts --di</pre>
+<pre data-file="npm create" data-lang="bash" data-create>npm create --yes github:hhyufan/mokidown-plugin -- studio local.studio -l ts --di</pre>
+<pre data-file="本地源码" data-lang="bash" data-create># 在 MokiDown 源码根目录中运行
 npm ci
-npm run plugin:create -- studio local.studio -l ts --no-di</pre>
+npm run plugin:create -- studio local.studio -l ts --di</pre>
 </div>
-<p>这里的 <code>studio</code> 是新建的目录，<code>local.studio</code> 是插件 ID。<code>--no-di</code> 使用普通组合函数，包含一个可以直接打开的 <code>example.mnote</code> 文件。</p>
+<p>这里的 <code>studio</code> 是新建的目录，<code>local.studio</code> 是插件 ID。<span data-arch="di">TypeScript 使用 SDK 模块和构造器注入，开启类型检查。</span><span data-arch="js">JavaScript 用组合函数装配服务和 JSX 视图，无需配置注入容器。</span>两个项目都包含可直接打开的 <code>example.mnote</code>。</p>
 <details class="tip"><summary>想自己选择模板？</summary>
-<p>运行下面的命令，用方向键选择语言，按回车确认，再选择是否开启依赖注入。跟随本页操作时选择 TypeScript，依赖注入选「否」，项目目录填 <code>studio</code>。</p>
+<p>运行下面的命令，用方向键选择语言，按回车确认，选择 TypeScript 时会询问是否使用 DI 模板，默认选“是”。JavaScript 会跳过这一步。项目目录填 <code>studio</code>。</p>
 <pre data-file="Terminal">npx --yes github:hhyufan/create-mokidown-plugin</pre>
-<p>需要共享多个服务时可加 <code>--di</code>，只需要一条命令可以用 <code>command</code>，需要编辑选区可以用 <code>reading</code>，给 Markdown 换排版可选 <code>style</code>。详见<a href="./scaffold.html">脚手架与模板</a>。</p></details>
+<p>TypeScript 也能通过 <code>--no-di</code> 保留类型检查并采用组合函数。只需要一条命令可以用 <code>command</code>，需要编辑选区可以用 <code>reading</code>，给 Markdown 换排版可选 <code>style</code>。详见<a href="./scaffold.html">脚手架与模板</a>。</p></details>
 <h2 id="start">启动开发服务</h2>
-<p>进入刚生成的项目，安装依赖并检查类型。最后一条命令会启动本地服务，开发期间请保持终端打开。</p>
+<p>进入刚生成的项目，安装依赖并校验插件。最后一条命令会启动本地服务，开发期间请保持终端打开。</p>
 <pre data-file="Terminal">cd studio
 npm install
 npm run check
@@ -31,12 +31,17 @@ npm run dev</pre>
 <ol class="instructions"><li>打开 MokiDown，进入 <strong>设置 → 插件 → 插件开发</strong>。</li>
 <li>粘贴开发服务地址，连接并确认模板申请的权限。</li>
 <li>打开 <code>studio/example.mnote</code>。左边是正文，右边是插件生成的摘要。</li></ol>
-<p>如果已经安装了同一 ID 的插件，连接成功后，列表里的启停按钮会变成<strong>开发中</strong>。点击它可以定位到对应的开发服务。关闭开关会停止开发版和自动重载，并恢复本地版原来的启用状态。如果没有安装本地版，临时插件会从列表消失。重新打开开关即可继续调试，点击<strong>断开</strong>则移除开发连接。两个版本共用插件设置。</p>
+<p>如果已经安装了同一 ID 的插件，连接成功后，列表里的启停按钮会变成<strong>开发中</strong>，卡片显示开发包版本。点击它可以定位到对应的开发服务。关闭开关会停止开发版和自动重载，并恢复本地版原来的启用状态。如果没有安装本地版，临时插件会从列表消失。重新打开开关即可继续调试，点击<strong>断开</strong>则移除开发连接。两个版本共用插件设置。</p>
 <div class="note"><strong>验证插件是否生效</strong><p>将示例正文替换为 <code>Moki 📝</code>。预览区应显示「正文共 5 个字符」，因为模板会忽略空白。点击「复制字符数」，粘贴到空白行应该得到 <code>5</code>。</p></div>
 <h2 id="change">修改第一行代码</h2>
-<p>打开 <code>src/services/stats.ts</code>，替换统计服务的 <code>count</code> 属性。保留末尾的逗号和后面的 <code>copy</code> 方法。</p>
-<pre data-file="src/services/stats.ts">/** 只忽略开头和结尾的空白。 */
-count: (source: string) =&gt; Array.from(source.trim()).length,</pre>
+<div data-arch="di"><p>打开 <code>src/services/stats.service.ts</code>，将 <code>StatsService</code> 的 <code>count</code> 方法替换成下面的实现。控制器和视图都会拿到新的统计结果。</p>
+<pre data-file="src/services/stats.service.ts">/** 只忽略开头和结尾的空白。 */
+count(source: string) {
+  return Array.from(source.trim()).length;
+}</pre></div>
+<div data-arch="js"><p>打开 <code>src/services/stats.js</code>，替换统计服务的 <code>count</code> 属性。保留末尾的逗号和后面的 <code>copy</code> 方法。</p>
+<pre data-file="src/services/stats.js" data-lang="javascript">/** 只忽略开头和结尾的空白。 */
+count: (source) =&gt; Array.from(source.trim()).length,</pre></div>
 <p>保存后等开发服务重载。再把示例正文改成 <code>Moki 📝</code>，这次应该得到 <code>6</code>。<code>trim()</code> 只移除两端的空白，中间的空格现在也算一个字符。预览和状态栏同时变化，因为它们共享一个统计服务。</p>
 <h2 id="build">生成安装包</h2>
 <p>用 <kbd>Ctrl</kbd> + <kbd>C</kbd> 停止开发服务，运行构建命令。</p>

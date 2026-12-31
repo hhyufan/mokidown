@@ -8,9 +8,9 @@
 <link rel="icon" href="./app-icon.png">
 <!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
 <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
-<script src="./docs-theme.js?v=3073f038874b"></script>
-<link rel="stylesheet" href="./plugin-docs.css?v=34f15e8f72c3">
-<script src="./plugin-docs.js?v=a67b6d248f5a" defer></script>
+<script src="./docs-theme.js?v=4f665f25df4d"></script>
+<link rel="stylesheet" href="./plugin-docs.css?v=8a6633ffc4e5">
+<script src="./plugin-docs.js?v=11d815b49827" defer></script>
 
 </head>
 <body data-page="index">
@@ -57,7 +57,7 @@
   </aside>
   <button id="scrim" aria-label="关闭目录" hidden></button>
   <main id="content" tabindex="-1">
-    <div class="crumbs"><a href="./index.html">开发指南</a><svg aria-hidden="true" class="glyph glyph-next" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg>开始使用</div>
+    <div class="crumbs"><a href="./index.html">开发指南</a><svg aria-hidden="true" class="glyph glyph-next" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg>开始使用<div class="source-switch" role="group" aria-label="示例源码架构"><button type="button" data-choose="di" aria-pressed="true">TS + DI</button><button type="button" data-choose="js" aria-pressed="false">JavaScript</button></div></div>
     <article class="guide"><header class="intro">
   <div>
     <h1>创建第一个插件</h1>
@@ -84,21 +84,23 @@
 </header>
 <div class="requirements"><span>准备工作</span><a href="https://nodejs.org/zh-cn/download" target="_blank" rel="noopener">Node.js 22.13+</a><i></i>npm<i></i>Git<i></i>MokiDown 桌面端</div>
 <h2 id="create">创建项目</h2>
-<p>在准备存放项目的目录里打开终端。推荐使用 <a href="https://github.com/hhyufan/create-mokidown-plugin" target="_blank" rel="noopener">MokiDown 插件工坊</a>，它会生成 TypeScript 项目，并配置好 SDK、类型检查和打包命令。</p>
+<p>在准备存放项目的目录里打开终端。推荐使用 <a href="https://github.com/hhyufan/create-mokidown-plugin" target="_blank" rel="noopener">MokiDown 插件工坊</a>，在本页顶部切换源码架构，下面的命令、路径和示例会跟着改变。</p>
 <div class="command-tabs code-block"><div class="code-header"><button data-tab="0" aria-pressed="true">npx</button><button data-tab="1" aria-pressed="false">npm create</button><button data-tab="2" aria-pressed="false">本地源码</button><button data-copy="" aria-label="复制代码" data-tooltip=""><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div>
-<pre data-file="npx" data-lang="bash"><code>npx <span class="token parameter variable">--yes</span> github:hhyufan/create-mokidown-plugin studio local.studio <span class="token parameter variable">-l</span> ts --no-di</code></pre>
-<pre data-file="npm create" data-lang="bash" hidden=""><code><span class="token function">npm</span> create <span class="token parameter variable">--yes</span> github:hhyufan/mokidown-plugin -- studio local.studio <span class="token parameter variable">-l</span> ts --no-di</code></pre>
-<pre data-file="本地源码" data-lang="bash" hidden=""><code><span class="token comment"># 在 MokiDown 源码根目录中运行</span>
+<pre data-file="npx" data-lang="bash" data-create=""><code><span data-arch="di">npx <span class="token parameter variable">--yes</span> github:hhyufan/create-mokidown-plugin studio local.studio <span class="token parameter variable">-l</span> ts <span class="token parameter variable">--di</span></span><span data-arch="js">npx <span class="token parameter variable">--yes</span> github:hhyufan/create-mokidown-plugin studio local.studio <span class="token parameter variable">-l</span> js</span></code></pre>
+<pre data-file="npm create" data-lang="bash" data-create="" hidden=""><code><span data-arch="di"><span class="token function">npm</span> create <span class="token parameter variable">--yes</span> github:hhyufan/mokidown-plugin -- studio local.studio <span class="token parameter variable">-l</span> ts <span class="token parameter variable">--di</span></span><span data-arch="js"><span class="token function">npm</span> create <span class="token parameter variable">--yes</span> github:hhyufan/mokidown-plugin -- studio local.studio <span class="token parameter variable">-l</span> js</span></code></pre>
+<pre data-file="本地源码" data-lang="bash" data-create="" hidden=""><code><span data-arch="di"><span class="token comment"># 在 MokiDown 源码根目录中运行</span>
 <span class="token function">npm</span> ci
-<span class="token function">npm</span> run plugin:create -- studio local.studio <span class="token parameter variable">-l</span> ts --no-di</code></pre>
+<span class="token function">npm</span> run plugin:create -- studio local.studio <span class="token parameter variable">-l</span> ts <span class="token parameter variable">--di</span></span><span data-arch="js"><span class="token comment"># 在 MokiDown 源码根目录中运行</span>
+<span class="token function">npm</span> ci
+<span class="token function">npm</span> run plugin:create -- studio local.studio <span class="token parameter variable">-l</span> js</span></code></pre>
 </div>
-<p>这里的 <code>studio</code> 是新建的目录，<code>local.studio</code> 是插件 ID。<code>--no-di</code> 使用普通组合函数，包含一个可以直接打开的 <code>example.mnote</code> 文件。</p>
+<p>这里的 <code>studio</code> 是新建的目录，<code>local.studio</code> 是插件 ID。<span data-arch="di">TypeScript 使用 SDK 模块和构造器注入，开启类型检查。</span><span data-arch="js">JavaScript 用组合函数装配服务和 JSX 视图，无需配置注入容器。</span>两个项目都包含可直接打开的 <code>example.mnote</code>。</p>
 <details class="tip"><summary>想自己选择模板？</summary>
-<p>运行下面的命令，用方向键选择语言，按回车确认，再选择是否开启依赖注入。跟随本页操作时选择 TypeScript，依赖注入选「否」，项目目录填 <code>studio</code>。</p>
+<p>运行下面的命令，用方向键选择语言，按回车确认，选择 TypeScript 时会询问是否使用 DI 模板，默认选“是”。JavaScript 会跳过这一步。项目目录填 <code>studio</code>。</p>
 <div class="code-block"><div class="code-header"><svg aria-hidden="true" class="glyph glyph-terminal" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 5 7 7-7 7m9 0h7"></path></svg><span>Terminal</span><button data-copy="" aria-label="复制代码" data-tooltip=""><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div><pre data-file="Terminal"><code>npx <span class="token parameter variable">--yes</span> github:hhyufan/create-mokidown-plugin</code></pre></div>
-<p>需要共享多个服务时可加 <code>--di</code>，只需要一条命令可以用 <code>command</code>，需要编辑选区可以用 <code>reading</code>，给 Markdown 换排版可选 <code>style</code>。详见<a href="./scaffold.html">脚手架与模板</a>。</p></details>
+<p>TypeScript 也能通过 <code>--no-di</code> 保留类型检查并采用组合函数。只需要一条命令可以用 <code>command</code>，需要编辑选区可以用 <code>reading</code>，给 Markdown 换排版可选 <code>style</code>。详见<a href="./scaffold.html">脚手架与模板</a>。</p></details>
 <h2 id="start">启动开发服务</h2>
-<p>进入刚生成的项目，安装依赖并检查类型。最后一条命令会启动本地服务，开发期间请保持终端打开。</p>
+<p>进入刚生成的项目，安装依赖并校验插件。最后一条命令会启动本地服务，开发期间请保持终端打开。</p>
 <div class="code-block"><div class="code-header"><svg aria-hidden="true" class="glyph glyph-terminal" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 5 7 7-7 7m9 0h7"></path></svg><span>Terminal</span><button data-copy="" aria-label="复制代码" data-tooltip=""><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div><pre data-file="Terminal"><code><span class="token builtin class-name">cd</span> studio
 <span class="token function">npm</span> <span class="token function">install</span>
 <span class="token function">npm</span> run check
@@ -108,12 +110,17 @@
 <ol class="instructions"><li>打开 MokiDown，进入 <strong>设置 → 插件 → 插件开发</strong>。</li>
 <li>粘贴开发服务地址，连接并确认模板申请的权限。</li>
 <li>打开 <code>studio/example.mnote</code>。左边是正文，右边是插件生成的摘要。</li></ol>
-<p>如果已经安装了同一 ID 的插件，连接成功后，列表里的启停按钮会变成<strong>开发中</strong>。点击它可以定位到对应的开发服务。关闭开关会停止开发版和自动重载，并恢复本地版原来的启用状态。如果没有安装本地版，临时插件会从列表消失。重新打开开关即可继续调试，点击<strong>断开</strong>则移除开发连接。两个版本共用插件设置。</p>
+<p>如果已经安装了同一 ID 的插件，连接成功后，列表里的启停按钮会变成<strong>开发中</strong>，卡片显示开发包版本。点击它可以定位到对应的开发服务。关闭开关会停止开发版和自动重载，并恢复本地版原来的启用状态。如果没有安装本地版，临时插件会从列表消失。重新打开开关即可继续调试，点击<strong>断开</strong>则移除开发连接。两个版本共用插件设置。</p>
 <div class="note"><strong>验证插件是否生效</strong><p>将示例正文替换为 <code>Moki 📝</code>。预览区应显示「正文共 5 个字符」，因为模板会忽略空白。点击「复制字符数」，粘贴到空白行应该得到 <code>5</code>。</p></div>
 <h2 id="change">修改第一行代码</h2>
-<p>打开 <code>src/services/stats.ts</code>，替换统计服务的 <code>count</code> 属性。保留末尾的逗号和后面的 <code>copy</code> 方法。</p>
-<div class="code-block"><div class="code-header"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"></path></svg><span>src/services/stats.ts</span><button data-copy="" aria-label="复制代码" data-tooltip=""><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div><pre data-file="src/services/stats.ts"><code><span class="token comment">/** 只忽略开头和结尾的空白。 */</span>
-<span class="token function-variable function">count</span><span class="token operator">:</span> <span class="token punctuation">(</span>source<span class="token operator">:</span> <span class="token builtin">string</span><span class="token punctuation">)</span> <span class="token operator">=&gt;</span> <span class="token builtin">Array</span><span class="token punctuation">.</span><span class="token function">from</span><span class="token punctuation">(</span>source<span class="token punctuation">.</span><span class="token function">trim</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">.</span>length<span class="token punctuation">,</span></code></pre></div>
+<div data-arch="di"><p>打开 <code>src/services/stats.service.ts</code>，将 <code>StatsService</code> 的 <code>count</code> 方法替换成下面的实现。控制器和视图都会拿到新的统计结果。</p>
+<div class="code-block"><div class="code-header"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"></path></svg><span>src/services/stats.service.ts</span><button data-copy="" aria-label="复制代码" data-tooltip=""><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div><pre data-file="src/services/stats.service.ts"><code><span class="token comment">/** 只忽略开头和结尾的空白。 */</span>
+<span class="token function">count</span><span class="token punctuation">(</span>source<span class="token operator">:</span> <span class="token builtin">string</span><span class="token punctuation">)</span> <span class="token punctuation">{</span>
+  <span class="token keyword">return</span> <span class="token builtin">Array</span><span class="token punctuation">.</span><span class="token function">from</span><span class="token punctuation">(</span>source<span class="token punctuation">.</span><span class="token function">trim</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">.</span>length<span class="token punctuation">;</span>
+<span class="token punctuation">}</span></code></pre></div></div>
+<div data-arch="js"><p>打开 <code>src/services/stats.js</code>，替换统计服务的 <code>count</code> 属性。保留末尾的逗号和后面的 <code>copy</code> 方法。</p>
+<div class="code-block"><div class="code-header"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"></path></svg><span>src/services/stats.js</span><button data-copy="" aria-label="复制代码" data-tooltip=""><svg aria-hidden="true" class="glyph glyph-copy" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 15q-1 0-1-2V5q0-2 2-2h8q2 0 2 2"></path></svg><svg aria-hidden="true" class="glyph glyph-check" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 12 5 5L20 6"></path></svg></button></div><pre data-file="src/services/stats.js" data-lang="javascript"><code><span class="token comment">/** 只忽略开头和结尾的空白。 */</span>
+<span class="token function-variable function">count</span><span class="token operator">:</span> <span class="token punctuation">(</span><span class="token parameter">source</span><span class="token punctuation">)</span> <span class="token operator">=&gt;</span> Array<span class="token punctuation">.</span><span class="token function">from</span><span class="token punctuation">(</span>source<span class="token punctuation">.</span><span class="token function">trim</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">.</span>length<span class="token punctuation">,</span></code></pre></div></div>
 <p>保存后等开发服务重载。再把示例正文改成 <code>Moki 📝</code>，这次应该得到 <code>6</code>。<code>trim()</code> 只移除两端的空白，中间的空格现在也算一个字符。预览和状态栏同时变化，因为它们共享一个统计服务。</p>
 <h2 id="build">生成安装包</h2>
 <p>用 <kbd>Ctrl</kbd> + <kbd>C</kbd> 停止开发服务，运行构建命令。</p>

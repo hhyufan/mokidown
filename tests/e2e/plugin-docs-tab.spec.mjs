@@ -256,6 +256,37 @@ test('旧书签重定向到独立页面，窄屏可以切换章节', async ({ pa
     .toBe(0);
 });
 
+test('切换架构同步命令、项目文件与组件草稿，JSX 可单独运行', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/docs/plugins/index.html');
+  const js = page.getByRole('button', { name: 'JavaScript', exact: true });
+  const di = page.getByRole('button', { name: 'TS + DI', exact: true });
+  await expect(di).toHaveAttribute('aria-pressed', 'true');
+  await js.click();
+  await page.locator('.command-tabs [data-copy]').click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/local\.studio -l js$/);
+  await page.goto('/docs/plugins/structure.html');
+  await expect(js).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('pre[data-file="src/features/preview.jsx"]')).toBeVisible();
+  await expect(page.locator('pre[data-file="src/controllers/summary.ts"]')).toBeHidden();
+  await page.goto('/docs/plugins/component-Button.html');
+  await expect(page.locator('#sample-code')).toContainText('export default plugin(');
+  const code = await page.locator('#sample-code').textContent();
+  await page.getByRole('button', { name: '编辑示例' }).click();
+  await page.locator('.cm-content').focus();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText(code.replace('保存草稿', '测试 JSX'));
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.component-canvas button')).toHaveText('测试 JSX');
+  await di.click();
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await expect(page.locator('#sample-code')).toContainText('@Inject(PLUGIN_API)');
+  await js.click();
+  await expect(page.locator('.cm-content')).toContainText('测试 JSX');
+  await page.getByRole('button', { name: '复制完整示例' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('测试 JSX');
+});
+
 test('组件目录的示例可操作、改写和运行，重置后移除隔离环境', async ({ page }) => {
   await page.goto('/docs/plugins/components.html#Button');
   const preview = page.locator('.component-canvas');

@@ -1,22 +1,16 @@
-<p>运行 <code>npx --yes github:hhyufan/create-mokidown-plugin</code>，先选 TypeScript 或 JavaScript，再选择是否开启依赖注入（DI）。默认使用 TypeScript 和普通组合函数。两种语言使用相同的宿主组件与权限模型。</p>
+<p>运行 <code>npx --yes github:hhyufan/create-mokidown-plugin</code>，先选语言。选 TypeScript 后按回车使用 DI，选“否”会保留类型检查并使用组合函数。选 JavaScript 直接进入目录设置。</p>
 <h2 id="templates">选择起点</h2>
-<div class="table-wrap"><table><thead><tr><th>模板</th><th>从哪里开始</th><th>适合做什么</th></tr></thead><tbody>
-<tr><td><code>--no-di</code>（默认）</td><td>TypeScript / JavaScript</td><td>用 <code>plugin()</code> 组合服务、命令、状态栏与视图</td></tr>
-<tr><td><code>-l ts --di</code></td><td>TypeScript + TSX</td><td><a href="./structure.html#service">SDK 装饰器与构造器注入</a>，无额外 DI 依赖</td></tr>
-<tr><td><code>-l js --di</code></td><td>JavaScript + JSX</td><td><a href="./structure.html#jimple">Jimple 容器与服务工厂</a>，自动声明依赖</td></tr>
-<tr><td><code>-t legacy</code></td><td>TypeScript / JavaScript</td><td>用 <code>definePlugin()</code> 手动注册和清理</td></tr>
-<tr><td><code>command</code></td><td>一条命令</td><td>按需处理当前文档</td></tr>
-<tr><td><code>reading</code></td><td>选区和配置</td><td>为阅读或摘录工具添加选项</td></tr>
-<tr><td><code>style</code></td><td>Markdown 样式</td><td>调整正文、引用或标题的排版</td></tr>
+<div class="table-wrap"><table><thead><tr><th>参数</th><th>生成的项目</th><th>查看实例</th></tr></thead><tbody>
+<tr><td><code>-l ts --di</code>（默认）</td><td>TypeScript + TSX，控制器共享注入的服务</td><td><a href="https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/incremental-sync/src">增量同步</a></td></tr>
+<tr><td><code>-l js</code></td><td>JavaScript + JSX，<code>plugin()</code> 按顺序装配服务和功能</td><td><a href="https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/novelaiv5-prompt/src">NovelAI V5</a></td></tr>
 </tbody></table></div>
-<p>带文档预览的模板都保留独立组件，JavaScript 使用 <code>src/views/summary.jsx</code>，TypeScript 使用 <code>src/views/summary.tsx</code>。是否启用 DI 只影响服务的装配方式。</p>
-<h2 id="arguments">跳过交互向导</h2>
-<pre data-file="Terminal">npx --yes github:hhyufan/create-mokidown-plugin notes local.notes -l ts --di -n "笔记助手"
-npx --yes github:hhyufan/create-mokidown-plugin prompt local.prompt -l js --di</pre>
-<p>第一个参数决定输出目录，第二个参数指定稳定的插件 ID。<code>-l</code> 指定语言，<code>--di</code> 开启依赖注入，<code>--no-di</code> 关闭。<code>-t</code> 可直接指定经典入口或示例模板，<code>-n</code> 设置用户可见的名称。要改显示名称只改 <code>name</code>，安装和升级依赖 <code>id</code>。</p>
+<p>无交互环境可以传 <code>-y</code> 采用默认值。要生成带类型的组合函数项目，传 <code>-l ts --no-di</code>，文件结构与 JavaScript 相同，扩展名改为 <code>.ts</code> 和 <code>.tsx</code>。JavaScript 与 <code>--di</code> 同时指定会在写文件之前报错。旧项目可继续使用已有依赖。</p>
+<h2 id="flags">直接指定参数</h2>
+<pre data-file="Terminal" data-create>npx --yes github:hhyufan/create-mokidown-plugin notes local.notes -l ts --di -n "笔记助手"</pre>
+<p>第一个参数是新目录，第二个是稳定的插件 ID。<code>-n</code> 指定显示名。修改名称时保留原 ID，让编辑器能够识别升级。<code>-t starter</code> 仍可创建组合入口，<code>-t legacy</code> 用于维护旧版 <code>definePlugin()</code>。另有 <code>command</code>、<code>reading</code> 和 <code>style</code> 三个单项示例。</p>
 <h2 id="source">使用本地 SDK</h2>
 <p>需要同步修改 SDK 或调试打包工具时，在已安装依赖的 MokiDown 源码根目录执行以下命令。</p>
-<pre data-file="Terminal">npm run plugin:create -- my-plugins/studio local.studio -l ts --no-di
+<pre data-file="Terminal" data-create>npm run plugin:create -- my-plugins/studio local.studio -l ts --di
 cd my-plugins/studio
 npm install
 npm run dev</pre>
@@ -25,7 +19,7 @@ npm run dev</pre>
 <p>所有模板都带有 <code>check:ui</code> 命令。它读取项目中安装的 SDK，检查界面和安装包，不写入发行目录。TypeScript 模板的 <code>check</code> 还会运行 <code>tsc --noEmit</code>。</p>
 <pre data-file="Terminal">npm run check:ui
 npm run check</pre>
-<p><code>dev</code> 启动、热更新和 <code>build</code> 都自动执行同一条规则。试着在 入门项目的 <code>src/views/summary.tsx</code> 中将 <code>&lt;text&gt;</code> 改成 <code>&lt;unknownText&gt;</code>，同时修改闭合标签。终端会显示文件、行列和组件名。启动失败时不会监听端口，热更新失败时编辑器保留上一次可用的版本。修正标签后保存即可恢复。</p>
+<p><code>dev</code> 启动、热更新和 <code>build</code> 都自动执行同一条规则。试着在入门项目的 <code data-arch="di">src/views/summary.tsx</code><code data-arch="js">src/views/summary.jsx</code> 中将 <code>&lt;text&gt;</code> 改成 <code>&lt;unknownText&gt;</code>，同时修改闭合标签。终端会显示文件、行列和组件名。启动失败时不会监听端口，热更新失败时编辑器保留上一次可用的版本。修正标签后保存即可恢复。</p>
 <p>旧项目升级到 SDK 2.2 或更高版本后，可在 <code>package.json</code> 的 <code>scripts</code> 中加上 <code>"check:ui": "mokidown-plugin check"</code>。关于自定义样式和局部指令，请阅读<a href="./manifest.html#sdk-ui">校验界面定义</a>。</p>
 <h2 id="session">开发会话与重载</h2>
 <p>开发服务只接受本机回环地址。连接后宿主定期检测新包，构建失败时继续使用上一次成功的版本。保存代码后没有变化，先检查终端里的构建结果，再确认开发会话仍在连接。</p>

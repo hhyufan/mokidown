@@ -185,8 +185,14 @@ const runner = (
     minify: true,
     write: false,
   })
-).outputFiles[0].text;
-await publishGallery({ root, source, publish, runner });
+).outputFiles[0].text.replace(/^[ \t]+$/gm, '');
+await publish('example-worker.js', runner);
+await publishGallery({
+  root,
+  source,
+  publish,
+  runner: './example-worker.js?v=' + versions.get('example-worker.js'),
+});
 const sharedStyles = compile(resolve(source, 'shared.scss')).css;
 await publish(
   'plugin-docs.css',

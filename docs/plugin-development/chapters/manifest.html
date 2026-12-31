@@ -1,6 +1,7 @@
 <p><code>manifest.json</code> 告诉宿主从哪里加载插件、允许它做什么。先对照文档摘要插件的清单，再决定自己的项目要保留哪些权限。</p>
 <h2 id="fields">声明入口</h2>
-<pre data-file="manifest.json">__MANIFEST__</pre>
+<pre data-arch="di" data-file="manifest.json">__MANIFEST__</pre>
+<pre data-arch="js" data-file="manifest.json">__JS_MANIFEST__</pre>
 <p><code>format</code> 描述安装包格式，<code>apiVersion</code> 选择宿主通信协议，<code>version</code> 是你发布的插件版本。SDK 2 仍使用 API 1。<code>entry</code> 相对项目根目录，必须指向实际导出插件定义的文件。</p>
 <h2 id="permissions">按功能申请权限</h2>
 <ul><li><code>editor.read</code> 读取当前文档的快照。</li><li><code>ui.customEditors</code> 注册摘要预览。</li><li><code>commands</code> 注册复制字符数命令。</li><li><code>ui.statusBar</code> 在底部展示统计结果。</li><li><code>clipboard.write</code> 把用户选择的内容写入剪贴板。</li></ul>

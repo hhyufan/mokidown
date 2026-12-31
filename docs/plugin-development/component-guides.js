@@ -385,17 +385,17 @@ export function markup(node, indent = '') {
 }
 
 /** 拼装可复制的完整插件示例。 */
-export function exampleCode(name) {
+export function exampleCode(name, architecture = 'di') {
   const { title, event } = guides[name];
   const node = sample(name);
   const source = markup(node);
   const hasAction = event || node.children?.some((child) => child.id);
-  const code = `import { plugin, view } from '@mokidown/sdk'
-
-export default plugin(view({
+  const scope = architecture === 'js' ? '{ api }' : '_scope';
+  const preview = `view({
   id: 'example.preview',
   title: '${title}',
   extensions: ['mnote'],
+  /** 生成当前示例的宿主控件树。 */
   render() {
     return (
 ${source
@@ -410,9 +410,9 @@ ${source
           .filter((item) => item.id)
           .map(
             (item) =>
-              '    ' +
+              '    /** ' + (name === 'Password' ? '只通知输入已变更，避免回显密码。' : '用通知显示控件回传的值。') + ' */\n    ' +
               item.id +
-              '({ api }, { value }) {\n      return api.notifications.show(' +
+              '(' + scope + ', { value }) {\n      return api.notifications.show(' +
               (name === 'Password' ? "'输入已更新'" : 'String(value)') +
               ')\n    },',
           )
@@ -420,6 +420,28 @@ ${source
         '\n  },'
       : ''
   }
-}))`;
-  return code;
+})`;
+  if (architecture === 'js')
+    return "import { plugin, view } from '@mokidown/sdk'\n\nexport default plugin(" + preview + ")";
+  const dependencies = hasAction ? ', Inject, PLUGIN_API, type PluginApi' : '';
+  const injection = hasAction
+    ? '  /** 使用本次激活的通知客户端。 */\n  constructor(@Inject(PLUGIN_API) private readonly api: PluginApi) {}\n\n'
+    : '';
+  const binding = hasAction ? '    const api = this.api\n' : '';
+  return `import { Controller, Module, nestPlugin, view${dependencies} } from '@mokidown/sdk'
+
+@Controller()
+class PreviewController {
+${injection}  /** 激活控制器时注册文档视图。 */
+  features() {
+${binding}    return [
+${preview.split('\n').map((line) => '      ' + line).join('\n')}
+    ]
+  }
+}
+
+@Module({ controllers: [PreviewController] })
+class AppModule {}
+
+export default nestPlugin(AppModule)`;
 }
