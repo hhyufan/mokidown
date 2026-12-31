@@ -1,3 +1,4 @@
+import { createUiValues, walk } from './plugin-ui-values.mjs';
 import { parse } from 'acorn';
 import hostSchema from '../plugins/sdk/ui-schema.json' with { type: 'json' };
 
@@ -49,37 +50,8 @@ function styledHtml(html) {
   );
 }
 
-/** 提取语法树中确定的字符串，动态表达式留到宿主收到实际模型时验证。 */
-function literal(node) {
-  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
-  if (node?.type === 'TemplateLiteral' && !node.expressions.length)
-    return node.quasis[0].value.cooked;
-  if (node?.type === 'BinaryExpression' && node.operator === '+') {
-    const left = literal(node.left),
-      right = literal(node.right);
-    if (left != null && right != null) return left + right;
-  }
-}
-
-/** 获取对象属性或成员名，兼容引号、方括号及静态模板字面量。 */
-function key(node) {
-  const field = node.key ?? node.property;
-  return (!node.computed && field?.name) || literal(field);
-}
-
-/** 展开能静态确定的对象展开项，不执行插件表达式。 */
-function entries(node) {
-  const map = new Map();
-  for (const prop of node?.properties ?? []) {
-    if (prop.type === 'SpreadElement') {
-      for (const [name, item] of entries(prop.argument)) map.set(name, item);
-    } else if (key(prop)) map.set(key(prop), prop.value);
-  }
-  return map;
-}
-
 /** 只沿直接的表达式、赋值或返回语句回溯注释位置，不跨越父组件、兄弟声明或函数体。 */
-function annotated(node, parents, source, comments) {
+function annotated(node, parents, source, comments, key) {
   let target = node;
   for (let i = parents.length - 1; i >= 0; i--) {
     const parent = parents[i];
@@ -116,7 +88,7 @@ function annotated(node, parents, source, comments) {
 }
 
 /** 识别界面块数组和视图 render 的直接返回值，避免把业务对象的 type 误判为 UI。 */
-function isViewPosition(parents, schema) {
+function isViewPosition(parents, schema, { key, literal, entries }) {
   for (let i = parents.length - 1; i >= 0; i--) {
     const p = parents[i];
     if (
@@ -156,21 +128,24 @@ function isViewPosition(parents, schema) {
 }
 
 /** 识别原生 TSX 标签、SDK 工厂、声明式模型与自带样式的 HTML 注册。只收集当前定义的属性。 */
-function describe(node, parents, schema) {
+function describe(node, parents, schema, values) {
+  const { key, literal, entries, resolve } = values;
   if (node.type === 'JSXElement') {
     const tag = node.openingElement;
-    const name = tag.name.name;
-    if (typeof name !== 'string' || !/^[a-z]/.test(name)) return;
+    // 大写标签可以是普通组合函数，也可以是保存在常量中的原生控件名。
+    const name = /^[a-z]/.test(tag.name.name ?? '') ? tag.name.name : literal(tag.name);
+    if (!name) return;
     const props = tag.attributes.flatMap((attr) =>
       attr.type === 'JSXSpreadAttribute' ? [...entries(attr.argument).keys()] : [attr.name.name],
     );
     return { name: name[0].toUpperCase() + name.slice(1), props, tag };
   }
-  if (
-    node.type === 'CallExpression' &&
-    node.callee.type === 'MemberExpression' &&
-    key(node.callee) === 'component'
-  ) {
+  if (node.type === 'CallExpression') {
+    const factory =
+      node.callee.type === 'MemberExpression' && key(node.callee) === 'component'
+        ? node.callee
+        : resolve(node.callee);
+    if (factory?.type !== 'MemberExpression' || key(factory) !== 'component') return;
     const name = literal(node.arguments[0]);
     const obj = node.arguments[1];
     if (name == null && !obj) return;
@@ -186,7 +161,7 @@ function describe(node, parents, schema) {
   const component = literal(fields.get('component'));
   if (
     type !== 'component' &&
-    !isViewPosition(parents, schema) &&
+    !isViewPosition(parents, schema, values) &&
     !(
       Object.hasOwn(schema.blocks, type) &&
       [...fields.keys()].some((field) => /^(?:style|class|className|css|styles)$/.test(field))
@@ -202,27 +177,9 @@ function describe(node, parents, schema) {
   };
 }
 
-/** 遍历 Babel ESTree 源码和 Acorn 安装包的公共节点结构，跳过位置、类型声明和注释等元数据。 */
-function walk(node, parents, visit) {
-  if (!node || typeof node.type !== 'string') return;
-  visit(node, parents);
-  parents.push(node);
-  for (const [name, child] of Object.entries(node)) {
-    if (
-      !child ||
-      typeof child !== 'object' ||
-      ['loc', 'comments', 'tokens', 'typeAnnotation'].includes(name)
-    )
-      continue;
-    if (Array.isArray(child)) {
-      for (const item of child) walk(item, parents, visit);
-    } else walk(child, parents, visit);
-  }
-  parents.pop();
-}
-
 /** 编译时回调写入局部例外，安装时只从脚本实际语法和相邻注释恢复例外，忽略清单自报的检测结果。 */
-export function inspectUi(tree, source, comments, schema, allow) {
+export function inspectUi(tree, source, comments, schema, allow, values = createUiValues([tree])) {
+  const { key, literal } = values;
   const lines = new Map();
   const markers = new Set();
   for (const comment of comments) {
@@ -238,20 +195,22 @@ export function inspectUi(tree, source, comments, schema, allow) {
         throw new Error('SDK_UI_UNDEFINED: ' + UI_MARK + ' 是构建器保留字段');
       allowed.set(token, token.split(':')[0]);
     }
-    const ui = describe(node, parents, schema);
+    const ui = describe(node, parents, schema, values);
     if (!ui) return;
     const reason = ui.html
       ? ui.styled && 'HTML 视图含自定义样式'
       : violation(schema, ui.type ?? 'component', ui.name, ui.fields ?? [], ui.props);
     const label = ui.html ? 'html' : (ui.name ?? ui.type ?? 'component');
-    if (lines.size && annotated(node, parents, source, lines)) {
+    if (lines.size && annotated(node, parents, source, lines, key)) {
       allow?.(node, ui, label);
       return;
     }
     if (!reason) return;
     // 压缩器会移除普通注释，构建器将指令保留在对应对象的专属标记前。
-    const token = literal(entries(ui.obj).get(UI_MARK));
-    if (!allow && token?.startsWith(label + ':')) return;
+    const token = ui.obj?.properties?.find(
+      (prop) => prop.type === 'Property' && key(prop) === UI_MARK,
+    )?.value.value;
+    if (!allow && typeof token === 'string' && token.startsWith(label + ':')) return;
     const { line, column } = node.loc.start;
     throw new Error(line + ':' + (column + 1) + ': ' + uiError(reason));
   });
@@ -275,7 +234,11 @@ export function retainUiDirectives(source, tokens) {
   if (!tokens.size) return source;
   const positions = [];
   walk(parseUiScript(source).tree, [], (node) => {
-    if (node.type === 'Property' && key(node) === UI_MARK && tokens.has(literal(node.value)))
+    if (
+      node.type === 'Property' &&
+      (node.key.name ?? node.key.value) === UI_MARK &&
+      tokens.has(node.value.value)
+    )
       positions.push(node.start);
   });
   for (const start of positions.reverse())

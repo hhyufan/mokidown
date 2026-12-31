@@ -1,8 +1,9 @@
 import { parse } from '@babel/parser';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { extname, relative } from 'node:path';
-import { inspectUi, UI_MARK } from '../../shared/plugin-ui-policy.mjs';
+import { extname, relative, resolve } from 'node:path';
+import { createUiValues } from '../../shared/plugin-ui-values.mjs';
+import { inspectUi, UI_MARK, UI_DIRECTIVE } from '../../shared/plugin-ui-policy.mjs';
 
 /** 为每条局部指令生成与源码位置及组件名绑定的稳定标记，保证在不同机器上打包摘要一致。 */
 function markDefinition(node, ui, token) {
@@ -19,12 +20,78 @@ function markDefinition(node, ui, token) {
   );
 }
 
-/** 在 esbuild 转换 TSX、删除注释或消除死代码前验证每个项目源文件。依赖的打包结果由安装包校验复查。 */
+/** 读取项目模块显式导出的绑定，保留原节点以便在声明所在文件中继续解析别名。 */
+function moduleExports(file) {
+  if (file.exports) return file.exports;
+  const fields = new Map();
+  file.exports = fields;
+  for (const item of file.tree.body) {
+    if (item.source && ['ExportAllDeclaration', 'ExportNamedDeclaration'].includes(item.type)) {
+      const dependency = file.dependencies.get(item.source.value);
+      if (!dependency) continue;
+      const source = moduleExports(dependency);
+      if (item.type === 'ExportAllDeclaration') {
+        for (const [name, value] of source)
+          if (name !== 'default' && !fields.has(name)) fields.set(name, value);
+      } else {
+        for (const spec of item.specifiers)
+          fields.set(spec.exported.name, source.get(spec.local.name));
+      }
+      continue;
+    }
+    if (item.type === 'ExportDefaultDeclaration') fields.set('default', item.declaration);
+    if (item.type !== 'ExportNamedDeclaration' || item.source) continue;
+    for (const decl of item.declaration?.declarations ?? []) {
+      if (decl.id.type === 'Identifier') fields.set(decl.id.name, decl.id);
+    }
+    for (const spec of item.specifiers) fields.set(spec.exported.name, spec.local);
+  }
+  return fields;
+}
+
+/** 使用 esbuild 实际解析的依赖关系串联本地模块，避免自行猜测 .js 到 .ts 的映射与项目路径别名。 */
+function moduleValues(files, inputs) {
+  const imports = new Map();
+  for (const [path, input] of Object.entries(inputs)) {
+    const file = files.get(resolve(path));
+    if (!file) continue;
+    file.dependencies = new Map(
+      input.imports.map((item) => [item.original, files.get(resolve(item.path))]),
+    );
+  }
+  for (const file of files.values()) {
+    for (const item of file.tree.body) {
+      if (item.type !== 'ImportDeclaration') continue;
+      const dependency = file.dependencies.get(item.source.value);
+      if (!dependency) continue;
+      const fields = moduleExports(dependency);
+      for (const spec of item.specifiers) {
+        if (spec.type === 'ImportNamespaceSpecifier') {
+          imports.set(spec, {
+            type: 'ObjectExpression',
+            properties: [...fields].map(([name, value]) => ({
+              type: 'Property',
+              key: { name },
+              value,
+            })),
+          });
+        } else imports.set(spec, fields.get(spec.imported?.name ?? 'default'));
+      }
+    }
+  }
+  return createUiValues(
+    [...files.values()].map((file) => file.tree),
+    imports,
+  );
+}
+
+/** 保留转换前的 TSX 语法树，在依赖图完整后校验所有项目源文件，打包结果另由安装校验复查。 */
 export function pluginUiCheck(project, sdk, tokens) {
   return {
     name: 'mokidown-sdk-ui',
     /** 注册源码加载钩子，开发服务每次重建都重新读取当前工程的 SDK 声明。 */
     setup(build) {
+      const files = new Map();
       build.onLoad({ filter: /\.[cm]?[jt]sx?$/ }, async ({ path }) => {
         const filename = relative(project, path).replaceAll('\\', '/');
         if (
@@ -46,6 +113,15 @@ export function pluginUiCheck(project, sdk, tokens) {
               ...(loader.endsWith('x') ? ['jsx'] : []),
             ],
           });
+          files.set(path, {
+            filename,
+            source,
+            tree: file.program,
+            comments: file.comments,
+            dependencies: new Map(),
+          });
+          // 只有带局部指令的文件需要提前插入构建标记，所有定义仍参加最终校验。
+          if (!source.includes(UI_DIRECTIVE)) return { contents: source, loader };
           const edits = [];
           inspectUi(file.program, source, file.comments, sdk.schema, (node, ui, label) => {
             const id = createHash('sha256')
@@ -62,6 +138,17 @@ export function pluginUiCheck(project, sdk, tokens) {
           return { contents, loader };
         } catch (error) {
           return { errors: [{ text: filename + ':' + error.message }] };
+        }
+      });
+      build.onEnd(({ errors, metafile }) => {
+        if (errors.length) return;
+        const values = moduleValues(files, metafile.inputs);
+        for (const file of files.values()) {
+          try {
+            inspectUi(file.tree, file.source, file.comments, sdk.schema, undefined, values);
+          } catch (error) {
+            return { errors: [{ text: file.filename + ':' + error.message }] };
+          }
         }
       });
     },

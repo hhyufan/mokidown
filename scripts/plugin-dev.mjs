@@ -42,6 +42,8 @@ export async function createPluginDevServer(
     }
   };
   await rebuild();
+  // 首次校验失败时不绑定端口。只有成功启动后的热重载允许保留服务供修复。
+  if (error) throw new Error(error);
   const server = createServer((req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -143,10 +145,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       '  ×  端口 ' + port + ' 正在使用，请在启动命令后追加 --port 0 自动选择空闲端口。',
     );
     process.exit(1);
-  }
-  if (initial?.error) {
-    await service.close();
-    throw new Error(initial.error);
   }
   development(service.url);
   buildStatus(initial);

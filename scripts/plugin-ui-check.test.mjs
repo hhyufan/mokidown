@@ -96,6 +96,94 @@ test('脚手架的 check、dev、build 在入口启动前定位非法 TSX，不�
   await assert.rejects(access(join(project, 'releases')));
 });
 
+test('检查属性和组件名的静态来源，禁止别名、解构、计算键和跨文件展开绕过校验', async (t) => {
+  const { project, file } = await fixture(t);
+  await writeFile(
+    join(project, 'src/theme.ts'),
+    `
+    const name = 'sty' + 'le';
+    const shared = { [name]: { color: 'red' } } as const;
+    export const save = { label: '保存', ...shared };
+    export default { save };
+  `,
+  );
+  await writeFile(join(project, 'src/exports.ts'), 'export { save as action } from "./theme.js";');
+  await writeFile(join(project, 'src/controls.ts'), 'export * from "./exports.js";');
+  for (const [code, reason] of [
+    ['const Tag = "radarChart" as const;const v=<Tag/>;', /未知组件 RadarChart/],
+    ['const p=Object.freeze({style:{}});const v=<button {...p}/>;', /Button.*style/],
+    ['const p={style:{}};const v=<button {...(flag ? p : {})}/>;', /Button.*style/],
+    ['const v=<button {...(flag && {style:{}})}/>;', /Button.*style/],
+    ['import {action} from "./controls.js";const v=<button {...action}/>;', /Button.*style/],
+    [
+      'const p={label:"保存",style:{}}; const alias=p; const v=<button {...alias}/>;',
+      /Button.*style/,
+    ],
+    ['const p={className:"notice"}; ui.component("Text",p);', /Text.*className/],
+    ['const name="RadarChart" as const; ui.component(name, {});', /未知组件 RadarChart/],
+    ['const {component:draw}=ui; const p={css:""};draw("Button",p)', /Button.*css/],
+    [
+      'const k="sty"+"le";const p={ [k]:{} } satisfies object;const v=<button {...p}/>;',
+      /Button.*style/,
+    ],
+    ['import {save as props} from "./theme.js"; const v=<button {...props}/>;', /Button.*style/],
+    ['import * as theme from "./theme.js"; const v=<button {...theme.save}/>;', /Button.*style/],
+    [
+      'import theme from "./theme.js"; const {save}=theme; const v=<button {...save}/>;',
+      /Button.*style/,
+    ],
+  ]) {
+    await writeFile(file, code);
+    await assert.rejects(
+      packagePlugin(project),
+      (error) => {
+        assert.match(error.message, /src\/index\.tsx:\d+:\d+: SDK_UI_UNDEFINED/);
+        assert.match(error.message, reason);
+        return true;
+      },
+      code,
+    );
+  }
+  await assert.rejects(
+    createPluginDevServer(project, { port: 0, watchFiles: false }),
+    /SDK_UI_UNDEFINED/,
+  );
+  await writeFile(
+    file,
+    `
+    import {save} from "./theme.js";
+    const props={style: "业务数据"};
+    function render(props: object) { return <button {...props}/>; }
+    const color=save.style.color;
+    { const save={ label:color }; console.log(<button {...save}/>); }
+    console.log(render, props);
+  `,
+  );
+  await packagePlugin(project);
+});
+
+test('安装包验证复查压缩后的单次赋值，局部注释的放行范围只限于定义本身', () => {
+  const pkg = { ...manifest, format: 'mokidown-extension-v1' };
+  for (const script of [
+    'var p={style:{}};ui.component("Button",p)',
+    'const p={className:"red"};const b={type:"component",component:"Button",props:p}',
+    'const name="Chart";ui.component(`Radar${name}`)',
+    'const css="<style>p{}</style>";const v={kind:"html",html:css}',
+    'const props={style:{}};\n// ' +
+      UI_DIRECTIVE +
+      '\nui.component("Button",props);\nui.component("Button",props)',
+  ])
+    assert.throws(() => validatePluginPackage({ ...pkg, script }), /SDK_UI_UNDEFINED/, script);
+  for (const script of [
+    'const p={style:{}};function f(p){ui.component("Button",p)}',
+    'const p={style:{}};function f({p}){ui.component("Button",p)}',
+    'const p={style:{}};try{}catch(p){ui.component("Button",p)}',
+    'const p={...q};const q={...p};ui.component("Button",q)',
+    'let p={style:{}};p={label:"ok"};ui.component("Button",p)',
+  ])
+    assert.doesNotThrow(() => validatePluginPackage({ ...pkg, script }), script);
+});
+
 test('局部指令和安装包一起通过压缩，父节点与相邻同名控件不会继承', async (t) => {
   const { project, file, config } = await fixture(t);
   const marker = '// ' + UI_DIRECTIVE + '\n';
@@ -160,6 +248,11 @@ test('开发重建按工程安装的 SDK 重新发现能力，失效期间不提
   const server = await createPluginDevServer(project, { port: 0, watchFiles: false });
   t.after(() => server.close());
   assert.equal((await fetch(server.url)).status, 200);
+  await writeFile(file, 'const props={label:"保存",style:{}}; console.log(<button {...props}/>);');
+  await server.rebuild();
+  const invalid = await fetch(server.url);
+  assert.equal(invalid.status, 503);
+  assert.match((await invalid.json()).error, /SDK_UI_UNDEFINED.*style/);
   await writeFile(file, 'console.log(ui.component("FutureControl", {futureStyle:true}));');
   await server.rebuild();
   const rejected = await fetch(server.url);

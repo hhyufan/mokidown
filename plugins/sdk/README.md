@@ -89,6 +89,8 @@ await api.customEditors.setViewModel(viewId, documentId, { blocks });
 
 脚手架的所有模板都注册了 `npm run check:ui`，不生成安装包。开发启动、每次热更新和生产打包自动检查当前工程实际依赖的 SDK 声明。升级 SDK 后重启开发服务即可使用新版本的工具与定义。编辑器安装或重新启用旧包时按宿主版本重新检查。
 
+例如，`const props = { label: '保存', style: { color: 'red' } }` 配合 `<button {...props} />` 可以通过 TypeScript 检查，但 `style` 未在 SDK 中声明。界面校验会追踪静态常量、对象展开和项目内的导入，在使用控件的位置报告 `SDK_UI_UNDEFINED`。首次检查失败时开发服务不会监听端口。热更新失败时 `/package` 返回 503，修正后自动恢复。只有运行时才确定的字段由宿主接收界面消息时复查。
+
 `manifest.json` 顶层的 `strictSdkUI` 默认为 `true`。使用 SDK 声明的标签、属性、界面块和作用域内的 Markdown 样式不需要例外。自定义组件组合这些控件时也不需要例外。自带样式的隔离 HTML 视图可以只为这一条定义声明例外。
 
 ```js
