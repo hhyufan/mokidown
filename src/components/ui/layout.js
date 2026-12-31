@@ -183,9 +183,10 @@ export const layout = {
       left: offset.left,
       top: offset.top,
     }),
-  /** 设置截图舞台的内边距 padding、卡片圆角 radius 和背景图 background，传 none 时省略背景图。 */
-  snapshotStage: (padding, radius, background) =>
+  /** 设置截图画布的留白、圆角和背景，scale 只改变预览，不参与导出尺寸计算。 */
+  snapshotStage: (padding, radius, background, scale) =>
     bind({
+      transform: scale ? `scale(${scale})` : undefined,
       padding,
       '--snapshot-card-radius': px(radius),
       backgroundImage: background !== 'none' ? background : undefined,

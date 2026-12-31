@@ -1,5 +1,5 @@
 import { layout } from '@components/ui/layout';
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Segmented, Slider, Switch, Tooltip } from '@components/ui';
 import { CameraOutlined, CloseOutlined, ReloadOutlined, StopOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
@@ -42,11 +42,36 @@ export function SnapshotStagePreview({
   appBackgroundUrl = '',
   appBackgroundTransparency,
   scrollRef,
+  fitPreview = false,
   maxCardWidth = 960,
   className = '',
 }) {
   const { t } = useTranslation();
   const [resizing, setResizing] = useState(false);
+  const frameRef = useRef(null);
+  const [zoom, setZoom] = useState(1);
+
+  useLayoutEffect(() => {
+    if (!fitPreview) return;
+    const canvas = scrollRef.current;
+    const frame = frameRef.current;
+    /** 用布局尺寸计算等比预览，给四周和拖拽手柄留白，避免窗口宽度改写导出尺寸。 */
+    function fitFrame() {
+      if (!frame.offsetWidth || !frame.offsetHeight) return;
+      const scale = Math.min(
+        (canvas.clientWidth - 32) / frame.offsetWidth,
+        (canvas.clientHeight - 32) / frame.offsetHeight,
+        1,
+      );
+      if (scale > 0) setZoom(Math.floor(scale * 100) / 100);
+    }
+    fitFrame();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(fitFrame);
+    observer.observe(canvas);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [fitPreview, scrollRef]);
 
   const {
     backdrop,
@@ -104,7 +129,7 @@ export function SnapshotStagePreview({
     setResizing(true);
     /** 按拖动距离调整卡片。 */
     const onMove = (moveEvent) => {
-      const delta = (moveEvent.clientX - startX) * 2;
+      const delta = ((moveEvent.clientX - startX) * 2) / zoom;
       const next = Math.max(
         minCardWidth,
         Math.min(maxCardWidth, Math.round((initialWidth + delta) / 10) * 10),
@@ -135,7 +160,8 @@ export function SnapshotStagePreview({
       <div className="snapshot-modal__canvas-scroll" ref={scrollRef}>
         <div
           className={`snapshot-frame${stagePad === 0 ? ' snapshot-frame--bare' : backdrop === 'transparent' ? ' snapshot-frame--transparent' : ''}`}
-          {...layout.snapshotStage(stagePad, radius, stageBackground)}
+          ref={frameRef}
+          {...layout.snapshotStage(stagePad, radius, stageBackground, fitPreview ? zoom : undefined)}
         >
           <div
             className={`snapshot-card${dark ? ' snapshot-card--dark' : ' snapshot-card--light'}${shadow && stagePad ? ' snapshot-card--shadow' : ''}`}
@@ -220,6 +246,56 @@ export function SnapshotStagePreview({
   );
 }
 
+/** 共享留白与宽度的取值规则，快速截图使用完整导出范围，工坊按舞台宽度设上限。 */
+export function SnapshotSizeControls({ prefs, onPrefChange, maxCardWidth = 960 }) {
+  const { t } = useTranslation();
+  const { backdrop, padding, cardWidth } = prefs;
+  const framePadding = getSnapshotFramePadding(backdrop, padding);
+  const minCardWidth = Math.min(400, maxCardWidth);
+  const effectiveCardWidth = Math.max(minCardWidth, Math.min(cardWidth, maxCardWidth));
+
+  /** 更新卡片周围的留白。 */
+  const setFramePadding = (value) => {
+    if (value > 0 && backdrop === 'none') onPrefChange('backdrop', DEFAULT_SNAPSHOT_PREFS.backdrop);
+    onPrefChange('padding', value);
+  };
+
+  return (
+    <>
+      <div className="snapshot-control snapshot-control--size">
+        <div className="snapshot-control__row">
+          <span className="snapshot-control__label">{t('snapshot.padding')}</span>
+          <span className="snapshot-control__value">{framePadding}px</span>
+        </div>
+        <Slider
+          ariaLabelForHandle={t('snapshot.padding')}
+          min={0}
+          max={80}
+          value={framePadding}
+          onChange={setFramePadding}
+          tooltip={{ open: false }}
+        />
+      </div>
+
+      <div className="snapshot-control snapshot-control--size">
+        <div className="snapshot-control__row">
+          <span className="snapshot-control__label">{t('snapshot.width')}</span>
+          <span className="snapshot-control__value">{effectiveCardWidth}px</span>
+        </div>
+        <Slider
+          ariaLabelForHandle={t('snapshot.width')}
+          min={minCardWidth}
+          max={maxCardWidth}
+          step={10}
+          value={effectiveCardWidth}
+          onChange={(value) => onPrefChange('cardWidth', value)}
+          tooltip={{ open: false }}
+        />
+      </div>
+    </>
+  );
+}
+
 /** 编辑截图卡片和导出选项。关闭背景时同步清零边距，重新选择背景时恢复必要的留白。 */
 export function SnapshotControlsPanel({
   prefs,
@@ -231,6 +307,7 @@ export function SnapshotControlsPanel({
   appBackgroundUrl = '',
   maxCardWidth = 960,
   controlsTop = null,
+  togglesHeading = null,
   footer = null,
   embedded = false,
 }) {
@@ -250,28 +327,18 @@ export function SnapshotControlsPanel({
     showIndentRainbow,
     showWatermark,
     useAppBackground,
-    cardWidth,
     scale,
   } = prefs;
-
-  const minCardWidth = Math.min(400, maxCardWidth);
-  const effectiveCardWidth = Math.max(minCardWidth, Math.min(cardWidth, maxCardWidth));
 
   const hasAppBackground = Boolean(appBackgroundEnabled && appBackgroundUrl);
   const showCodeControls = showAllCodeToggles || renderMode === 'code';
   const framePadding = getSnapshotFramePadding(backdrop, padding);
   const activeBackdrop = framePadding ? backdrop : 'none';
 
-  /** 更新卡片周围的留白。 */
-  const setFramePadding = (value) => {
-    if (value > 0 && backdrop === 'none') onPrefChange('backdrop', DEFAULT_SNAPSHOT_PREFS.backdrop);
-    onPrefChange('padding', value);
-  };
-
   /** 应用选中的背景方案。 */
   const selectBackdrop = (id) => {
     if (id === 'none') {
-      setFramePadding(0);
+      onPrefChange('padding', 0);
       return;
     }
     onPrefChange('backdrop', id);
@@ -286,7 +353,7 @@ export function SnapshotControlsPanel({
       <div className="snapshot-modal__controls-scroll">
         {controlsTop}
 
-        <div className="snapshot-control">
+        <div className="snapshot-control snapshot-control--backdrop">
           <div className="snapshot-control__label">{t('snapshot.backdropLabel')}</div>
           <div className="snapshot-swatches" role="radiogroup" aria-label={t('snapshot.backdropLabel')}>
             {SNAPSHOT_BACKDROPS.map((item) => {
@@ -330,6 +397,7 @@ export function SnapshotControlsPanel({
           <div className="snapshot-control__label">{t('snapshot.theme')}</div>
           <Segmented
             block
+            aria-label={t('snapshot.theme')}
             className="settings-indent-segmented"
             value={cardTheme}
             onChange={(value) => onPrefChange('cardTheme', value)}
@@ -345,6 +413,7 @@ export function SnapshotControlsPanel({
           <div className="snapshot-control__label">{t('snapshot.frame')}</div>
           <Segmented
             block
+            aria-label={t('snapshot.frame')}
             className="settings-indent-segmented"
             value={windowStyle}
             onChange={(value) => onPrefChange('windowStyle', value)}
@@ -357,41 +426,15 @@ export function SnapshotControlsPanel({
           />
         </div>
 
-        <div className="snapshot-control">
-          <div className="snapshot-control__row">
-            <span className="snapshot-control__label">{t('snapshot.padding')}</span>
-            <span className="snapshot-control__value">{framePadding}px</span>
-          </div>
-          <Slider
-            ariaLabelForHandle={t('snapshot.padding')}
-            min={0}
-            max={80}
-            value={framePadding}
-            onChange={setFramePadding}
-            tooltip={{ open: false }}
-          />
-        </div>
+        {!embedded && (
+          <SnapshotSizeControls prefs={prefs} onPrefChange={onPrefChange} maxCardWidth={maxCardWidth} />
+        )}
 
-        <div className="snapshot-control">
-          <div className="snapshot-control__row">
-            <span className="snapshot-control__label">{t('snapshot.width')}</span>
-            <span className="snapshot-control__value">{effectiveCardWidth}px</span>
-          </div>
-          <Slider
-            ariaLabelForHandle={t('snapshot.width')}
-            min={minCardWidth}
-            max={maxCardWidth}
-            step={10}
-            value={effectiveCardWidth}
-            onChange={(value) => onPrefChange('cardWidth', value)}
-            tooltip={{ open: false }}
-          />
-        </div>
-
-        <div className="snapshot-control">
+        <div className="snapshot-control snapshot-control--scale">
           <div className="snapshot-control__label">{t('snapshot.scale')}</div>
           <Segmented
             block
+            aria-label={t('snapshot.scale')}
             className="settings-indent-segmented"
             value={scale}
             onChange={(value) => onPrefChange('scale', value)}
@@ -402,6 +445,7 @@ export function SnapshotControlsPanel({
           />
         </div>
 
+        {togglesHeading}
         <div className="snapshot-toggles">
           <label className="snapshot-toggle snapshot-toggle--stacked">
             <span className="snapshot-toggle__text">

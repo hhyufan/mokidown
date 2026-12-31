@@ -582,79 +582,223 @@
   }
 }
 
-.snapshot-modal__controls--embedded {
-  width: 100%;
-  border-left: 0;
-  background: transparent;
-
-  .snapshot-modal__controls-scroll {
-    overflow: visible;
-    padding: 0;
-    gap: 16px;
-  }
-}
-
 .snapshot-quick-settings {
   &__top-actions {
+    --action-height: 40px;
     display: flex;
     align-items: center;
     gap: 8px;
-  }
 
-  &__layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 268px;
-    gap: 20px;
-    align-items: start;
-    margin-top: 8px;
-  }
-
-  &__preview-col {
-    position: sticky;
-    top: 12px;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  &__preview-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  &__preview-label {
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--text-sec);
-  }
-
-  &__stage {
-    border: 1px solid var(--border-light);
-    border-radius: var(--radius);
-    overflow: hidden;
-    background-color: color-mix(in srgb, var(--bg) 42%, transparent);
-
-    .snapshot-modal__canvas-scroll {
-      padding: 20px;
+    .settings-indent-segmented {
+      display: flex;
+      height: var(--action-height);
     }
   }
 
-  &__controls-col {
+  &__top-actions &__reset {
+    flex: none;
+    height: var(--action-height);
+    width: var(--action-height);
+    border-radius: 8px;
+  }
+
+  &__stage {
+    min-height: 248px;
+    border: 1px solid var(--border-light);
+    border-radius: 12px;
+    overflow: hidden;
+    background-color: color-mix(in srgb, var(--bg) 42%, transparent);
+    background-image: radial-gradient(
+      color-mix(in srgb, var(--accent) 20%, transparent) 1px,
+      transparent 1px
+    );
+
+    .snapshot-modal__canvas-scroll {
+      position: relative;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      padding: 0;
+      overflow: clip;
+    }
+
+    .snapshot-frame {
+      position: absolute;
+    }
+  }
+
+  &__sizes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+
+    .moki-ui-slider {
+      margin: 5px;
+    }
+  }
+
+  .snapshot-modal__controls--embedded {
+    width: 100%;
     min-width: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .snapshot-modal__controls-scroll {
+    padding: 0;
+    overflow: visible;
+    gap: 7px;
+    justify-content: space-between;
+
+    .settings-indent-segmented .moki-ui-segmented-item-label {
+      line-height: 24px;
+    }
+
+    .settings-group__label {
+      margin: 3px 0 1px;
+      &:first-child {
+        margin-top: 8px;
+      }
+    }
+  }
+
+  .snapshot-control {
+    min-width: 0;
+
+    &__label {
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    &__value {
+      color: var(--settings-accent);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    &:not(.snapshot-control--size) {
+      display: grid;
+      grid-template-columns: minmax(78px, max-content) minmax(0, 1fr);
+      align-items: center;
+      gap: 10px;
+    }
+
+    &__custom-color {
+      margin: 0;
+      justify-content: flex-end;
+    }
+  }
+
+  .snapshot-swatches {
+    grid-area: 2 / 1 / 3 / -1;
+    gap: 9px;
+    margin: 2px 2px 4px;
+  }
+
+  .snapshot-swatch {
+    height: 30px;
+    aspect-ratio: auto;
+    border-radius: 7px;
+
+    &.is-active {
+      border-color: transparent;
+      outline: 2px solid var(--settings-accent);
+      outline-offset: 2px;
+      box-shadow: none;
+    }
+  }
+
+  .snapshot-toggles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
+    padding: 0;
+    margin-top: -6px;
+  }
+
+  .snapshot-toggle {
+    min-height: 30px;
+    gap: 6px;
+    padding-block: 4px;
+    font-size: 13px;
+    line-height: 1.35;
+    border-top: 1px solid var(--settings-line);
+
+    &--stacked {
+      grid-column: 1 / -1;
+      border: 0;
+    }
+
+    &__hint {
+      color: var(--settings-muted);
+    }
+  }
+}
+
+@container settings-page (min-width: 781px) {
+  .snapshot-quick-settings {
+    gap: 16px;
+    .settings-feature {
+      grid-template-columns: minmax(0, 1fr) min(25%, 192px);
+      padding-block: 8px;
+    }
+    .settings-feature__content {
+      padding-block: 8px;
+    }
   }
 }
 
 @container settings-page (max-width: 780px) {
   .snapshot-quick-settings {
-    &__layout {
-      grid-template-columns: 1fr;
+    &__stage {
+      min-height: clamp(190px, 44cqi, 285px);
     }
 
-    &__preview-col {
-      position: static;
+    .snapshot-modal__controls-scroll {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 20px;
+    }
+
+    .settings-group__label,
+    .snapshot-toggles {
+      grid-column: 1 / -1;
+    }
+
+    .snapshot-control:not(.snapshot-control--size, .snapshot-control--backdrop) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+
+@container settings-page (max-width: 660px) {
+  .snapshot-quick-settings {
+    .snapshot-modal__controls-scroll {
+      display: flex;
+      max-width: 440px;
+      width: 100%;
+      align-self: center;
+    }
+
+    .snapshot-control:not(.snapshot-control--size, .snapshot-control--backdrop) {
+      grid-template-columns: minmax(78px, max-content) minmax(0, 1fr);
+    }
+  }
+}
+
+@container settings-page (max-width: 400px) {
+  .snapshot-quick-settings {
+    &__top-actions .moki-ui-segmented-item-label {
+      padding-inline: 5px;
+    }
+
+    .snapshot-control:not(.snapshot-control--size, .snapshot-control--backdrop),
+    .snapshot-toggles {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .snapshot-control__sublabel {
+      display: none;
     }
   }
 }

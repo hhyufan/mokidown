@@ -112,20 +112,33 @@ test('restores image tabs and decodes the active image before native handover', 
 });
 
 for (const theme of ['light', 'dark']) {
-  test(`${theme} wallpaper is visible through workspace buttons and controls across settings tabs`, async ({ page }) => {
+  test(`${theme} wallpaper is visible through workspace buttons and controls across settings tabs`, async ({
+    page,
+  }) => {
     await page.addInitScript((theme) => {
       if (localStorage.getItem('mokidown-config')) return;
       localStorage.setItem('mokidown-theme', JSON.stringify({ state: { theme }, version: 0 }));
-      localStorage.setItem('mokidown-config', JSON.stringify({ state: {
-        language: 'en', backgroundEnabled: true, defaultBackgroundEnabled: true, componentBorders: true,
-      }, version: 0 }));
+      localStorage.setItem(
+        'mokidown-config',
+        JSON.stringify({
+          state: {
+            language: 'en',
+            backgroundEnabled: true,
+            defaultBackgroundEnabled: true,
+            componentBorders: true,
+          },
+          version: 0,
+        }),
+      );
     }, theme);
     await page.goto('/');
     const primaryButton = page.locator('.moki-action--primary');
     await expect(primaryButton).toHaveCSS('background-color', / \/ 0\.(22|42)\)/);
     const titleSearch = page.locator('.titlebar__search');
     await expect(titleSearch).toHaveCSS('border-top-color', / \/ 0\.(24|32)\)/);
-    const fieldBorder = await titleSearch.evaluate((element) => getComputedStyle(element).borderTopColor);
+    const fieldBorder = await titleSearch.evaluate(
+      (element) => getComputedStyle(element).borderTopColor,
+    );
     await page.locator('.sidebar__footer-btn').last().click();
     await page.getByRole('button', { name: 'Shortcuts', exact: true }).click();
     const field = page.getByRole('button', { name: 'Record shortcut' }).first();
@@ -134,12 +147,13 @@ for (const theme of ['light', 'dark']) {
     const indicator = nav.locator('.settings-nav__indicator');
     const restore = page.getByRole('button', { name: 'Restore defaults', exact: true });
     /** 读取界面填充色的透明度。 */
-    const fillAlpha = (locator) => locator.evaluate((element) => {
-      const context = new OffscreenCanvas(1, 1).getContext('2d');
-      context.fillStyle = getComputedStyle(element).backgroundColor;
-      context.fillRect(0, 0, 1, 1);
-      return context.getImageData(0, 0, 1, 1).data[3];
-    });
+    const fillAlpha = (locator) =>
+      locator.evaluate((element) => {
+        const context = new OffscreenCanvas(1, 1).getContext('2d');
+        context.fillStyle = getComputedStyle(element).backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        return context.getImageData(0, 0, 1, 1).data[3];
+      });
     await expect(field).toBeVisible();
     await expect(page.locator('body')).toHaveClass(/moki-has-background/);
     /** 核对恢复会话后的半透明表面样式。 */
@@ -148,7 +162,13 @@ for (const theme of ['light', 'dark']) {
       expect(alpha, name).toBe(theme === 'light' ? 0 : 18);
       await expect(control).toHaveCSS('opacity', '1');
     };
-    await expect(nav).toHaveCSS('background-color', / \/ 0\.34\)/);
+    const sidebarRail = page.locator('.sidebar__tabs');
+    const railColor = await sidebarRail.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    const activeTab = page.locator('.tabbar__tab--active');
+    await expect(nav).toHaveCSS('background-color', railColor);
+    await expect(activeTab).toHaveCSS('background-color', railColor);
     await expectGlass(search, 'shortcut search');
     await expectGlass(field, 'shortcut recording');
     await expectGlass(restore, 'restore default shortcuts');
@@ -161,15 +181,31 @@ for (const theme of ['light', 'dark']) {
     await page.keyboard.press('Escape');
     await expect(page.locator('.shortcut-input--capturing')).toHaveCount(0);
     await page.getByRole('button', { name: 'Plugins', exact: true }).click();
-    await expectGlass(page.locator('.language-services__search .moki-ui-input-affix-wrapper'), 'plugin search');
-    await expectGlass(page.locator('.language-services__search .moki-ui-btn-default').first(), 'plugin toolbar button');
+    await expectGlass(
+      page.locator('.language-services__search .moki-ui-input-affix-wrapper'),
+      'plugin search',
+    );
+    await expectGlass(
+      page.locator('.language-services__search .moki-ui-btn-default').first(),
+      'plugin toolbar button',
+    );
     await expectGlass(page.locator('.language-services__icon').first(), 'plugin list icon');
-    await expectGlass(page.locator('.language-services__card-bottom .moki-ui-btn-default').first(), 'plugin list action');
+    await expectGlass(
+      page.locator('.language-services__card-bottom .moki-ui-btn-default').first(),
+      'plugin list action',
+    );
     const pluginSearch = page.locator('.language-services__search .moki-ui-input-affix-wrapper');
     await expect(pluginSearch).toHaveCSS('border-top-color', fieldBorder);
-    await expect(page.locator('.service-extensions__developer')).toHaveCSS('border-top-color', fieldBorder);
+    await expect(page.locator('.service-extensions__developer')).toHaveCSS(
+      'border-top-color',
+      fieldBorder,
+    );
     await page.getByRole('button', { name: 'Plugin development', exact: true }).click();
-    await expect(page.getByRole('textbox', { name: 'Local development package URL' })).toHaveCSS('border-top-color', fieldBorder);
+    await expect(page.getByRole('button', { name: 'Plugin development docs' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Local development package URL' })).toHaveCount(
+      0,
+    );
+    await expect(page.locator('.settings-feature')).toHaveCSS('border-top-color', fieldBorder);
 
     await page.getByRole('button', { name: 'General', exact: true }).click();
     const pathFields = page.locator('.settings-page .settings-path-input');
@@ -184,35 +220,59 @@ for (const theme of ['light', 'dark']) {
     }
     const select = selectors.first();
     await select.click();
-    await expect(page.locator('.moki-ui-select-dropdown:visible')).toHaveCSS('border-top-color', fieldBorder);
-    await expect(select).toHaveCSS('border-top-color', theme === 'light' ? 'rgb(64, 145, 255)' : 'rgb(90, 159, 255)');
+    await expect(page.locator('.moki-ui-select-dropdown:visible')).toHaveCSS(
+      'border-top-color',
+      fieldBorder,
+    );
+    await expect(select).toHaveCSS(
+      'border-top-color',
+      theme === 'light' ? 'rgb(64, 145, 255)' : 'rgb(90, 159, 255)',
+    );
     await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Renderer', exact: true }).click();
-    await expect(page.locator('.moki-ui-input-number').first()).toHaveCSS('border-top-color', fieldBorder);
+    await expect(page.locator('.moki-ui-input-number').first()).toHaveCSS(
+      'border-top-color',
+      fieldBorder,
+    );
     await page.getByRole('button', { name: 'About', exact: true }).click();
-    await expect(page.locator('.settings-about__hero')).toHaveCSS('border-top-color', fieldBorder);
+    const about = page.locator('.settings-about__hero');
+    await expect(about).toHaveCSS('border-top-color', fieldBorder);
+    await expect(about).toHaveCSS('background-image', /radial-gradient.*linear-gradient/);
+    await expect(about).toHaveCSS('background-clip', /^padding-box(, padding-box)?$/);
+    await expect(about).toHaveCSS('box-shadow', 'none');
     await page.getByRole('button', { name: 'Quick Snapshot', exact: true }).click();
     const snapshotStage = page.locator('.snapshot-quick-settings__stage');
     const snapshotCard = snapshotStage.locator('.snapshot-card');
     await expect(snapshotStage).toHaveCSS('border-top-color', fieldBorder);
     await expect(snapshotCard).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
-    const sidebarRail = page.locator('.sidebar__tabs');
     const sidebarSlider = page.locator('.sidebar__tab-slider');
     await expect(sidebarRail).toHaveCSS('background-color', / \/ 0\.07\)/);
     await expect(sidebarSlider).toHaveCSS('background-color', / \/ 0\.38\)/);
-    const railColor = await sidebarRail.evaluate((element) => getComputedStyle(element).backgroundColor);
-    const sliderColor = await sidebarSlider.evaluate((element) => getComputedStyle(element).backgroundColor);
+    const sliderColor = await sidebarSlider.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    await expect(indicator).toHaveCSS('background-color', sliderColor);
     const snapshotSettings = page.locator('.snapshot-quick-settings');
-    const customColor = snapshotSettings.locator('.snapshot-control__custom-color .moki-color-picker');
+    const customColor = snapshotSettings.locator(
+      '.snapshot-control__custom-color .moki-color-picker',
+    );
     const swatch = customColor.locator('.moki-color-picker__swatch');
     await expectGlass(customColor, 'snapshot custom color');
-    const swatchColor = await swatch.evaluate((element) => getComputedStyle(element).backgroundColor);
+    const swatchColor = await swatch.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
     expect(await fillAlpha(swatch)).toBe(255);
     const snapshotRail = snapshotSettings.locator('.moki-ui-slider-rail').first();
     await expect(snapshotRail).toHaveCSS('background-color', railColor);
-    await expect(snapshotSettings.locator('.moki-ui-segmented').first()).toHaveCSS('background-color', railColor);
-    await expect(snapshotSettings.locator('.moki-ui-segmented-item-selected').first()).toHaveCSS('background-color', sliderColor);
+    await expect(snapshotSettings.locator('.moki-ui-segmented').first()).toHaveCSS(
+      'background-color',
+      railColor,
+    );
+    await expect(snapshotSettings.locator('.moki-ui-segmented-thumb').first()).toHaveCSS(
+      'background-color',
+      sliderColor,
+    );
 
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     const borderSetting = page.getByRole('switch', { name: 'Show decorative borders' });
@@ -226,19 +286,32 @@ for (const theme of ['light', 'dark']) {
     await expect(nav).toHaveCSS('border-top-color', invisibleBorder);
     await expect(backgroundPreview).toHaveCSS('border-top-color', invisibleBorder);
     await expect(titleSearch).toHaveCSS('border-top-color', fieldBorder);
-    await expect(page.getByRole('button', { name: 'Choose image' })).toHaveCSS('border-top-color', fieldBorder);
+    await expect(page.getByRole('button', { name: 'Choose image' })).toHaveCSS(
+      'border-top-color',
+      fieldBorder,
+    );
 
     await page.getByRole('button', { name: 'Plugins', exact: true }).click();
-    await expect(page.locator('.service-extensions__developer')).toHaveCSS('border-top-color', invisibleBorder);
+    await expect(page.locator('.service-extensions__developer')).toHaveCSS(
+      'border-top-color',
+      invisibleBorder,
+    );
     await expect(pluginSearch).toHaveCSS('border-top-color', fieldBorder);
     await page.getByRole('button', { name: 'Plugin development', exact: true }).click();
-    await expect(page.getByRole('textbox', { name: 'Local development package URL' })).toHaveCSS('border-top-color', fieldBorder);
+    await expect(page.getByRole('button', { name: 'Plugin development docs' })).toBeVisible();
+    await expect(page.locator('.settings-feature')).toHaveCSS('border-top-color', invisibleBorder);
     await page.getByRole('button', { name: 'About', exact: true }).click();
-    await expect(page.locator('.settings-about__hero')).toHaveCSS('border-top-color', invisibleBorder);
+    await expect(page.locator('.settings-about__hero')).toHaveCSS(
+      'border-top-color',
+      invisibleBorder,
+    );
     await page.getByRole('button', { name: 'Quick Snapshot', exact: true }).click();
     await expect(snapshotStage).toHaveCSS('border-top-color', invisibleBorder);
     await expect(snapshotCard).toHaveCSS('border-top-color', invisibleBorder);
-    await expect(snapshotCard.locator('.snapshot-card__header')).not.toHaveCSS('border-bottom-color', invisibleBorder);
+    await expect(snapshotCard.locator('.snapshot-card__header')).not.toHaveCSS(
+      'border-bottom-color',
+      invisibleBorder,
+    );
 
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-hide-decorative-borders', '');
@@ -252,6 +325,8 @@ for (const theme of ['light', 'dark']) {
     await backgroundSwitch.click();
     await expect(backgroundPreview).toHaveCount(0);
     await expect(page.locator('body')).not.toHaveClass(/moki-has-background/);
+    await expect(nav).toHaveCSS('background-color', railColor);
+    await expect(activeTab).toHaveCSS('background-color', railColor);
     await expect(nav).toHaveCSS('border-top-color', fieldBorder);
     await page.getByRole('button', { name: 'Quick Snapshot', exact: true }).click();
     await expectGlass(customColor, 'snapshot custom color with wallpaper disabled');
@@ -264,11 +339,46 @@ for (const theme of ['light', 'dark']) {
     await expect(pathFields.first()).toHaveCSS('border-top-color', fieldBorder);
     await expectGlass(pathFields.first(), 'path input without wallpaper');
     await page.getByRole('button', { name: 'Appearance', exact: true }).click();
-    await expectGlass(page.getByRole('button', { name: 'Choose image' }), 'choose image without wallpaper');
+    await expectGlass(
+      page.getByRole('button', { name: 'Choose image' }),
+      'choose image without wallpaper',
+    );
     await backgroundSwitch.click();
     await expect(backgroundPreview).toBeVisible();
     await page.getByRole('switch', { name: 'Use default background' }).click();
     await expect(backgroundSwitch).toBeChecked();
     await expect(backgroundPreview).toHaveCount(0);
+  });
+
+  test(`${theme} desktop keeps the plugin URL field border when card outlines are hidden`, async ({
+    page,
+  }) => {
+    await page.addInitScript(installStartupFixture, {
+      mode: 'welcome',
+      startupAnimation: false,
+      theme,
+    });
+    await page.goto('/');
+    const border = await page
+      .locator('.titlebar__search')
+      .evaluate((el) => getComputedStyle(el).borderTopColor);
+    await page.locator('.sidebar__footer-btn').last().click();
+    const nav = page.locator('.settings-nav');
+    const plugins = nav.getByRole('button', { name: /^(Plugins|插件)$/ });
+    for (const shown of [true, false]) {
+      await nav.getByRole('button', { name: /^(Appearance|外观)$/ }).click();
+      const toggle = page.getByRole('switch', { name: /Show decorative borders|显示装饰边框/ });
+      if ((await toggle.isChecked()) !== shown) await toggle.click();
+      await plugins.click();
+      await expect(page.locator('.settings-feature')).toHaveCSS(
+        'border-top-color',
+        shown ? border : 'rgba(0, 0, 0, 0)',
+      );
+      await page.locator('.service-extensions__developer-toggle').click();
+      await expect(page.locator('.plugin-dev__connect .moki-ui-input-affix-wrapper')).toHaveCSS(
+        'border-top-color',
+        border,
+      );
+    }
   });
 }

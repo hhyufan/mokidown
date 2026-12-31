@@ -1012,7 +1012,7 @@ function SettingsPage({ side = false }) {
               {activeNav === 'languages' && <LanguageServices onOpenConfig={openSettingsFile} />}
 
               {activeNav === 'quickSnapshot' && (
-                <QuickSnapshotSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
+                <QuickSnapshotSettings SettingGroup={SettingGroup} />
               )}
 
               {activeNav === 'about' && (

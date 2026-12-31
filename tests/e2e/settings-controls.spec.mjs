@@ -5,6 +5,68 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => window.trial);
 });
 
+test('设置在胶囊内检索并定位正文，退出后滑块回到命中分类', async ({ page }) => {
+  const nav = page.locator('.settings-nav');
+  const slider = nav.locator('.settings-nav__indicator');
+  await nav.getByRole('button', { name: '搜索设置' }).click();
+  const search = nav.getByRole('textbox');
+  await expect(search).toBeFocused();
+  await search.fill('预览字号');
+  await expect(nav.getByRole('status')).toHaveText('1/1');
+  await expect(nav.getByRole('listbox')).toHaveCount(0);
+  await expect(slider).toHaveCSS('opacity', '0');
+  await expect(page.locator('[data-settings-highlight]')).toBeInViewport();
+  await search.press('Escape');
+  const active = nav.getByRole('button', { name: '渲染器', exact: true });
+  await expect(active).toHaveAttribute('aria-pressed', 'true');
+  await expect(slider).toHaveCSS('opacity', '1');
+  await expect
+    .poll(async () => {
+      const [marker, button] = await Promise.all([slider.boundingBox(), active.boundingBox()]);
+      return Math.abs(marker.x + marker.width / 2 - button.x - button.width / 2);
+    })
+    .toBeLessThan(0.6);
+});
+
+test('窄屏下设置导航和各分类均不产生横向溢出', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.evaluate(() => window.trial.setTheme('dark'));
+  const nav = page.locator('.settings-nav');
+  const sections = nav.locator('.settings-nav__button[aria-pressed]');
+  await expect(sections).toHaveCount(10);
+  const content = page.locator('.settings-modal__content');
+  for (const section of await sections.all()) {
+    await section.click();
+    await expect(section).toHaveAttribute('aria-pressed', 'true');
+    const label = await section.getAttribute('aria-label');
+    const card = content.locator('.settings-hero');
+    await expect(card).toHaveCount(1);
+    await expect(card.getByRole('heading')).toBeVisible();
+    await expect(card.locator('.settings-feature__art, .settings-about__art')).toBeVisible();
+    for (const area of [nav, content]) {
+      expect(await area.evaluate((el) => el.scrollWidth - el.clientWidth), label).toBe(0);
+    }
+  }
+});
+
+test('插件和快捷键卡片内的检索只筛选当前列表', async ({ page }) => {
+  const nav = page.locator('.settings-nav');
+  const card = page.locator('.settings-hero');
+  await nav.getByRole('button', { name: '插件', exact: true }).click();
+  await expect(card.getByRole('switch', { name: '启用语言服务' })).toBeChecked();
+  await expect
+    .poll(() => card.locator('img').evaluate((image) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  await card.getByRole('textbox').fill('rust');
+  await expect(page.locator('.language-services__list')).toContainText('rust-analyzer');
+  await expect(page.locator('.language-services__list')).not.toContainText('TypeScript');
+  await nav.getByRole('button', { name: '快捷键', exact: true }).click();
+  await expect(card.getByRole('textbox')).toHaveValue('');
+  await card.getByRole('textbox').fill('切换侧边栏');
+  await expect(page.locator('.shortcut-input__field')).toHaveCount(1);
+  await expect(page.locator('.setting-row__label').last()).toHaveText('切换侧边栏');
+});
+
 test('paths and their directory buttons share a compact center line', async ({ page }) => {
   const paths = page.locator('.settings-path-input.moki-ui-input-affix-wrapper');
   await expect(paths).toHaveCount(2);
@@ -29,6 +91,35 @@ async function drag(page, source, endX) {
   await page.mouse.move(endX, y, { steps: 10 });
   await page.mouse.up();
 }
+
+test('常用窗口下 AI 和快速截图没有空白滚动区，切换导出动作时滑块连续移动', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 733 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const content = page.locator('.settings-modal__content');
+  for (const name of ['AI', '快速截图']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect.poll(() => content.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+  }
+  const actions = page.locator('.snapshot-quick-settings__top-actions');
+  const rail = actions.locator('.moki-ui-segmented');
+  const reset = await actions.getByRole('button').boundingBox();
+  expect(reset.width).toBe(reset.height);
+  expect(reset.height).toBe((await rail.boundingBox()).height);
+  const moving = await rail.evaluate(async (el) => {
+    const thumb = el.querySelector('.moki-ui-segmented-thumb');
+    const start = thumb.getBoundingClientRect().left;
+    el.querySelector('[aria-checked="false"]').click();
+    await new Promise(requestAnimationFrame);
+    const slide = thumb.getAnimations().find((item) => item.transitionProperty === 'left');
+    if (!slide) return false;
+    await slide.finished;
+    const target = el.querySelector('[aria-checked="true"]').getBoundingClientRect().left;
+    return start !== target && Math.abs(thumb.getBoundingClientRect().left - target) < 1;
+  });
+  expect(moving).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(rail.locator('.moki-ui-segmented-thumb')).toHaveCSS('transition-duration', '0s');
+});
 
 test('quick snapshot value sliders follow a handle drag in both directions', async ({ page }) => {
   await page.getByRole('button', { name: '快速截图', exact: true }).click();
