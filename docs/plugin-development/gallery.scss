@@ -215,6 +215,16 @@
   }
 }
 
+@container (max-width: 310px) {
+  .component-guide .demo-toolbar:has(.source-switch) {
+    padding-inline: 6px;
+    column-gap: 2px;
+  }
+  .demo-toolbar .icon-button {
+    width: 28px;
+  }
+}
+
 .example-syntax .tok-keyword,
 .example-syntax .tok-bool {
   color: var(--syntax-keyword);

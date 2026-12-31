@@ -312,7 +312,7 @@ test('组件工具栏切换架构时保留独立的 JSX 和 TSX 草稿', async (
 });
 
 test('窄屏源码工具栏保留文件名、架构和操作，切换按钮无原生边框', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 720 });
+  await page.setViewportSize({ width: 320, height: 720 });
   for (const path of ['index', 'structure', 'component-Button']) {
     await page.goto('/docs/plugins/' + path + '.html');
     const switches = page.locator('.source-switch');
@@ -325,9 +325,16 @@ test('窄屏源码工具栏保留文件名、架构和操作，切换按钮无�
       await expect(js).toHaveCSS('appearance', 'none');
       await expect(js).toHaveAttribute('aria-pressed', 'true');
       expect(
-        await group.evaluate(
-          (el) => el.parentElement.scrollWidth <= el.parentElement.clientWidth + 1,
-        ),
+        await group.evaluate((el) => {
+          const header = el.parentElement;
+          const last = header.lastElementChild.getBoundingClientRect();
+          const tabs = el.getBoundingClientRect();
+          return (
+            header.scrollWidth <= header.clientWidth + 1 &&
+            last.top < tabs.bottom &&
+            last.bottom > tabs.top
+          );
+        }),
       ).toBe(true);
     }
   }
