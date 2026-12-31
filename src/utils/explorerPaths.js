@@ -1,5 +1,18 @@
 import { isSafUri } from './tauriApi';
-export { explorerPathKey } from './pathUtils';
+import { explorerPathKey } from './pathUtils';
+export { explorerPathKey };
+
+/** 保留目录中已有行的位置，先补上本地新建行，再加入仅搜索可见的文件。分页目录由索引定位。 */
+export function extraExplorerRows(items, created, matches) {
+  if (!items || (!created.length && !matches?.length)) return created;
+  const paths = new Set(items.map((file) => explorerPathKey(file.path)));
+  return [...created, ...(matches || [])].filter((file) => {
+    const key = explorerPathKey(file.path);
+    if (paths.has(key)) return false;
+    paths.add(key);
+    return true;
+  });
+}
 
 /**
  * 返回资源管理器可导航的上级目录，兼容本地路径、网络共享和 web 虚拟路径。

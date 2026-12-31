@@ -36,7 +36,7 @@ import { locateDirectoryEntry } from '@utils/tauriApi';
 import ExplorerMatchName from './ExplorerMatchName';
 import { FileTrailing } from '@components/ui/PluginStrip';
 import usePluginDirectoryPresentation from '@hooks/usePluginDirectoryPresentation';
-import { explorerPathKey } from '@utils/explorerPaths';
+import { explorerPathKey, extraExplorerRows } from '@utils/explorerPaths';
 import { ensureDirectoryRange, getIndexedFile, isMovedExplorerEntry } from '@/services/workspaceFiles';
 import './file-tree.scss';
 
@@ -328,13 +328,23 @@ function FileTree({ active = true, onReady }) {
   const snapshotId = directoryIndex?.id;
   const sortedFiles = useMemo(() => snapshotId || presentation.pending ? [] : sortDirectoryContents(presentation.entries ?? files, { sortBy, sortOrder }),
     [snapshotId, presentation.pending, presentation.entries, files, sortBy, sortOrder]);
+  const [searchPath, setSearchPath] = useState('');
+  const search = useExplorerSearch({ root: directoryLoading || presentation.pending ? '' : currentDir, recursive: false, version: snapshotId || files,
+    providers: presentation.providers,
+    /** 将列表定位到搜索结果。 */
+    onMatch: async (file, isCurrent) => {
+      const index = await findFileIndex(file.path);
+      if (index == null || index < 0 || !isCurrent()) return;
+      setSearchPath(file.path); setScrollTarget({ index });
+    },
+  });
+
   const appended = useMemo(() => {
     if (presentation.pending) return [];
     const localFiles = createdFiles.filter((file) => !file.projectParent && file.presentationProviders === presentation.providers);
-    if (directoryIndex || !localFiles.length) return localFiles;
-    const paths = new Set(sortedFiles.map((file) => explorerPathKey(file.path)));
-    return localFiles.filter((file) => !paths.has(explorerPathKey(file.path)));
-  }, [createdFiles, directoryIndex, presentation.pending, presentation.providers, sortedFiles]);
+    if (directoryIndex) return localFiles;
+    return extraExplorerRows(sortedFiles, localFiles, search.pluginMatches);
+  }, [createdFiles, directoryIndex, presentation.pending, presentation.providers, sortedFiles, search.pluginMatches]);
   const baseCount = directoryIndex?.total ?? sortedFiles.length;
   const fileCount = baseCount + appended.length;
   /** 按行号读出文件项。 */
@@ -363,17 +373,6 @@ function FileTree({ active = true, onReady }) {
     }).catch(() => {});
     return () => { current = false; };
   }, [createdFileReveal, currentDir, findFileIndex, presentation.pending]);
-
-  const [searchPath, setSearchPath] = useState('');
-  const search = useExplorerSearch({ root: directoryLoading || presentation.pending ? '' : currentDir, recursive: false, version: snapshotId || files,
-    providers: presentation.providers,
-    /** 将列表定位到搜索结果。 */
-    onMatch: async (file, isCurrent) => {
-      const index = await findFileIndex(file.path);
-      if (index == null || index < 0 || !isCurrent()) return;
-      setSearchPath(file.path); setScrollTarget({ index });
-    },
-  });
 
   // 面包屑展示数据。
   const breadcrumbParts = currentDir
@@ -538,7 +537,7 @@ function FileTree({ active = true, onReady }) {
           const file = renamingEntry?.index === index ? renamingEntry.file : fileAt(index);
           if (!file || isMovedExplorerEntry(rawDirectoryIndex?.movedPaths, file.path)) return null;
           const isCurrent = activeTabId === file.path;
-          const selectedPath = search.open && search.query.trim() && searchPath ? searchPath : activeTabId;
+          const selectedPath = search.results.length && searchPath ? searchPath : activeTabId;
           const isActive = !isCreatingFile && selectedPath === file.path;
 
           return (

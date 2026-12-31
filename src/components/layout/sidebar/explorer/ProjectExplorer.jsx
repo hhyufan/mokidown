@@ -335,7 +335,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
       rememberRows(); model.toggle(row);
     } else openFileFromPath(row.file.path, row.file.name);
   };
-  const search = useExplorerSearch({ root: loading || presentationPending ? '' : currentDir, recursive: true, version: snapshotId || files, providers,
+  const search = useExplorerSearch({ root: ready ? currentDir : '', recursive: true, version: snapshotId || files, providers,
     /** 定位命中的树节点。 */
     onMatch: async (file, isCurrent) => {
       if (!model || model.disposed) return;
@@ -347,6 +347,10 @@ export default function ProjectExplorer({ active = true, onReady }) {
       setSelected(file); setScrollTarget({ index: position, path: file.path, align: 'center', revealMatch: true });
     },
   });
+  // 先更新目录的可见行，再让搜索钩子展开祖先并滚动到命中项。
+  useLayoutEffect(() => {
+    model?.setSearchFiles(search.pluginMatches);
+  }, [model, search.pluginMatches]);
   /** 展开所选条目的祖先。 */
   const expandSelected = async () => {
     if (!selected?.is_dir || !model) return;

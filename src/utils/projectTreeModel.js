@@ -1,6 +1,6 @@
 // 所有展开的分支共享分页缓存上限，避免内存占用随单个目录的文件总量增长。
 export const PROJECT_CACHE_PAGES = 16;
-import { explorerPathKey, parentDirectory } from './explorerPaths';
+import { explorerPathKey, extraExplorerRows, parentDirectory } from './explorerPaths';
 
 /**
  * 维护项目树的可见行索引。节点只记录直接子项总数、已展开的分支及其可见行数，
@@ -28,6 +28,7 @@ export class ProjectTreeModel {
     this.failures = new Map();
     this.empties = new Set();
     this.directoryStates = new Map();
+    this.searchFiles = new Map();
     this.frame = null;
     this.disposed = false;
     this.serial = 0;
@@ -46,7 +47,7 @@ export class ProjectTreeModel {
   /** 为目录条目创建尚未挂入树的节点。index 是父目录中的直接子项序号，根节点使用 null 和 -1。 */
   node(file, parent, index) {
     return { file, parent, index, id: ++this.serial, depth: parent ? parent.depth + 1 : 0,
-      expanded: false, branches: [], total: 0, addedFiles: [], size: 1, loading: false, error: '', disposed: false, source: null, items: null };
+      expanded: false, branches: [], total: 0, addedFiles: [], createdFiles: [], size: 1, loading: false, error: '', disposed: false, source: null, items: null };
   }
 
   /** 将节点实例标识和从零开始的页码组合成缓存键，重新展开同一路径不会命中旧节点的页面。 */
@@ -58,10 +59,16 @@ export class ProjectTreeModel {
   failureOf(path) { return this.failures.get(explorerPathKey(path)) || ''; }
 
   /** 判断该路径是否已确认是空目录，折叠后仍保留判断结果。 */
-  isEmpty(path) { return this.empties.has(explorerPathKey(path)); }
+  isEmpty(path) {
+    const key = explorerPathKey(path);
+    return !this.searchFiles.has(key) && this.empties.has(key);
+  }
 
   /** 优先返回最近读取该目录得到的状态，尚未读取时沿用父目录快照中的 directoryState。 */
-  directoryStateOf(file) { return this.directoryStates.get(explorerPathKey(file.path)) || file.directoryState; }
+  directoryStateOf(file) {
+    const key = explorerPathKey(file.path);
+    return this.searchFiles.has(key) ? 'readable' : this.directoryStates.get(key) || file.directoryState;
+  }
 
   /**
    * 从变更节点向上更新各子树占用的行数。直接子项总数已包含每个分支的首行，
@@ -217,6 +224,7 @@ export class ProjectTreeModel {
         node.total = result.total;
         node.loading = false;
         track(result);
+        this.updateExtraRows(node);
         this.recount(node); this.changed();
       }).catch((error) => {
         if (this.disposed || node.disposed) return;
@@ -271,17 +279,42 @@ export class ProjectTreeModel {
    */
   setAddedFiles(node, files) {
     if (this.disposed || node.disposed) return;
-    if (node.items && files.length) {
-      const paths = new Set(node.items.map((item) => explorerPathKey(item.path)));
-      files = files.filter((file) => !paths.has(explorerPathKey(file.path)));
-    }
-    if (node.addedFiles.length === files.length && files.every((file, index) => node.addedFiles[index] === file)) return;
-    node.addedFiles = files;
+    node.createdFiles = files;
     if (files.length) {
       const key = explorerPathKey(node.file.path);
       this.empties.delete(key);
       this.directoryStates.set(key, 'readable');
     }
+    this.updateExtraRows(node);
+  }
+
+  /** 仅在当前检索期间补回插件允许的行。尚未展开的目录加载完成后从同一映射读取。 */
+  setSearchFiles(files) {
+    if (this.disposed || (!files.length && !this.searchFiles.size)) return;
+    const previous = this.searchFiles;
+    this.searchFiles = new Map();
+    for (const file of files) {
+      if (file.is_dir) continue;
+      const parent = file.ancestors ? file.ancestors.at(-1) ?? this.root.file.path : parentDirectory(file.path);
+      const key = explorerPathKey(parent);
+      if (!this.searchFiles.has(key)) this.searchFiles.set(key, []);
+      this.searchFiles.get(key).push(file);
+    }
+    const pending = [this.root];
+    while (pending.length) {
+      const node = pending.pop();
+      const key = explorerPathKey(node.file.path);
+      if (previous.has(key) || this.searchFiles.has(key)) this.updateExtraRows(node);
+      pending.push(...node.branches);
+    }
+  }
+
+  /** 保持快照和本地新建行的位置，按规范化路径合并额外命中，分页源不重复添加索引内的文件。 */
+  updateExtraRows(node) {
+    const matches = node.items && this.searchFiles.get(explorerPathKey(node.file.path));
+    const files = extraExplorerRows(node.items, node.createdFiles, matches);
+    if (node.addedFiles.length === files.length && files.every((file, index) => node.addedFiles[index] === file)) return;
+    node.addedFiles = files;
     this.recount(node);
     this.changed();
   }

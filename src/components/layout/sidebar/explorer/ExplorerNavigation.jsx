@@ -159,7 +159,7 @@ export default function ExplorerNavigation({
             !canOpenSelected,
             { hotkey: 'projectOpenSelected' },
           )}
-        {project &&
+        {(project || search.hasProviders || search.open) &&
           button(
             t('sidebar.project.search'),
             <ExplorerIcon name="search" />,
@@ -210,7 +210,9 @@ export default function ExplorerNavigation({
             <input
               ref={input}
               aria-label={t('sidebar.project.search')}
-              placeholder={t('sidebar.project.searchPlaceholder')}
+              placeholder={search.hasProviders
+                ? t('sidebar.project.searchPluginPlaceholder')
+                : t('sidebar.project.searchPlaceholder')}
               value={search.query}
               onChange={(event) => search.setQuery(event.target.value)}
               onKeyDown={(event) => {

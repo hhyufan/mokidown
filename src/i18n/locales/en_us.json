@@ -1317,6 +1317,7 @@
   "installer.tree.notesHint": "Save an idea as a note to grow your knowledge base.",
   "sidebar.project.search": "Search filenames",
   "sidebar.project.searchPlaceholder": "Search filenames…",
+  "sidebar.project.searchPluginPlaceholder": "Search filenames or plugin fields…",
   "sidebar.project.previousMatch": "Previous match",
   "sidebar.project.nextMatch": "Next match",
   "sidebar.project.expandSelected": "Expand selected folder",

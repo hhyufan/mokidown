@@ -19,6 +19,49 @@ beforeEach(() => {
 });
 afterEach(() => { for (const model of models) model.dispose(); vi.unstubAllGlobals(); });
 
+it('reveals approved search-only rows in nested folders, keeping new files and excluding duplicates', async () => {
+  const src = folder('/root/src');
+  const existing = file('/root/src/listed.demo');
+  const created = file('/root/src/new.demo');
+  const match = file('/root/src/hidden.demo');
+  const openDirectory = vi.fn(() => ({ ready: Promise.resolve({ total: 1, items: [existing] }) }));
+  const model = tree({ items: [src], openDirectory });
+  model.setSearchFiles([match, existing, match]);
+  const first = await model.reveal(match);
+  expect(model.get(first).file).toBe(match);
+  const node = model.get(first).parent;
+  model.setAddedFiles(node, [created]);
+  expect(node.addedFiles).toEqual([created, match]);
+  model.setSearchFiles([]);
+  expect(await model.reveal(match)).toBeNull();
+  expect(model.get(await model.reveal(created)).file).toBe(created);
+  model.setSearchFiles([match]);
+  expect(model.get(await model.reveal(match)).file).toBe(match);
+  expect(openDirectory).toHaveBeenCalledOnce();
+});
+
+it('drops expired hits during directory load and accepts explicit ancestors for opaque paths', async () => {
+  const parent = folder('/root/empty');
+  const match = { ...file('opaque-file'), ancestors: [parent.path] };
+  const loading = Promise.withResolvers();
+  const model = tree({ items: [parent],
+    /** 延迟打开目录，模拟搜索条件在子目录加载期间变化。 */
+    openDirectory: () => ({ ready: loading.promise }),
+  });
+  model.setSearchFiles([match]);
+  const first = model.reveal(match);
+  model.setSearchFiles([]);
+  loading.resolve({ items: [], total: 0 });
+  expect(await first).toBeNull();
+  expect(model.isEmpty(parent.path)).toBe(true);
+  model.setSearchFiles([match]);
+  expect(model.isEmpty(parent.path)).toBe(false);
+  expect(model.get(await model.reveal(match)).file).toBe(match);
+  model.setSearchFiles([]);
+  expect(model.isEmpty(parent.path)).toBe(true);
+  expect(model.count).toBe(2);
+});
+
 it('puts a newly created child where the draft was without reopening its folder', async () => {
   const existing = file('/root/src/z.md');
   const created = file('/root/src/a.md');

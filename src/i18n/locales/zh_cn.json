@@ -1313,6 +1313,7 @@
   "installer.tree.notesHint": "把灵感保存为笔记，构建自己的知识库。",
   "sidebar.project.search": "搜索文件名",
   "sidebar.project.searchPlaceholder": "搜索文件名…",
+  "sidebar.project.searchPluginPlaceholder": "搜索文件名或插件字段…",
   "sidebar.project.previousMatch": "上一个匹配项",
   "sidebar.project.nextMatch": "下一个匹配项",
   "sidebar.project.expandSelected": "展开所选文件夹",

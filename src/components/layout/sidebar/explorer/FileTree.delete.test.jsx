@@ -8,7 +8,7 @@ import useEditorStore from '@store/useEditorStore';
 import { getBuffer, setBuffer } from '@utils/editorBuffer';
 import usePluginContributions from '@store/usePluginContributions';
 import useExtensionStore from '@store/useExtensionStore';
-import { deleteFile, readDirectoryPage, readFileHead } from '@utils/tauriApi';
+import { deleteFile, getDirectoryContents, readDirectoryPage, readFileHead } from '@utils/tauriApi';
 import { finishPluginCommand, registerPluginSender, unregisterPluginSender } from '@utils/pluginBus';
 import { confirm } from '@tauri-apps/plugin-dialog';
 
@@ -38,6 +38,7 @@ vi.mock('@components/ui/FileTypeIcon', () => ({
 vi.mock('@tauri-apps/plugin-dialog', () => ({ confirm: vi.fn() }));
 vi.mock('@utils/tauriApi', () => ({
   deleteFile: vi.fn(),
+  getDirectoryContents: vi.fn(),
   historyCapture: vi.fn(async () => {}),
   readDirectoryPage: vi.fn(),
   readFileHead: vi.fn(),
@@ -94,6 +95,46 @@ beforeEach(() => {
     historyIndex: 0,
   });
   deleteFile.mockResolvedValue({ success: true });
+});
+
+it.each([['file list', FileTree], ['project tree', ProjectExplorer]])('shows only plugin-approved search rows in the %s until the search closes', async (_mode, Explorer) => {
+  const pluginId = 'test.search-only';
+  const visible = { path: '/notes/plain.md', name: 'plain.md', is_dir: false };
+  const indexed = { path: '/notes/one.custom', name: 'one.custom', is_dir: false };
+  const denied = { path: '/notes/two.custom', name: 'two.custom', is_dir: false };
+  const files = [visible, indexed, denied];
+  getDirectoryContents.mockResolvedValue(files);
+  readFileHead.mockResolvedValue(new TextEncoder().encode('Label: Orchard'));
+  useFileStore.setState({ files, createdFiles: [] });
+  registerPluginSender(pluginId, (request) => finishPluginCommand(pluginId, {
+    requestId: request.requestId,
+    value: request.args.map(({ name, search }) => ({
+      hidden: name === denied.name || search?.query !== 'Orchard' || search.matchedByName,
+      badge: { text: 'OK', color: '#227755' },
+    })),
+  }));
+  usePluginContributions.getState().registerFilePresentation(pluginId, { id: 'labels', extensions: ['custom'] });
+  try {
+    const { container } = render(<Explorer />);
+    await waitFor(() => expect(container.querySelector('[data-path="/notes/plain.md"]')).toBeTruthy());
+    expect(container.querySelector('[data-path="/notes/one.custom"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'sidebar.project.search' }));
+    const input = screen.getByRole('textbox', { name: 'sidebar.project.search' });
+    fireEvent.change(input, { target: { value: 'Orchard' } });
+    await waitFor(() => expect(container.querySelector('.explorer-search__count')).toHaveTextContent('1/1'));
+    await waitFor(() => expect(container.querySelector('[data-path="/notes/one.custom"]')).toBeTruthy());
+    expect(await screen.findByRole('img', { name: 'OK' })).toBeVisible();
+    expect(container.querySelector('[data-path="/notes/two.custom"]')).toBeNull();
+    fireEvent.change(input, { target: { value: 'other' } });
+    await waitFor(() => expect(container.querySelector('[data-path="/notes/one.custom"]')).toBeNull());
+    fireEvent.change(input, { target: { value: 'Orchard' } });
+    await waitFor(() => expect(container.querySelector('[data-path="/notes/one.custom"]')).toBeTruthy());
+    fireEvent.keyDown(input, { key: 'Escape' });
+    await waitFor(() => expect(container.querySelector('[data-path="/notes/one.custom"]')).toBeNull());
+    expect(container.querySelector('[data-path="/notes/plain.md"]')).toBeTruthy();
+  } finally {
+    unregisterPluginSender(pluginId);
+  }
 });
 
 it('displays provider badges and updates the dense file list when a provider changes visibility', async () => {

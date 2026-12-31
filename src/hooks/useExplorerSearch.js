@@ -1,65 +1,82 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { searchExplorerNames } from '@/services/explorerSearch';
 import { presentPluginFiles } from '@/services/pluginFilePresentation';
 
-const NO_FILE_PROVIDERS = [];
+const EMPTY = [];
+const initial = { results: EMPTY, pluginMatches: EMPTY, index: 0, loading: false, error: '', truncated: false };
 
-/** 管理文件树搜索的查询、大小写匹配与当前命中位置，并向调用方返回截断或加载状态。 */
-export default function useExplorerSearch({ root, recursive, onMatch, version, providers = NO_FILE_PROVIDERS }) {
+/** 只把已通过本次插件判定的文件作为临时行。目录和普通文件仍由原列表定位。 */
+function pluginRows(files, extensions) {
+  if (!extensions.size) return EMPTY;
+  return files.filter((file) => !file.is_dir && file.name.includes('.') &&
+    extensions.has(file.name.split('.').at(-1).toLowerCase()));
+}
+
+/** 管理文件树搜索，查询条件失效时立即撤下临时行，避免将上一轮命中带到新目录。 */
+export default function useExplorerSearch({ root, recursive, onMatch, version, providers = EMPTY }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
-  const [state, setState] = useState({ results: [], index: 0, loading: false, error: '', truncated: false });
+  const [state, setState] = useState(initial);
   const reveal = useRef(onMatch);
   reveal.current = onMatch;
-  const operation = useRef(0);
-  /** 清除已失效的搜索选中项。 */
-  const invalidateSelection = useCallback(() => { operation.current++; }, []);
-  /** 定位到指定的文件命中项。 */
+  const operation = useRef(null);
+  const term = query.trim();
+  const request = useMemo(() => open && root && term
+    ? { root, term, version, recursive, caseSensitive, providers } : null,
+  [open, root, term, version, recursive, caseSensitive, providers]);
+  const current = request && state.request === request ? state : initial;
+
+  /** 定位前等待本轮临时行挂载，定位过程中切换查询则取消旧的滚动操作。 */
   const select = useCallback(async (item) => {
-    const request = ++operation.current;
-    try { await reveal.current?.(item, () => request === operation.current); }
-    catch (error) { if (request === operation.current) setState((old) => ({ ...old, error: String(error) })); }
+    const id = Symbol();
+    operation.current = id;
+    try { await reveal.current?.(item, () => id === operation.current); }
+    catch (error) { if (id === operation.current) setState((old) => ({ ...old, error: String(error) })); }
   }, []);
   useEffect(() => {
-    operation.current++;
-    if (!open || !root || !query.trim()) {
-      setState({ results: [], index: 0, loading: false, error: '', truncated: false });
-      return undefined;
+    if (!request) {
+      setState(initial);
+      return;
     }
     let active = true, task;
-    setState({ results: [], index: 0, loading: true, error: '', truncated: false });
-    const timer = setTimeout(() => {
-      const extraExtensions = [...new Set(providers.flatMap((provider) => provider.extensions || []))];
-      task = searchExplorerNames(root, query.trim(), { caseSensitive, recursive, extraExtensions });
-      void task.promise.then(async (result) => {
+    setState({ ...initial, request, loading: true });
+    const timer = setTimeout(async () => {
+      const { root, term, caseSensitive, recursive, providers } = request;
+      const extensions = new Set(providers.flatMap((provider) => provider.extensions || []));
+      try {
+        task = searchExplorerNames(root, term, { caseSensitive, recursive, extraExtensions: [...extensions] });
+        const response = await task.promise;
         if (!active) return;
-        const results = await presentPluginFiles(result.results, providers, () => active, {
-          query: query.trim(),
-          mode: 'files',
-          caseSensitive,
+        const results = await presentPluginFiles(response.results, providers, () => active, {
+          query: term, mode: 'files', caseSensitive,
         });
-        if (!active) return;
-        setState({ ...result, results, index: 0, loading: false, error: '' });
-        if (results[0]) void select(results[0]);
-      }).catch((error) => { if (active) setState({ results: [], index: 0, loading: false, error: String(error) }); });
+        if (active) setState({ ...initial, ...response, request, results, pluginMatches: pluginRows(results, extensions) });
+      } catch (error) {
+        if (active) setState({ ...initial, request, error: String(error) });
+      }
     }, 180);
-    return () => { active = false; invalidateSelection(); clearTimeout(timer); task?.cancel(); };
-  }, [root, query, open, caseSensitive, recursive, version, providers, select, invalidateSelection]);
+    return () => { active = false; operation.current = null; clearTimeout(timer); task?.cancel(); };
+  }, [request]);
+  useEffect(() => {
+    if (current.results[0]) void select(current.results[0]);
+  }, [current.results, select]);
+
   /** 切换相邻匹配结果。 */
   const move = (delta) => {
-    if (!state.results.length) return;
-    const index = (state.index + delta + state.results.length) % state.results.length;
+    if (!current.results.length) return;
+    const index = (current.index + delta + current.results.length) % current.results.length;
     setState((old) => ({ ...old, index }));
-    void select(state.results[index]);
+    void select(current.results[index]);
   };
   return {
-    ...state,
+    ...current,
     open,
     query,
     setQuery,
     caseSensitive,
     setCaseSensitive,
+    hasProviders: providers.length > 0,
     /** 展开或收起文件查找。 */
     toggle: () => setOpen((value) => !value),
     move,
