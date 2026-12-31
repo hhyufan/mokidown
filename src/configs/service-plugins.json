@@ -2,9 +2,9 @@
   {
     "id": "mokidown.incremental-sync",
     "name": "MokiDown 增量同步服务",
-    "version": "1.12.1",
-    "url": "https://raw.githubusercontent.com/hhyufan/mokidown-plugins/main/packages/mokidown.incremental-sync-1.12.1-84a020e5f3552a9c.mokiplugin.json",
-    "sha256": "84a020e5f3552a9cbcf2ebd900a3b688a19df9747ad3eec4e1f7bedd730a8aa2",
+    "version": "1.13.0",
+    "url": "https://raw.githubusercontent.com/hhyufan/mokidown-plugins/main/packages/mokidown.incremental-sync-1.13.0-8f7032e8c092bc90.mokiplugin.json",
+    "sha256": "8f7032e8c092bc90ea4214fa1a340c8aad8c1f061f56d2fa0359cde8dfb9ebe1",
     "checksumMode": "canonical-json-v1",
     "permissions": [
       "workspace.read",
@@ -25,6 +25,6 @@
     "description": "Show sync state for the current document and resolve differences inside the editor.",
     "descriptionZh": "按当前文档显示状态，在编辑器内处理差异并同步到自建服务。",
     "updateCatalog": "https://raw.githubusercontent.com/hhyufan/mokidown-plugins/main/catalog.json",
-    "bundledUrl": "builtin-plugins/mokidown.incremental-sync-1.12.1-84a020e5f3552a9c.mokiplugin.json"
+    "bundledUrl": "builtin-plugins/mokidown.incremental-sync-1.13.0-8f7032e8c092bc90.mokiplugin.json"
   }
 ]
