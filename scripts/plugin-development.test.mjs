@@ -94,6 +94,11 @@ for (const [template, language] of [
       assert.match(await readFile(join(project, 'src/di/container.js'), 'utf8'), /new Jimple\(/);
     }
     if (template === 'nest') assert.match(entry, /@Module\(/);
+    // 修改生成的视图后检查宿主实际输出，防止只创建了未接入的组件文件。
+    const view = join(project, 'src/views/summary.' + language + 'x');
+    const component = await readFile(view, 'utf8');
+    assert.match(component, /<button id="copy"/);
+    await writeFile(view, component.replace('正文共', '预览统计'));
     const host = await mountTestPlugin(t, project, (method, args, ui) => {
       if (method === 'editor.getActiveDocument')
         return { id: 'a', name: 'example.mnote', content: 'A B' };
@@ -105,7 +110,7 @@ for (const [template, language] of [
     assert.equal(status.text, '2 字符');
     const { viewModel, viewId } = await host.waitFor('customEditor.setViewModel');
     const [label, button] = viewModel.blocks[0].children;
-    assert.equal(label.props.text, '正文共 2 个字符');
+    assert.equal(label.props.text, '预览统计 2 个字符');
     assert.equal(button.component, 'Button');
     host.ui(viewId, 'a', { type: 'uiAction', actionId: button.id, value: button.props.value });
     assert.deepEqual(await host.waitFor('clipboard.writeText'), { text: '2' });

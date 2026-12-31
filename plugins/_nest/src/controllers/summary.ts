@@ -4,11 +4,11 @@ import {
   Inject,
   On,
   PLUGIN_API,
-  view,
   type OnModuleInit,
   type PluginApi,
 } from '@mokidown/sdk';
 import { StatsService } from '../services/stats.service.js';
+import { createSummaryView } from '../views/summary.js';
 
 @Controller()
 export class SummaryController implements OnModuleInit {
@@ -46,37 +46,8 @@ export class SummaryController implements OnModuleInit {
     if (doc?.name.endsWith('.mnote')) await this.stats.copy(this.stats.count(doc.content));
   }
 
-  /** 挂载 TSX 预览，回调捕获本次激活的统计服务。 */
+  /** 把当前激活的统计服务交给视图，避免组件读取全局状态。 */
   features() {
-    const { stats } = this;
-    return [
-      view({
-        id: 'stats.summary',
-        title: '文档摘要',
-        extensions: ['mnote'],
-        defaultMode: 'split',
-        newFileMode: 'edit',
-        /** 优先使用本轮预览快照，避免忽略未保存的输入。 */
-        async render({ api }, { documentId, content }) {
-          const source = content ?? (await api.editor.getDocument(documentId))?.content;
-          if (source == null) return null;
-          const count = stats.count(source);
-          return (
-            <space>
-              <text>正文共 {count} 个字符</text>
-              <button id="copy" value={count} variant="primary">
-                复制字符数
-              </button>
-            </space>
-          );
-        },
-        actions: {
-          /** 复制按钮显示时对应的数值。 */
-          async copy(_scope, { value }) {
-            if (typeof value === 'number') await stats.copy(value);
-          },
-        },
-      }),
-    ];
+    return [createSummaryView(this.stats)];
   }
 }

@@ -1,20 +1,9 @@
 import { definePlugin } from '@mokidown/sdk';
+import { Summary } from './views/summary.js';
 
 /** 忽略空白字符并按 Unicode 码点统计长度。 */
 function count(source: string) {
   return Array.from(source.replace(/\s/g, '')).length;
-}
-
-/** 通过 JSX 生成宿主原生界面，按钮载荷与当前预览一致。 */
-function Summary({ value }: { value: number }) {
-  return (
-    <space>
-      <text>正文共 {value} 个字符</text>
-      <button id="copy" value={value} variant="primary">
-        复制字符数
-      </button>
-    </space>
-  );
 }
 
 definePlugin(async (api) => {
@@ -48,7 +37,7 @@ definePlugin(async (api) => {
     /** 优先读取尚未落盘的正文快照。 */
     async render({ documentId, content }) {
       const source = content ?? (await api.editor.getDocument(documentId))?.content;
-      return source == null ? null : { blocks: [<Summary value={count(source)} />] };
+      return source == null ? null : { blocks: [<Summary count={count(source)} />] };
     },
     /** 仅处理本视图声明的复制操作。 */
     async onAction({ actionId, value }) {

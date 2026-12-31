@@ -102,7 +102,9 @@ npx --yes github:hhyufan/create-mokidown-plugin notes local.notes -l js --di
 
 TypeScript 保留 `experimentalDecorators`，用 `@Inject(StatsService)` 指明运行时令牌。参见[增量同步](https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/incremental-sync/src)。
 
-JavaScript 在项目中安装 Jimple。用 `container.set(key, factory)` 注册普通同步工厂，首次 `get(key)` 创建实例，后续访问复用它。将容器放在 SDK 的 `service()` 回调内，防止热更新后沿用旧客户端。参见[NovelAI V5](https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/novelaiv5-prompt/src)。
+JavaScript 选择 `--di` 时，脚手架会将 Jimple 写入项目依赖。用 `container.set(key, factory)` 注册普通同步工厂，首次 `get(key)` 创建实例，后续访问复用它。将容器放在 SDK 的 `service()` 回调内，防止热更新后沿用旧客户端。
+
+[NovelAI V5](https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/novelaiv5-prompt/src) 演示 `-l js --no-di`。`service()` 在每次激活时创建独立的分级缓存。`features/preview.jsx` 处理文档操作，`views/PromptView.jsx` 负责渲染。
 
 ## TypeScript 模块与依赖注入
 

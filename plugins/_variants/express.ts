@@ -1,6 +1,6 @@
 import { expressPlugin, type PluginScope } from '@mokidown/sdk';
 import { stats } from './services/stats.js';
-import { summary } from './views/summary.js';
+import { summary } from './features/preview.js';
 
 const app = expressPlugin();
 app.mount(stats);

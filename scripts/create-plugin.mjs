@@ -122,7 +122,8 @@ async function scriptSource(path, javascript) {
   });
   return result.code
     .replaceAll('/*!', '/**')
-    .replaceAll('./views/summary.js', './views/summary.jsx');
+    .replaceAll('./views/summary.js', './views/summary.jsx')
+    .replaceAll('./features/preview.js', './features/preview.jsx');
 }
 
 /** 只输出所选服务风格用到的文件，经典入口不依赖组合函数。 */
@@ -130,10 +131,11 @@ async function writeSummarySources(project, source, template, ts) {
   const jimple = template.key === 'jimple';
   const files =
     template.key === 'legacy'
-      ? { 'index.tsx': '../_variants/legacy.tsx' }
+      ? { 'index.tsx': '../_variants/legacy.tsx', 'views/summary.tsx': 'src/views/summary.tsx' }
       : {
           'index.ts': template.key === 'express' ? '../_variants/express.ts' : 'src/index.ts',
           'views/summary.tsx': 'src/views/summary.tsx',
+          'features/preview.tsx': 'src/features/preview.tsx',
           'services/stats.ts': jimple ? '../_variants/stats.js' : 'src/services/stats.ts',
           ...(jimple ? { 'di/container.js': '../_variants/jimple.js' } : {}),
           ...(template.key === 'express' ? {} : { 'features/status.ts': 'src/features/status.ts' }),
@@ -250,20 +252,19 @@ export async function createPluginProject(directory, id = 'example.reading', opt
       '# ' + name,
       '',
       template.title + ' · ' + template.hint,
+      ...(summary || template.key === 'nest'
+        ? ['界面组件放在 `src/views/summary.' + language + 'x`，修改组件后保存即可重载预览。']
+        : []),
       ...(template.key === 'jimple'
         ? ['src/di/container.js 在每次激活时创建 Jimple 容器，src/services/stats.js 定义统计逻辑。']
         : []),
 
       ...(template.key === 'express'
-        ? [
-            '在入口用 app.use() 加入中间件，app.command() 注册命令，app.on() 监听事件。界面组件位于 src/views/summary.' +
-              language +
-              'x。',
-          ]
+        ? ['在入口用 app.use() 加入中间件，app.command() 注册命令，app.on() 监听事件。']
         : []),
       ...(template.key === 'nest'
         ? [
-            '在 src/index.ts 中组装模块。src/services/stats.service.ts 导出共享服务，src/controllers/summary.tsx 的控制器通过 @Inject 使用它。',
+            '在 src/index.ts 中组装模块。src/services/stats.service.ts 导出共享服务，src/controllers/summary.ts 的控制器通过 @Inject 使用它。',
             '保留 experimentalDecorators。每次激活独立创建服务，定时器和订阅可在 onModuleDestroy 中清理。',
           ]
         : []),
