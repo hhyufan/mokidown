@@ -56,6 +56,7 @@ function renderMethods(members) {
 const tutorials = {
   'ui.filePresentation': 'presentation',
   'editor.documents': 'editor',
+  'editor.inlineCompletion': 'inline-completion',
   'editor.selection': 'editor',
   'editor.edit': 'editor',
   'editor.diff': 'integrations',
@@ -64,6 +65,7 @@ const tutorials = {
   'ui.customEditors': 'file-view',
   'clipboard.write': 'integrations',
   'workspace.files': 'resources',
+  'workspace.moves': 'resources',
   'workspace.write': 'resources',
   'storage.manage': 'resources',
   'network.request': 'resources',

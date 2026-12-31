@@ -15,7 +15,7 @@ export async function publishGallery({ root, source, publish, runner }) {
   const labels = JSON.parse(await readFile(resolve(root, 'src/i18n/locales/zh_cn.json'), 'utf8'));
   const translations = Object.fromEntries(
     Object.entries(labels).filter(([k]) =>
-      /^(colorPicker\.|editor.mode.preview|editor.copyCode|preview\.|tasks\.|pluginUi\.|empty.pluginPreview\.|media\.|knowledgeTree\.|tree\.|noteLegend\.)/.test(
+      /^(agent\.|colorPicker\.|editor.mode.preview|editor.copyCode|preview\.|tasks\.|pluginUi\.|empty.pluginPreview\.|media\.|knowledgeTree\.|tree\.|noteLegend\.)/.test(
         k,
       ),
     ),

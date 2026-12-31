@@ -16,6 +16,8 @@ const before = await api.workspace.read(path)
 if (before.content !== null &amp;&amp; before.checksum) {
   await api.workspace.write(path, before.content + '\n完成', before.checksum)
 }</pre>
+<p>同步时用稳定的文件 ID 关联历史。调用 <code>await api.workspace.moves()</code> 可以按发生顺序读取最近 256 次操作中符合授权范围的移动。用 <code>id</code> 去重，按 <code>from</code> 和 <code>to</code> 更新相对路径。复制不产生移动记录，应用前还要核对源和目标的当前状态。</p>
+<p>要在另一台设备上延续同一份历史，先读源文件，再调用 <code>await api.workspace.move(from, to, before.checksum)</code>。源摘要不符、目标存在或源有未保存修改时停止并提示用户。历史版本对比可传 <code>originalName</code>，让左侧显示当时的文件类型。</p>
 <p>在插件设置选择工作区，申请 workspace.read 和 workspace.write。使用相对路径。新建文件时省略校验值，覆盖时传入磁盘 checksum。删除使用 <code>api.workspace.delete(path, expectedHash)</code>，应先让用户明确选择目标。遇到版本冲突先重新读取并展示差异。对未保存的缓冲区使用 <a href="./editor.html">editor.editDocument</a>。</p>
 <h2 id="request">请求已配置的 JSON 服务</h2>
 <pre data-file="src/request.ts">const { status, data } = await api.net.request('/summary', {

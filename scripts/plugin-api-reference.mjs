@@ -4,6 +4,8 @@ import { PLUGIN_CAPABILITIES } from '../shared/plugin-api.mjs';
 // 权限粒度与 SDK 命名空间并非一一对应。跨读写权限的 editor 和 workspace 必须逐项分类。
 // 这里只维护归属，方法名、参数、重载、返回值与说明均从发布的类型文件提取。
 const groups = {
+  settings: 'editor.inlineCompletion',
+  inlineCompletion: 'editor.inlineCompletion',
   filePresentation: 'ui.filePresentation',
   'editor.getActiveDocument': 'editor.documents',
   'editor.getDocument': 'editor.documents',
@@ -31,6 +33,8 @@ const groups = {
   'workspace.read': 'workspace.files',
   'workspace.write': 'workspace.write',
   'workspace.delete': 'workspace.write',
+  'workspace.moves': 'workspace.moves',
+  'workspace.move': 'workspace.write',
   storage: 'storage.manage',
   net: 'network.request',
   commands: 'commands.register',

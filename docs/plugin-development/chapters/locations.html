@@ -3,6 +3,7 @@
 <table><thead><tr><th>position</th><th>适合放置的内容</th></tr></thead><tbody>
 <tr><td>explorer.top</td><td>侧栏文件区域上方的过滤条件</td></tr>
 <tr><td>editor.top</td><td>编辑区域顶部的文档操作</td></tr>
+<tr><td>editor.drawer</td><td>编辑区右侧的<a href="./agent.html">可折叠助手抽屉</a>，需要 ui.slots 与 commands，接收单个 EditorDrawer</td></tr>
 <tr><td>editor.bottom</td><td>编辑区域下方的复查按钮、统计和提示</td></tr>
 <tr><td>status.left</td><td>底部状态栏左侧的工作区状态</td></tr>
 <tr><td>status.right</td><td>底部状态栏右侧的文档状态</td></tr>
@@ -23,7 +24,7 @@ export default plugin(
     })
   },
 )</pre>
-<p><a href="./component-block-slots.html">试用五个位置</a>。每组 1 至 6 个控件。展示可用 Text、Tag、PluginBadge、TaskRing、DyeText。Button、Select、Switch、Segmented 需要命令 ID 与 label。切换后用相同插槽 ID 提交新的 checked 或 value。整组校验通过后才会替换，不接收任意样式、子树或事件函数。</p>
+<p><a href="./component-block-slots.html">试用五个位置</a>。除独立抽屉外，每组 1 至 6 个控件。展示可用 Text、Tag、PluginBadge、TaskRing、DyeText。Button、Select、Switch、Segmented 需要命令 ID 与 label。切换后用相同插槽 ID 提交新的 checked 或 value。整组校验通过后才会替换，不接收任意样式、子树或事件函数。</p>
 <h2 id="scope">限定到标签</h2>
 <p>在 position 同级传 <code>documentId</code> 即可限定到一个标签。切走后隐藏，关闭后自动清理。多个标签同时提供工具时，为每个标签分配独立的插槽 ID。主动撤下调用 <code>api.slots.remove('notes.tools')</code>。仅显示状态栏文本和命令可用 <a href="./ui.html">statusBar.set</a>。</p>
 <p>在自定义预览内部，页头用 <code>header.controls</code>，小节右侧用 <code>section.extra</code>，空状态用 <code>empty.actions</code>，底部图例用 <code>legend</code>。单个文件的右侧装饰见<a href="./presentation.html">文件筛选与行尾</a>。</p>

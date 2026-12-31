@@ -29,6 +29,20 @@ const input = '输入时回传完整字符串，清空后得到空字符串。';
 const toggle = '切换后返回布尔值，初始状态写在 checked 中。';
 const color = 'label value';
 export const categories = {
+  智能侧栏: {
+    EditorDrawer: item(
+      '编辑区抽屉','将对话、差异和操作放进可收起的面板。点击标题收起，再次点击恢复。文档视图内按容器宽度排版，使用 editor.drawer 插槽时停靠在编辑区右侧。','title children',
+      {title:'文档助手'},'',[child('MessageBubble',{role:'user',text:'这段文案可以再短一点吗？'}),child('MessageBubble',{role:'assistant',text:'可以直接写「保存并退出」。'}),child('Button',{id:'demo',label:'查看修改',variant:'primary',value:'review'})]),
+    MessageList: item('消息列表','用作气泡和工具反馈的滚动容器。接近底部时跟随新消息，上滚阅读时保持当前位置。','label maxHeight children',
+      {label:'对话记录',maxHeight:160},'',[child('MessageBubble',{role:'user',text:'概括当前章节。'}),child('MessageBubble',{role:'system',text:'已读取 3 段'}),child('MessageBubble',{role:'assistant',text:'本章说明如何注册命令并处理用户输入。'})]),
+    MessageBubble: item('消息气泡','用户消息靠右，助手回复靠左，系统提示居中。可将文字和操作按钮组合在同一条回复内。','role label text children',
+      {role:'assistant',label:'助手',text:'已生成修改建议。'},'',[child('Button',{id:'demo',label:'检查差异',value:'review',variant:'text'})]),
+    Typewriter: item('逐字消息','每次传入完整文本。保持节点位置不变并追加内容会从已展示部分继续。系统偏好减少动效时立即显示全文。','text speed',{text:'正在整理当前段落，保留原来的小标题和代码示例。',speed:65}),
+    DiffBlock: item('逐行差异','传入已经标记的多行文本。行首 + 表示新增，- 表示删除，其余为上下文。缩进放在标记后，组件只负责展示。','title text',
+      {title:'src/title.ts',text:' export function title() {\n-  return "草稿"\n+  return "初稿"\n }'}),
+    MessageComposer: item('消息输入框','Enter 发送，Shift + Enter 换行，中文输入法确认选词不会提交。设置 loading 可在等待回复时停止任务。','label placeholder disabled loading',
+      {label:'消息',placeholder:'输入问题…',loading:false},'发送时 value 为 {type: "send", text}，停止时为 {type: "stop"}。处理后由插件更新 loading。'),
+  },
   宿主绘制: {
     ScrollArea: item(
       '滚动区域',

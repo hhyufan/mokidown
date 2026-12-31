@@ -1,6 +1,12 @@
 // plugins/sdk/ui-schema.json
 var ui_schema_default = {
   components: [
+    "EditorDrawer",
+    "MessageList",
+    "MessageBubble",
+    "Typewriter",
+    "DiffBlock",
+    "MessageComposer",
     "Alert",
     "AppMark",
     "AutoComplete",
@@ -43,6 +49,8 @@ var ui_schema_default = {
     "Tree"
   ],
   props: [
+    "role",
+    "speed",
     "id",
     "label",
     "text",
@@ -306,7 +314,7 @@ function createRegistrations(rpc, signal) {
     /** 登记资源并提供撤销操作。 */
     async register(type, definition, callback) {
       if (signal.aborted) throw stopped();
-      if ((type === "command" || type === "filePresentation") && typeof callback !== "function") {
+      if ((type === "command" || type === "filePresentation" || type === "inlineCompletion") && typeof callback !== "function") {
         throw new TypeError("A callback is required for " + type);
       }
       const snapshot = structuredClone(definition);
@@ -331,7 +339,7 @@ function createRegistrations(rpc, signal) {
     },
     /** 查找当前生效的命令。 */
     command(id) {
-      const key = id.startsWith("filePresentation:") ? id : "command:" + id;
+      const key = id.startsWith("filePresentation:") || id.startsWith("inlineCompletion:") ? id : "command:" + id;
       return owners.get(key)?.callback;
     }
   };
@@ -362,11 +370,24 @@ function connect(port, timeoutMs) {
       }
     });
   }
+  const suggestions = /* @__PURE__ */ new Map();
+  signal.addEventListener(
+    "abort",
+    () => {
+      for (const task of suggestions.values()) task.abort();
+      suggestions.clear();
+    },
+    { once: true }
+  );
   async function runCommand({ id, args, requestId }) {
     const callback = typeof id === "string" && registrations.command(id);
     try {
       if (!callback) throw new PluginError("Unknown plugin command");
-      const value = await callback(args);
+      const inline = id.startsWith("inlineCompletion:") && requestId != null;
+      if (inline) suggestions.set(requestId, new AbortController());
+      const value = await callback(
+        inline ? { ...args, signal: suggestions.get(requestId).signal } : args
+      );
       if (requestId != null && !signal.aborted) {
         port.postMessage({ type: "command-result", requestId, value });
       }
@@ -374,10 +395,17 @@ function connect(port, timeoutMs) {
       if (signal.aborted) return;
       if (requestId == null) report(error);
       else port.postMessage({ type: "command-result", requestId, error: errorMessage(error) });
+    } finally {
+      suggestions.delete(requestId);
     }
   }
   function handle({ data }) {
     if (signal.aborted || !data) return;
+    if (data.type === "command-cancel") {
+      suggestions.get(data.requestId)?.abort();
+      suggestions.delete(data.requestId);
+      return;
+    }
     if (data.type === "command") {
       void runCommand(data).catch(report);
       return;
@@ -773,7 +801,7 @@ function expressPlugin() {
 }
 
 // plugins/sdk/index.mjs
-var SDK_VERSION = "2.5.0";
+var SDK_VERSION = "2.6.0";
 var ui = Object.freeze({
   dye,
   empty,
@@ -806,6 +834,7 @@ function serializeLanguagePayload(value) {
   return value;
 }
 function createPluginClient(port, { timeoutMs = 35e3 } = {}) {
+  let nextNetworkTask = 0;
   const { rpc, registrations, signal, on: on2, onDispose, dispose } = connect(port, timeoutMs);
   const capabilities = async () => (await rpc("context")).capabilities || [];
   return {
@@ -823,6 +852,18 @@ function createPluginClient(port, { timeoutMs = 35e3 } = {}) {
       get: capabilities,
       /** 判断宿主是否提供指定能力。 */
       has: async (name) => (await capabilities()).includes(name)
+    },
+    settings: {
+      /** 获取宿主公开偏好，排除工作区路径、快捷键文件和密钥。 */
+      get: () => rpc("settings.get"),
+      /** 获取所选补全源以及触发和上下文限制。 */
+      getInlineCompletion: () => rpc("settings.getInlineCompletion"),
+      /** 文件与面板变更使用同一事件。 */
+      onDidChangeInlineCompletion: (callback) => on2("inlineSettingsChanged", callback)
+    },
+    inlineCompletion: {
+      /** 注册两种编辑器共用的补全函数，返回注销函数。 */
+      register: ({ id, title }, callback) => registrations.register("inlineCompletion", { id, title }, callback)
     },
     configuration: {
       /** 读取当前插件配置。 */
@@ -865,6 +906,10 @@ function createPluginClient(port, { timeoutMs = 35e3 } = {}) {
       list: (path = "") => rpc("fs.list", { path }),
       /** 读取工作区文件。 */
       read: (path) => rpc("fs.read", { path }),
+      /** 读取授权目录内最近确认的文件移动，供同步插件延续文档身份。 */
+      moves: () => rpc("fs.moves"),
+      /** 核对源文件摘要，再移动到尚未占用的目标路径。 */
+      move: (path, destination, expectedHash) => rpc("fs.move", { path, destination, expectedHash }),
       /** 带上预期文件摘要提交写入。 */
       write: (path, content, expectedHash = null) => rpc("fs.write", { path, content, expectedHash }),
       /** 按预期摘要删除工作区文件。 */
@@ -872,7 +917,21 @@ function createPluginClient(port, { timeoutMs = 35e3 } = {}) {
     },
     net: {
       /** 通过宿主发起授权服务请求。 */
-      request: (path, options = {}) => rpc("net.request", { path, ...options })
+      async request(path, { signal: abort, ...options } = {}) {
+        if (!abort) return rpc("net.request", { path, ...options });
+        abort.throwIfAborted();
+        const task = ++nextNetworkTask;
+        const cancel = () => void rpc("net.cancel", { task }).catch(() => {
+        });
+        abort.addEventListener("abort", cancel, { once: true });
+        try {
+          const result = await rpc("net.request", { path, ...options, task });
+          abort.throwIfAborted();
+          return result;
+        } finally {
+          abort.removeEventListener("abort", cancel);
+        }
+      }
     },
     commands: {
       /** 统一命令描述与回调的注册入口。 */
@@ -1037,8 +1096,19 @@ function jsx(tag, props = {}) {
   const toNode = (item) => isText(item) ? ui.component("Text", { text: String(item) }) : item;
   if (tag === Fragment) return nodes.map(toNode);
   const name = tag[0].toUpperCase() + tag.slice(1);
-  if (nodes.length && nodes.every(isText) && !["Space", "Compact", "FloatingSurface", "ScrollArea"].includes(name)) {
-    const prop = ["Text", "Paragraph", "Tag", "Alert", "DyeText"].includes(name) ? "text" : "label";
+  if (nodes.length && nodes.every(isText) && !["EditorDrawer", "MessageList", "Space", "Compact", "FloatingSurface", "ScrollArea"].includes(
+    name
+  )) {
+    const prop = [
+      "Text",
+      "Paragraph",
+      "Tag",
+      "Alert",
+      "DyeText",
+      "MessageBubble",
+      "DiffBlock",
+      "Typewriter"
+    ].includes(name) ? "text" : "label";
     values[prop] ??= nodes.join("");
     return ui.component(name, values);
   }

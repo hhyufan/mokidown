@@ -28,6 +28,8 @@ i18n.use(initReactI18next).init({
 });
 
 const describe = {
+  role: ['user | assistant | system', '消息归属，默认 assistant。'],
+  speed: ['number','每个字素的展示间隔，单位为毫秒。默认 36，范围 10 到 500。'],
   maxHeight: ['number', '滚动区最大高度，单位为像素。默认 240，最小 48，最大 1200。'],
   axis: ['x | y | both', '横向、纵向或双向滚动。默认 y。'],
   id: ['string', '操作标识。与 actions 中的键一致，缺省时不发出操作。'],

@@ -23,8 +23,13 @@ test('文档接口和真实 SDK 实例的公开成员双向一致，重载分别
     assert.deepEqual(new Set(entries.map((member) => member.path)), new Set(paths));
     assert.equal(new Set(entries.map((member) => member.label)).size, entries.length);
     assert.equal(entries.filter((member) => member.path === 'customEditors.postMessage').length, 2);
-    assert.ok(
-      groups.get('workspace.write').every((member) => /\.(write|delete)$/.test(member.path)),
+    assert.deepEqual(
+      groups.get('workspace.write').map((member) => member.path),
+      ['workspace.move', 'workspace.write', 'workspace.delete'],
+    );
+    assert.deepEqual(
+      groups.get('workspace.moves').map((member) => member.path),
+      ['workspace.moves'],
     );
     const edit = groups.get('editor.edit').find((member) => member.path === 'editor.applyEdits');
     assert.match(edit.signature, /expectedChecksum: string, edits: TextEdit\[\]/);
@@ -47,7 +52,7 @@ test('未分类的读写方法和已失效的文档条目会使构建失败', ()
 
 test('命名空间说明来自类型声明，跨能力的工作区读写都保留相同约束', () => {
   const groups = collectApiReference(declarations);
-  for (const capability of ['workspace.files', 'workspace.write']) {
+  for (const capability of ['workspace.files', 'workspace.moves', 'workspace.write']) {
     for (const member of groups.get(capability)) {
       assert.equal(member.namespace, 'workspace');
       assert.match(member.namespaceDoc, /32 MiB/);
@@ -122,10 +127,12 @@ test('生成页每组只显示一次命名空间约束，筛选方法时隐藏�
   assert.deepEqual(search('32 mib'), [
     'workspace.list',
     'workspace.read',
+    'workspace.moves',
+    'workspace.move',
     'workspace.write',
     'workspace.delete',
   ]);
-  assert.equal(visible('.api-namespace').length, 2);
+  assert.equal(visible('.api-namespace').length, 3);
   assert.deepEqual(search('管理侧栏时间线'), [
     'versions.set',
     'versions.remove',

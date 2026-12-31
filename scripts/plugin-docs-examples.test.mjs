@@ -55,6 +55,8 @@ test('分别按 TSX 装饰器和 JSX 语法编译组件与指南中的完整示�
     'lifecycle',
     'presentation',
     'locations',
+    'agent',
+    'inline-completion',
     'drawing',
     'syntax',
     'bridge',

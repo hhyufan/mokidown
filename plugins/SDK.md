@@ -87,6 +87,8 @@ export default plugin(quote);
 | `storage.get(key)` / `set(key,value)` | storage | 插件独立持久存储。key 为 1–80 个英文字母、数字、点、下划线或横线。值须可序列化为 JSON，序列化后最多 16 × 1024² 个 UTF-16 代码单元 |
 | `workspace.list(path='')` | workspace.read | `{name,directory}[]`；只访问授权目录 |
 | `workspace.read(path)` | workspace.read | `{content,checksum}`，不存在时均为 null |
+| `workspace.moves()` | workspace.read | 最近 256 条移动中的授权记录，顺序为旧到新。用 id 去重，from 和 to 是相对路径 |
+| `workspace.move(path,destination,expectedHash)` | workspace.write | 源摘要必须匹配，目标不能已存在或在编辑器打开。成功后接续本地历史 |
 | `workspace.write(path,content,expectedHash=null)` / `delete(path,expectedHash)` | workspace.write | SHA-256 乐观锁；创建文件 expectedHash=null；拒绝覆盖未保存的编辑器内容 |
 | `net.request('/path',{method:'GET',body})` | network | `{status,data}`；只访问用户配置的服务；宿主附加密钥；不跟随携带密钥的重定向 |
 | `editor.getActiveDocument()` | editor.read | null 或 `{id,path,name,content,checksum,language}` |

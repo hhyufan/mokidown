@@ -142,6 +142,8 @@ export interface PluginFilePresentationResult {
 
 /** 侧栏时间线和版本弹窗共用的版本条目。侧栏只保留元信息，弹窗还可携带用于对比的正文。 */
 export interface VersionItem {
+  /** 该历史版本当时的文件名，供对比栏独立识别文件类型。 */
+  originalName?: string;
   /** 选择事件携带的版本标识。弹窗保留前 128 个 UTF-16 码元，侧栏保留前 160 个，截断后仍应唯一。 */
   id: string;
   /** 未提供时间戳时显示的版本名。 */
@@ -280,6 +282,12 @@ export interface PluginThemedArt {
 
 /** 可传给 ui.component 的宿主控件名称。使用标明的大小写，未知名称会触发 TypeError。 */
 export type UiComponentName =
+  | 'EditorDrawer'
+  | 'MessageList'
+  | 'MessageBubble'
+  | 'Typewriter'
+  | 'DiffBlock'
+  | 'MessageComposer'
   | 'Alert'
   | 'AppMark'
   | 'AutoComplete'
@@ -332,6 +340,10 @@ export interface UiTreeNode {
 
 /** 各类宿主组件可识别的属性集合。每个组件只读取适用字段，使用纯数据描述内容和操作。 */
 export interface UiComponentProps {
+  /** 消息气泡的作者类型，默认为助手。 */
+  role?: 'assistant' | 'user' | 'system';
+  /** 每字素间隔毫秒数，范围 10 到 500，默认 36。 */
+  speed?: number;
   /** 非空的操作标识，在 uiAction.actionId 中返回。更新输入控件时保持标识和层级稳定，以保留焦点。 */
   id?: string;
   /** 按钮文字、表单的无障碍名称或图片的替代文字。 */
@@ -448,10 +460,16 @@ export type HighlightColor =
 
 /** 在工作台指定位置追加一组紧凑控件。控件 id 对应本插件注册的命令。 */
 export interface PluginSlot {
-  position: 'explorer.top' | 'editor.top' | 'editor.bottom' | 'status.left' | 'status.right';
+  position:
+    | 'editor.drawer'
+    | 'explorer.top'
+    | 'editor.top'
+    | 'editor.bottom'
+    | 'status.left'
+    | 'status.right';
   /** 限定到指定的活动文档，关闭文档后自动移除。 */
   documentId?: string;
-  /** 最多六个平铺控件，支持 Text、Tag、DyeText、PluginBadge、TaskRing、Button、Switch、Select 和 Segmented。 */
+  /** editor.drawer 接收单个 EditorDrawer 组件树。其他位置最多六个平铺控件，支持 Text、Tag、DyeText、PluginBadge、TaskRing、Button、Switch、Select 和 Segmented。 */
   items: UiComponentBlock[];
 }
 
@@ -735,6 +753,8 @@ export interface VersionSelection {
 
 /** 在已打开文档上显示的对比。宿主将参考内容放在左侧，右侧显示当前文档的编辑稿。 */
 export interface DiffOptions {
+  /** 参考版本当时的文件名，仅用于显示图标和选择高亮语言，不改变保存路径。 */
+  originalName?: string;
   /** 指定已打开文档的完整路径或工作区相对路径，省略时使用活动标签。 */
   path?: string;
   /** 左侧参考正文，允许空字符串。 */
@@ -802,6 +822,23 @@ export type FilePresentationProvider = (
  * 注册操作超时时，SDK 在下一次同名操作之前尝试恢复原注册一次。普通写入超时后，请先重读状态再决定是否重试。
  */
 export interface PluginApi {
+  /** 只读宿主设置，插件自身的配置仍由 configuration 管理。 */
+  settings: {
+    /** 需要 editor.read。读取可迁移的宿主偏好与本机补全设置，不含私密路径和凭据。 */
+    get(): Promise<Record<string, unknown> & { inlineCompletion: InlineCompletionSettings }>;
+    /** 需要 editor.read。获取与设置页一致的选项。hasKey 只表示桌面端是否保存了密钥。 */
+    getInlineCompletion(): Promise<InlineCompletionSettings>;
+    /** 需要 editor.read。保存设置页或本机配置文件后接收完整选项，返回取消订阅函数。 */
+    onDidChangeInlineCompletion(callback: PluginListener<InlineCompletionSettings>): Unsubscribe;
+  };
+  /** 在即时编辑和源码编辑器之间共享内联建议。 */
+  inlineCompletion: {
+    /** 需要 editor.read。用户在 AI 设置选中该来源后才调用。仅返回待插入文字，返回 null 放弃，不直接修改正文。 */
+    register(
+      definition: { id: string; title: string },
+      provide: (request: InlineCompletionRequest) => string | null | Promise<string | null>,
+    ): Promise<Unsubscribe>;
+  };
   /** 与模块导出的 ui 共用同一套控件构造工具。 */
   readonly ui: typeof ui;
   /** 当前客户端使用的消息协议版本。 */
@@ -874,6 +911,10 @@ export interface PluginApi {
     list(path?: string): Promise<{ name: string; directory: boolean }[]>;
     /** 需要 workspace.read。读取磁盘上的 UTF-8 文本及其校验值。文件不存在时两项均为 null，空文件的正文为空字符串。 */
     read(path: string): Promise<{ content: string | null; checksum: string | null }>;
+    /** 需要 workspace.read。按发生顺序返回最近的文件移动，仅包含两端都在授权范围内的相对路径。 */
+    moves(): Promise<{ id: string; from: string; to: string }[]>;
+    /** 需要 workspace.write。移动到未占用的相对路径，同时迁移本地历史。要求源摘要匹配且没有未保存的编辑。 */
+    move(path: string, destination: string, expectedHash: string): Promise<boolean>;
     /**
      * 需要 workspace.write。新建文件可省略 expectedHash，覆盖时传入 workspace.read 的 checksum。
      * 宿主按需创建父目录并原子写入。磁盘版本不符或文档有未保存修改时拒绝覆盖。
@@ -887,11 +928,15 @@ export interface PluginApi {
     /**
      * path 以单个 / 开头，相对于配置的服务目录解析。默认 GET，请求体按 JSON 编码。
      * 请求体和响应体各限 4 MiB，网络等待上限为 30 秒。重定向、非 JSON 响应和网络故障会使请求失败。
-     * 其他响应即使是 HTTP 错误状态也会返回 status 和 data，请自行判断是否成功。
+     * 传 signal 可停止等待并请求宿主取消传输，已到达服务端的操作无法撤回。其他响应即使是 HTTP 错误状态也会返回 status 和 data，请自行判断是否成功。
      */
     request<T = unknown>(
       path: string,
-      options?: { method?: 'GET' | 'PUT' | 'POST' | 'DELETE'; body?: unknown },
+      options?: {
+        method?: 'GET' | 'PUT' | 'POST' | 'DELETE';
+        body?: unknown;
+        signal?: AbortSignal;
+      },
     ): Promise<{ status: number; data: T }>;
   };
   /** 访问已打开的文档及编辑器界面。文档校验值对应当前编辑缓冲，工作区文件校验值则对应磁盘。 */
@@ -934,7 +979,7 @@ export interface PluginApi {
     reloadDocument(documentId: string): Promise<boolean>;
     /**
      * 需要 editor.write。提交 1 至 1000 条基于同一快照的编辑，范围不可重叠。校验值过期或区间非法时整批拒绝。
-     * 可修改源码编辑器或自定义编辑器的文档缓冲，成功返回新正文的校验值。写入磁盘仍需另行保存。
+     * 可修改源码、活动的 Markdown 即时编辑器或自定义编辑器的文档缓冲，成功返回新正文的校验值。写入磁盘仍需另行保存。
      */
     applyEdits(
       documentId: string,
@@ -1122,6 +1167,31 @@ export class PluginError extends Error {
   constructor(message: string, code?: string);
 }
 
+/** 设置面板与本机文件共享的非敏感偏好。 */
+export interface InlineCompletionSettings {
+  enabled: boolean;
+  automatic: boolean;
+  markdown: boolean;
+  code: boolean;
+  provider: string;
+  endpoint: string;
+  model: string;
+  delay: number;
+  context: number;
+  tokens: number;
+  hasKey: boolean;
+}
+/** 插件只收到当前光标两边的有限上下文。 */
+export interface InlineCompletionRequest {
+  /** 输入继续、光标移动、候选取消或插件停用时中止，可直接传给 net.request。 */
+  signal: AbortSignal;
+  editor: 'monaco' | 'milkdown';
+  trigger: 'automatic' | 'manual';
+  language: string;
+  prefix: string;
+  suffix: string;
+  maxTokens: number;
+}
 /** 通过已有端口创建独立插件客户端时使用的连接选项。 */
 export interface PluginClientOptions {
   /** 单次 RPC 的等待上限，默认 35000 毫秒，含宿主排队时间。超时不会取消宿主操作。 */

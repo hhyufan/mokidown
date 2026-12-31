@@ -70,6 +70,7 @@ const groups = [
     [
       ['commands', '命令与事件'],
       ['editor', '文档与选区'],
+      ['inline-completion', '内联补全与设置'],
       ['ui', '状态栏与差异操作'],
       ['lifecycle', '生命周期'],
       ['resources', '目录、存储与请求'],
@@ -85,6 +86,7 @@ const groups = [
       ['file-view', '从扩展名到预览'],
       ['presentation', '文件筛选与行尾'],
       ['locations', '工作台插槽'],
+      ['agent', '编写侧栏助手'],
       ['drawing', '薄涂、蒙版与高亮'],
       ['syntax', 'Markdown 语法与分析'],
       ['blocks', '文档界面块'],
@@ -132,6 +134,7 @@ function apiNav(article, escape) {
       'build',
       [
         'editor.documents',
+        'editor.inlineCompletion',
         'editor.selection',
         'editor.edit',
         'editor.diff',
@@ -145,6 +148,7 @@ function apiNav(article, escape) {
       'folder',
       [
         'workspace.files',
+        'workspace.moves',
         'workspace.write',
         'storage.manage',
         'network.request',

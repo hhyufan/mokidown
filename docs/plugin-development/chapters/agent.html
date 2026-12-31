@@ -1,0 +1,36 @@
+<p>在编辑区放一个可折叠的侧栏，输入内容后显示回复。先用本地回显验证命令和插槽，再接入模型。清单声明 <code>ui.slots</code> 和 <code>commands</code>。</p>
+<h2 id="drawer">接收输入</h2>
+<pre data-file="src/index.ts">import { plugin, ui } from '@mokidown/sdk'
+
+export default plugin(async ({ api }) =&gt; {
+  async function draw(text: string) {
+    await api.slots.set('assistant.panel', {
+      position: 'editor.drawer',
+      items: [ui.component('EditorDrawer', { title: '助手' }, [
+        ui.component('MessageList', { label: '对话记录' }, [
+          ui.component('MessageBubble', { role: 'assistant' }, [
+            ui.component('Typewriter', { text, speed: 32 }),
+          ]),
+        ]),
+        ui.component('MessageComposer', {
+          id: 'assistant.send', label: '消息', placeholder: '输入后按 Enter',
+        }),
+      ])],
+    })
+  }
+  await api.commands.register('assistant.send', '发送', async (event: unknown) =&gt; {
+    const { value } = event as { value: { type: string; text: string } }
+    if (value.type === 'send') await draw(value.text)
+  })
+  await draw('请发送一条消息。')
+})</pre>
+<p>命令先于插槽注册。使用相同的插槽 ID 和组件 ID 更新内容，输入框会保留新草稿。<a href="./component-EditorDrawer.html">EditorDrawer</a> 需要 title。一个插槽只放一个抽屉，最多 200 个节点、12 层子树和 524288 个序列化字符。子项使用 SDK 组件，不能嵌套抽屉或直接传入 Image。按文档隔离时在 position 同级设置 documentId。</p>
+<h2 id="messages">更新消息与停止生成</h2>
+<p><a href="./component-MessageList.html">MessageList</a> 负责跟随底部。用 <a href="./component-MessageBubble.html">MessageBubble</a> 区分 user、assistant 和 system。<a href="./component-Typewriter.html">Typewriter</a> 负责逐字展示，一次性返回的结果也可使用。它只改变显示节奏。</p>
+<p>等待请求时将 <a href="./component-MessageComposer.html">MessageComposer</a> 的 loading 设为 true。收到 <code>value.type === 'stop'</code> 时调用当前 AbortController 的 abort()。将 signal 传给 <code>api.net.request</code>，在 finally 中恢复输入框。请求路径相对于用户授权的插件服务根目录，密钥由宿主附加。</p>
+<h2 id="review">确认修改</h2>
+<p>声明 editor.read 和 editor.write。读取快照后保留 id、checksum 和匹配区间，向用户展示 <a href="./component-DiffBlock.html">DiffBlock</a>。确认时调用 <code>api.editor.applyEdits(id, checksum, edits)</code>。文档切换或校验值改变时放弃当前提案，重新读取。不要将模型返回的字符串当作命令、脚本或视图执行。</p>
+<h2 id="sample">运行完整示例</h2>
+<p>主仓库 <code>plugins/examples/agent</code> 包含入口、JSX 视图与模型工具循环。在仓库根目录执行下列命令，导入生成的插件包，配置插件的 Chat Completions 服务地址、密钥与模型。打开一个文本标签，勾选「附带当前文档」，输入「将第一段改为主动语态」。</p>
+<pre data-file="Terminal">npm run plugin:pack -- plugins/examples/agent</pre>
+<p>示例只授予模型分段读取和查找本次附带文档的能力。每轮最多四次查询，每次最多 2400 个字符。只有读过且唯一的原文能成为替换提案。点击「应用修改」前正文保持原样。在 <code>local-settings.jsonc</code> 中将 <code>inlineCompletion.provider</code> 设为 <code>example.document-agent:suggest</code>，并在「设置 → AI」中启用内联补全后，插件还可使用自己的连接提供内联补全。每次只传光标附近文本，独立于对话与附带文档开关。内置服务仍使用自己的模型和密钥。</p>

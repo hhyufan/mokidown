@@ -24,6 +24,7 @@ export default plugin(
 <p><a href="./component-block-trailing.html">试用文件行尾</a>。最多放两个 Text、Tag、PluginBadge 或 TaskRing。点击行依然打开文件。<code>hidden</code> 优先，其次显示有效的 <code>trailing</code>，最后回退到单个 <code>badge</code>。隐藏只影响展示，不能代替访问限制。</p>
 <h2 id="query">处理搜索和批次</h2>
 <p>每项提供 <code>name</code>、<code>header</code> 和可选 <code>search</code>。把筛选字段放在前 4096 字节内。搜索时读取 <code>query</code>、<code>caseSensitive</code> 和 <code>mode</code>（files 或 content），结合 <code>matchedByName</code>、<code>matchedLine</code>、<code>lineNumber</code> 区分文件名命中和行命中。可选字段可能缺失。</p>
+<p>试着新建一个 <code>.mnote</code> 文件，第一行写 <code>@search-only</code>，第二行写 <code>Label: Orchard</code>，保存后在文件列表搜索 <code>Orchard</code>。宿主先按文件名和磁盘文件头筛选候选，再让插件决定是否返回 <code>hidden: true</code>。示例允许这条命中，所以搜索时会临时显示文件，清空搜索后再次隐藏。要限制可搜索的字段，请在回调里将 <code>search.query</code> 与对应字段的值比较。</p>
 <p>每批最多 48 项。按原顺序返回等长数组，保留默认行用 <code>null</code>。启动后 12 秒内完成注册，回调超过 5 秒、异常或长度错误会隐藏当前批次及尚未处理的条目。先注册再做耗时工作。示例插件将 @visibility、@search 和 @rating 的解释留在自己的解析器内。</p>
 <h2 id="decorations">指定图标与角标</h2>
 <p>这两种静态装饰都需要 <code>ui.fileIcons</code>。使用不含脚本和外部引用的 SVG，按扩展名或路径后缀匹配。撤下时分别调用 <code>api.fileIcons.remove('notes.icon')</code>、<code>api.fileBadges.remove('notes.badge')</code>。</p>

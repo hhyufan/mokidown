@@ -14,7 +14,7 @@ export default plugin(
 );</pre>
 <div class="note">
 <strong>为什么选区为空</strong>
-<p>读取文档和样式注入支持两种模式。选区读取和定位需要源码编辑器。<code>applyEdits</code> 可以修改源码编辑器或已注册的自定义文档缓冲区，普通富文本视图不支持此操作。修改后仍需保存到磁盘。</p>
+<p>读取文档和样式注入支持两种模式。选区读取和定位需要源码编辑器。<code>applyEdits</code> 可以修改源码、当前可编辑的 Markdown 即时视图或已注册的自定义文档缓冲区。偏移以 Markdown 原文为准。修改后仍需保存到磁盘。</p>
 </div>
 <h2>文档变化后怎样重新读取</h2>
 <p>

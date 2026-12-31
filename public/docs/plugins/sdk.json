@@ -1,6 +1,6 @@
 {
   "name": "@mokidown/sdk",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "apiVersion": 1,
   "module": "./sdk.mjs",
   "types": "./sdk.d.ts",
@@ -31,6 +31,12 @@
     "view"
   ],
   "components": [
+    "EditorDrawer",
+    "MessageList",
+    "MessageBubble",
+    "Typewriter",
+    "DiffBlock",
+    "MessageComposer",
     "Alert",
     "AppMark",
     "AutoComplete",
@@ -73,6 +79,34 @@
     "Tree"
   ],
   "capabilities": [
+    {
+      "id": "editor.inlineCompletion",
+      "permission": "editor.read",
+      "title": "内联补全与编辑器设置",
+      "description": "注册 Markdown 和 Monaco 幽灵文本来源，读取公开设置。由用户选择来源并确认插入。",
+      "methods": [
+        {
+          "path": "settings.get",
+          "signature": "get(): Promise<Record<string, unknown> & { inlineCompletion: InlineCompletionSettings }>",
+          "doc": "需要 editor.read。读取可迁移的宿主偏好与本机补全设置，不含私密路径和凭据。"
+        },
+        {
+          "path": "settings.getInlineCompletion",
+          "signature": "getInlineCompletion(): Promise<InlineCompletionSettings>",
+          "doc": "需要 editor.read。获取与设置页一致的选项。hasKey 只表示桌面端是否保存了密钥。"
+        },
+        {
+          "path": "settings.onDidChangeInlineCompletion",
+          "signature": "onDidChangeInlineCompletion(callback: PluginListener<InlineCompletionSettings>): Unsubscribe",
+          "doc": "需要 editor.read。保存设置页或本机配置文件后接收完整选项，返回取消订阅函数。"
+        },
+        {
+          "path": "inlineCompletion.register",
+          "signature": "register(definition: { id: string; title: string }, provide: (request: InlineCompletionRequest) => string | null | Promise<string | null>): Promise<Unsubscribe>",
+          "doc": "需要 editor.read。用户在 AI 设置选中该来源后才调用。仅返回待插入文字，返回 null 放弃，不直接修改正文。"
+        }
+      ]
+    },
     {
       "id": "ui.filePresentation",
       "permission": "ui.filePresentation",
@@ -171,7 +205,7 @@
         {
           "path": "editor.applyEdits",
           "signature": "applyEdits(documentId: string, expectedChecksum: string, edits: TextEdit[]): Promise<{ documentId: string; checksum: string }>",
-          "doc": "需要 editor.write。提交 1 至 1000 条基于同一快照的编辑，范围不可重叠。校验值过期或区间非法时整批拒绝。\n可修改源码编辑器或自定义编辑器的文档缓冲，成功返回新正文的校验值。写入磁盘仍需另行保存。"
+          "doc": "需要 editor.write。提交 1 至 1000 条基于同一快照的编辑，范围不可重叠。校验值过期或区间非法时整批拒绝。\n可修改源码、活动的 Markdown 即时编辑器或自定义编辑器的文档缓冲，成功返回新正文的校验值。写入磁盘仍需另行保存。"
         },
         {
           "path": "editor.editDocument",
@@ -378,11 +412,29 @@
       ]
     },
     {
+      "id": "workspace.moves",
+      "permission": "workspace.read",
+      "title": "文件移动记录",
+      "description": "按时间顺序查询授权目录内最近确认的文件改名和移动。只返回双方都符合清单的相对路径。",
+      "methods": [
+        {
+          "path": "workspace.moves",
+          "signature": "moves(): Promise<{ id: string; from: string; to: string }[]>",
+          "doc": "需要 workspace.read。按发生顺序返回最近的文件移动，仅包含两端都在授权范围内的相对路径。"
+        }
+      ]
+    },
+    {
       "id": "workspace.write",
       "permission": "workspace.write",
       "title": "文件写入",
       "description": "通过预期校验和创建、更新或删除文件，拒绝覆盖未保存内容。",
       "methods": [
+        {
+          "path": "workspace.move",
+          "signature": "move(path: string, destination: string, expectedHash: string): Promise<boolean>",
+          "doc": "需要 workspace.write。移动到未占用的相对路径，同时迁移本地历史。要求源摘要匹配且没有未保存的编辑。"
+        },
         {
           "path": "workspace.write",
           "signature": "write(path: string, content: string, expectedHash?: string | null): Promise<boolean>",
@@ -431,8 +483,8 @@
       "methods": [
         {
           "path": "net.request",
-          "signature": "request<T = unknown>(path: string, options?: { method?: 'GET' | 'PUT' | 'POST' | 'DELETE'; body?: unknown }): Promise<{ status: number; data: T }>",
-          "doc": "path 以单个 / 开头，相对于配置的服务目录解析。默认 GET，请求体按 JSON 编码。\n请求体和响应体各限 4 MiB，网络等待上限为 30 秒。重定向、非 JSON 响应和网络故障会使请求失败。\n其他响应即使是 HTTP 错误状态也会返回 status 和 data，请自行判断是否成功。"
+          "signature": "request<T = unknown>(path: string, options?: { method?: 'GET' | 'PUT' | 'POST' | 'DELETE'; body?: unknown; signal?: AbortSignal; }): Promise<{ status: number; data: T }>",
+          "doc": "path 以单个 / 开头，相对于配置的服务目录解析。默认 GET，请求体按 JSON 编码。\n请求体和响应体各限 4 MiB，网络等待上限为 30 秒。重定向、非 JSON 响应和网络故障会使请求失败。\n传 signal 可停止等待并请求宿主取消传输，已到达服务端的操作无法撤回。其他响应即使是 HTTP 错误状态也会返回 status 和 data，请自行判断是否成功。"
         }
       ]
     },

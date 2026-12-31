@@ -1,0 +1,62 @@
+<p>用一个不联网的例子验证补全。插件只返回待插入的字符串，编辑器负责显示、接受和撤销。给清单添加 <code>editor.read</code>，再把下面的代码作为插件入口。</p>
+<h2 id="register">注册补全来源</h2>
+<pre data-file="src/index.ts">import { plugin } from '@mokidown/sdk'
+
+export default plugin(async ({ api }) =&gt; {
+  return api.inlineCompletion.register(
+    { id: 'notes', title: '笔记续写' },
+    ({ prefix, language, editor }) =&gt; {
+      if (language === 'markdown' &amp;&amp; prefix.endsWith('计划')) {
+        return '\n\n- 整理资料\n- 校对正文'
+      }
+      if (editor === 'monaco' &amp;&amp; prefix.endsWith('console.')) {
+        return 'log()'
+      }
+      return null
+    },
+  )
+})</pre>
+<p>启用插件后，在 <code>local-settings.jsonc</code> 的 <code>inlineCompletion</code> 中将 <code>provider</code> 设为 <code>你的插件ID:notes</code>，保存文件。再到「设置 → AI」打开内联补全。输入「计划」，按 <kbd>Alt</kbd> + <kbd>\</kbd>。在即时编辑模式中看到列表，在源码模式中看到 Markdown 标记。按 <kbd>Tab</kbd> 接受，按 <kbd>Esc</kbd> 放弃。切换来源、移动光标或继续输入会使旧结果失效。</p>
+<h2 id="request">处理一次请求</h2>
+<table><thead><tr><th>字段</th><th>含义</th></tr></thead><tbody>
+<tr><td>editor</td><td>milkdown 或 monaco。即时编辑会将表格、列表和代码块等解析为可编辑节点。标记为 <code>mermaid</code> 的围栏代码块在接受前就显示图表，按 Tab 后保留可编辑的源码。Monaco 按原文显示建议。</td></tr>
+<tr><td>language</td><td>即时编辑默认使用 <code>markdown</code>，行内代码使用 <code>plaintext</code>。源码模式默认使用 Monaco 的语言标识。</td></tr>
+<tr><td>代码块与公式</td><td>在即时编辑或 Markdown 源码中进入代码块后，<code>editor</code> 仍指向当前编辑器。识别出围栏时，<code>language</code> 取围栏语言，上下文限定在当前代码块。即时编辑中的公式使用 <code>latex</code>。返回纯文本片段即可，无需再次包裹围栏或公式定界符。</td></tr>
+<tr><td>prefix / suffix</td><td>当前光标前后的有限文字。即时编辑保留邻近标题的层级和完整代码块的围栏，不提供 Markdown 源码偏移。请求中不带文件路径。</td></tr>
+<tr><td>trigger</td><td>automatic 或 manual。手动请求跳过输入延迟。</td></tr>
+<tr><td>signal</td><td>当前请求的 AbortSignal。把它传给 api.net.request，继续输入或按 Esc 后会中止等待。</td></tr>
+<tr><td>maxTokens</td><td>所选输出预算。插件自行传给模型，宿主最多保留 8192 个 UTF-16 码元。</td></tr>
+</tbody></table>
+<p>假设光标在 Mermaid 代码块的 <code>flowchart TD</code> 末尾。要新增下一行，可以写 <code>return '\n    A[开始] --&gt; B[结束]'</code>。这里的 <code>\n</code> 在 JavaScript 字符串求值后是换行符。若光标已在空行上，直接返回节点和缩进。续写 <code>A --&gt; </code> 时只返回 <code>B[结束]</code>。</p>
+<p>编辑器会去掉紧邻光标的重复标题、图表声明和多余的外围代码围栏。候选沿用正文的语法颜色并降低不透明度。请让插件直接返回可插入的内容，不要依赖编辑器猜测模糊的换行位置。</p>
+<p>可返回 Promise。没有建议时返回 null，避免重复已有前缀或后缀。注册后得到注销函数。插件停用或热更新时宿主移除该会话的来源，来源缺失时暂停请求。接入远程模型需要另行声明 network 并配置插件自己的服务。</p>
+<h2 id="settings">读取与监听设置</h2>
+<pre data-file="src/index.ts">import { plugin } from '@mokidown/sdk'
+
+export default plugin(async ({ api }) =&gt; {
+  const { theme } = await api.settings.get()
+  const initial = await api.settings.getInlineCompletion()
+  console.log(theme, initial.enabled)
+  return api.settings.onDidChangeInlineCompletion(next =&gt; {
+    console.log(next.provider, next.context)
+  })
+})</pre>
+<p><code>api.settings.get()</code> 提供可迁移的编辑器偏好和当前补全设置。<code>getInlineCompletion()</code> 只读下列分组，另有 <code>hasKey</code> 表示桌面端是否已保存密钥。两者都需要 editor.read。插件不能更改用户的服务和开关，自己的清单字段用 <code>api.configuration.get()</code> 读取。</p>
+<h2 id="json">本机配置文件</h2>
+<p>在「设置 → AI」中先测试连接。测试只发送固定示例，不读取活动文档。测试成功后，打开「启用内联补全」。开关和参数自动保存。使用 DeepSeek 官方接口时，可以填写 <code>https://api.deepseek.com</code> 和 <code>deepseek-flash</code>。内置补全对该地址关闭思考模式，让生成额度用于输出正文。</p>
+<p>打开设置中的 <code>local-settings.jsonc</code>，在根对象中编辑 <code>inlineCompletion</code>。下列是默认值。服务地址接受本机 HTTP 或 HTTPS，填写基础目录或完整的 /chat/completions 路径。密钥由桌面系统凭据库或浏览器页面内存保管。</p>
+<pre data-file="local-settings.jsonc" data-lang="json">{
+  "inlineCompletion": {
+    "enabled": false,
+    "provider": "builtin",
+    "automatic": true,
+    "markdown": true,
+    "code": true,
+    "endpoint": "http://127.0.0.1:11434/v1",
+    "model": "",
+    "delay": 550,
+    "context": 3000,
+    "tokens": 160
+  }
+}</pre>
+<p><code>provider</code> 使用 <code>builtin</code> 或「插件 ID:来源 ID」。来源、自动触发和文件范围可在本机配置文件中调整。启用内置服务时填写 model。automatic 控制停顿触发，markdown 对两种编辑器的 Markdown 生效，code 控制其他源码。delay 为 150 至 3000 毫秒，context 为 256 至 12000 个字符，光标前约占四分之三。tokens 为 16 至 1024。</p>
