@@ -280,6 +280,12 @@ export interface PluginThemedArt {
 
 /** 可传给 ui.component 的宿主控件名称。使用标明的大小写，未知名称会触发 TypeError。 */
 export type UiComponentName =
+  | 'EditorDrawer'
+  | 'MessageList'
+  | 'MessageBubble'
+  | 'Typewriter'
+  | 'DiffBlock'
+  | 'MessageComposer'
   | 'Alert'
   | 'AppMark'
   | 'AutoComplete'
@@ -332,6 +338,10 @@ export interface UiTreeNode {
 
 /** 各类宿主组件可识别的属性集合。每个组件只读取适用字段，使用纯数据描述内容和操作。 */
 export interface UiComponentProps {
+  /** 消息气泡的作者类型，默认为助手。 */
+  role?: 'assistant' | 'user' | 'system';
+  /** 每字素间隔毫秒数，范围 10 到 500，默认 36。 */
+  speed?: number;
   /** 非空的操作标识，在 uiAction.actionId 中返回。更新输入控件时保持标识和层级稳定，以保留焦点。 */
   id?: string;
   /** 按钮文字、表单的无障碍名称或图片的替代文字。 */
@@ -448,10 +458,16 @@ export type HighlightColor =
 
 /** 在工作台指定位置追加一组紧凑控件。控件 id 对应本插件注册的命令。 */
 export interface PluginSlot {
-  position: 'explorer.top' | 'editor.top' | 'editor.bottom' | 'status.left' | 'status.right';
+  position:
+    | 'editor.drawer'
+    | 'explorer.top'
+    | 'editor.top'
+    | 'editor.bottom'
+    | 'status.left'
+    | 'status.right';
   /** 限定到指定的活动文档，关闭文档后自动移除。 */
   documentId?: string;
-  /** 最多六个平铺控件，支持 Text、Tag、DyeText、PluginBadge、TaskRing、Button、Switch、Select 和 Segmented。 */
+  /** editor.drawer 接收单个 EditorDrawer 组件树。其他位置最多六个平铺控件，支持 Text、Tag、DyeText、PluginBadge、TaskRing、Button、Switch、Select 和 Segmented。 */
   items: UiComponentBlock[];
 }
 

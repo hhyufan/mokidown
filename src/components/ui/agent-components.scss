@@ -1,0 +1,202 @@
+.agent-drawer,
+.agent-messages,
+.agent-composer,
+.agent-diff,
+.agent-bubble {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  font: 14px/1.6 var(--font-app, sans-serif);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.plugin-drawers {
+  position: absolute;
+  z-index: 12;
+  inset: 12px 12px 12px auto;
+  width: min(380px, calc(100% - 24px));
+  pointer-events: none;
+  display: flex;
+  gap: 8px;
+  flex-direction: column;
+  align-items: flex-end;
+  > .agent-drawer {
+    pointer-events: auto;
+    flex-shrink: 0;
+    box-shadow: 0 5px 26px rgb(25 45 90 / 12%);
+    &[data-open='true'] {
+      flex: 1;
+    }
+    &[data-open='false'] {
+      width: auto;
+    }
+  }
+}
+.agent-drawer {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+  width: min(380px, 100%);
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+    padding: 11px 14px;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    border: none;
+    text-align: start;
+    cursor: pointer;
+    span {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    svg {
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    &:hover {
+      color: var(--accent);
+    }
+  }
+  &__body:not([hidden]) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    overflow: auto;
+    > * {
+      flex-shrink: 0;
+    }
+    > .agent-messages {
+      flex: 1 1 auto;
+      min-height: 100px;
+    }
+    > .agent-composer:last-child {
+      margin-top: auto;
+    }
+  }
+}
+.agent-messages {
+  max-height: var(--message-list-limit, none);
+  width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+}
+.agent-bubble {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  padding: 9px 13px;
+  width: fit-content;
+  max-width: 92%;
+  white-space: pre-wrap;
+  border-radius: 4px 14px 14px;
+  > strong {
+    display: block;
+    font-size: 12px;
+    color: var(--text-sec);
+    margin-bottom: 3px;
+  }
+  &[data-author='user'] {
+    margin-left: auto;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    border-radius: 14px 4px 14px 14px;
+  }
+  &[data-author='system'] {
+    margin-inline: auto;
+    background: transparent;
+    color: var(--text-sec);
+    font-size: 12px;
+  }
+}
+.agent-typewriter {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  background: var(--surface);
+  &:focus-within {
+    border-color: var(--accent);
+  }
+  textarea {
+    flex: 1;
+    min-width: 0;
+    font: inherit;
+    color: inherit;
+    resize: vertical;
+    border: none;
+    outline: none;
+    background: none;
+    max-height: 180px;
+  }
+}
+.agent-diff {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+  &__title {
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-sec);
+    font-size: 12px;
+  }
+  pre {
+    overflow: auto;
+    white-space: pre;
+    background: none;
+    padding: 6px 0;
+    margin: 0;
+  }
+  pre code {
+    display: block;
+    min-width: 100%;
+    width: max-content;
+    background: none;
+    padding: 0;
+    font:
+      13px/1.8 'JetBrains Mono',
+      monospace;
+  }
+  &__line {
+    display: block;
+    min-height: 1.8em;
+    padding-right: 12px;
+    > span {
+      display: inline-block;
+      width: 3em;
+      text-align: center;
+      user-select: none;
+      opacity: 0.6;
+    }
+    &[data-kind='add'] {
+      background: color-mix(in srgb, #24bb72 15%, transparent);
+      color: color-mix(in srgb, #18b569 58%, var(--text));
+    }
+    &[data-kind='remove'] {
+      background: color-mix(in srgb, #ff5c65 15%, transparent);
+      color: color-mix(in srgb, #ff4651 62%, var(--text));
+    }
+  }
+}

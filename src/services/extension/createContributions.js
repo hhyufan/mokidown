@@ -34,7 +34,8 @@ export function createContributions({ pkg, permit }) {
         return true;
       }
       const slot = validateSlot(args);
-      if (slot.items.some((node) => node.id)) permit('commands');
+      if (slot.position === 'editor.drawer' || slot.items.some((node) => node.id))
+        permit('commands');
       checkUiNodes(pkg, args.items);
       if (
         slot.documentId &&

@@ -288,6 +288,8 @@
   "ai.response": "Unexpected response format. Check the Chat Completions endpoint.",
   "ai.connected": "Connected",
   "ai.network": "Cannot reach the completion provider",
+  "agent.stop": "Stop",
+  "agent.send": "Send",
   "ai.unavailable": "Plugin unavailable",
   "ai.toolbar": "Inline completion",
   "ai.retry": "Regenerate",

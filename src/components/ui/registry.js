@@ -21,6 +21,14 @@ import PluginBadge from './PluginBadge';
 import SearchHighlight from './SearchHighlight';
 import SegmentedSwitch from './SegmentedSwitch';
 import StepSlider from './StepSlider';
+import {
+  EditorDrawer,
+  MessageList,
+  MessageBubble,
+  Typewriter,
+  DiffBlock,
+  MessageComposer,
+} from './AgentComponents';
 import TaskRing from './TaskRing';
 import TaskStatusIndicator from './TaskStatusIndicator';
 import TreeExpansionIcon from './TreeExpansionIcon';
@@ -51,6 +59,12 @@ export const components = Object.freeze({
   SearchHighlight,
   SegmentedSwitch,
   StepSlider,
+  EditorDrawer,
+  MessageList,
+  MessageBubble,
+  Typewriter,
+  DiffBlock,
+  MessageComposer,
   TaskRing,
   TaskStatusIndicator,
   JsonCodeEditor: lazy(() => import('./JsonCodeEditor')),

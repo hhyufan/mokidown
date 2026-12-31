@@ -122,7 +122,7 @@ function PluginField({ control: Control, value, emit, read, toggle, textInput, .
  * @param {import('react').ReactNode} [props.children] 由宿主递归渲染的内容，供容器或浮层使用。
  * @param {Function} props.renderImage 图片渲染入口，接收筛选后的地址和标签，由宿主处理图片来源。
  */
-export default function PluginComponent({ block, onAction, children, renderImage }) {
+export default function PluginComponent({ block, onAction, children, renderImage, drawer }) {
   const [visible, setVisible] = useState(false);
   const { component: name, props: input, id } = block;
   const p = input || {};
@@ -153,6 +153,52 @@ export default function PluginComponent({ block, onAction, children, renderImage
   const trigger = <Button {...common}>{label || str(p.title)}</Button>;
 
   switch (name) {
+    case 'EditorDrawer':
+      return (
+        <Component title={str(p.title) || label} open={drawer?.open} onToggle={drawer?.onToggle}>
+          {children}
+        </Component>
+      );
+    case 'MessageList':
+      return (
+        <Component
+          label={label}
+          maxHeight={
+            Number.isFinite(p.maxHeight) ? Math.max(48, Math.min(1200, p.maxHeight)) : undefined
+          }
+        >
+          {children}
+        </Component>
+      );
+    case 'MessageBubble':
+      return (
+        <Component
+          label={label}
+          role={['user', 'system'].includes(p.role) ? p.role : 'assistant'}
+          text={str(p.text)}
+        >
+          {children}
+        </Component>
+      );
+    case 'Typewriter':
+      return (
+        <Component
+          text={text}
+          speed={Number.isFinite(p.speed) ? Math.max(10, Math.min(500, p.speed)) : undefined}
+        />
+      );
+    case 'DiffBlock':
+      return <Component title={str(p.title)} text={text} />;
+    case 'MessageComposer':
+      return (
+        <Component
+          label={label}
+          placeholder={str(p.placeholder)}
+          disabled={!!p.disabled}
+          loading={!!p.loading}
+          emit={actionable ? emit : undefined}
+        />
+      );
     case 'Button':
       return (
         <Component

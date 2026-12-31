@@ -288,6 +288,8 @@
   "ai.response": "响应格式不兼容，请检查 Chat Completions 接口",
   "ai.connected": "连接成功",
   "ai.network": "无法连接到补全服务",
+  "agent.stop": "停止",
+  "agent.send": "发送",
   "ai.unavailable": "插件不可用",
   "ai.toolbar": "内联补全",
   "ai.retry": "重新生成",

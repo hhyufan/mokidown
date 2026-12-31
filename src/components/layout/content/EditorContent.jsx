@@ -1018,6 +1018,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
         hidden={!showWorkspace}
         {...layout.variable('--split-ratio', isSplit ? splitRatio * 100 + '%' : undefined)}
       >
+        {showWorkspace && <PluginSlot position="editor.drawer"/>}
         {Array.from(mountedWebTabs, (id) => webTabs.get(id))
           .filter(Boolean)
           .map((tab) => (

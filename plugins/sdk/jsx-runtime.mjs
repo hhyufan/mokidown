@@ -18,9 +18,22 @@ export function jsx(tag, props = {}) {
   if (
     nodes.length &&
     nodes.every(isText) &&
-    !['Space', 'Compact', 'FloatingSurface', 'ScrollArea'].includes(name)
+    !['EditorDrawer', 'MessageList', 'Space', 'Compact', 'FloatingSurface', 'ScrollArea'].includes(
+      name,
+    )
   ) {
-    const prop = ['Text', 'Paragraph', 'Tag', 'Alert', 'DyeText'].includes(name) ? 'text' : 'label';
+    const prop = [
+      'Text',
+      'Paragraph',
+      'Tag',
+      'Alert',
+      'DyeText',
+      'MessageBubble',
+      'DiffBlock',
+      'Typewriter',
+    ].includes(name)
+      ? 'text'
+      : 'label';
     values[prop] ??= nodes.join('');
     return ui.component(name, values);
   }

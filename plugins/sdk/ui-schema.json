@@ -1,5 +1,11 @@
 {
   "components": [
+    "EditorDrawer",
+    "MessageList",
+    "MessageBubble",
+    "Typewriter",
+    "DiffBlock",
+    "MessageComposer",
     "Alert",
     "AppMark",
     "AutoComplete",
@@ -42,6 +48,8 @@
     "Tree"
   ],
   "props": [
+    "role",
+    "speed",
     "id",
     "label",
     "text",
