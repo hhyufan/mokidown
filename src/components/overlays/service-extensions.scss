@@ -188,6 +188,42 @@
   }
 }
 
+.moki-ui-btn.plugin-dev__manage {
+  color: color-mix(in srgb, var(--accent) 78%, var(--text));
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+
+  &:is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    border-color: var(--accent);
+  }
+}
+
+.plugin-dev__session-title,
+.plugin-dev__session-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plugin-dev__session-title {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  strong { font-size: 13px; }
+  .plugin-dev__status { margin: 0; }
+}
+
+.plugin-dev__session-actions {
+  grid-area: 1 / 2 / 3;
+  gap: 14px;
+  .moki-ui-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+}
+
+.plugin-dev__release {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}
+
 .service-extensions__development-source {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -198,8 +234,9 @@
   line-height: 1.6;
   overflow-wrap: anywhere;
 
-  .moki-ui-btn { grid-area: 1 / 2 / 3; }
+  row-gap: 3px;
   strong { color: var(--text); }
+  &:focus-within .plugin-dev__session-title strong { color: var(--accent); }
   small {
     grid-area: 2 / 1;
     font: 12px/1.6 var(--font-mono, 'JetBrains Mono', monospace);
@@ -214,7 +251,7 @@
   }
   .service-extensions__development-source {
     small { grid-column: 1 / -1; }
-    .moki-ui-btn { grid-row: 1; }
+    .plugin-dev__session-actions { grid-row: 1; }
   }
   .plugin-dev__actions {
     margin-inline-start: -6px;
@@ -222,6 +259,10 @@
 }
 
 @container plugin-dev (max-width: 325px) {
+  .service-extensions__development-source {
+    grid-template-columns: minmax(0, 1fr);
+    .plugin-dev__session-actions { grid-area: auto; justify-content: space-between; }
+  }
   .service-extensions__developer-toggle {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

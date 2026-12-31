@@ -1,10 +1,22 @@
-import { CheckOutlined, CloudDownloadOutlined, DeleteOutlined, StopOutlined } from '@components/ui/icons';
+import { CheckOutlined, CloudDownloadOutlined, CodeOutlined, DeleteOutlined, StopOutlined } from '@components/ui/icons';
 import { Button } from '@components/ui';
 import { useTranslation } from 'react-i18next';
 
-/** 按调用方提供的回调显示安装、启停和卸载操作。切换时向 onToggle 传递目标启用状态。 */
-export default function PluginActions({ enabled, disabled, loading, onInstall, onToggle, onUninstall }) {
+/** 开发会话独占同名插件的启停操作，普通卡片只保留跳转到该会话的入口。 */
+export default function PluginActions({ enabled, disabled, loading, onInstall, onToggle, onUninstall, onManageDevelopment }) {
   const { t } = useTranslation();
+  if (onManageDevelopment) {
+    return (
+      <Button
+        className="plugin-dev__manage"
+        size="small"
+        icon={<CodeOutlined aria-hidden="true" />}
+        onClick={onManageDevelopment}
+      >
+        {t('extensions.inDevelopment')}
+      </Button>
+    );
+  }
   return (
     <>
       {onInstall && (

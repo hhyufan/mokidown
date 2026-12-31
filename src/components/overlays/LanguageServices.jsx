@@ -14,7 +14,7 @@ import {
 } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import useLspStore, { availablePlugins, selectLanguagePlugin } from '@store/useLspStore';
-import useExtensionStore, { OFFICIAL_EXTENSIONS } from '@store/useExtensionStore';
+import useExtensionStore, { OFFICIAL_EXTENSIONS, pluginManagementEntries } from '@store/useExtensionStore';
 import { openEditorLink } from '@utils/editorLinks';
 import { getMaterialIcons, loadMaterialIcons } from '@utils/materialIcons';
 import TaskRing from '@components/ui/TaskRing';
@@ -126,6 +126,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState(null);
   const [selectedExtId, setSelectedExtId] = useState(null);
+  const [developmentTarget, setDevelopmentTarget] = useState(null);
   const [showAccelerator, setShowAccelerator] = useState(false);
   const [error, setError] = useState('');
   const [iconModule, setIconModule] = useState(() => getMaterialIcons());
@@ -141,24 +142,25 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
   const operation = state.operations[selectedId];
   const connection = state.statuses[selectedId];
   const officialIds = new Set(OFFICIAL_EXTENSIONS.map((entry) => entry.id));
+  const managedEntries = pluginManagementEntries(extState);
   const extensionCards = [
     ...OFFICIAL_EXTENSIONS.map((descriptor) => ({
       descriptor,
-      entry: extState.installed.find((entry) => entry.package.id === descriptor.id) || {
+      entry: managedEntries.find((entry) => entry.package.id === descriptor.id) || {
         package: descriptor,
         enabled: false,
         settings: {},
       },
       official: true,
     })),
-    ...extState.installed
+    ...managedEntries
       .filter((entry) => !officialIds.has(entry.package.id))
       .map((entry) => ({ descriptor: entry.package, entry, official: false })),
     ...extState.catalog
       .filter(
         (item) =>
           !officialIds.has(item.id) &&
-          !extState.installed.some((entry) => entry.package.id === item.id),
+          !managedEntries.some((entry) => entry.package.id === item.id),
       )
       .map((item) => ({ descriptor: item, entry: null, official: false, catalogItem: true })),
   ].filter((card) => {
@@ -167,6 +169,11 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
     return text.includes(query.trim().toLowerCase());
   });
   const selectedExt = extensionCards.find((card) => card.descriptor.id === selectedExtId);
+  /** 从详情返回列表并定位开发开关，同一插件多次点击也会重新展开。 */
+  const manageDevelopment = (id) => {
+    setSelectedExtId(null);
+    setDevelopmentTarget({ id });
+  };
   useEffect(() => {
     useLspStore.getState().refresh();
   }, []);
@@ -371,6 +378,9 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                 <PluginActions
                   disabled={!desktop}
                   enabled={selectedExt.entry?.enabled}
+                  onManageDevelopment={selectedExt.entry?.developmentEntry
+                    ? () => manageDevelopment(selectedExt.descriptor.id)
+                    : undefined}
                   onToggle={(value) =>
                     act(async () => {
                       if (value) await extState.ensureInstalled(selectedExt.descriptor.id);
@@ -384,7 +394,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
               </div>
               <ExtensionSettings
                 key={selectedExt.descriptor.id}
-                entry={selectedExt.entry}
+                entry={selectedExt.entry.developmentEntry || selectedExt.entry}
                 act={act}
               />
               <ServiceFeedback status="error" message={extState.runtimeErrors[selectedExt.descriptor.id]} />
@@ -489,7 +499,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
               <p>{t('languageServices.acceleratorHint')}</p>
             </div>
           )}
-          <PluginDeveloperTools desktop={desktop} onOpenDocs={onOpenDocs} />
+          <PluginDeveloperTools desktop={desktop} onOpenDocs={onOpenDocs} focusRequest={developmentTarget} />
           <div className="language-services__list">
             {filtered.map((plugin) => (
               <article key={plugin.id} className="language-services__card">
@@ -527,7 +537,10 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                 <button
                   className="language-services__summary"
                   type="button"
-                  onClick={() => setSelectedExtId(descriptor.id)}
+                  onClick={() => {
+                    setDevelopmentTarget(null);
+                    setSelectedExtId(descriptor.id);
+                  }}
                 >
                   <span className="language-services__icon" aria-hidden="true">
                     <ExtensionIcon
@@ -562,6 +575,9 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                   ) : (
                     <PluginActions
                       enabled={entry?.enabled}
+                      onManageDevelopment={entry?.developmentEntry
+                        ? () => manageDevelopment(descriptor.id)
+                        : undefined}
                       disabled={!desktop}
                       onToggle={(value) =>
                         act(async () => {

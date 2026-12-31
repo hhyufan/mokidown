@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   ApiOutlined,
   CodeOutlined,
@@ -9,7 +9,7 @@ import {
   InfoCircleOutlined,
   LinkOutlined,
 } from '@components/ui/icons';
-import { Button, Input, Tooltip } from '@components/ui';
+import { Button, Input, Switch, Tooltip } from '@components/ui';
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 import { readTextFile } from '@tauri-apps/plugin-fs';
 import { Trans, useTranslation } from 'react-i18next';
@@ -20,17 +20,30 @@ import useNotificationStore from '@store/useNotificationStore';
 import './service-extensions.scss';
 
 /** 管理插件开发源连接、本地插件包导入和文档入口。连接与导入仅在桌面环境开放。 */
-export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
+export default function PluginDeveloperTools({ desktop, onOpenDocs, focusRequest }) {
   const { t } = useTranslation();
   const sources = useExtensionStore((state) => state.developmentSources);
   const installed = useExtensionStore((state) => state.installed);
+  const runtimeErrors = useExtensionStore((state) => state.runtimeErrors);
   const panelId = useId();
-  const [open, setOpen] = useState(false);
+  const targetRow = useRef(null);
+  const [open, setOpen] = useState(() => sources.length > 0);
   const [url, setUrl] = useState('http://127.0.0.1:3141/package');
   const [error, setError] = useState('');
   const [importError, setImportError] = useState('');
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!focusRequest || !targetRow.current) return;
+    setOpen(true);
+    const frame = requestAnimationFrame(() => {
+      const row = targetRow.current;
+      row?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+      row?.querySelector('[role="switch"]')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRequest]);
 
   /** 选择并导入本地插件包。 */
   const importLocalPackage = async () => {
@@ -71,9 +84,10 @@ export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
   };
 
   const sessions = sources.map((source) => {
-    const paused = installed.find((item) => item.package.id === source.id)?.enabled === false;
-    const state = paused ? 'paused' : source.error ? 'failed' : 'connected';
-    return { source, state };
+    const entry = source.pausedEntry || installed.find((item) => item.development && item.package.id === source.id);
+    const failure = source.error || runtimeErrors[source.id];
+    const state = !entry?.enabled ? 'paused' : failure ? 'failed' : 'connected';
+    return { source, entry, failure, state };
   });
   const active = sessions.filter(({ state }) => state === 'connected').length;
   let status = sessions.length ? 'paused' : 'idle';
@@ -201,29 +215,46 @@ export default function PluginDeveloperTools({ desktop, onOpenDocs }) {
               {importError}
             </p>
           )}
-          {sessions.map(({ source, state }) => (
-            <div className="service-extensions__development-source" key={source.token}>
-              <div>
-                <strong>{source.id}</strong>
+          {sessions.map(({ source, entry, failure, state }) => (
+            <div
+              className="service-extensions__development-source"
+              key={source.token}
+              ref={source.id === focusRequest?.id ? targetRow : undefined}
+            >
+              <div className="plugin-dev__session-title">
+                <strong>{entry?.package.name || source.id}</strong>
+                {entry?.package.version && <span>v{entry.package.version}</span>}
                 <span className="plugin-dev__status" data-state={state}>
                   {state === 'connected'
                     ? t('extensions.developmentLive')
                     : t(`extensions.developmentState.${state}`)}
                 </span>
               </div>
-              <small>{source.url}</small>
-              <Button
-                type="text"
-                size="small"
-                icon={<DisconnectOutlined aria-hidden="true" />}
-                onClick={() => useExtensionStore.getState().disconnectDevelopment(source.id)}
-              >
-                {t('extensions.disconnectDevelopment')}
-              </Button>
+              <small>{source.id} · {source.url}</small>
+              <div className="plugin-dev__session-actions">
+                <Switch
+                  size="small"
+                  checked={Boolean(entry?.enabled)}
+                  disabled={!desktop || !entry}
+                  aria-label={t('extensions.toggleDevelopment', { name: entry?.package.name || source.id })}
+                  onChange={(enabled) => useExtensionStore.getState().toggleDevelopment(source.id, enabled)}
+                />
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<DisconnectOutlined aria-hidden="true" />}
+                  onClick={() => useExtensionStore.getState().disconnectDevelopment(source.id)}
+                >
+                  {t('extensions.disconnectDevelopment')}
+                </Button>
+              </div>
+              {source.release && (
+                <span className="plugin-dev__release">{t('extensions.releaseSuspended')}</span>
+              )}
               {state === 'failed' && (
                 <p role="alert">
                   <ExclamationCircleOutlined aria-hidden="true" />
-                  {source.error}
+                  {failure}
                 </p>
               )}
             </div>

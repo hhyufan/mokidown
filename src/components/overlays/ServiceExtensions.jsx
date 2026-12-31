@@ -8,7 +8,7 @@ import ExtensionIcon from './ExtensionIcon';
 import ExtensionSettings from './ExtensionSettings';
 import PluginDeveloperTools from './PluginDeveloperTools';
 import PluginActions from './PluginActions';
-import useExtensionStore, { OFFICIAL_EXTENSIONS } from '@store/useExtensionStore';
+import useExtensionStore, { OFFICIAL_EXTENSIONS, pluginManagementEntries } from '@store/useExtensionStore';
 
 
 /** 合并官方目录和已安装的第三方服务扩展，提供配置、启停和安装入口，只有第三方扩展提供卸载操作。 */
@@ -18,17 +18,19 @@ export default function ServiceExtensions() {
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
+  const [developmentTarget, setDevelopmentTarget] = useState(null);
   const desktop = Boolean(window.__TAURI_INTERNALS__) && !window.AndroidBridge;
   /** 执行服务扩展的管理操作。 */
   const act = async (action) => { setError(''); try { await action(); } catch (error) { setError(String(error?.message || error)); } };
   const officialIds = new Set(OFFICIAL_EXTENSIONS.map((entry) => entry.id));
+  const managedEntries = pluginManagementEntries(state);
   const cards = [
-    ...OFFICIAL_EXTENSIONS.map((descriptor) => ({ descriptor, entry: state.installed.find((entry) => entry.package.id === descriptor.id) || { package: descriptor, enabled: false, settings: {} }, official: true })),
-    ...state.installed.filter((entry) => !officialIds.has(entry.package.id)).map((entry) => ({ descriptor: entry.package, entry, official: false })),
+    ...OFFICIAL_EXTENSIONS.map((descriptor) => ({ descriptor, entry: managedEntries.find((entry) => entry.package.id === descriptor.id) || { package: descriptor, enabled: false, settings: {} }, official: true })),
+    ...managedEntries.filter((entry) => !officialIds.has(entry.package.id)).map((entry) => ({ descriptor: entry.package, entry, official: false })),
   ];
   return <section className="service-extensions">
     <h3>{t('extensions.title')}</h3><p>{t('extensions.description')}</p>
-    <PluginDeveloperTools desktop={desktop} />
+    <PluginDeveloperTools desktop={desktop} focusRequest={developmentTarget} />
     {error && <p role="alert">{error}</p>}
     {cards.map(({ descriptor, entry, official }) => <article key={descriptor.id} className="service-extensions__card">
       <div className="service-extensions__row">
@@ -43,6 +45,7 @@ export default function ServiceExtensions() {
             disabled={!desktop}
             loading={busyId === descriptor.id}
             enabled={entry.enabled}
+            onManageDevelopment={entry.developmentEntry ? () => setDevelopmentTarget({ id: descriptor.id }) : undefined}
             onToggle={(value) => act(async () => {
               setBusyId(descriptor.id);
               try { if (value) await state.ensureInstalled(descriptor.id); state.toggle(descriptor.id, value); }
@@ -55,7 +58,7 @@ export default function ServiceExtensions() {
       </div>
       {(descriptor.description || descriptor.descriptionZh) && <p>{i18n.language.startsWith('zh') ? descriptor.descriptionZh || descriptor.description : descriptor.description || descriptor.descriptionZh}</p>}
       {state.runtimeErrors[descriptor.id] && <p role="alert">{state.runtimeErrors[descriptor.id]}</p>}
-      {expandedId === descriptor.id && <div className="service-extensions__settings"><ExtensionSettings entry={entry} act={act} /></div>}
+      {expandedId === descriptor.id && <div className="service-extensions__settings"><ExtensionSettings key={entry.developmentEntry ? "development" : "installed"} entry={entry.developmentEntry || entry} act={act} /></div>}
     </article>)}
     <details className="service-extensions__advanced">
       <summary>{t('extensions.thirdParty')}</summary>
@@ -69,7 +72,7 @@ export default function ServiceExtensions() {
         })}>{t('extensions.import')}</Button>
       </Space>
       {state.error && <p role="alert">{state.error}</p>}
-      {state.catalog.filter((item) => !officialIds.has(item.id) && !state.installed.some((entry) => entry.package.id === item.id)).map((item) => <article key={item.id}>
+      {state.catalog.filter((item) => !officialIds.has(item.id) && !managedEntries.some((entry) => entry.package.id === item.id)).map((item) => <article key={item.id}>
         <strong>{item.name}</strong> <PluginActions disabled={!desktop} onInstall={() => act(() => state.installFromCatalog(item))} />
       </article>)}
     </details>

@@ -363,7 +363,19 @@ test('插件开发抽屉支持回车连接、重载失败反馈和断开，窄�
   await page.goto('/tests/settings-harness.html?plugin-docs');
   const nav = page.getByRole('navigation').getByRole('button', { name: '插件', exact: true });
   await nav.waitFor();
-  await page.evaluate((body) => {
+  await page.evaluate(async (body) => {
+    const { default: extensions } = await import('/src/store/useExtensionStore.js');
+    const { id } = JSON.parse(body);
+    extensions.getState().install({
+      format: 'mokidown-extension-v1',
+      id,
+      name: 'Installed example',
+      version: '0.9.0',
+      permissions: [],
+      fileExtensions: [],
+      script: '/* installed */',
+    });
+    extensions.getState().toggle(id, true);
     window.__TAURI_INTERNALS__ = {
       /** 为桌面桥模拟事件回调的注册与编号。 */
       transformCallback: () => 1,
@@ -390,6 +402,29 @@ test('插件开发抽屉支持回车连接、重载失败反馈和断开，窄�
   await field.press('Enter');
   await expect(panel.getByRole('status')).toContainText('已连接 1 个服务');
   await expect(panel.getByText(pkg.id)).toBeVisible();
+  const card = page.locator('.language-services__card').filter({ hasText: 'Installed example' });
+  const manage = card.getByRole('button', { name: '开发中', exact: true });
+  const dev = panel.getByRole('switch', { name: '启用 Development 开发版' });
+  await expect(card).toContainText('v0.9.0');
+  await expect(card.getByRole('button', { name: /^(启用|禁用)$/ })).toHaveCount(0);
+  await toggle.click();
+  await manage.click();
+  await expect(dev).toBeFocused();
+  await expect(dev).toBeInViewport();
+  await expect(dev).toBeChecked();
+  await dev.click();
+  await expect(panel.getByRole('status')).toHaveText('已暂停');
+  await expect(dev).not.toBeChecked();
+  await expect(manage).toHaveCount(0);
+  await expect(card.getByRole('button', { name: '禁用', exact: true })).toBeVisible();
+  await dev.click();
+  await expect(manage).toBeVisible();
+  await card.getByRole('button', { name: /Installed example/ }).click();
+  await expect(page.getByRole('button', { name: '卸载', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '开发中', exact: true }).click();
+  await expect(dev).toBeFocused();
+  await expect(dev).toBeChecked();
+  await expect(panel.getByRole('status')).toContainText('已连接 1 个服务');
   await toggle.click();
   await expect(field).toHaveCount(0);
   await page.evaluate(async () => {
@@ -409,6 +444,8 @@ test('插件开发抽屉支持回车连接、重载失败反馈和断开，窄�
   await panel.getByRole('button', { name: '断开', exact: true }).click();
   await expect(panel.getByRole('status')).toHaveText('未连接');
   await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect(manage).toHaveCount(0);
+  await expect(card.getByRole('button', { name: '禁用', exact: true })).toBeVisible();
 });
 
 test('内置文档始终跟随编辑器，切换主题和壁纸不丢失章节与筛选条件', async ({ page }) => {
