@@ -5,6 +5,7 @@ import useEditorStore from '@store/useEditorStore';
 import useHistoryStore from '@store/useHistoryStore';
 import useVersionListStore from '@store/useVersionListStore';
 import { getPluginDocuments } from '../pluginDocuments';
+import { getFileName } from '@utils/pathUtils';
 import { validateStatusActions } from '../pluginStatusActions';
 import { readPluginImageAsset, pickPluginImages } from '../pluginAssets';
 import {
@@ -151,6 +152,7 @@ export function createEditorApi({ pkg, settings, permit, check }) {
         tabId: tab.id,
         timestamp: Number.isFinite(args.timestamp) ? args.timestamp : Date.now(),
         content: String(args.content),
+        originalName: getFileName(args.originalName).slice(0, 255) || undefined,
         label: String(args.label || ''),
         actionLabel: args.actionLabel ? String(args.actionLabel).slice(0, 80) : '',
         pluginId: pkg.id,
@@ -177,6 +179,7 @@ export function createEditorApi({ pkg, settings, permit, check }) {
               label: String(item.label || item.id || '').slice(0, 160),
               meta: String(item.meta || '').slice(0, 160),
               rev: Number.isSafeInteger(item.rev) ? item.rev : null,
+              originalName: getFileName(item.originalName).slice(0, 255) || undefined,
               content: typeof item.content === 'string' ? item.content : null,
               actionLabel: item.actionLabel ? String(item.actionLabel).slice(0, 80) : '',
               applyIcon: item.applyIcon === 'cloud-download' ? 'cloud-download' : '',

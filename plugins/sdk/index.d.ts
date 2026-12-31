@@ -142,6 +142,8 @@ export interface PluginFilePresentationResult {
 
 /** 侧栏时间线和版本弹窗共用的版本条目。侧栏只保留元信息，弹窗还可携带用于对比的正文。 */
 export interface VersionItem {
+  /** 该历史版本当时的文件名，供对比栏独立识别文件类型。 */
+  originalName?: string;
   /** 选择事件携带的版本标识。弹窗保留前 128 个 UTF-16 码元，侧栏保留前 160 个，截断后仍应唯一。 */
   id: string;
   /** 未提供时间戳时显示的版本名。 */
@@ -751,6 +753,8 @@ export interface VersionSelection {
 
 /** 在已打开文档上显示的对比。宿主将参考内容放在左侧，右侧显示当前文档的编辑稿。 */
 export interface DiffOptions {
+  /** 参考版本当时的文件名，仅用于显示图标和选择高亮语言，不改变保存路径。 */
+  originalName?: string;
   /** 指定已打开文档的完整路径或工作区相对路径，省略时使用活动标签。 */
   path?: string;
   /** 左侧参考正文，允许空字符串。 */
@@ -907,6 +911,10 @@ export interface PluginApi {
     list(path?: string): Promise<{ name: string; directory: boolean }[]>;
     /** 需要 workspace.read。读取磁盘上的 UTF-8 文本及其校验值。文件不存在时两项均为 null，空文件的正文为空字符串。 */
     read(path: string): Promise<{ content: string | null; checksum: string | null }>;
+    /** 需要 workspace.read。按发生顺序返回最近的文件移动，仅包含两端都在授权范围内的相对路径。 */
+    moves(): Promise<{ id: string; from: string; to: string }[]>;
+    /** 需要 workspace.write。移动到未占用的相对路径，同时迁移本地历史。要求源摘要匹配且没有未保存的编辑。 */
+    move(path: string, destination: string, expectedHash: string): Promise<boolean>;
     /**
      * 需要 workspace.write。新建文件可省略 expectedHash，覆盖时传入 workspace.read 的 checksum。
      * 宿主按需创建父目录并原子写入。磁盘版本不符或文档有未保存修改时拒绝覆盖。

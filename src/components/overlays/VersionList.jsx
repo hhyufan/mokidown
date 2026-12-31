@@ -27,6 +27,7 @@ export default function VersionList() {
         // 关闭通知和插件停用清理都依赖归属。版本回退仍走宿主历史记录的保存流程。
         pluginId: state.pluginId,
         fromVersionList: true,
+        originalName: item.originalName,
         timestamp: Date.now(),
         content: item.content,
         label: item.label || state.title,

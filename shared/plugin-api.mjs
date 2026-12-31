@@ -55,6 +55,12 @@ export const PLUGIN_CAPABILITIES = {
     title: '授权目录',
     description: '列出和读取授权目录内声明的文件类型。',
   },
+  'workspace.moves': {
+    permission: 'workspace.read',
+    title: '文件移动记录',
+    description:
+      '按时间顺序查询授权目录内最近确认的文件改名和移动。只返回双方都符合清单的相对路径。',
+  },
   'workspace.write': {
     permission: 'workspace.write',
     title: '文件写入',

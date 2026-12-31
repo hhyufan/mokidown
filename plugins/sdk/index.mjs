@@ -131,6 +131,11 @@ export function createPluginClient(port, { timeoutMs = 35000 } = {}) {
       list: (path = '') => rpc('fs.list', { path }),
       /** 读取工作区文件。 */
       read: (path) => rpc('fs.read', { path }),
+      /** 读取授权目录内最近确认的文件移动，供同步插件延续文档身份。 */
+      moves: () => rpc('fs.moves'),
+      /** 核对源文件摘要，再移动到尚未占用的目标路径。 */
+      move: (path, destination, expectedHash) =>
+        rpc('fs.move', { path, destination, expectedHash }),
       /** 带上预期文件摘要提交写入。 */
       write: (path, content, expectedHash = null) =>
         rpc('fs.write', { path, content, expectedHash }),

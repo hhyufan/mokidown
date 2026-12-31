@@ -18,6 +18,8 @@ vi.mock('@utils/editorBuffer', () => ({ getBuffer: vi.fn() }));
 vi.mock('./localFileGuard', () => ({
   /** 在测试中执行文件队列回调以隔离真实文件操作。 */
   withFileOperation: (_path, action) => action(),
+  /** 移动同时锁定源与目标，此处仅检验权限及向原生层传递的参数。 */
+  withFileMove: (_paths, action) => action(),
 }));
 afterEach(() => vi.clearAllMocks());
 it('隔离未知命名空间，后续合法请求继续处理，重复释放不会再次关闭端口', async () => {
@@ -109,6 +111,68 @@ it.each([
         credentialId: entry.package.id,
       }),
     ),
+  );
+  stop();
+});
+
+it('改名记录仅包含两端都属于授权类型的可见文件，读权限不能移动文件', async () => {
+  const { port, stop } = bridge();
+  const allowed = { id: 'ok', from: 'before.md', to: 'docs/after.md' };
+  mocks.invoke.mockResolvedValueOnce([
+    allowed,
+    { ...allowed, from: 'unknown.txt' },
+    { ...allowed, to: 'private.txt' },
+    { ...allowed, to: '.private/new.md' },
+  ]);
+  port.onmessage({ data: { id: 1, method: 'fs.moves', args: {} } });
+  await vi.waitFor(() =>
+    expect(port.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 1, value: [allowed] }),
+    ),
+  );
+  port.onmessage({
+    data: {
+      id: 2,
+      method: 'fs.move',
+      args: { path: allowed.from, destination: allowed.to, expectedHash: 'hash' },
+    },
+  });
+  await vi.waitFor(() =>
+    expect(port.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 2, error: expect.any(String) }),
+    ),
+  );
+  expect(mocks.invoke).toHaveBeenCalledOnce();
+  stop();
+});
+
+it('移动需要源文件校验值和授权范围内的目标路径', async () => {
+  const { port, stop } = bridge({
+    ...entry,
+    package: { ...entry.package, permissions: ['workspace.read', 'workspace.write'] },
+  });
+  const args = { path: 'before.md', destination: 'after.md', expectedHash: 'hash' };
+  for (const [id, override] of [
+    { destination: '../a.md' },
+    { destination: 'a.txt' },
+    { expectedHash: null },
+  ].entries()) {
+    port.onmessage({ data: { id: id + 1, method: 'fs.move', args: { ...args, ...override } } });
+  }
+  await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledTimes(3));
+  expect(mocks.invoke).not.toHaveBeenCalled();
+  mocks.invoke.mockResolvedValueOnce(true);
+  port.onmessage({ data: { id: 4, method: 'fs.move', args } });
+  await vi.waitFor(() =>
+    expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ id: 4, value: true })),
+  );
+  expect(mocks.invoke).toHaveBeenCalledWith(
+    'extension_workspace',
+    expect.objectContaining({
+      ...args,
+      root: entry.settings.workspace,
+      action: 'move',
+    }),
   );
   stop();
 });

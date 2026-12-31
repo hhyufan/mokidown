@@ -307,6 +307,7 @@ fn resolve_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
 /// 列目录时跳过点开头的名称和符号链接。读取返回正文及校验值，文件不存在时两者均为空值。
 /// 读写上限为 32 MiB。写入和删除须匹配当前校验值，创建新文件时应省略校验值。
 /// 替换或删除已有文件前按编辑器的历史规则尝试备份，校验不符或历史写入报错会终止操作。
+/// 移动需提供匹配的源校验值且目标未占用，成功后续接历史。移动记录只返回授权目录内的相对路径。
 #[tauri::command]
 pub async fn extension_workspace(
     app: AppHandle,
@@ -315,9 +316,13 @@ pub async fn extension_workspace(
     action: String,
     content: Option<String>,
     expected_hash: Option<String>,
+    destination: Option<String>,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let target = resolve_path(Path::new(&root), &path)?;
+        if action == "moves" {
+            return crate::history_move::workspace_moves(&app, Path::new(&root));
+        }
         if action == "list" {
             let mut entries = Vec::new();
             for entry in fs::read_dir(&target).map_err(|e| e.to_string())? {
@@ -348,14 +353,35 @@ pub async fn extension_workspace(
         if action == "read" {
             return Ok(serde_json::json!({"content": current, "checksum": checksum}));
         }
-        if !["write", "delete"].contains(&action.as_str()) {
+        if !["write", "delete", "move"].contains(&action.as_str()) {
             return Err("Unknown workspace operation".into());
         }
         if checksum != expected_hash {
             return Err("File changed on disk; reload before applying the operation".into());
         }
+        // 保留用户打开文件时使用的路径，避免 Windows 规范化路径的扩展前缀拆分历史。
+        let visible = |relative: &str| {
+            Path::new(&root)
+                .join(relative.replace('/', std::path::MAIN_SEPARATOR_STR))
+                .to_string_lossy()
+                .into_owned()
+        };
+        if action == "move" {
+            let dest = destination.ok_or("Missing destination")?;
+            if current.is_none() || dest.is_empty() || path.is_empty() {
+                return Err("A move requires an existing file and a new path".into());
+            }
+            let next = resolve_path(Path::new(&root), &dest)?;
+            if let Some(parent) = next.parent() {
+                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            let next = resolve_path(Path::new(&root), &dest)?;
+            crate::file_drop::move_entry(&target, &next).map_err(|e| e.to_string())?;
+            crate::history_move::follow(&app, Some(&visible(&path)), &visible(&dest));
+            return Ok(serde_json::json!(true));
+        }
         if let Some(text) = &current {
-            crate::capture_history(&app, &target.to_string_lossy(), text, true, None)?;
+            crate::capture_history(&app, &visible(&path), text, true, None)?;
         }
         if action == "delete" {
             if current.is_some() {

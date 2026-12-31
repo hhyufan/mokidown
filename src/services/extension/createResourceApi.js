@@ -3,7 +3,8 @@ import { normalizeServiceEndpoint, serviceAuth } from './serviceEndpoint';
 import { invoke } from '@utils/tauriInvoke';
 import { getBuffer } from '@utils/editorBuffer';
 import useEditorStore from '@store/useEditorStore';
-import { withFileOperation } from '../localFileGuard';
+import { withFileMove, withFileOperation } from '../localFileGuard';
+import { applyWorkspaceMove, hasOpenDestination } from '../workspaceMoves';
 import { load } from '@tauri-apps/plugin-store';
 import { isWindowsTauri } from '@utils/platform';
 import { explorerPathKey } from '@utils/pathUtils';
@@ -122,27 +123,46 @@ export function createResourceApi({ pkg, settings, check, permit, pending }) {
         pending.delete(requestId);
       }
     }
-    if (['fs.read', 'fs.write', 'fs.delete', 'fs.list'].includes(method)) {
-      const write = ['fs.write', 'fs.delete'].includes(method);
+    if (['fs.read', 'fs.write', 'fs.delete', 'fs.list', 'fs.moves', 'fs.move'].includes(method)) {
+      const moving = method === 'fs.move';
+      const write = moving || ['fs.write', 'fs.delete'].includes(method);
       permit(write ? 'workspace.write' : 'workspace.read');
       if (!settings.workspace) throw new Error('Choose a workspace first');
+      /** 限制每个输入路径，同时避免经由移动记录泄露插件未获授权的文件名。 */
+      const allowed = (value) =>
+        pkg.fileExtensions?.some((ext) => value.toLowerCase().endsWith(`.${ext}`));
+      if (method === 'fs.moves') {
+        const moves = await invoke('extension_workspace', {
+          root: settings.workspace,
+          path: '',
+          action: 'moves',
+        });
+        check();
+        return moves.filter(({ from, to }) =>
+          [from, to].every(
+            (value) => allowed(value) && !value.split('/').some((part) => part.startsWith('.')),
+          ),
+        );
+      }
       const path = String(args.path || '');
-      if (
-        path &&
-        (path.startsWith('/') ||
-          path.includes('\\') ||
-          path
+      const destination = moving ? String(args.destination || '') : '';
+      for (const value of moving ? [path, destination] : [path]) {
+        if (!value && method === 'fs.list') continue;
+        if (
+          value.includes('\\') ||
+          value.includes('\0') ||
+          value
             .split('/')
-            .some((part) => !part || part === '.' || part === '..' || part.includes(':')))
-      )
-        throw new Error('Invalid relative path');
-      // 列目录允许空路径表示工作区根目录，单文件操作还须符合清单中的扩展名。
-      if (
-        method !== 'fs.list' &&
-        !pkg.fileExtensions?.some((ext) => path.toLowerCase().endsWith(`.${ext}`))
-      )
-        throw new Error('File type is outside plugin permissions');
-      const absolute = `${settings.workspace.replace(/[\\/]+$/, '')}/${path}`;
+            .some((part) => !part || part === '.' || part === '..' || part.includes(':'))
+        )
+          throw new Error('Invalid relative path');
+        if (method !== 'fs.list' && !allowed(value))
+          throw new Error('File type is outside plugin permissions');
+      }
+      const root = settings.workspace.replace(/[\\/]+$/, '');
+      const absolute = `${root}/${path}`;
+      const target = `${root}/${destination}`;
+      if (moving && !args.expectedHash) throw new Error('Missing source checksum');
       // 读取和列目录直接执行。写入和删除则要等同路径的操作及涉及该路径的目录移动结束，
       // 轮到执行时再核对会话和实时缓冲区。磁盘版本由原生端通过 expectedHash 校验。
       /** 向宿主分派授权资源操作。 */
@@ -160,6 +180,7 @@ export function createResourceApi({ pkg, settings, check, permit, pending }) {
                 (tab.modified || getBuffer(tab.id, tab.content) !== tab.content),
             );
           if (unsaved) throw new Error('File has unsaved editor changes');
+          if (moving && hasOpenDestination(target)) throw new Error('Destination is open');
         }
         const result = await invoke('extension_workspace', {
           root: settings.workspace,
@@ -167,11 +188,17 @@ export function createResourceApi({ pkg, settings, check, permit, pending }) {
           action: method.slice(3),
           content: args.content ?? null,
           expectedHash: args.expectedHash ?? null,
+          ...(moving && { destination }),
         });
+        if (moving && result === true) {
+          const windows = settings.workspace.includes('\\');
+          applyWorkspaceMove(absolute, windows ? target.replaceAll('/', '\\') : target);
+        }
         // 此时原生写入或删除可能已完成。停用检查只阻止继续处理结果，不能回滚磁盘。
         check();
         return result;
       };
+      if (moving) return withFileMove([absolute, target], operation);
       return write ? withFileOperation(absolute, operation) : operation();
     }
     throw new Error(`Unknown plugin method: ${method}`);
