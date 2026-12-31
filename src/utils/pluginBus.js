@@ -13,19 +13,40 @@ export function registerPluginSender(pluginId, send) {
 /** 插件停止时移除发送函数、清理计时器并拒绝该插件尚未完成的命令。 */
 export function unregisterPluginSender(pluginId) {
   senders.delete(pluginId);
-  for (const [id, request] of requests) if (request.pluginId === pluginId) {
-    clearTimeout(request.timer); requests.delete(id); request.reject(new Error('Plugin stopped'));
-  }
+  for (const [id, request] of requests)
+    if (request.pluginId === pluginId) {
+      request.detach?.();
+      clearTimeout(request.timer);
+      requests.delete(id);
+      request.reject(new Error('Plugin stopped'));
+    }
 }
 
 /** 向运行中的插件发送带唯一请求标识的命令，返回异步执行结果。未启动、已停止或等待超时会拒绝请求。 */
-export function executePluginCommand(pluginId, command, args, timeoutMs = 90000) {
+export function executePluginCommand(pluginId, command, args, timeoutMs = 90000, signal) {
   const send = senders.get(pluginId);
   if (!send) return Promise.reject(new Error('Plugin is not running'));
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const requestId = crypto.randomUUID();
-    const timer = setTimeout(() => { requests.delete(requestId); reject(new Error('Plugin command timed out')); }, timeoutMs);
+    const timer = setTimeout(() => {
+      requests.get(requestId)?.detach?.();
+      requests.delete(requestId);
+      if (signal) send({ type: 'command-cancel', requestId });
+      reject(new Error('Plugin command timed out'));
+    }, timeoutMs);
     requests.set(requestId, { pluginId, resolve, reject, timer });
+    /** 取消后移出回执表，迟到的回答不能跨请求生效。 */
+    function cancel() {
+      clearTimeout(timer);
+      requests.delete(requestId);
+      send({ type: 'command-cancel', requestId });
+      reject(signal.reason);
+    }
+    signal?.addEventListener('abort', cancel, { once: true });
+    const pending = requests.get(requestId);
+    /** 请求完成后断开取消监听，避免持有已关闭的编辑器。 */
+    pending.detach = () => signal?.removeEventListener('abort', cancel);
     send({ type: 'command', id: command, args, requestId });
   });
 }
@@ -34,8 +55,11 @@ export function executePluginCommand(pluginId, command, args, timeoutMs = 90000)
 export function finishPluginCommand(pluginId, message) {
   const request = requests.get(message.requestId);
   if (!request || request.pluginId !== pluginId) return;
-  clearTimeout(request.timer); requests.delete(message.requestId);
-  if (message.error) request.reject(new Error(String(message.error))); else request.resolve(message.value);
+  request.detach?.();
+  clearTimeout(request.timer);
+  requests.delete(message.requestId);
+  if (message.error) request.reject(new Error(String(message.error)));
+  else request.resolve(message.value);
 }
 
 /** 向指定插件单向发送消息，插件未运行时跳过。 */

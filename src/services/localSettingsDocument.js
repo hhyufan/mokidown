@@ -1,3 +1,4 @@
+import { applyCompletionPreferences } from './inlineCompletion';
 import { applySettingsSnapshot, getLocalSettingsSnapshot } from '@utils/settingsSnapshot';
 import { stripJsonComments } from '@utils/jsonDocument';
 import { settingsDocumentPathKey } from './settingsDocumentPaths';
@@ -57,7 +58,11 @@ export function applyLocalSettingsDocument(path, config) {
   const merged = mergeFields(live, previous, config);
   if (merged !== live) {
     const updatedAt = Math.max(live.updatedAt, Number(config.updatedAt) || 0);
-    applySettingsSnapshot({ ...merged, updatedAt }, { includeDeviceLocal: true });
+    if (
+      Object.keys(merged).every((key) => key === 'inlineCompletion' || merged[key] === live[key])
+    ) {
+      applyCompletionPreferences(merged.inlineCompletion);
+    } else applySettingsSnapshot({ ...merged, updatedAt }, { includeDeviceLocal: true });
   }
   const values = Object.fromEntries(
     Object.keys(live)
@@ -92,6 +97,8 @@ export function upgradeLocalSettingsDocument(content) {
     }
   }
   fillMissing(current, defaults);
+  if (isRecord(current.inlineCompletion))
+    fillMissing(current.inlineCompletion, defaults.inlineCompletion);
   if (isRecord(current.editorState)) fillMissing(current.editorState, defaults.editorState);
   return changed ? current : null;
 }

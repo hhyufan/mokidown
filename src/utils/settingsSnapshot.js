@@ -1,3 +1,4 @@
+import { completionPreferences, applyCompletionPreferences } from '@/services/inlineCompletion';
 import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
 import useEditorStore from '@store/useEditorStore';
@@ -63,6 +64,7 @@ export function getLocalSettingsSnapshot({ includeDeviceLocal = false } = {}) {
     updatedAt,
   };
   if (includeDeviceLocal) {
+    snapshot.inlineCompletion = completionPreferences();
     snapshot.workspacePath = config.workspacePath;
     snapshot.gitExecutablePath = config.gitExecutablePath || '';
     snapshot.associatedOpenMode = config.associatedOpenMode;
@@ -91,6 +93,7 @@ export function getLocalSettingsSnapshot({ includeDeviceLocal = false } = {}) {
  * 仅回放允许同步的设置字段，不触碰标签页、文件列表等纯本地运行态。
  */
 export function applySettingsSnapshot(snapshot = {}, { includeDeviceLocal = true } = {}) {
+  if (includeDeviceLocal && snapshot.inlineCompletion) applyCompletionPreferences(snapshot.inlineCompletion);
   const updatedAt = Number(snapshot.updatedAt || Date.now());
   useThemeStore.getState().setTheme(snapshot.theme || 'light', { updatedAt });
   const language = snapshot.language ?? 'en';

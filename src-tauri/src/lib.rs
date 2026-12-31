@@ -21,6 +21,7 @@ mod extensions;
 mod file_drop;
 mod hotkeys;
 mod html_preview;
+mod inline_ai;
 mod language_plugins;
 mod lsp;
 mod menu_clipboard;
@@ -2225,6 +2226,9 @@ pub fn run() {
             write_recovery_snapshot,
             read_recovery_snapshot,
             clear_recovery_snapshot,
+            inline_ai::inline_ai_complete,
+            inline_ai::inline_ai_cancel,
+            inline_ai::inline_ai_key,
             extensions::extension_set_credential,
             extensions::extension_http_request,
             extensions::extension_cancel_request,

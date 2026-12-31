@@ -1,12 +1,6 @@
 import { layout } from '@components/ui/layout';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Switch,
   Segmented,
@@ -61,6 +55,7 @@ import MokiSprite from '@components/moki/MokiSprite';
 import SettingsNavigation from './SettingsNavigation';
 import { SettingGroup, SettingRow, SettingsSearchProvider } from './SettingsFields';
 import NoteMarksSettings from './NoteMarksSettings';
+import InlineAiSettings, { SparklesIcon } from './InlineAiSettings';
 import MermaidSettings from './MermaidSettings';
 
 /** 画盘（渲染器）图标。 */
@@ -138,6 +133,7 @@ const NAV_ICONS = {
   general: <SettingOutlined />,
   appearance: <AppearanceIcon />,
   editor: <CodeIcon />,
+  ai: <SparklesIcon />,
   renderer: <PaletteIcon />,
   notes: <BookCategoryIcon />,
   shortcuts: <ShortcutsIcon />,
@@ -150,6 +146,7 @@ const NAV_KEYS = [
   'general',
   'appearance',
   'editor',
+  'ai',
   'renderer',
   'notes',
   'shortcuts',
@@ -187,6 +184,7 @@ const SEARCH_SECTIONS = [
   ['settings.appearance.componentBorders', 'appearance'],
   ['settings.appearance.', 'renderer'],
   ['settings.editor.', 'editor'],
+  ['settings.ai.', 'ai'],
   ['settings.notes.', 'notes'],
   ['settings.documents.', 'languages'],
   ['settings.quickSnapshot.', 'quickSnapshot'],
@@ -470,7 +468,9 @@ function SettingsPage({ side = false }) {
               .filter((key) => sectionForSettingKey(key) === section)
               .filter(
                 (key) =>
-                  (native || (!key.startsWith('workspaceDiff.') && key !== 'settings.general.startupAnimation')) &&
+                  (native ||
+                    (!key.startsWith('workspaceDiff.') &&
+                      key !== 'settings.general.startupAnimation')) &&
                   (windows || key !== 'settings.general.externalFileDrag'),
               );
             return rows.flatMap((key) => {
@@ -1041,6 +1041,8 @@ function SettingsPage({ side = false }) {
                   />
                 </div>
               )}
+
+              {activeNav === 'ai' && <InlineAiSettings />}
 
               {activeNav === 'notes' && (
                 <>

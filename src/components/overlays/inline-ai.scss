@@ -1,0 +1,196 @@
+.inline-ai-settings {
+  --ai-line: color-mix(in srgb, var(--border) 70%, transparent);
+  gap: 24px;
+  padding-block: 6px 14px;
+  .setting-row__desc,
+  p {
+    color: var(--text-sec);
+    line-height: 1.6;
+  }
+  h3 {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0;
+    color: var(--text);
+  }
+  &__intro {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    column-gap: 14px;
+    align-items: start;
+    padding: 18px 20px;
+    border-radius: 12px;
+    background: linear-gradient(
+      115deg,
+      var(--accent-bg),
+      color-mix(in srgb, var(--accent) 3%, transparent)
+    );
+    border: 1px solid color-mix(in srgb, var(--accent) 17%, transparent);
+    .setting-row {
+      padding: 0;
+    }
+    .setting-row__label {
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .setting-row__info {
+      gap: 5px;
+    }
+  }
+  &__icon {
+    display: grid;
+    place-items: center;
+    height: 38px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+    color: var(--accent);
+    svg {
+      width: 23px;
+    }
+  }
+  &__keys {
+    grid-column: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 22px;
+    margin-top: 14px;
+    color: var(--text-sec);
+    font-size: 12px;
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    kbd {
+      padding: 1px 6px;
+      min-width: 20px;
+      font:
+        11px/1.55 'JetBrains Mono',
+        monospace;
+      text-align: center;
+      color: var(--text);
+      background: color-mix(in srgb, var(--surface) 76%, transparent);
+      border: 1px solid var(--border);
+      border-bottom-width: 2px;
+      border-radius: 5px;
+    }
+  }
+  &__heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  &__service {
+    .setting-row {
+      gap: 26px;
+      padding: 13px 0;
+    }
+    .setting-row + .setting-row {
+      border-top: 1px solid var(--ai-line);
+    }
+    .setting-row__control {
+      width: min(50%, 435px);
+    }
+    .setting-row__control > * {
+      width: 100%;
+    }
+    .setting-row__control input {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+    }
+    p {
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+  }
+  &__status {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--text-sec);
+    line-height: 1.6;
+    &[data-kind='success'] {
+      color: var(--success);
+    }
+    &[data-kind='error'] {
+      color: var(--error);
+    }
+    &:not(:empty) {
+      margin-block: 6px;
+    }
+  }
+  &__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 12px;
+    .setting-row {
+      flex-direction: column;
+      align-items: stretch;
+      padding: 14px 16px;
+      background: color-mix(in srgb, var(--surface) 35%, transparent);
+      border: 1px solid var(--ai-line);
+      border-radius: 10px;
+      gap: 12px;
+    }
+    .setting-row__info {
+      gap: 4px;
+    }
+    .moki-ui-input-number {
+      width: 100%;
+    }
+  }
+}
+
+@container settings-page (max-width: 680px) {
+  .inline-ai-settings {
+    gap: 18px;
+    &__intro {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 14px;
+      .setting-row {
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: nowrap;
+      }
+      .setting-row__control {
+        align-self: center;
+      }
+    }
+    &__icon {
+      display: none;
+    }
+    &__keys {
+      grid-column: 1;
+      gap: 6px 12px;
+    }
+    &__service .setting-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      .setting-row__control {
+        width: 100%;
+      }
+    }
+    &__grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+      .setting-row {
+        background: none;
+        border: 0;
+        border-radius: 0;
+        padding: 10px 0;
+        flex-direction: row;
+        align-items: center;
+      }
+      .setting-row + .setting-row {
+        border-top: 1px solid var(--ai-line);
+      }
+      .setting-row__control {
+        width: min(100px, 36%);
+      }
+    }
+  }
+}

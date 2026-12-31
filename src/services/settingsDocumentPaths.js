@@ -26,6 +26,8 @@ const kindFromPath = (path) => {
 /** 登记设置文档真实路径与种类的对应关系。 */
 export const registerSettingsDocumentPath = (path, kind) =>
   managedPaths.set(settingsDocumentPathKey(path), kind);
+/** 只有宿主实际打开的本机设置路径可以改变自动发送文档片段的行为。 */
+export const isLocalSettingsFile = path => managedPaths.get(settingsDocumentPathKey(path)) === 'localSettings';
 /** 优先按登记路径识别设置文档，未登记时按 editor-settings 目录和文件名推断。普通文件返回 undefined。 */
 export const settingsDocumentKind = (path) =>
   managedPaths.get(settingsDocumentPathKey(path)) || kindFromPath(path);

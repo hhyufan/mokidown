@@ -1,3 +1,5 @@
+import { readCompletionPreferences, completionPreferences } from './inlineCompletion';
+import useEditorStore from '@store/useEditorStore';
 import { invoke } from '@tauri-apps/api/core';
 import { parseJsonDocument } from '@utils/jsonDocument';
 import { readFileContent, registerWebFile, writeFileContent } from '@utils/tauriApi';
@@ -7,6 +9,7 @@ import useExtensionStore from '@store/useExtensionStore';
 import useLspStore, { validatePluginManifest } from '@store/useLspStore';
 import { withFileOperation } from './localFileGuard';
 import {
+  isLocalSettingsFile,
   registerSettingsDocumentPath,
   settingsDocumentKind,
   settingsDocumentPathKey,
@@ -72,7 +75,17 @@ function prepareDocumentUpdate(kind, content, { saving = false } = {}) {
     throw new Error('settings.documents.invalidObject');
   switch (kind) {
     case 'localSettings':
-      return (path) => applyLocalSettingsDocument(path, config);
+      if (Object.hasOwn(config, 'inlineCompletion')) {
+        try {
+          readCompletionPreferences(config.inlineCompletion);
+        } catch {
+          throw new Error('settings.documents.invalidObject');
+        }
+      }
+      return (path) => {
+        if (!isLocalSettingsFile(path)) delete config.inlineCompletion;
+        applyLocalSettingsDocument(path, config);
+      };
     case 'imageHost':
       if (
         config.url != null &&
@@ -169,6 +182,54 @@ export function prepareSettingsDocumentSave(path, content) {
   };
 }
 
+/** 仅修改本机补全字段，保留手写注释及其他设置。文件正在编辑或已被外部修改时拒绝覆盖。 */
+export async function writeCompletionSettings(input) {
+  const fields = completionPreferences(input);
+  readCompletionPreferences(fields);
+  const directory = useConfigStore.getState().settingsDocumentDirectory;
+  const { modify, applyEdits } = await import('jsonc-parser');
+  const file = await loadSettingsDocument('localSettings', directory);
+  const web = file.path.startsWith('web://');
+  await withFileOperation(file.path, async () => {
+    const current = web
+      ? localStorage.getItem(storageKey('localSettings'))
+      : (await readFileContent(file.path)).content;
+    if (
+      file.content !== current ||
+      directory !== useConfigStore.getState().settingsDocumentDirectory
+    )
+      throw new Error('storage');
+    const tab = useEditorStore
+      .getState()
+      .tabs.find((t) => settingsDocumentPathKey(t.path) === settingsDocumentPathKey(file.path));
+    if (tab?.modified) throw new Error('storage');
+    const snapshot = parseJsonDocument(current);
+    const format = {
+      formattingOptions: {
+        insertSpaces: true,
+        tabSize: 2,
+        eol: current.includes('\r\n') ? '\r\n' : '\n',
+      },
+    };
+    let next = current;
+    if (!snapshot.inlineCompletion)
+      next = applyEdits(next, modify(next, ['inlineCompletion'], fields, format));
+    else
+      for (const [name, value] of Object.entries(fields)) {
+        if (snapshot.inlineCompletion[name] !== value)
+          next = applyEdits(next, modify(next, ['inlineCompletion', name], value, format));
+      }
+    if (next === current) return;
+    const publish = prepareSettingsDocumentSave(file.path, next);
+    if (web) registerWebFile(file.path, null, next);
+    else await writeFileContent(file.path, next);
+    publish();
+    const live = useEditorStore.getState().tabs.find((t) => t.id === tab?.id);
+    if (live && !live.modified && live.path === file.path)
+      useEditorStore.getState().replaceTabContent(live.id, { content: next });
+  });
+}
+
 /**
  * 加载或初始化设置文档。相同种类和目录的并发请求共享任务，完成后下次请求可重新读取。
  * @param {string} kind 设置文档种类，决定文件名、初始内容和校验规则。
@@ -205,6 +266,18 @@ export function loadSettingsDocument(
       const key = settingsDocumentPathKey(file.path);
       if (saved.has(key)) return { ...file, name, content: saved.get(key) };
       if (!isCurrent()) return { ...file, name };
+      if (kind === 'localSettings' && file.path.startsWith('web://')) {
+        try {
+          const current = upgradeLocalSettingsDocument(file.content);
+          if (current) {
+            file.content = asFile(current);
+            localStorage.setItem(storageKey(kind), file.content);
+            registerWebFile(file.path, null, file.content);
+          }
+        } catch {
+          /* 保留无法解析的原文供修复。 */
+        }
+      }
       if (kind === 'localSettings' && !file.path.startsWith('web://')) {
         try {
           const current = upgradeLocalSettingsDocument(file.content);
