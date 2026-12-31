@@ -179,9 +179,9 @@ function dye(parts, marks) {
 function empty(description, { title, art, actions } = {}) {
   return { type: "empty", description, title, art, actions };
 }
-function mask(label, source) {
-  if (typeof label !== "string" || !label.trim()) throw new TypeError("Missing mask label");
-  return { src: "", redactedLabel: label, redactedColorSource: source };
+function mask(label2, source) {
+  if (typeof label2 !== "string" || !label2.trim()) throw new TypeError("Missing mask label");
+  return { src: "", redactedLabel: label2, redactedColorSource: source };
 }
 
 // plugins/sdk/views.mjs
@@ -519,8 +519,8 @@ function command(id, title, run) {
     run: (args) => run(scope, args)
   });
 }
-function on(event, handler) {
-  return (scope) => scope.api.on(event, (payload) => handler(scope, payload));
+function on(event, handler2) {
+  return (scope) => scope.api.on(event, (payload) => handler2(scope, payload));
 }
 function view({ render, actions = {}, ...definition }) {
   return (scope) => scope.api.customEditors.registerView({
@@ -538,8 +538,242 @@ function view({ render, actions = {}, ...definition }) {
   });
 }
 
+// plugins/sdk/nest.mjs
+var modules = /* @__PURE__ */ new WeakMap();
+var injectable = /* @__PURE__ */ new WeakSet();
+var controllers = /* @__PURE__ */ new WeakSet();
+var parameters = /* @__PURE__ */ new WeakMap();
+var handlers = /* @__PURE__ */ new WeakMap();
+var PLUGIN_API = Symbol("PLUGIN_API");
+var PLUGIN_SCOPE = Symbol("PLUGIN_SCOPE");
+function Module(metadata) {
+  return (target) => {
+    modules.set(target, metadata);
+  };
+}
+function Injectable() {
+  return (target) => {
+    injectable.add(target);
+  };
+}
+function Controller() {
+  return (target) => {
+    controllers.add(target);
+  };
+}
+function Inject(token) {
+  return (target, key, index) => {
+    if (key !== void 0 || typeof target !== "function" || token == null)
+      throw new TypeError("@Inject requires a constructor parameter and a token");
+    if (!parameters.has(target)) parameters.set(target, /* @__PURE__ */ new Map());
+    parameters.get(target).set(index, token);
+  };
+}
+function handler(register) {
+  return (prototype, key, descriptor) => {
+    if (typeof descriptor?.value !== "function" || typeof prototype === "function")
+      throw new TypeError("Expected a controller instance method");
+    if (!handlers.has(prototype)) handlers.set(prototype, []);
+    handlers.get(prototype).push((instance) => register(instance[key].bind(instance)));
+  };
+}
+function Command(id, title) {
+  return handler((run) => command(id, title, (_scope, args) => run(args)));
+}
+function On(event) {
+  return handler((run) => on(event, (_scope, payload) => run(payload)));
+}
+function label(token) {
+  return token?.name || String(token);
+}
+function moduleGraph(root) {
+  const ready = /* @__PURE__ */ new Map();
+  const visiting = /* @__PURE__ */ new Set();
+  function visit(type) {
+    if (ready.has(type)) return ready.get(type);
+    if (visiting.has(type)) throw new Error("Circular module import: " + label(type));
+    const meta = modules.get(type);
+    if (!meta) throw new Error("Missing @Module: " + label(type));
+    visiting.add(type);
+    const bindings = /* @__PURE__ */ new Map();
+    const local = [];
+    const exports = /* @__PURE__ */ new Map();
+    function add(token, binding) {
+      if (token == null || token === PLUGIN_API || token === PLUGIN_SCOPE)
+        throw new TypeError("Invalid provider: " + label(token));
+      if (bindings.has(token) && bindings.get(token) !== binding)
+        throw new Error("Duplicate provider: " + label(token));
+      bindings.set(token, binding);
+    }
+    for (const dependency of meta.imports ?? [])
+      for (const [token, binding] of visit(dependency).exports) add(token, binding);
+    for (const provider of meta.providers ?? []) {
+      const token = typeof provider === "function" || provider?.kind === "service" ? provider : provider?.provide;
+      const binding = { token, provider, bindings };
+      add(token, binding);
+      local.push(binding);
+    }
+    for (const token of meta.exports ?? []) {
+      if (!bindings.has(token)) throw new Error("Unknown export: " + label(token));
+      exports.set(token, bindings.get(token));
+    }
+    visiting.delete(type);
+    const record = { meta, bindings, local, exports };
+    ready.set(type, record);
+    return record;
+  }
+  visit(root);
+  return ready.values();
+}
+function nestPlugin(root) {
+  return plugin(async (scope) => {
+    const graph = moduleGraph(root);
+    const pending = [];
+    const instances = /* @__PURE__ */ new Map();
+    const contexts = /* @__PURE__ */ new Map();
+    function context(bindings) {
+      if (!contexts.has(bindings))
+        contexts.set(bindings, {
+          ...scope,
+          /** 只读取已经构造完成的可见实例。 */
+          get(token) {
+            const binding = bindings.get(token);
+            if (!instances.has(binding)) throw new Error("Service not ready: " + label(token));
+            return instances.get(binding);
+          }
+        });
+      return contexts.get(bindings);
+    }
+    async function dependencies(tokens, bindings) {
+      const args = [];
+      for (const token of tokens) {
+        scope.signal.throwIfAborted();
+        if (token === PLUGIN_API) args.push(scope.api);
+        else if (token === PLUGIN_SCOPE) args.push(context(bindings));
+        else {
+          const binding = bindings.get(token);
+          if (!binding) throw new Error("Missing provider: " + label(token));
+          args.push(await provide(binding));
+        }
+      }
+      scope.signal.throwIfAborted();
+      return args;
+    }
+    async function construct(type, bindings, controller = false) {
+      if (!(controller ? controllers : injectable).has(type))
+        throw new Error(
+          "Missing " + (controller ? "@Controller" : "@Injectable") + ": " + label(type)
+        );
+      const params = parameters.get(type) ?? /* @__PURE__ */ new Map();
+      const tokens = [];
+      for (let i = 0; i < Math.max(type.length, params.size); i++) {
+        if (!params.has(i)) throw new Error("Missing @Inject: " + label(type) + "[" + i + "]");
+        tokens.push(params.get(i));
+      }
+      const args = await dependencies(tokens, bindings);
+      return new type(...args);
+    }
+    async function initialize(instance) {
+      if (typeof instance?.onModuleDestroy === "function")
+        scope.onDispose(() => instance.onModuleDestroy());
+      scope.signal.throwIfAborted();
+      await instance?.onModuleInit?.();
+      scope.signal.throwIfAborted();
+    }
+    async function provide(binding) {
+      if (instances.has(binding)) return instances.get(binding);
+      if (pending.includes(binding))
+        throw new Error(
+          "Circular dependency: " + [...pending, binding].map((item) => label(item.token)).join(" -> ")
+        );
+      pending.push(binding);
+      const { provider, bindings } = binding;
+      let instance;
+      if (typeof provider === "function") instance = await construct(provider, bindings);
+      else if (provider.kind === "service") instance = await provider.create(context(bindings));
+      else if (Object.hasOwn(provider, "useValue")) instance = provider.useValue;
+      else if (provider.useClass) instance = await construct(provider.useClass, bindings);
+      else if (typeof provider.useFactory === "function")
+        instance = await provider.useFactory(
+          ...await dependencies(provider.inject ?? [], bindings)
+        );
+      else throw new TypeError("Invalid provider: " + label(binding.token));
+      await initialize(instance);
+      instances.set(binding, instance);
+      pending.pop();
+      return instance;
+    }
+    async function mount(features, bindings) {
+      for (const setup of features.flat(Infinity)) {
+        scope.signal.throwIfAborted();
+        const dispose = await setup(context(bindings));
+        if (typeof dispose === "function") scope.onDispose(dispose);
+        scope.signal.throwIfAborted();
+      }
+    }
+    for (const { meta, bindings, local } of graph) {
+      for (const binding of local) await provide(binding);
+      await mount(meta.features ?? [], bindings);
+      for (const type of meta.controllers ?? []) {
+        const instance = await construct(type, bindings, true);
+        await initialize(instance);
+        const methods = handlers.get(type.prototype) ?? [];
+        await mount(
+          methods.map((register) => register(instance)),
+          bindings
+        );
+        if (instance.features) await mount(instance.features(), bindings);
+      }
+    }
+  });
+}
+
+// plugins/sdk/express.mjs
+function route(stack, type, id, handler2) {
+  const chain = [...stack, handler2];
+  return (scope, payload) => {
+    const context = { ...scope, type, id, payload };
+    let current = -1;
+    async function dispatch(index) {
+      scope.signal.throwIfAborted();
+      if (index <= current) throw new Error("next() called more than once");
+      current = index;
+      if (index === chain.length) return;
+      return chain[index](context, () => dispatch(index + 1));
+    }
+    return dispatch(0);
+  };
+}
+function expressPlugin() {
+  const stack = [];
+  const features = [];
+  const app = {
+    ...plugin(features),
+    /** 只拦截此后声明的命令和事件。 */
+    use(middleware) {
+      if (typeof middleware !== "function") throw new TypeError("Expected middleware");
+      stack.push(middleware);
+      return app;
+    },
+    /** 挂载作用域服务、初始化函数或视图，按声明顺序执行。 */
+    mount(...items) {
+      features.push(...items);
+      return app;
+    },
+    /** 将命令参数传递给中间件并把最终返回值交还宿主。 */
+    command(id, title, handler2) {
+      return app.mount(command(id, title, route(stack, "command", id, handler2)));
+    },
+    /** 订阅事件，每条消息都有独立载荷和 next 调用状态。 */
+    on(event, handler2) {
+      return app.mount(on(event, route(stack, "event", event, handler2)));
+    }
+  };
+  return app;
+}
+
 // plugins/sdk/index.mjs
-var SDK_VERSION = "2.2.0";
+var SDK_VERSION = "2.5.0";
 var ui = Object.freeze({
   dye,
   empty,
@@ -644,8 +878,8 @@ function createPluginClient(port, { timeoutMs = 35e3 } = {}) {
       /** 统一命令描述与回调的注册入口。 */
       register(id, title, callback) {
         if (id && typeof id === "object") {
-          const { id: commandId, title: label, run } = id;
-          return registrations.register("command", { id: commandId, title: label }, run);
+          const { id: commandId, title: label2, run } = id;
+          return registrations.register("command", { id: commandId, title: label2 }, run);
         }
         return registrations.register("command", { id, title }, callback);
       }
@@ -811,14 +1045,24 @@ function jsx(tag, props = {}) {
   return ui.component(name, values, nodes.length ? nodes.map(toNode) : void 0);
 }
 export {
+  Command,
+  Controller,
   Fragment,
+  Inject,
+  Injectable,
+  Module,
+  On,
+  PLUGIN_API,
+  PLUGIN_SCOPE,
   PluginError,
   SDK_VERSION,
   command,
   createPluginClient,
   definePlugin,
+  expressPlugin,
   jsx,
   jsx as jsxs,
+  nestPlugin,
   on,
   plugin,
   service,

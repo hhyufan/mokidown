@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>生命周期 · MokiDown 插件开发</title>
-<meta name="description" content="SDK 2 使用默认导出，由打包器自动握手。旧版 definePlugin 入口和三参数命令仍可使用，同一入口只选一种写法。模块可返回清理函数，也可用 onDispose 注册多个清理回调，按注册逆序执行。关闭或更新插件后，宿主移除命令、状态、图标、版本源、样式、事件订阅和运行环境，取消宿">
+<meta name="description" content="JavaScript 开启 DI 时，每次激活都在 service() 回调内创建新的 Jimple 容器。订阅、定时器等外部资源要通过 onDispose 释放，容器不会自动调用服务的销毁方法。">
 <link rel="icon" href="./app-icon.png">
 <!-- 在网络样式表返回前声明跨文档过渡，避免首帧错过注册。 -->
 <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 <script src="./docs-theme.js?v=3073f038874b"></script>
 <link rel="stylesheet" href="./plugin-docs.css?v=34f15e8f72c3">
-<script src="./plugin-docs.js?v=f9c5cc867ba8" defer></script>
+<script src="./plugin-docs.js?v=a67b6d248f5a" defer></script>
 
 </head>
 <body data-page="lifecycle">
@@ -53,7 +53,7 @@
   <aside class="docs-sidebar" id="sidebar" aria-label="文档导航">
     <nav class="mobile-sections" aria-label="分类"><a href="./index.html" aria-current="page">开发指南<span class="tab-marker" aria-hidden="true"></span></a><a href="./components.html">组件</a><a href="./api.html">API 参考</a></nav>
     <nav class="side-nav"><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-start" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1Zm0 0v14"/></svg>开始使用</div><a href="./index.html">创建第一个插件</a><a href="./scaffold.html">脚手架与模板</a><a href="./structure.html">项目结构</a><a href="./manifest.html">清单与权限</a><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-build" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>插件开发</div><a href="./commands.html">命令与事件</a><a href="./editor.html">文档与选区</a><a href="./ui.html">状态栏与差异操作</a><a href="./lifecycle.html" aria-current="page">生命周期</a><a href="./resources.html">目录、存储与请求</a><a href="./integrations.html">图片、任务与版本</a><a href="./bridge.html">视图通信与兼容</a><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-layout" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18v16H3zM3 9h18M10 9v11"/></svg>界面与样式</div><a href="./views.html">自定义视图</a><a href="./file-view.html">从扩展名到预览</a><a href="./presentation.html">文件筛选与行尾</a><a href="./locations.html">工作台插槽</a><a href="./drawing.html">薄涂、蒙版与高亮</a><a href="./syntax.html">Markdown 语法与分析</a><a href="./blocks.html">文档界面块</a><a href="./styles.html">Markdown 样式</a><div class="nav-group"><svg aria-hidden="true" class="glyph glyph-package" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 20V12M3 7l9 5 9-5M7.5 4.5l9 5"/></svg>发布与维护</div><a href="./distribution.html">打包与分发</a><a href="./troubleshooting.html">排查问题</a></nav>
-    <div class="sdk-version"><svg aria-hidden="true" class="glyph glyph-package" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 20V12M3 7l9 5 9-5M7.5 4.5l9 5"/></svg> SDK 2.2.0</div>
+    <div class="sdk-version"><svg aria-hidden="true" class="glyph glyph-package" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 20V12M3 7l9 5 9-5M7.5 4.5l9 5"/></svg> SDK 2.5.0</div>
   </aside>
   <button id="scrim" aria-label="关闭目录" hidden></button>
   <main id="content" tabindex="-1">
@@ -70,6 +70,8 @@
 <span>卸载清理</span>
 </div>
 <h2 id="section-1">模块按什么顺序启动</h2>
+<p>JavaScript 开启 DI 时，每次激活都在 <code>service()</code> 回调内创建新的 Jimple 容器。订阅、定时器等外部资源要通过 <code>onDispose</code> 释放，容器不会自动调用服务的销毁方法。</p>
+<p>TypeScript 使用 <code>nestPlugin</code> 时先检查模块导入和导出，依次启动依赖模块、当前模块的提供者、组合功能和控制器。容器等待实例的 <code>onModuleInit()</code> 完成后再挂载该控制器的命令、事件和视图。停用、热重载或激活失败会按登记的逆序调用注销函数和 <code>onModuleDestroy()</code>。清理计时器等工作应同步完成。</p>
 <p>SDK 2 使用默认导出，由打包器自动握手。旧版 <code>definePlugin</code> 入口和三参数命令仍可使用，同一入口只选一种写法。模块可返回清理函数，也可用 <code>onDispose</code> 注册多个清理回调，按注册逆序执行。关闭或更新插件后，宿主移除命令、状态、图标、版本源、样式、事件订阅和运行环境，取消宿主网络请求。</p>
 <p>注册命令、语言、文件展示提供者或自定义编辑器时，等待 <code>register</code> 返回注销函数。同类型同 ID 会依次提交，旧注销函数不会删除后续注册。事件订阅立即返回取消订阅函数。</p>
 <h2 id="section-2">处理超时和停止</h2>

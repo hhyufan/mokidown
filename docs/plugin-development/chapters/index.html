@@ -9,17 +9,17 @@
 <h2 id="create">创建项目</h2>
 <p>在准备存放项目的目录里打开终端。推荐使用 <a href="https://github.com/hhyufan/create-mokidown-plugin">MokiDown 插件工坊</a>，它会生成 TypeScript 项目，并配置好 SDK、类型检查和打包命令。</p>
 <div class="command-tabs">
-<pre data-file="npx" data-lang="bash">npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -t starter</pre>
-<pre data-file="npm create" data-lang="bash">npm create --yes github:hhyufan/mokidown-plugin -- studio local.studio -t starter</pre>
+<pre data-file="npx" data-lang="bash">npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -l ts --no-di</pre>
+<pre data-file="npm create" data-lang="bash">npm create --yes github:hhyufan/mokidown-plugin -- studio local.studio -l ts --no-di</pre>
 <pre data-file="本地源码" data-lang="bash"># 在 MokiDown 源码根目录中运行
 npm ci
-npm run plugin:create -- studio local.studio -t starter</pre>
+npm run plugin:create -- studio local.studio -l ts --no-di</pre>
 </div>
-<p>这里的 <code>studio</code> 是新建的目录，<code>local.studio</code> 是插件 ID。<code>starter</code> 模板包含一个可以直接打开的 <code>example.mnote</code> 文件。</p>
+<p>这里的 <code>studio</code> 是新建的目录，<code>local.studio</code> 是插件 ID。<code>--no-di</code> 使用普通组合函数，包含一个可以直接打开的 <code>example.mnote</code> 文件。</p>
 <details class="tip"><summary>想自己选择模板？</summary>
-<p>运行下面的命令，用方向键选择模板，按回车确认。跟随本页操作时选择 TypeScript + TSX，项目目录填 <code>studio</code>。</p>
+<p>运行下面的命令，用方向键选择语言，按回车确认，再选择是否开启依赖注入。跟随本页操作时选择 TypeScript，依赖注入选「否」，项目目录填 <code>studio</code>。</p>
 <pre data-file="Terminal">npx --yes github:hhyufan/create-mokidown-plugin</pre>
-<p>只需要一条命令可以用 <code>command</code>，需要编辑选区可以用 <code>reading</code>，给 Markdown 换排版可选 <code>style</code>。详见<a href="./scaffold.html">脚手架与模板</a>。</p></details>
+<p>需要共享多个服务时可加 <code>--di</code>，只需要一条命令可以用 <code>command</code>，需要编辑选区可以用 <code>reading</code>，给 Markdown 换排版可选 <code>style</code>。详见<a href="./scaffold.html">脚手架与模板</a>。</p></details>
 <h2 id="start">启动开发服务</h2>
 <p>进入刚生成的项目，安装依赖并检查类型。最后一条命令会启动本地服务，开发期间请保持终端打开。</p>
 <pre data-file="Terminal">cd studio
@@ -33,8 +33,9 @@ npm run dev</pre>
 <li>打开 <code>studio/example.mnote</code>。左边是正文，右边是插件生成的摘要。</li></ol>
 <div class="note"><strong>验证插件是否生效</strong><p>将示例正文替换为 <code>Moki 📝</code>。预览区应显示「正文共 5 个字符」，因为模板会忽略空白。点击「复制字符数」，粘贴到空白行应该得到 <code>5</code>。</p></div>
 <h2 id="change">修改第一行代码</h2>
-<p>打开 <code>src/stats.ts</code>，找到 <code>count</code> 这一行，改成下面的写法。保留结尾的逗号。</p>
-<pre data-file="src/stats.ts">count: (source: string) =&gt; Array.from(source.trim()).length,</pre>
+<p>打开 <code>src/services/stats.ts</code>，替换统计服务的 <code>count</code> 属性。保留末尾的逗号和后面的 <code>copy</code> 方法。</p>
+<pre data-file="src/services/stats.ts">/** 只忽略开头和结尾的空白。 */
+count: (source: string) =&gt; Array.from(source.trim()).length,</pre>
 <p>保存后等开发服务重载。再把示例正文改成 <code>Moki 📝</code>，这次应该得到 <code>6</code>。<code>trim()</code> 只移除两端的空白，中间的空格现在也算一个字符。预览和状态栏同时变化，因为它们共享一个统计服务。</p>
 <h2 id="build">生成安装包</h2>
 <p>用 <kbd>Ctrl</kbd> + <kbd>C</kbd> 停止开发服务，运行构建命令。</p>

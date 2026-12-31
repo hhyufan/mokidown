@@ -1203,3 +1203,83 @@ export function view(
     >;
   },
 ): FeatureSetup;
+
+/** 模块类、控制器或可由构造器注入的服务。 */
+export type PluginClass<T = object> = new (...args: never[]) => T;
+/** 令牌按引用标识，字符串令牌按值匹配。 */
+export type InjectionToken = string | symbol | PluginClass | Service<unknown>;
+/** 注入本次激活的 PluginApi，权限仍受清单约束。 */
+export const PLUGIN_API: unique symbol;
+/** 注入当前模块的作用域，可登记清理函数或访问已就绪的组合服务。 */
+export const PLUGIN_SCOPE: unique symbol;
+/** 类和异步工厂在每次激活中创建一次。useValue 原样返回给定的值。 */
+export type ModuleProvider =
+  | PluginClass
+  | Service<unknown>
+  | { provide: InjectionToken; useClass: PluginClass }
+  | { provide: InjectionToken; useValue: unknown }
+  | {
+      provide: InjectionToken;
+      useFactory: (...args: never[]) => unknown;
+      inject?: readonly InjectionToken[];
+    };
+/** 模块或控制器可以挂载已有的命令、事件和视图组合。 */
+export type ModuleFeature = FeatureSetup | readonly ModuleFeature[];
+/** 模块默认私有，只向导入方开放 exports 列出的服务。 */
+export interface ModuleOptions {
+  imports?: readonly PluginClass[];
+  providers?: readonly ModuleProvider[];
+  exports?: readonly InjectionToken[];
+  controllers?: readonly PluginClass[];
+  features?: readonly ModuleFeature[];
+}
+/** 标记模块入口和它的依赖。需要开启 TypeScript experimentalDecorators。 */
+export function Module(options: ModuleOptions): ClassDecorator;
+/** 标记由模块容器实例化的服务类。 */
+export function Injectable(): ClassDecorator;
+/** 将控制器实例的命令、事件以及 features() 返回的视图挂载到当前模块。 */
+export function Controller(): ClassDecorator;
+/** 以显式令牌注入构造参数，不读取设计期类型元数据。 */
+export function Inject(token: InjectionToken): ParameterDecorator;
+/** 绑定命令，实例方法接收命令参数。 */
+export function Command(id: string, title: string): MethodDecorator;
+/** 绑定宿主事件，实例方法接收事件载荷。 */
+export function On(event: keyof PluginEvents): MethodDecorator;
+/** 构造完成后运行，支持异步初始化，失败将触发整次激活回滚。 */
+export interface OnModuleInit {
+  /** 在使用实例前完成初始化。 */
+  onModuleInit(): void | Promise<void>;
+}
+/** 释放资源时由插件作用域按逆序调用。 */
+export interface OnModuleDestroy {
+  /** 同步清理监听器、定时器等资源。 */
+  onModuleDestroy(): void;
+}
+/** 用模块图创建默认导出，仍走已有组合插件的握手与激活协议。 */
+export function nestPlugin(root: PluginClass): ReturnType<typeof plugin>;
+
+/** 单次命令或事件的路由上下文，服务由同一插件激活实例共享。 */
+export interface RouteContext<T = unknown> extends PluginScope {
+  readonly type: 'command' | 'event';
+  readonly id: string;
+  readonly payload: T;
+}
+/** 调用 next 进入后续处理器，也可直接返回以提前结束。 */
+export type PluginMiddleware<T = unknown> = (
+  context: RouteContext<T>,
+  next: () => Promise<unknown>,
+) => unknown;
+/** Express 风格的插件定义，可直接作为默认导出。 */
+export interface ExpressPlugin extends PluginDefinition {
+  readonly kind: 'mokidown.plugin';
+  /** 在后续注册的命令与事件前执行中间件。 */
+  use(middleware: PluginMiddleware): this;
+  /** 挂载服务、视图或需要随停用清理的初始化函数。 */
+  mount(...features: PluginFeature[]): this;
+  /** 按命令 ID 分派载荷，返回值作为命令结果。 */
+  command<T = unknown>(id: string, title: string, handler: PluginMiddleware<T>): this;
+  /** 按宿主事件名称推断消息载荷。 */
+  on<K extends keyof PluginEvents>(event: K, handler: PluginMiddleware<PluginEvents[K]>): this;
+}
+/** 建立独立的中间件栈与路由表，不创建 HTTP 服务。 */
+export function expressPlugin(): ExpressPlugin;

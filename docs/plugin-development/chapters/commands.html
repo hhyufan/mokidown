@@ -22,6 +22,6 @@ export default plugin(
   }),
 )</pre>
 <h2 id="combine">组合命令和订阅</h2>
-<p>将两段代码中的定义放进同一个模块时，合并导入并只保留一次默认导出。脚手架的 <code>src/status.ts</code> 把命令、两个事件监听和初始化函数组成数组，入口可以把整个数组交给 <code>plugin</code>。</p>
-<pre data-file="src/status.ts">__STATUS__</pre>
+<p>将两段代码中的定义放进同一个模块时，合并导入并只保留一次默认导出。<code>starter</code> 模板的 <code>src/features/status.ts</code> 把命令、两个事件监听和初始化函数组成数组，入口可以把整个数组交给 <code>plugin</code>。</p>
+<pre data-file="src/features/status.ts">__STATUS__</pre>
 <p>末尾的 <code>update</code> 使插件启用时立刻更新一次状态栏，后续更新则来自事件。处理网络请求或计时器时，请同时安排<a href="./lifecycle.html">停止和清理</a>。</p>

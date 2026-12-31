@@ -333,12 +333,18 @@ export async function publishPages({ source, publish, rendered, escape }) {
   const template = await file('index.template.html');
   const snippets = { ...rendered, ILLUSTRATION: await file('plugin-art.svg'), SDK_VERSION };
   for (const [key, path] of Object.entries({
-    ENTRY: 'src/index.ts',
-    STATUS: 'src/status.ts',
-    STATS: 'src/stats.ts',
-    MANIFEST: 'manifest.json',
+    STARTER: '_template/src/index.ts',
+    ENTRY: '_nest/src/index.ts',
+    CONTROLLER: '_nest/src/controllers/summary.ts',
+    DI_VIEW: '_nest/src/views/summary.tsx',
+    SUMMARY_VIEW: '_template/src/views/summary.tsx',
+    STATUS: '_template/src/features/status.ts',
+    STATS: '_nest/src/services/stats.service.ts',
+    JIMPLE: '_variants/jimple.js',
+    JS_STATS: '_variants/stats.js',
+    MANIFEST: '_template/manifest.json',
   })) {
-    let text = await file('../../plugins/_template/' + path);
+    let text = await file('../../plugins/' + path);
     if (key === 'MANIFEST') text = text.replace('example.studio', 'local.studio');
     snippets[key] = escape(text.trim());
   }
