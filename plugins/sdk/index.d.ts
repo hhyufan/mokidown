@@ -1257,3 +1257,29 @@ export interface OnModuleDestroy {
 }
 /** 用模块图创建默认导出，仍走已有组合插件的握手与激活协议。 */
 export function nestPlugin(root: PluginClass): ReturnType<typeof plugin>;
+
+/** 单次命令或事件的路由上下文，服务由同一插件激活实例共享。 */
+export interface RouteContext<T = unknown> extends PluginScope {
+  readonly type: 'command' | 'event';
+  readonly id: string;
+  readonly payload: T;
+}
+/** 调用 next 进入后续处理器，也可直接返回以提前结束。 */
+export type PluginMiddleware<T = unknown> = (
+  context: RouteContext<T>,
+  next: () => Promise<unknown>,
+) => unknown;
+/** Express 风格的插件定义，可直接作为默认导出。 */
+export interface ExpressPlugin extends PluginDefinition {
+  readonly kind: 'mokidown.plugin';
+  /** 在后续注册的命令与事件前执行中间件。 */
+  use(middleware: PluginMiddleware): this;
+  /** 挂载服务、视图或需要随停用清理的初始化函数。 */
+  mount(...features: PluginFeature[]): this;
+  /** 按命令 ID 分派载荷，返回值作为命令结果。 */
+  command<T = unknown>(id: string, title: string, handler: PluginMiddleware<T>): this;
+  /** 按宿主事件名称推断消息载荷。 */
+  on<K extends keyof PluginEvents>(event: K, handler: PluginMiddleware<PluginEvents[K]>): this;
+}
+/** 建立独立的中间件栈与路由表，不创建 HTTP 服务。 */
+export function expressPlugin(): ExpressPlugin;

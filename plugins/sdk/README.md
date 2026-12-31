@@ -1,6 +1,6 @@
 # @mokidown/sdk 2
 
-在 MokiDown 仓库根目录运行 `npm run plugin:create`，选择 TypeScript + TSX。生成项目包含示例文档、本地 SDK 依赖、开发服务和打包命令。以下最小示例使用 `commands`、`editor.read` 与 `ui.notifications` 权限。
+在 MokiDown 仓库根目录运行 `npm run plugin:create`，先选 TypeScript 或 JavaScript，再选择服务风格。生成项目包含示例文档、本地 SDK 依赖、开发服务和打包命令。以下最小示例使用 `commands`、`editor.read` 与 `ui.notifications` 权限。
 
 ```js
 import { plugin, service, command } from '@mokidown/sdk';
@@ -84,6 +84,27 @@ await api.customEditors.setViewModel(viewId, documentId, { blocks });
 - 原生视图沿用宿主组件和 CSS。独立画布可读取 `api.theme.tokens()`，隔离页面会收到主题变量。
 
 参阅[语法与分析](https://www.miaogu.xyz/docs/plugins/syntax.html)、[工作台插槽](https://www.miaogu.xyz/docs/plugins/locations.html)和[宿主绘制示例](https://www.miaogu.xyz/docs/plugins/component-block-legend.html)。
+
+## Express 风格的插件服务
+
+默认模板用 React 风格的 JSX / TSX 函数组件描述界面，宿主负责绘制。服务在插件沙箱内执行，无需网络端口。创建 JS 版时加 `-l js`，选择 TypeScript 时还可切换到 Nest。
+
+```js
+import { expressPlugin } from '@mokidown/sdk';
+
+const app = expressPlugin();
+app.use(async ({ signal }, next) => {
+  signal.throwIfAborted();
+  return next();
+});
+app.command('notes.name', '文档名称', async ({ api }) =>
+  (await api.editor.getActiveDocument())?.name
+);
+app.on('didSave', ({ payload }) => console.log(payload.name));
+export default app;
+```
+
+声明 `commands` 与 `editor.read` 权限。`app.use` 只影响后续的命令和事件。每次调用获得独立的 `type`、`id`、`payload` 和 `next`，可提前返回或调用一次 `next()`。用 `app.mount` 挂载原有的 `service`、`view` 和初始化函数。旧入口仍可选 `-t starter` 或 `-t legacy`。
 
 ## Nest 模块与依赖注入
 

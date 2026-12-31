@@ -29,7 +29,7 @@ async function select(choices) {
       const active = i === index;
       const marker = active ? blue('  ›  ● ') : muted('     ○ ');
       const label = active ? blue(item.title) : item.title;
-      const tag = item.key === 'nest' ? mint('  推荐') : '';
+      const tag = item.recommended ? mint('  推荐') : '';
       line(marker + label + tag + (detail ? muted('    ' + item.hint) : ''));
     }
     line(muted('     ↑ ↓ 选择   Enter 确认   Esc 退出'));
@@ -70,9 +70,23 @@ async function select(choices) {
 
 /** 普通文本输入使用系统行编辑器，保留输入法、粘贴和光标编辑。 */
 export async function wizard(templates, defaults, validate) {
-  line(blue('  ◆ ') + '选择项目模板');
-  const template = defaults.template || (await select(templates)).key;
-  const choice = templates.find((item) => item.key === template);
+  const specified = templates.find((item) => item.key === defaults.template);
+  const languages = [
+    { key: 'ts', title: 'TypeScript', hint: 'TSX · 类型检查', recommended: true },
+    { key: 'js', title: 'JavaScript', hint: 'JSX · 无需类型编译' },
+  ];
+  let language = defaults.language ?? specified?.language;
+  if (!language) {
+    line(blue('  ◆ ') + '选择开发语言');
+    language = (await select(languages)).key;
+  }
+  line(mint('  ✓  ') + languages.find((item) => item.key === language).title);
+  let choice = specified;
+  if (!choice) {
+    line(blue('  ◆ ') + '选择开发风格' + muted('  ·  React 风格组件'));
+    choice = await select(templates.filter((item) => !item.language || item.language === language));
+  }
+  const template = choice.key;
   line(mint('  ✓  ') + choice.title + muted('  ' + choice.hint));
   const rl = createInterface({ input: stdin, output: stdout });
   const controller = new AbortController();
@@ -97,7 +111,7 @@ export async function wizard(templates, defaults, validate) {
       defaults.directory || (await ask('项目目录', 'my-moki-plugin', validate.folder));
     const id = defaults.id || (await ask('插件标识', validate.suggest(directory), validate.id));
     const name = defaults.name || (await ask('显示名称', choice.name, validate.name));
-    return { directory, id, name, template };
+    return { directory, id, name, template, language };
   } catch (error) {
     if (controller.signal.aborted) throw cancel();
     throw error;
@@ -124,7 +138,7 @@ export function done(path, manifest, template) {
     line(muted('  │  ') + step);
   line();
   line(lilac('  ✦  ') + '设置 → 插件 → 插件开发，连接终端输出的本机地址。');
-  if (template === 'starter' || template === 'nest')
+  if (['express', 'nest', 'starter', 'legacy'].includes(template))
     line('     打开 example.mnote，编辑文字即可看到实时统计。');
   line(muted('     npm run check:ui 检查当前 SDK 支持的界面，dev 和 build 自动执行。'));
   line(muted('     npm run build 生成可安装的插件包。'));

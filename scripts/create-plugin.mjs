@@ -8,28 +8,46 @@ import { intro, done, wizard } from './lib/plugin-wizard.mjs';
 const root = resolve(import.meta.dirname, '..');
 const templates = [
   {
+    key: 'express',
+    dir: '_template',
+    title: 'Express',
+    name: '文档摘要',
+    hint: '中间件、命令与事件路由',
+    recommended: true,
+  },
+  {
     key: 'nest',
+    language: 'ts',
     dir: '_nest',
-    title: 'Nest + DI · TypeScript + TSX',
+    title: 'Nest + DI',
     name: '文档摘要',
     hint: '模块、控制器、构造器注入与视图',
   },
   {
     key: 'starter',
     dir: '_template',
-    title: 'TypeScript + TSX',
+    title: '组合函数 · plugin()',
     name: '文档摘要',
     hint: '服务、命令、视图与状态栏',
   },
   {
+    key: 'legacy',
+    dir: '_template',
+    title: '经典入口 · definePlugin()',
+    name: '文档摘要',
+    hint: '手动注册和卸载',
+  },
+  {
     key: 'command',
+    language: 'js',
     dir: 'examples/command',
-    title: 'JavaScript',
+    title: '命令示例',
     name: '文档命令',
     hint: '最小命令与状态栏',
   },
   {
     key: 'reading',
+    language: 'js',
     dir: 'examples/reading',
     title: '阅读助手',
     name: '阅读助手',
@@ -37,6 +55,7 @@ const templates = [
   },
   {
     key: 'style',
+    language: 'js',
     dir: 'examples/markdown-style',
     title: 'Markdown 主题',
     name: '阅读样式',
@@ -73,9 +92,52 @@ const validate = {
 /** 生成带缩进的配置文本。 */
 const json = (data) => JSON.stringify(data, null, 2) + '\n';
 
-/** 保留原有阅读助手工程调用方式。交互向导默认推荐模块化的 Nest 模板。 */
+/** 将语言长名与简写归一化，固定脚本示例保留自己的语言。 */
+function languageKey(value) {
+  if (value == null) return;
+  const key = { ts: 'ts', typescript: 'ts', js: 'js', javascript: 'js' }[value.toLowerCase()];
+  if (key !== 'ts' && key !== 'js') throw new Error('语言仅支持 ts 或 js');
+  return key;
+}
+
+/** 从同一份模板派生 JS / JSX，保留文档注释，避免为两种语言复制视图逻辑。 */
+async function scriptSource(path, javascript) {
+  const text = await readFile(path, 'utf8');
+  if (!javascript) return text;
+  const { transform } = await import('esbuild');
+  const result = await transform(text.replaceAll('/**', '/*!'), {
+    loader: path.endsWith('.tsx') ? 'tsx' : 'ts',
+    jsx: 'preserve',
+    target: 'es2022',
+    legalComments: 'inline',
+    charset: 'utf8',
+  });
+  return result.code.replaceAll('/*!', '/**').replaceAll('./summary.js', './summary.jsx');
+}
+
+/** 只输出所选服务风格用到的文件，经典入口不依赖组合函数。 */
+async function writeSummarySources(project, source, template, ts) {
+  const files =
+    template.key === 'legacy'
+      ? { 'index.tsx': '../_variants/legacy.tsx' }
+      : {
+          'index.ts': template.key === 'express' ? '../_variants/express.ts' : 'src/index.ts',
+          'summary.tsx': 'src/summary.tsx',
+          'stats.ts': 'src/stats.ts',
+          ...(template.key === 'starter' ? { 'status.ts': 'src/status.ts' } : {}),
+        };
+  await mkdir(join(project, 'src'));
+  for (const [name, path] of Object.entries(files)) {
+    const file = ts ? name : name.replace('.ts', '.js');
+    await writeFile(join(project, 'src', file), await scriptSource(join(source, path), !ts));
+  }
+}
+
+/** 保留原有阅读助手工程调用方式，向导和显式语言选项默认推荐 Express。 */
 export async function createPluginProject(directory, id = 'example.reading', options = {}) {
-  const template = templates.find((item) => item.key === (options.template ?? 'reading'));
+  const template = templates.find(
+    (item) => item.key === (options.template ?? (options.language ? 'express' : 'reading')),
+  );
   if (!template) throw new Error('未知模板，请使用 --help 查看可用模板');
   const name = options.name ?? template.name;
   const error = validate.folder(directory) || validate.id(id) || validate.name(name);
@@ -87,7 +149,14 @@ export async function createPluginProject(directory, id = 'example.reading', opt
   const toolsPath = relative(project, join(root, 'scripts')).replaceAll('\\', '/');
   const sdkPath = relative(project, join(root, 'plugins/sdk')).replaceAll('\\', '/');
   const { sdkSource } = options;
-  const ts = template.key === 'starter' || template.key === 'nest';
+  const language = languageKey(options.language) ?? template.language ?? 'ts';
+  if (template.language && language !== template.language)
+    throw new Error(
+      template.key + ' 不支持所选语言，请使用 ' + template.language + ' 或 -t express',
+    );
+  const ts = language === 'ts';
+  const summary = template.dir === '_template';
+  if (summary) manifest.entry = 'src/index.' + language + (template.key === 'legacy' ? 'x' : '');
   await mkdir(dirname(project), { recursive: true });
   await mkdir(project);
   // 目录由 mkdir 独占创建，复制时只向其中写入新条目，避免新版 Node 拒绝已有目标目录。
@@ -102,7 +171,8 @@ export async function createPluginProject(directory, id = 'example.reading', opt
       'package-lock.json',
     ].includes(basename(path));
   for (const name of await readdir(source)) {
-    if (!include(name)) continue;
+    if (!include(name) || (summary && name === 'src') || (!ts && name === 'tsconfig.json'))
+      continue;
     await cp(join(source, name), join(project, name), {
       recursive: true,
       errorOnExist: true,
@@ -110,6 +180,7 @@ export async function createPluginProject(directory, id = 'example.reading', opt
       filter: include,
     });
   }
+  if (summary) await writeSummarySources(project, source, template, ts);
   await writeFile(
     join(project, 'manifest.json'),
     json({ ...manifest, id, name, strictSdkUI: true }),
@@ -144,7 +215,14 @@ export async function createPluginProject(directory, id = 'example.reading', opt
     [
       '# ' + name,
       '',
-      template.hint,
+      template.title + ' · ' + template.hint,
+      ...(template.key === 'express'
+        ? [
+            '在入口用 app.use() 加入中间件，app.command() 注册命令，app.on() 监听事件。界面组件位于 src/summary.' +
+              language +
+              'x。',
+          ]
+        : []),
       ...(template.key === 'nest'
         ? [
             '在 src/index.ts 中组装模块。src/stats.service.ts 导出共享服务，src/summary.tsx 的控制器通过 @Inject 使用它。',
@@ -155,7 +233,9 @@ export async function createPluginProject(directory, id = 'example.reading', opt
       '运行 `npm install` 安装 SDK。' + (ts ? '使用 `npm run check` 检查类型。' : ''),
       '运行 `npm run check:ui` 按当前安装的 SDK 检查界面。dev、热更新和 build 自动执行。默认 strictSdkUI 为 true，如需局部例外请在定义上一行写 // @mokidown-allow-custom-ui。',
       '执行 `npm run dev`，到 MokiDown 的设置 → 插件 → 插件开发中连接本机地址。',
-      ts ? '打开 example.mnote 验证状态栏和 TSX 预览。入口文件为 src/index.ts。' : '',
+      ts || summary
+        ? '打开 example.mnote 验证状态栏和预览。入口文件为 ' + manifest.entry + '。'
+        : '',
       '运行 `npm run build`，在 `releases/plugins` 中取得单文件安装包。',
       sdkSource
         ? '请提交 package-lock.json。换一台机器后运行 `npm ci`，即可使用相同版本的 SDK 和构建工具。'
@@ -172,6 +252,8 @@ export async function runCreate({ sdkSource, command = 'npm run plugin:create --
     allowPositionals: true,
     options: {
       template: { type: 'string', short: 't' },
+      language: { type: 'string', short: 'l' },
+      style: { type: 'string' },
       name: { type: 'string', short: 'n' },
       yes: { type: 'boolean', short: 'y' },
       help: { type: 'boolean', short: 'h' },
@@ -179,7 +261,10 @@ export async function runCreate({ sdkSource, command = 'npm run plugin:create --
   });
   intro();
   if (values.help) {
-    console.log('  ' + command + ' [目录] [插件标识] [-t 模板] [-n 名称] [-y]\n');
+    console.log('  ' + command + ' [目录] [插件标识] [-l ts|js] [-t 模板] [-n 名称] [-y]\n');
+    console.log(
+      '  --language / -l  ts 或 js，默认为 ts。--style 与 --template / -t 等价，默认 express。Nest 仅支持 ts。',
+    );
     for (const item of templates)
       console.log('  ' + item.key.padEnd(10) + item.title + ' · ' + item.hint);
     console.log('\n  无参数启动向导。-y 使用默认配置，已有目录不会被覆盖。');
@@ -187,18 +272,27 @@ export async function runCreate({ sdkSource, command = 'npm run plugin:create --
   }
   if (positionals.length > 2) throw new Error('仅接受目录和插件标识两个位置参数');
   const [directory, id] = positionals;
-  const initial = { directory, id, template: values.template, name: values.name };
+  if (values.style && values.template && values.style !== values.template)
+    throw new Error('--style 和 --template 不能指定不同风格');
+  const initial = {
+    directory,
+    id,
+    language: languageKey(values.language),
+    template: values.style ?? values.template,
+    name: values.name,
+  };
   const useWizard = !directory && !values.yes && process.stdin.isTTY && process.stdout.isTTY;
   if (!directory && !values.yes && !useWizard)
     throw new Error('非交互终端请传入目录，或使用 --yes');
-  if (values.template != null && !templates.some((item) => item.key === values.template))
+  if (initial.template != null && !templates.some((item) => item.key === initial.template))
     throw new Error('未知模板，请使用 --help 查看可用模板');
   const answers = useWizard ? await wizard(templates, initial, validate) : initial;
   const folder = answers.directory ?? 'my-moki-plugin';
-  const template = answers.template ?? 'nest';
+  const template = answers.template ?? 'express';
   const project = await createPluginProject(folder, answers.id ?? validate.suggest(folder), {
     template,
     name: answers.name,
+    language: answers.language,
     sdkSource,
   });
   done(

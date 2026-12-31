@@ -1,4 +1,4 @@
-# MokiDown 插件 SDK 2.3（API 1）
+# MokiDown 插件 SDK 2.4（API 1）
 
 完整网页文档：官网 `/docs/plugins/`；编辑器「语言服务 → 插件开发 → 插件开发文档」可离线打开。执行 `npm run plugin:docs` 从同一份能力清单生成网页，执行 `npm run plugin:docs:sync` 同步到同级 mde-server。
 
@@ -7,14 +7,14 @@
 在任意目录使用 `npx --yes github:hhyufan/create-mokidown-plugin` 或 `npm create --yes github:hhyufan/mokidown-plugin` 启动向导。需要 Node.js 22.13+、npm 和 Git。免 Git 方式见[插件工坊](https://github.com/hhyufan/create-mokidown-plugin)。
 
 ```sh
-npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -t nest
+npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -l ts -t express
 cd studio
 npm install
 npm run check
 npm run dev
 ```
 
-默认的 `nest` 模板使用 [模块和构造器注入](./sdk/README.md)，`-t starter` 保留组合函数模板。连接本机开发地址，打开 `example.mnote` 验证视图和命令。停止服务后执行 `npm run build`。项目通过 GitHub Release 安装配套 SDK 和构建命令，换一台机器后可用 `npm ci` 恢复依赖。已有插件也可以直接运行 `npx --yes github:hhyufan/create-mokidown-plugin build ./studio` 或 `npx --yes github:hhyufan/create-mokidown-plugin dev ./studio`。
+默认 `express` 模板支持 JavaScript 和 TypeScript。`nest` 模板仅在 TypeScript 下使用 [模块和构造器注入](./sdk/README.md)，`-t starter` 保留组合函数模板，`-t legacy` 生成经典入口。连接本机开发地址，打开 `example.mnote` 验证视图和命令。停止服务后执行 `npm run build`。项目通过 GitHub Release 安装配套 SDK 和构建命令，换一台机器后可用 `npm ci` 恢复依赖。已有插件也可以直接运行 `npx --yes github:hhyufan/create-mokidown-plugin build ./studio` 或 `npx --yes github:hhyufan/create-mokidown-plugin dev ./studio`。
 
 ## 本机源码开发
 

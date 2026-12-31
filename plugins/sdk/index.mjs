@@ -14,10 +14,11 @@ export {
   PLUGIN_SCOPE,
   nestPlugin,
 } from './nest.mjs';
+export { expressPlugin } from './express.mjs';
 export { PluginError } from './runtime.mjs';
 export { plugin, service, command, on, view } from './composition.mjs';
 
-export const SDK_VERSION = '2.3.0';
+export const SDK_VERSION = '2.4.0';
 
 /** 只生成可通过消息端口传递的视图描述。具体控件和交互由宿主负责。 */
 export const ui = Object.freeze({

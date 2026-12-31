@@ -46,8 +46,16 @@ test('scaffold builds independently and development serves verified changes with
   }
 });
 
-for (const template of ['nest', 'starter'])
-  test(template + ' handles the first frame, actions and commands', async (t) => {
+for (const [template, language] of [
+  ['express', 'ts'],
+  ['express', 'js'],
+  ['nest', 'ts'],
+  ['starter', 'ts'],
+  ['starter', 'js'],
+  ['legacy', 'ts'],
+  ['legacy', 'js'],
+])
+  test(template + ' ' + language + ' handles the first frame, actions and commands', async (t) => {
     const base = await mkdtemp(join(tmpdir(), 'moki-starter-'));
     t.after(() => rm(base, { recursive: true, force: true }));
     await execute(
@@ -58,14 +66,19 @@ for (const template of ['nest', 'starter'])
         'local.notes',
         '--name',
         '小笔记',
-        ...(template === 'starter' ? ['-t', 'starter'] : []),
+        ...(template === 'express' ? [] : ['-t', template]),
+        ...(language === 'js' ? ['--language', 'js'] : []),
       ],
       { cwd: base },
     );
     const project = join(base, 'notes');
     const manifest = JSON.parse(await readFile(join(project, 'manifest.json'), 'utf8'));
     assert.equal(manifest.name, '小笔记');
-    assert.equal(manifest.entry, 'src/index.ts');
+    assert.equal(manifest.entry, 'src/index.' + language + (template === 'legacy' ? 'x' : ''));
+    const entry = await readFile(join(project, manifest.entry), 'utf8');
+    if (template === 'express') assert.match(entry, /expressPlugin\(/);
+    const pkg = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
+    assert.equal(!!pkg.devDependencies.typescript, language === 'ts');
     const host = await mountTestPlugin(t, project, (method, args, ui) => {
       if (method === 'editor.getActiveDocument')
         return { id: 'a', name: 'example.mnote', content: 'A B' };
