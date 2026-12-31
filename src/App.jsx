@@ -207,7 +207,15 @@ function App({ skipCliArgs = false, onStartupReady }) {
   } = useFileManager();
   // 应用级快捷键的匹配入口：键位来自注册表，可在「设置 → 快捷键」中改绑。
   const { matchAction: matchHotkey } = useHotkeys();
+  /** 对比页操作和标签关闭共用一次草稿清理，保留未关闭的其他恢复记录。 */
+  const handleFinishRecovery = useCallback(async (ids) => {
+    setRecoveryDrafts((drafts) => drafts.filter((item) => !ids.includes(item.recoveryId)));
+    await finishRecoveryReview(ids).catch((error) => {
+      useNotificationStore.getState().notify('error', t('notification.error'), String(error));
+    });
+  }, [t]);
   const { requestTabsClose, requestWindowClose, unsavedPrompt } = useDocumentClose({
+    onCloseRecovery: handleFinishRecovery,
     isDesktopWindow,
     saveTab,
     saveTabAs,
@@ -352,8 +360,14 @@ function App({ skipCliArgs = false, onStartupReady }) {
     return () => root.classList.remove('moki-has-background');
   }, [hasBackground]);
 
+  // 读取设置之后再决定是否接续自动保存。切换语言或保存回调变化不应重复加载启动草稿。
+  const saveTabRef = useRef(saveTab);
+  saveTabRef.current = saveTab;
   useEffect(() => {
+    if (!settingsReady) return;
     let cancelled = false;
+    /** 通过普通自动保存的版本检查和文件队列补存，不打开另存为对话框。 */
+    const savePendingTab = (id) => saveTabRef.current(id, { automatic: true, closing: true });
     /** 恢复监听尚未建立时也允许组件安全卸载。 */
     let stopTracking = () => {};
     /** 在会话监听建立前允许安全清理。 */
@@ -364,13 +378,13 @@ function App({ skipCliArgs = false, onStartupReady }) {
         await restoreEditorSession();
         if (cancelled) return;
         stopSessionTracking = startEditorSessionTracking();
-        const drafts = await loadRecoveryCandidates();
+        const drafts = await loadRecoveryCandidates(savePendingTab);
         if (!cancelled) setRecoveryDrafts(drafts);
       } catch (error) {
         console.warn('[App] Failed to load recovery snapshot:', error);
       } finally {
         if (!cancelled) {
-          stopTracking = startRecoveryTracking();
+          stopTracking = startRecoveryTracking(savePendingTab);
           setRecoveryReady(true);
         }
       }
@@ -380,7 +394,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
       stopTracking();
       stopSessionTracking();
     };
-  }, []);
+  }, [settingsReady]);
 
   useEffect(() => {
     if (isMobileLayout) {
@@ -678,11 +692,11 @@ function App({ skipCliArgs = false, onStartupReady }) {
 
   /** 应用恢复草稿处理决定。 */
   const handleResolveRecovery = useCallback(
-    async (recoveryId, restore) => {
+    async (recoveryId, restore, editedContent) => {
       const draft = recoveryDrafts.find((item) => item.recoveryId === recoveryId);
       if (!draft) return;
       if (restore) {
-        const id = useEditorStore.getState().restoreRecoveredTab(draft);
+        const id = useEditorStore.getState().restoreRecoveredTab({ ...draft, content: editedContent ?? draft.content });
         const tab = useEditorStore.getState().tabs.find((item) => item.id === id);
         if (tab?.path) {
           if (typeof draft.diskContent === 'string')
@@ -692,12 +706,9 @@ function App({ skipCliArgs = false, onStartupReady }) {
         }
       }
       closeTabs([`${RECOVERY_TAB_PREFIX}${recoveryId}`]);
-      setRecoveryDrafts((drafts) => drafts.filter((item) => item.recoveryId !== recoveryId));
-      await finishRecoveryReview(recoveryId).catch((error) => {
-        useNotificationStore.getState().notify('error', t('notification.error'), String(error));
-      });
+      await handleFinishRecovery([recoveryId]);
     },
-    [closeTabs, isAndroid, recoveryDrafts, t],
+    [closeTabs, handleFinishRecovery, isAndroid, recoveryDrafts],
   );
 
   /** 文件冲突时保留编辑缓冲。 */

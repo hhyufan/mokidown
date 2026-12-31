@@ -109,6 +109,9 @@ struct RecoveryTabInput {
     line_ending: String,
     last_saved_hash: String,
     recovery_hash: String,
+    // 旧快照没有记录用户当时的选择，只允许手动确认。
+    #[serde(default)]
+    auto_save: bool,
     modified: bool,
     content: String,
 }
@@ -133,6 +136,9 @@ struct RecoveryTabManifest {
     line_ending: String,
     last_saved_hash: String,
     recovery_hash: String,
+    // 旧快照没有记录用户当时的选择，只允许手动确认。
+    #[serde(default)]
+    auto_save: bool,
     modified: bool,
     content_file: String,
 }
@@ -1150,11 +1156,18 @@ async fn write_recovery_snapshot(
     app_handle: AppHandle,
     snapshot: RecoverySnapshotInput,
 ) -> Result<(), String> {
+    write_recovery_snapshot_in(&recovery_directory(&app_handle)?, snapshot)
+}
+
+/// 先按标识和正文摘要保存各版本，再原子切换清单。中途失败时，旧清单仍然引用原来的正文。
+fn write_recovery_snapshot_in(
+    directory: &Path,
+    snapshot: RecoverySnapshotInput,
+) -> Result<(), String> {
     if snapshot.schema_version != 1 {
         return Err("Unsupported recovery schema version".to_string());
     }
-    let directory = recovery_directory(&app_handle)?;
-    fs::create_dir_all(&directory)
+    fs::create_dir_all(directory)
         .map_err(|error| format!("Failed to create recovery directory: {error}"))?;
 
     let mut keep_files = std::collections::HashSet::new();
@@ -1164,7 +1177,8 @@ async fn write_recovery_snapshot(
         if !tab.recovery_hash.is_empty() && tab.recovery_hash != content_hash {
             return Err(format!("Recovery hash mismatch for tab {}", tab.tab_id));
         }
-        let content_file = format!("{}.draft", sha256_hex(tab.recovery_id.as_bytes()));
+        let key = format!("{}:{content_hash}", tab.recovery_id);
+        let content_file = format!("{}.draft", sha256_hex(key.as_bytes()));
         atomic_write(&directory.join(&content_file), tab.content.as_bytes())?;
         keep_files.insert(content_file.clone());
         manifest_tabs.push(RecoveryTabManifest {
@@ -1176,6 +1190,7 @@ async fn write_recovery_snapshot(
             line_ending: tab.line_ending,
             last_saved_hash: tab.last_saved_hash,
             recovery_hash: content_hash,
+            auto_save: tab.auto_save,
             modified: tab.modified,
             content_file,
         });
@@ -1191,7 +1206,7 @@ async fn write_recovery_snapshot(
         .map_err(|error| format!("Failed to serialize recovery manifest: {error}"))?;
     atomic_write(&directory.join("manifest.json"), &manifest_bytes)?;
 
-    if let Ok(entries) = fs::read_dir(&directory) {
+    if let Ok(entries) = fs::read_dir(directory) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             if name.ends_with(".draft") && !keep_files.contains(&name) {
@@ -1208,7 +1223,11 @@ async fn write_recovery_snapshot(
 async fn read_recovery_snapshot(
     app_handle: AppHandle,
 ) -> Result<Option<RecoveredSnapshot>, String> {
-    let directory = recovery_directory(&app_handle)?;
+    read_recovery_snapshot_in(&recovery_directory(&app_handle)?)
+}
+
+/// 以最后提交的清单为准，忽略未提交的新版本和校验失败的正文。
+fn read_recovery_snapshot_in(directory: &Path) -> Result<Option<RecoveredSnapshot>, String> {
     let manifest_path = directory.join("manifest.json");
     if !manifest_path.exists() {
         return Ok(None);
@@ -2360,6 +2379,41 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 在新版第一个草稿落盘后制造第二项校验失败，检查旧清单和旧正文仍能一起读回。
+    #[test]
+    fn recovery_keeps_previous_version_until_manifest_commit() {
+        let root = tempfile::tempdir().unwrap();
+        let mut snapshot: RecoverySnapshotInput = serde_json::from_value(serde_json::json!({
+            "schemaVersion": 1, "updatedAt": 1, "activeTabId": "draft",
+            "tabs": [{
+                "recoveryId": "draft", "tabId": "draft", "name": "note.md", "path": "",
+                "encoding": "UTF-8", "lineEnding": "LF", "modified": true,
+                "lastSavedHash": "", "recoveryHash": "", "content": "first"
+            }]
+        }))
+        .unwrap();
+        assert!(!snapshot.tabs[0].auto_save);
+        write_recovery_snapshot_in(root.path(), snapshot.clone()).unwrap();
+
+        let mut invalid = snapshot.tabs[0].clone();
+        invalid.recovery_id = "other".into();
+        invalid.recovery_hash = "invalid".into();
+        snapshot.tabs[0].content = "second".into();
+        snapshot.tabs[0].auto_save = true;
+        snapshot.tabs.push(invalid);
+        assert!(write_recovery_snapshot_in(root.path(), snapshot.clone()).is_err());
+        let old = read_recovery_snapshot_in(root.path()).unwrap().unwrap();
+        assert_eq!(old.tabs[0].content, "first");
+        assert!(!old.tabs[0].meta.auto_save);
+
+        snapshot.tabs.pop();
+        write_recovery_snapshot_in(root.path(), snapshot).unwrap();
+        let current = read_recovery_snapshot_in(root.path()).unwrap().unwrap();
+        assert_eq!(current.tabs[0].content, "second");
+        assert!(current.tabs[0].meta.auto_save);
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 2);
+    }
 
     /// 验证受限文件即使强制保存也不写历史。
     #[test]

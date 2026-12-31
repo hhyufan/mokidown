@@ -313,3 +313,20 @@ it('第一个草稿另存后取消第二个，重试只处理剩余草稿并按�
   expect([...disk.values()]).toEqual(['待保存', '第一篇', '第二篇']);
   expect(store().tabs).toHaveLength(0);
 });
+
+it('批量关闭取消时保留全部对比，确认后只消费所选恢复页标识', async () => {
+  const onCloseRecovery = vi.fn();
+  const first = 'mokidown:recovery:first';
+  const second = 'mokidown:recovery:second';
+  for (const id of [first, second]) store().openComparisonTab({ id, name: 'a.md', sourceTabId: a });
+  useConfigStore.setState({ autoSave: false });
+  const close = renderHook(() => useDocumentClose({ isDesktopWindow: true, onCloseRecovery })).result;
+  await act(async () => close.current.requestTabsClose([a, first]));
+  act(() => close.current.unsavedPrompt.onCancel());
+  expect(onCloseRecovery).not.toHaveBeenCalled();
+  expect(store().tabs).toHaveLength(3);
+  await act(async () => close.current.requestTabsClose([a, first]));
+  await act(async () => close.current.unsavedPrompt.onDiscard());
+  expect(onCloseRecovery).toHaveBeenCalledWith(['first']);
+  expect(store().tabs.map((tab) => tab.id)).toEqual([second]);
+});

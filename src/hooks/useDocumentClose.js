@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useConfigStore from '@store/useConfigStore';
-import useEditorStore from '@store/useEditorStore';
+import useEditorStore, { RECOVERY_TAB_PREFIX } from '@store/useEditorStore';
 import useHistoryStore from '@store/useHistoryStore';
 import { flushEditorBuffer, flushEditorBuffers, getBuffer } from '@utils/editorBuffer';
 import { appWindow, historyCapture } from '@utils/tauriApi';
 import { flushEditorSession } from '@/services/editorSession';
-import { discardRecoverySnapshot, flushRecoverySnapshot } from '@/services/recoveryService';
+import { discardRecoverySnapshot, finishRecoveryReview, flushRecoverySnapshot } from '@/services/recoveryService';
 
 /** null 表示整窗退出，复查时也要包括等待期间新增的文档。 */
 function readTargets(ids) {
@@ -83,7 +83,9 @@ function captureExitHistory() {
  * @param {object} options 桌面窗口标记及文件管理器的保存、打开操作。
  * @returns {object} 批量关闭、关闭窗口的回调和未保存确认框属性。
  */
-export function useDocumentClose({ isDesktopWindow, saveTab, saveTabAs, openFileFromPath }) {
+export function useDocumentClose({
+  isDesktopWindow, saveTab, saveTabAs, openFileFromPath, onCloseRecovery = finishRecoveryReview,
+}) {
   const [prompt, setPrompt] = useState(null);
   const waiting = !!prompt;
   const busy = useRef(false);
@@ -101,6 +103,7 @@ export function useDocumentClose({ isDesktopWindow, saveTab, saveTabAs, openFile
         !exit &&
         targets.length === 1 &&
         targets[0].builtin === 'diff' &&
+        !targets[0].id.startsWith(RECOVERY_TAB_PREFIX) &&
         targets[0].id === useEditorStore.getState().activeTabId
       ) {
         const history = useHistoryStore.getState();
@@ -159,8 +162,13 @@ export function useDocumentClose({ isDesktopWindow, saveTab, saveTabAs, openFile
         setPrompt(null);
         if (changed()) return;
         if (!exit) {
+          // 只有明确关掉恢复页才消费对应草稿。取消批量关闭、关闭同名源文件或退出窗口都不算放弃。
+          const reviews = targets
+            .filter((tab) => tab.builtin === 'diff' && tab.id.startsWith(RECOVERY_TAB_PREFIX))
+            .map((tab) => tab.id.slice(RECOVERY_TAB_PREFIX.length));
           useEditorStore.getState().closeTabs(ids);
-          if (decision) await flushRecoverySnapshot().catch(console.error);
+          if (reviews.length) await onCloseRecovery(reviews);
+          else if (decision || targets.some((tab) => tab.modified)) await flushRecoverySnapshot();
           return;
         }
 
@@ -179,7 +187,7 @@ export function useDocumentClose({ isDesktopWindow, saveTab, saveTabAs, openFile
         busy.current = false;
       }
     },
-    [isDesktopWindow, openFileFromPath, waiting, saveTab, saveTabAs],
+    [isDesktopWindow, openFileFromPath, waiting, saveTab, saveTabAs, onCloseRecovery],
   );
 
   /** 关闭多个标签前集中检查未保存内容。 */

@@ -317,3 +317,63 @@ test('focus catches a missed disk event and using disk content refreshes the liv
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.tabbar__tab-dot')).toHaveCount(0);
 });
+
+/** 只在第一次启动放入快照，后续刷新完全依赖应用实际写回的内容。 */
+async function bootRecoveryWorkspace(page, tabs, sessionTabs = [], disk = 'base') {
+  await page.addInitScript(installDisk);
+  await page.addInitScript(({ tabs, sessionTabs, disk }) => {
+    if (localStorage.getItem('recovery-seeded')) return;
+    localStorage.setItem('recovery-seeded', '1');
+    localStorage.setItem('trial-save-disk', disk);
+    localStorage.setItem('trial-recovery', JSON.stringify({ schemaVersion: 1, tabs }));
+    localStorage.setItem('mokidown-session', JSON.stringify({ version: 1, activeTabId: sessionTabs[0]?.id, tabs: sessionTabs }));
+  }, { tabs, sessionTabs, disk });
+  await page.goto('/');
+}
+
+test('点标签叉号只移除该恢复草稿，重启后只显示其余未处理的对比', async ({ page }) => {
+  test.setTimeout(60000);
+  await bootRecoveryWorkspace(page, ['one', 'two', 'three'].map((id) => ({
+    recoveryId: id, tabId: id, name: id + '.md', path: '', content: 'draft ' + id,
+  })));
+  const reviews = page.locator('[data-recovery-tab]');
+  await expect(reviews).toHaveCount(3, { timeout: 30000 });
+  for (const name of ['three.md', 'one.md']) {
+    const tab = reviews.filter({ hasText: name });
+    await tab.hover();
+    await tab.locator('.tabbar__tab-close').click();
+    await expect(tab).toHaveCount(0);
+  }
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('trial-recovery')).tabs.map((draft) => draft.recoveryId))).toEqual(['two']);
+  await page.reload();
+  await expect(reviews).toHaveCount(1, { timeout: 30000 });
+  await expect(reviews).toContainText('two.md');
+  await page.keyboard.press('Control+F4');
+  await expect(reviews).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('trial-recovery'))).toBeNull();
+  await page.reload();
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  await expect(reviews).toHaveCount(0);
+});
+
+test('意外退出后同一会话接续自动保存，未命名稿回到原标签并且不另写文件', async ({ page }) => {
+  test.setTimeout(60000);
+  const path = '/pending.md';
+  const files = [{ id: 'untitled-1', name: 'untitled.md', path: '' }, { id: path, name: 'pending.md', path }];
+  const drafts = files.map(({ id, name, path }) => ({
+    tabId: id, recoveryId: id, name, path, autoSave: true, content: '内容 ' + name,
+    lastSavedHash: createHash('sha256').update(path ? 'base' : '').digest('hex'),
+    recoveryHash: createHash('sha256').update('内容 ' + name).digest('hex'),
+  }));
+  await bootRecoveryWorkspace(page, drafts, files);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('trial-save-disk')), { timeout: 30000 }).toBe('内容 pending.md');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('trial-recovery'))?.tabs.map((draft) => draft.content))).toEqual(['内容 untitled.md']);
+  await expect(page.locator('.tabbar__tab')).toHaveCount(2);
+  await expect(page.locator('[data-recovery-tab]')).toHaveCount(0);
+  const active = page.locator('.tabbar__tab--active');
+  await expect(active).toContainText('untitled.md');
+  await expect(page.locator('.editor-content__workspace')).toContainText('内容 untitled.md');
+  await page.reload();
+  await expect(page.locator('.editor-content__workspace')).toContainText('内容 untitled.md', { timeout: 30000 });
+  await expect(page.locator('[data-recovery-tab]')).toHaveCount(0);
+});
