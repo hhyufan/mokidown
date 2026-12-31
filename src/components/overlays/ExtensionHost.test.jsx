@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import useExtensionStore from '@store/useExtensionStore';
@@ -212,4 +213,27 @@ it('相同摘要的开发包重新连接也更换沙箱，上一会话的迟到�
   message(previous, 'mokidown:extension-error');
   expect(screen.getByTitle(pkg.name).contentWindow).toBe(frame);
   expect(mocks.stop).toHaveBeenCalledOnce();
+});
+
+it('严格模式的临时挂载不发起空白导航，最终只加载一次运行器', async () => {
+  const write = vi.spyOn(HTMLIFrameElement.prototype, 'srcdoc', 'set');
+  useExtensionStore.setState({ installed: [{ package: pkg, enabled: true, settings: {} }] });
+  render(<StrictMode><ExtensionHost /></StrictMode>);
+  await act(async () => {});
+  expect(write).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('extension-runner.js'));
+});
+
+it.each([
+  [[], /沙箱|sandbox runner/i],
+  [['mokidown:extension-runner-ready'], /SDK/],
+  [['mokidown:extension-runner-ready', 'mokidown:extension-ready'], /filePresentation.register/],
+])('超时提示指明插件和具体握手阶段 %j', (messages, stage) => {
+  vi.useFakeTimers();
+  const frame = mountPlugin(['ui.filePresentation']);
+  vi.spyOn(frame, 'postMessage').mockImplementation(() => {});
+  for (const type of messages) message(frame, type);
+  act(() => vi.advanceTimersByTime(12000));
+  const error = useExtensionStore.getState().runtimeErrors[pkg.id];
+  expect(error).toContain(pkg.id);
+  expect(error).toMatch(stage);
 });

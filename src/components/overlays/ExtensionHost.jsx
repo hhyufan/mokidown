@@ -44,7 +44,12 @@ function startSession(entry, frame) {
   let bootstrapped = false;
   let attached = false;
   let stopWaiting;
-  const timer = setTimeout(() => fail(i18n.t('pluginErrors.startTimeout')), STARTUP_TIMEOUT_MS);
+  const timer = setTimeout(() => {
+    const key = !bootstrapped
+      ? 'pluginErrors.runnerTimeout'
+      : attached ? 'pluginErrors.providerTimeout' : 'pluginErrors.startTimeout';
+    fail(i18n.t(key, { id }));
+  }, STARTUP_TIMEOUT_MS);
 
   /** 取消插件启动超时检测。 */
   function stopStartupWatch() {
@@ -69,7 +74,7 @@ function startSession(entry, frame) {
     if (history.diff?.pluginId === id) history.clearDiff();
     const versions = useVersionListStore.getState();
     if (versions.pluginId === id) versions.close();
-    frame.srcdoc = '';
+    if (frame.isConnected && frame.hasAttribute('srcdoc')) frame.removeAttribute('srcdoc');
   }
 
   /** 记录插件失败原因并清理。 */
@@ -104,7 +109,12 @@ function startSession(entry, frame) {
   }
   channel.port1.addEventListener('close', stop);
   window.addEventListener('message', attach);
-  frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${runnerSource} blob:; style-src 'unsafe-inline'; connect-src 'none'; img-src data:;"><script defer src="${runner.href}"></script></head><body></body></html>`;
+  // StrictMode 会在同一轮中挂载、清理、再挂载。只让最终会话发起导航，
+  // 避免 WebView 把中间的空白文档当成最终页面，导致运行器始终无法握手。
+  queueMicrotask(() => {
+    if (stopped || !frame.isConnected) return;
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${runnerSource} blob:; style-src 'unsafe-inline'; connect-src 'none'; img-src data:;"><script defer src="${runner.href}"></script></head><body></body></html>`;
+  });
   return stop;
 }
 
