@@ -1,5 +1,5 @@
 import { view } from '@mokidown/sdk';
-import { stats } from './stats.js';
+import { stats } from '../services/stats.js';
 
 /** 绘制文档摘要和复制操作。 */
 function Summary({ count }: { count: number }) {

@@ -8,7 +8,7 @@ import {
   type OnModuleInit,
   type PluginApi,
 } from '@mokidown/sdk';
-import { StatsService } from './stats.service.js';
+import { StatsService } from '../services/stats.service.js';
 
 @Controller()
 export class SummaryController implements OnModuleInit {

@@ -8,25 +8,33 @@ import { intro, done, wizard } from './lib/plugin-wizard.mjs';
 const root = resolve(import.meta.dirname, '..');
 const templates = [
   {
+    key: 'jimple',
+    language: 'js',
+    dir: '_template',
+    title: 'JavaScript + DI',
+    name: '文档摘要',
+    hint: 'Jimple 容器与服务工厂',
+  },
+  {
     key: 'express',
+    compatibility: true,
     dir: '_template',
     title: 'Express',
     name: '文档摘要',
     hint: '中间件、命令与事件路由',
-    recommended: true,
   },
   {
     key: 'nest',
     language: 'ts',
     dir: '_nest',
-    title: 'Nest + DI',
+    title: 'TypeScript + DI',
     name: '文档摘要',
     hint: '模块、控制器、构造器注入与视图',
   },
   {
     key: 'starter',
     dir: '_template',
-    title: '组合函数 · plugin()',
+    title: '组合函数 · 不启用 DI',
     name: '文档摘要',
     hint: '服务、命令、视图与状态栏',
   },
@@ -103,7 +111,7 @@ function languageKey(value) {
 /** 从同一份模板派生 JS / JSX，保留文档注释，避免为两种语言复制视图逻辑。 */
 async function scriptSource(path, javascript) {
   const text = await readFile(path, 'utf8');
-  if (!javascript) return text;
+  if (!javascript || path.endsWith('.js')) return text;
   const { transform } = await import('esbuild');
   const result = await transform(text.replaceAll('/**', '/*!'), {
     loader: path.endsWith('.tsx') ? 'tsx' : 'ts',
@@ -112,32 +120,57 @@ async function scriptSource(path, javascript) {
     legalComments: 'inline',
     charset: 'utf8',
   });
-  return result.code.replaceAll('/*!', '/**').replaceAll('./summary.js', './summary.jsx');
+  return result.code
+    .replaceAll('/*!', '/**')
+    .replaceAll('./views/summary.js', './views/summary.jsx');
 }
 
 /** 只输出所选服务风格用到的文件，经典入口不依赖组合函数。 */
 async function writeSummarySources(project, source, template, ts) {
+  const jimple = template.key === 'jimple';
   const files =
     template.key === 'legacy'
       ? { 'index.tsx': '../_variants/legacy.tsx' }
       : {
           'index.ts': template.key === 'express' ? '../_variants/express.ts' : 'src/index.ts',
-          'summary.tsx': 'src/summary.tsx',
-          'stats.ts': 'src/stats.ts',
-          ...(template.key === 'starter' ? { 'status.ts': 'src/status.ts' } : {}),
+          'views/summary.tsx': 'src/views/summary.tsx',
+          'services/stats.ts': jimple ? '../_variants/stats.js' : 'src/services/stats.ts',
+          ...(jimple ? { 'di/container.js': '../_variants/jimple.js' } : {}),
+          ...(template.key === 'express' ? {} : { 'features/status.ts': 'src/features/status.ts' }),
         };
   await mkdir(join(project, 'src'));
   for (const [name, path] of Object.entries(files)) {
     const file = ts ? name : name.replace('.ts', '.js');
-    await writeFile(join(project, 'src', file), await scriptSource(join(source, path), !ts));
+    const output = join(project, 'src', file);
+    await mkdir(dirname(output), { recursive: true });
+    let code = await scriptSource(join(source, path), !ts);
+    if (jimple && path.startsWith('src/'))
+      code = code.replace('/services/stats.js', '/di/container.js');
+    await writeFile(output, code);
   }
 }
 
-/** 保留原有阅读助手工程调用方式，向导和显式语言选项默认推荐 Express。 */
+/** 同一开关按语言映射到唯一的注入实现，兼容旧命令指定的模板名。 */
+function resolveTemplate({ template, language, di }) {
+  if (di === true) {
+    const target =
+      (languageKey(language) ?? (template === 'jimple' ? 'js' : 'ts')) === 'js' ? 'jimple' : 'nest';
+    if (template && template !== 'starter' && template !== target)
+      throw new Error('该模板与所选语言的 DI 方案不兼容');
+    return target;
+  }
+  if (di === false && ['nest', 'jimple'].includes(template))
+    throw new Error('DI 模板不能与 --no-di 同时使用');
+  return template ?? 'starter';
+}
+
+/** 直接调用旧接口且不指定任何选项时仍生成阅读助手，命令行默认生成文档摘要。 */
 export async function createPluginProject(directory, id = 'example.reading', options = {}) {
-  const template = templates.find(
-    (item) => item.key === (options.template ?? (options.language ? 'express' : 'reading')),
-  );
+  const key =
+    options.language || options.template || options.di != null
+      ? resolveTemplate(options)
+      : 'reading';
+  const template = templates.find((item) => item.key === key);
   if (!template) throw new Error('未知模板，请使用 --help 查看可用模板');
   const name = options.name ?? template.name;
   const error = validate.folder(directory) || validate.id(id) || validate.name(name);
@@ -152,7 +185,7 @@ export async function createPluginProject(directory, id = 'example.reading', opt
   const language = languageKey(options.language) ?? template.language ?? 'ts';
   if (template.language && language !== template.language)
     throw new Error(
-      template.key + ' 不支持所选语言，请使用 ' + template.language + ' 或 -t express',
+      template.key + ' 不支持所选语言，请使用 ' + template.language + ' 或 -t starter',
     );
   const ts = language === 'ts';
   const summary = template.dir === '_template';
@@ -198,6 +231,7 @@ export async function createPluginProject(directory, id = 'example.reading', opt
         'check:ui': sdkSource ? 'mokidown-plugin check' : 'node .moki.mjs check',
         check: ts ? 'npm run check:ui && tsc --noEmit' : 'npm run check:ui',
       },
+      ...(template.key === 'jimple' ? { dependencies: { jimple: '1.5.0' } } : {}),
       devDependencies: {
         '@mokidown/sdk': sdkSource ?? 'file:' + sdkPath,
         ...(ts ? { typescript: '^5.9.3' } : {}),
@@ -216,16 +250,20 @@ export async function createPluginProject(directory, id = 'example.reading', opt
       '# ' + name,
       '',
       template.title + ' · ' + template.hint,
+      ...(template.key === 'jimple'
+        ? ['src/di/container.js 在每次激活时创建 Jimple 容器，src/services/stats.js 定义统计逻辑。']
+        : []),
+
       ...(template.key === 'express'
         ? [
-            '在入口用 app.use() 加入中间件，app.command() 注册命令，app.on() 监听事件。界面组件位于 src/summary.' +
+            '在入口用 app.use() 加入中间件，app.command() 注册命令，app.on() 监听事件。界面组件位于 src/views/summary.' +
               language +
               'x。',
           ]
         : []),
       ...(template.key === 'nest'
         ? [
-            '在 src/index.ts 中组装模块。src/stats.service.ts 导出共享服务，src/summary.tsx 的控制器通过 @Inject 使用它。',
+            '在 src/index.ts 中组装模块。src/services/stats.service.ts 导出共享服务，src/controllers/summary.tsx 的控制器通过 @Inject 使用它。',
             '保留 experimentalDecorators。每次激活独立创建服务，定时器和订阅可在 onModuleDestroy 中清理。',
           ]
         : []),
@@ -254,6 +292,8 @@ export async function runCreate({ sdkSource, command = 'npm run plugin:create --
       template: { type: 'string', short: 't' },
       language: { type: 'string', short: 'l' },
       style: { type: 'string' },
+      di: { type: 'boolean' },
+      'no-di': { type: 'boolean' },
       name: { type: 'string', short: 'n' },
       yes: { type: 'boolean', short: 'y' },
       help: { type: 'boolean', short: 'h' },
@@ -261,11 +301,13 @@ export async function runCreate({ sdkSource, command = 'npm run plugin:create --
   });
   intro();
   if (values.help) {
-    console.log('  ' + command + ' [目录] [插件标识] [-l ts|js] [-t 模板] [-n 名称] [-y]\n');
     console.log(
-      '  --language / -l  ts 或 js，默认为 ts。--style 与 --template / -t 等价，默认 express。Nest 仅支持 ts。',
+      '  ' + command + ' [目录] [插件标识] [-l ts|js] [--di|--no-di] [-t 模板] [-n 名称] [-y]\n',
     );
-    for (const item of templates)
+    console.log(
+      '  --language / -l  ts 或 js，默认 ts。--di 启用依赖注入，TS 使用装饰器，JS 使用 Jimple。默认 --no-di。',
+    );
+    for (const item of templates.filter((item) => !item.compatibility))
       console.log('  ' + item.key.padEnd(10) + item.title + ' · ' + item.hint);
     console.log('\n  无参数启动向导。-y 使用默认配置，已有目录不会被覆盖。');
     return;
@@ -274,7 +316,9 @@ export async function runCreate({ sdkSource, command = 'npm run plugin:create --
   const [directory, id] = positionals;
   if (values.style && values.template && values.style !== values.template)
     throw new Error('--style 和 --template 不能指定不同风格');
+  if (values.di && values['no-di']) throw new Error('--di 和 --no-di 不能同时使用');
   const initial = {
+    di: values['no-di'] ? false : values.di,
     directory,
     id,
     language: languageKey(values.language),
@@ -288,7 +332,7 @@ export async function runCreate({ sdkSource, command = 'npm run plugin:create --
     throw new Error('未知模板，请使用 --help 查看可用模板');
   const answers = useWizard ? await wizard(templates, initial, validate) : initial;
   const folder = answers.directory ?? 'my-moki-plugin';
-  const template = answers.template ?? 'express';
+  const template = resolveTemplate(answers);
   const project = await createPluginProject(folder, answers.id ?? validate.suggest(folder), {
     template,
     name: answers.name,

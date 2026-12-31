@@ -43,9 +43,9 @@ npm run dev
 | 文件 | 作用 |
 | --- | --- |
 | [src/index.ts](src/index.ts) | 按依赖顺序组合模块 |
-| [src/stats.ts](src/stats.ts) | 定义每次启用独立创建的统计服务 |
-| [src/status.ts](src/status.ts) | 订阅文档切换和内容变化，注册命令并更新状态栏 |
-| [src/summary.tsx](src/summary.tsx) | 用宿主组件渲染视图，将按钮 ID 映射到操作 |
+| [src/services/stats.ts](src/services/stats.ts) | 定义每次启用独立创建的统计服务 |
+| [src/features/status.ts](src/features/status.ts) | 订阅文档切换和内容变化，注册命令并更新状态栏 |
+| [src/views/summary.tsx](src/views/summary.tsx) | 用宿主组件渲染视图，将按钮 ID 映射到操作 |
 | [manifest.json](manifest.json) | 声明入口、文件类型和实际使用的权限 |
 
 `npm run plugin:create -- --help` 列出全部模板。只想写一个命令可选 `-t command`，需要选区编辑和设置可选 `-t reading`，只改 Markdown 样式可选 `-t style`。自动化环境可传入目录或使用 `--yes`。

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -50,6 +50,7 @@ for (const [template, language] of [
   ['express', 'ts'],
   ['express', 'js'],
   ['nest', 'ts'],
+  ['jimple', 'js'],
   ['starter', 'ts'],
   ['starter', 'js'],
   ['legacy', 'ts'],
@@ -66,7 +67,11 @@ for (const [template, language] of [
         'local.notes',
         '--name',
         '小笔记',
-        ...(template === 'express' ? [] : ['-t', template]),
+        ...(['nest', 'jimple'].includes(template)
+          ? ['--di']
+          : template === 'starter'
+            ? []
+            : ['-t', template]),
         ...(language === 'js' ? ['--language', 'js'] : []),
       ],
       { cwd: base },
@@ -79,6 +84,16 @@ for (const [template, language] of [
     if (template === 'express') assert.match(entry, /expressPlugin\(/);
     const pkg = JSON.parse(await readFile(join(project, 'package.json'), 'utf8'));
     assert.equal(!!pkg.devDependencies.typescript, language === 'ts');
+    assert.equal(pkg.dependencies?.jimple, template === 'jimple' ? '1.5.0' : undefined);
+    if (template === 'jimple') {
+      await cp(
+        join(import.meta.dirname, '../node_modules/jimple'),
+        join(project, 'node_modules/jimple'),
+        { recursive: true },
+      );
+      assert.match(await readFile(join(project, 'src/di/container.js'), 'utf8'), /new Jimple\(/);
+    }
+    if (template === 'nest') assert.match(entry, /@Module\(/);
     const host = await mountTestPlugin(t, project, (method, args, ui) => {
       if (method === 'editor.getActiveDocument')
         return { id: 'a', name: 'example.mnote', content: 'A B' };

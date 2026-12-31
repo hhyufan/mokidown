@@ -1,6 +1,6 @@
 import { Module, nestPlugin } from '@mokidown/sdk';
-import { StatsModule } from './stats.service.js';
-import { SummaryController } from './summary.js';
+import { StatsModule } from './services/stats.service.js';
+import { SummaryController } from './controllers/summary.js';
 
 @Module({
   imports: [StatsModule],

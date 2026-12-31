@@ -1,4 +1,4 @@
-export const SDK_VERSION = '2.4.0';
+export const SDK_VERSION = '2.5.0';
 // 宿主按这份清单筛选会话能力，文档构建也从这里读取权限与分组说明。
 export const PLUGIN_CAPABILITIES = {
   'ui.filePresentation': {

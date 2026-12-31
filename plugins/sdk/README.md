@@ -1,6 +1,6 @@
 # @mokidown/sdk 2
 
-在 MokiDown 仓库根目录运行 `npm run plugin:create`，先选 TypeScript 或 JavaScript，再选择服务风格。生成项目包含示例文档、本地 SDK 依赖、开发服务和打包命令。以下最小示例使用 `commands`、`editor.read` 与 `ui.notifications` 权限。
+在 MokiDown 仓库根目录运行 `npm run plugin:create`，先选 TypeScript 或 JavaScript，再选择是否开启依赖注入。生成项目包含示例文档、本地 SDK 依赖、开发服务和打包命令。以下最小示例使用 `commands`、`editor.read` 与 `ui.notifications` 权限。
 
 ```js
 import { plugin, service, command } from '@mokidown/sdk';
@@ -85,30 +85,28 @@ await api.customEditors.setViewModel(viewId, documentId, { blocks });
 
 参阅[语法与分析](https://www.miaogu.xyz/docs/plugins/syntax.html)、[工作台插槽](https://www.miaogu.xyz/docs/plugins/locations.html)和[宿主绘制示例](https://www.miaogu.xyz/docs/plugins/component-block-legend.html)。
 
-## Express 风格的插件服务
+## 按语言开启依赖注入
 
-默认模板用 React 风格的 JSX / TSX 函数组件描述界面，宿主负责绘制。服务在插件沙箱内执行，无需网络端口。创建 JS 版时加 `-l js`，选择 TypeScript 时还可切换到 Nest。
+先选语言，再选择是否使用 DI。两种语言默认使用组合函数，视图由宿主渲染。传入 `--di` 后，脚手架根据语言配置依赖。
 
-```js
-import { expressPlugin } from '@mokidown/sdk';
+| 参数 | 实现 | 入口与服务 |
+| --- | --- | --- |
+| `-l ts --di` | SDK 模块、装饰器和构造器注入 | `src/index.ts` 组装模块，控制器从 `src/services` 注入统计服务 |
+| `-l js --di` | Jimple 1.5.0 | `src/di/container.js` 每次激活装配一个容器，工厂从容器取出剪贴板 |
+| `-l ts --no-di` 或 `-l js --no-di` | SDK 组合函数 | `src/features` 处理命令与事件，`src/views` 绘制摘要 |
 
-const app = expressPlugin();
-app.use(async ({ signal }, next) => {
-  signal.throwIfAborted();
-  return next();
-});
-app.command('notes.name', '文档名称', async ({ api }) =>
-  (await api.editor.getActiveDocument())?.name
-);
-app.on('didSave', ({ payload }) => console.log(payload.name));
-export default app;
+```sh
+npx --yes github:hhyufan/create-mokidown-plugin sync local.sync -l ts --di
+npx --yes github:hhyufan/create-mokidown-plugin notes local.notes -l js --di
 ```
 
-声明 `commands` 与 `editor.read` 权限。`app.use` 只影响后续的命令和事件。每次调用获得独立的 `type`、`id`、`payload` 和 `next`，可提前返回或调用一次 `next()`。用 `app.mount` 挂载原有的 `service`、`view` 和初始化函数。旧入口仍可选 `-t starter` 或 `-t legacy`。
+TypeScript 保留 `experimentalDecorators`，用 `@Inject(StatsService)` 指明运行时令牌。参见[增量同步](https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/incremental-sync/src)。
 
-## Nest 模块与依赖注入
+JavaScript 在项目中安装 Jimple。用 `container.set(key, factory)` 注册普通同步工厂，首次 `get(key)` 创建实例，后续访问复用它。将容器放在 SDK 的 `service()` 回调内，防止热更新后沿用旧客户端。参见[NovelAI V5](https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/novelaiv5-prompt/src)。
 
-用 `npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -t nest` 创建模块化 TypeScript 工程。保持 `experimentalDecorators: true`，使用显式构造参数令牌。容器运行在插件沙箱内，无需 Node 服务、NestJS 运行时或 reflect-metadata。
+## TypeScript 模块与依赖注入
+
+用 `npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -l ts --di` 创建模块化 TypeScript 工程。保持 `experimentalDecorators: true`，使用显式构造参数令牌。容器运行在插件沙箱内，无需 Node 服务、NestJS 运行时或 reflect-metadata。
 
 ```ts
 import { Command, Controller, Inject, Injectable, Module, PLUGIN_API, nestPlugin, type PluginApi } from '@mokidown/sdk';
