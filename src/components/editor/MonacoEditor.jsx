@@ -22,7 +22,7 @@ import '@/monaco-worker';
 import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
 import { markdownJumpDuration } from '@hooks/useMarkdownJumpFeedback';
-import useLspStore from '@store/useLspStore';
+import useLspStore, { selectLanguagePlugin } from '@store/useLspStore';
 import { attachMonacoLsp } from '@/services/monacoLsp';
 import { languageSuggestionOptions } from '@/services/monacoLanguageServices';
 import { watchMonacoProblems } from '@/services/monacoProblems';
@@ -1159,7 +1159,11 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     const languageChanged = editorInstance.onDidChangeModelLanguage(bind);
     const configChanged = useLspStore.subscribe((state, previous) => {
       if (state.revision === previous.revision) return;
-      bind();
+      const language = editorInstance.getModel()?.getLanguageId();
+      const selected = selectLanguagePlugin(state, language);
+      const restart = state.restartRequest !== previous.restartRequest && selected
+        && (!state.restartRequest?.pluginId || state.restartRequest.pluginId === selected.manifest.id);
+      if (restart || selected !== selectLanguagePlugin(previous, language)) bind();
     });
     const saved = useEditorStore.subscribe((state, previous) => {
       const tab = state.tabs.find((tab) => tab.id === currentTabIdRef.current);

@@ -284,3 +284,59 @@ it('uses backend Rust single-file project configuration instead of a source path
   expect(configuration[1].settings['rust-analyzer'].linkedProjects).toEqual([project]);
   binding.dispose();
 });
+
+/** 在一行内模拟连续键入，保持与 Monaco 相同的零长度插入范围。 */
+function typeAt(column, text) {
+  changed({ changes: [{ rangeOffset: column - 1, text, range: {
+    startLineNumber: 1, endLineNumber: 1, startColumn: column, endColumn: column,
+  } }] });
+}
+
+it('等待期间连续输入时按最新前缀补全，保留 Monaco 原始的覆盖范围', async () => {
+  const connection = await open();
+  let resolveFirst;
+  connection.request.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
+  connection.request.mockResolvedValueOnce({ items: [{ label: 'capitalize', textEdit: {
+    newText: 'capitalize', range: { start: { line: 0, character: 4 }, end: { line: 0, character: 7 } },
+  } }] });
+  const result = providers.CompletionItem.provideCompletionItems(model, { lineNumber: 1, column: 5 }, {}, {});
+  await vi.waitFor(() => expect(resolveFirst).toBeTypeOf('function'));
+  typeAt(5, 'c');
+  typeAt(6, 'ap');
+  resolveFirst({ items: [{ label: 'old' }] });
+  expect((await result).suggestions).toMatchObject([{
+    label: 'capitalize', range: { startColumn: 5, endColumn: 5 },
+  }]);
+  expect(connection.request).toHaveBeenLastCalledWith('textDocument/completion',
+    expect.objectContaining({ position: { line: 0, character: 7 } }), {});
+});
+
+it('服务器取消旧请求后追赶新前缀，并使用服务端动态声明的触发符', async () => {
+  const connection = await open();
+  connection.onNotification('client/registerCapability', { registrations: [
+    { method: 'textDocument/completion', registerOptions: { triggerCharacters: ['%'] } },
+  ] });
+  expect(providers.CompletionItem.triggerCharacters).toContain('%');
+  let rejectFirst;
+  connection.request.mockImplementationOnce(() => new Promise((_, reject) => { rejectFirst = reject; }));
+  const result = providers.CompletionItem.provideCompletionItems(model, { lineNumber: 1, column: 3 },
+    { triggerKind: 1, triggerCharacter: '%' }, {});
+  await vi.waitFor(() => expect(rejectFirst).toBeTypeOf('function'));
+  expect(connection.request).toHaveBeenLastCalledWith('textDocument/completion',
+    expect.objectContaining({ context: { triggerKind: 2, triggerCharacter: '%' } }), {});
+  typeAt(3, 'p');
+  rejectFirst(new Error('Content modified'));
+  expect((await result).suggestions[0].label).toBe('print');
+});
+
+it.each([[3, '\n'], [1, 'x'], [3, ' ']])('其他编辑使等待中的补全失效，列 %i 内容 %j', async (column, text) => {
+  const connection = await open();
+  let resolveFirst;
+  connection.request.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
+  const result = providers.CompletionItem.provideCompletionItems(model, { lineNumber: 1, column: 3 }, {}, {});
+  await vi.waitFor(() => expect(resolveFirst).toBeTypeOf('function'));
+  typeAt(column, text);
+  resolveFirst({ items: [{ label: 'old' }] });
+  expect((await result).suggestions).toEqual([]);
+  expect(connection.request.mock.calls.filter(([method]) => method === 'textDocument/completion')).toHaveLength(1);
+});

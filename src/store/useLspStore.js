@@ -63,11 +63,35 @@ export function validatePluginManifest(manifest) {
   }
   return { version: 'latest', publisher: 'Community', description: '', args: [], extensions: {}, ...manifest };
 }
+/** 原生清单包含无序的扩展名和平台映射。比较时只规范对象键序，保留命令行参数的顺序。 */
+function installationKey(plugin) {
+  return JSON.stringify(plugin, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]]))
+    : value);
+}
+
+/** 合并磁盘快照，保留请求发出后变动过的安装项，复用未变化的记录以免中断正在编辑的文档。 */
+function reconcileInstallations(before, current, snapshot) {
+  /** 索引按原有顺序遍历，让文件系统枚举顺序的变化不影响默认服务。 */
+  const byId = (plugins) => new Map(plugins.map((plugin) => [plugin.manifest.id, plugin]));
+  const previous = byId(before);
+  const installed = byId(current);
+  const disk = byId(snapshot);
+  const merged = [];
+  for (const id of new Set([...installed.keys(), ...disk.keys()])) {
+    const local = installed.get(id);
+    const remote = disk.get(id);
+    const keep = toggling.has(id) || local !== previous.get(id) || installationKey(local) === installationKey(remote);
+    const plugin = keep ? local : remote;
+    if (plugin) merged.push(plugin);
+  }
+  return merged;
+}
+
 const useLspStore = create(persist((set, get) => ({
   enabled: true, catalog: [], sources: [], remoteCatalog: [], externalConfigLoaded: false, preferred: {}, installed: [], operations: {}, statuses: {}, revision: 0,
-  loading: false, loadError: '',
-  // 可选的 GitHub 加速前缀（如 https://ghfast.top/）。国内直连 releases 会重定向到
-  // 时常不可达的 CDN 主机，这里让用户自备镜像；留空即直连。
+  restartRequest: null, loading: false, loadError: '',
+  // 用户提供的加速站优先，其余来源及官方回退由原生安装器统一处理。
   githubAccelerator: '',
   /** 保存 GitHub 下载加速前缀，后续安装插件时才会用到。 */
   setGithubAccelerator: (githubAccelerator) => set({ githubAccelerator }),
@@ -80,8 +104,8 @@ const useLspStore = create(persist((set, get) => ({
   setPreferred: (language, id) => set((state) => ({ preferred: { ...state.preferred, [language]: id }, revision: state.revision + 1 })),
   /** 按插件标识更新服务运行状态和提示消息。 */
   setStatus: (id, status, message = '') => set((state) => ({ statuses: { ...state.statuses, [id]: { status, message } } })),
-  /** 递增配置修订号，让订阅中的编辑器重新绑定当前语言服务。 */
-  restart: () => set((state) => ({ revision: state.revision + 1 })),
+  /** 只让正在使用目标插件的编辑器重连。省略标识时重新启动所有活动服务。 */
+  restart: (pluginId) => set((state) => ({ revision: state.revision + 1, restartRequest: { pluginId } })),
   /** 在桌面端订阅安装进度并刷新已安装列表。并发刷新共用同一请求，错误写入 loadError。 */
   refresh: async () => {
     if (!desktop()) return;
@@ -90,8 +114,14 @@ const useLspStore = create(persist((set, get) => ({
     refreshing = (async () => {
       try {
         await events();
-        const installed = await invoke('list_language_plugins');
-        set((state) => ({ installed, loading: false, revision: state.revision + 1 }));
+        const before = get().installed;
+        const snapshot = await invoke('list_language_plugins');
+        set((state) => {
+          const installed = reconcileInstallations(before, state.installed, snapshot);
+          if (installed.length === state.installed.length && installed.every((plugin, i) => plugin === state.installed[i]))
+            return { loading: false };
+          return { installed, loading: false, revision: state.revision + 1 };
+        });
       } catch (error) { set({ loading: false, loadError: String(error?.message || error) }); }
       finally { refreshing = null; }
     })();

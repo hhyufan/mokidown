@@ -134,3 +134,19 @@ it('matches feedback to the displayed message without recoloring progress logs',
   expect(screen.getByText('Installing package')).not.toHaveAttribute('data-severity');
   expect(screen.getByText('Installing package')).toHaveAttribute('role', 'status');
 });
+
+it('区分启动中、已连接和全局禁用，只重启详情页指定的服务', async () => {
+  const manifest = LANGUAGE_PLUGIN_CATALOG.find((plugin) => plugin.id === 'mde.pyright');
+  invoke.mockResolvedValueOnce([{ manifest, enabled: true }]);
+  render(<LanguageServices />);
+  await waitFor(() => expect(useLspStore.getState().loading).toBe(false));
+  act(() => useLspStore.getState().setStatus(manifest.id, 'starting'));
+  expect(screen.getByText('Starting')).toBeInTheDocument();
+  act(() => useLspStore.getState().setStatus(manifest.id, 'ready'));
+  expect(screen.getByText('Connected')).toBeInTheDocument();
+  fireEvent.click(screen.getByText(manifest.name));
+  fireEvent.click(screen.getByRole('button', { name: /Restart service/ }));
+  expect(useLspStore.getState().restartRequest).toEqual({ pluginId: manifest.id });
+  act(() => useLspStore.getState().setEnabled(false));
+  expect(screen.getByText('Disabled')).toBeInTheDocument();
+});

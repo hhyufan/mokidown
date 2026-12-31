@@ -291,20 +291,19 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
     const installed = state.installed.find((entry) => entry.manifest.id === plugin.id);
     if (!installed) return null;
     const running = state.statuses[plugin.id];
+    const enabled = state.enabled && installed.enabled;
     return (
       <span
-        className={`language-services__status${installed.enabled ? ' is-enabled' : ''}`}
-        data-severity={installed.enabled ? feedbackLevel(running?.status, running?.message) : undefined}
+        className={`language-services__status${enabled ? ' is-enabled' : ''}`}
+        data-severity={enabled ? feedbackLevel(running?.status, running?.message) : undefined}
       >
         <i />
         {t(
-          !installed.enabled
-            ? 'languageServices.disabled'
-            : running?.status === 'ready'
-              ? 'languageServices.connected'
-              : running?.status === 'error'
-                ? 'languageServices.connectionError'
-                : 'languageServices.installed',
+          !enabled ? 'languageServices.disabled'
+            : running?.status === 'starting' ? 'languageServices.starting'
+            : running?.status === 'ready' ? 'languageServices.connected'
+            : running?.status === 'error' ? 'languageServices.connectionError'
+            : 'languageServices.installed',
         )}
       </span>
     );
@@ -619,7 +618,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
           <div className="language-services__detail-actions">
             {actions(selected, true)}
             {installedIds.has(selected.id) && (
-              <Button type="text" size="small" icon={<ReloadOutlined />} onClick={state.restart}>
+              <Button type="text" size="small" icon={<ReloadOutlined />} onClick={() => state.restart(selected.id)}>
                 {t('languageServices.restart')}
               </Button>
             )}

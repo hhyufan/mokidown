@@ -1,4 +1,6 @@
 //! 按清单管理语言服务插件，安装包存放在 MokiDown 应用数据目录中。
+mod sources;
+
 use crate::{
     atomic_write,
     script_runner::{command, ProcessTree},
@@ -76,7 +78,7 @@ pub struct InstallRecipe {
     /// 可选的 GitHub 加速前缀（例如 https://ghfast.top/）。
     ///
     /// 国内直连 releases 会重定向到时常不可达的 CDN 主机，这里允许用户自备镜像。
-    /// 约定为"前缀 + 完整原始 URL"（各家加速服务都是这个形式）。空表示直连；
+    /// 约定为"前缀 + 完整原始 URL"（各家加速服务都是这个形式）。留空使用内置回退链；
     /// 最终 URL 仍会经过 https 校验，所以 http 前缀会被拒绝。
     #[serde(default)]
     pub accelerator: String,
@@ -272,8 +274,9 @@ fn progress(app: &Reporter, id: &str, phase: &str, percent: Option<u64>, text: &
 fn client() -> Result<reqwest::blocking::Client, String> {
     reqwest::blocking::Client::builder()
         .user_agent("MDE-Language-Plugins/1.0")
-        .connect_timeout(Duration::from_secs(30))
-        .timeout(Duration::from_secs(600))
+        .connect_timeout(Duration::from_secs(10))
+        // blocking 客户端的等待上限逐次作用于读取，单请求 timeout 则会截断持续传输的大文件。
+        .timeout(Duration::from_secs(25))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             if attempt.url().scheme() != "https" || attempt.previous().len() >= 10 {
                 attempt.stop()
@@ -289,6 +292,7 @@ fn text(client: &reqwest::blocking::Client, url: &str) -> Result<String, String>
     https(url)?;
     let response = client
         .get(url)
+        .timeout(Duration::from_secs(12))
         .send()
         .and_then(|response| response.error_for_status())
         .map_err(|error| error.to_string())?;
@@ -344,22 +348,28 @@ fn accelerate(recipe: &InstallRecipe, url: String) -> String {
     }
 }
 
-/// 下载一次。网络类失败由 [`download`] 负责重试。
+/// 下载单个来源。镜像限定等待时间，拒绝被重定向到的登录页和空响应。
 fn download_once(
-    client: &reqwest::blocking::Client,
-    url: &str,
+    request: reqwest::blocking::RequestBuilder,
+    format: &str,
     destination: &Path,
     checksum: &str,
     app: &Reporter,
     id: &str,
     cancel: &AtomicBool,
 ) -> Result<String, String> {
-    https(url)?;
-    let mut response = client
-        .get(url)
+    let mut response = request
         .send()
         .and_then(|response| response.error_for_status())
         .map_err(|error| error.to_string())?;
+    if response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.to_ascii_lowercase().starts_with("text/html"))
+    {
+        return Err("Expected a language server, received HTML".into());
+    }
     let final_url = response.url().to_string();
     let total = response.content_length();
     if total.is_some_and(|size| size > 1024 * 1024 * 1024) {
@@ -368,6 +378,7 @@ fn download_once(
     let mut output = fs::File::create(destination).map_err(|error| error.to_string())?;
     let mut buffer = [0; 65536];
     let mut received = 0u64;
+    let mut header = Vec::with_capacity(64);
     let mut hash = Sha256::new();
     let mut last = Instant::now() - Duration::from_secs(1);
     loop {
@@ -378,6 +389,7 @@ fn download_once(
         if count == 0 {
             break;
         }
+        header.extend_from_slice(&buffer[..count.min(64 - header.len())]);
         received += count as u64;
         if received > 1024 * 1024 * 1024 {
             return Err("Download exceeds 1 GB".into());
@@ -399,6 +411,9 @@ fn download_once(
             last = Instant::now();
         }
     }
+    if !valid_download_header(format, &header) {
+        return Err("Unexpected language server download format".into());
+    }
     if !checksum.is_empty()
         && format!("{:x}", hash.finalize()) != checksum.trim_start_matches("sha256:").to_lowercase()
     {
@@ -407,49 +422,15 @@ fn download_once(
     Ok(final_url)
 }
 
-/// 下载，带重试。
-///
-/// GitHub 的 `releases/latest/download/...` 会重定向到 CDN 主机，国内常见的情况是
-/// github.com 能通、CDN 主机时通时不通，于是同一批插件有的成、有的败。单次尝试
-/// 遇到这种抖动就直接把整个安装判死，代价太大，所以网络类失败退避重试几次。
-///
-/// 校验和不符、超过体积上限、用户取消都不重试：那些重试也不会变好。
-fn download(
-    client: &reqwest::blocking::Client,
-    url: &str,
-    destination: &Path,
-    checksum: &str,
-    app: &Reporter,
-    id: &str,
-    cancel: &AtomicBool,
-) -> Result<String, String> {
-    const ATTEMPTS: usize = 3;
-    let mut last_error = String::new();
-    for attempt in 1..=ATTEMPTS {
-        cancelled(cancel)?;
-        match download_once(client, url, destination, checksum, app, id, cancel) {
-            Ok(final_url) => return Ok(final_url),
-            Err(error) => {
-                let retryable = !["cancelled", "checksum", "exceeds"]
-                    .iter()
-                    .any(|marker| error.to_lowercase().contains(marker));
-                if !retryable || attempt == ATTEMPTS {
-                    return Err(error);
-                }
-                last_error = error;
-                progress(
-                    app,
-                    id,
-                    "downloading",
-                    None,
-                    &format!("network error, retrying ({attempt}/{ATTEMPTS})"),
-                );
-                std::thread::sleep(Duration::from_millis(800 * attempt as u64));
-            }
-        }
+/// 验证安装包的文件头，拦截返回 HTTP 200 的网页和错误提示，避免把它们当作可执行文件。
+fn valid_download_header(format: &str, header: &[u8]) -> bool {
+    match format {
+        "zip" => header.starts_with(b"PK\x03\x04"),
+        "tar.gz" | "gz" => header.starts_with(&[0x1f, 0x8b]),
+        _ => !header.is_empty() && !header.trim_ascii_start().starts_with(b"<"),
     }
-    Err(last_error)
 }
+
 /// 解压并校验安装包路径。
 fn unpack(
     archive: &Path,
@@ -561,6 +542,7 @@ fn run_installer(
     app: &Reporter,
     id: &str,
     cancel: &AtomicBool,
+    timeout_secs: u64,
 ) -> Result<(), String> {
     cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -605,7 +587,7 @@ fn run_installer(
     }
     let started = Instant::now();
     let status = loop {
-        if cancel.load(Ordering::SeqCst) || started.elapsed() > Duration::from_secs(600) {
+        if cancel.load(Ordering::SeqCst) || started.elapsed() > Duration::from_secs(timeout_secs) {
             tree.terminate();
             let _ = child.kill();
             let _ = child.wait();
@@ -691,22 +673,7 @@ fn install_payload(
     let mut args = manifest.args.clone();
     match recipe.kind.as_str() {
         "npm" => {
-            let npm = crate::lsp::find_server("npm")?;
-            let mut cmd = command(npm);
-            cmd.arg("install")
-                .arg("--prefix")
-                .arg(directory)
-                .args([
-                    "--no-audit",
-                    "--no-fund",
-                    "--ignore-scripts",
-                    "--package-lock=true",
-                ])
-                .args(&recipe.packages)
-                .current_dir(directory);
-            run_installer(cmd, app, &manifest.id, cancel)?;
-            command_path = executable(&directory.join("node_modules/.bin"), &recipe.executable)
-                .ok_or("Package does not contain the declared executable")?;
+            command_path = sources::install_tool(manifest, directory, app, cancel)?;
             if let Some(package) = recipe.packages.first() {
                 let name = if package.starts_with('@') {
                     package
@@ -731,21 +698,11 @@ fn install_payload(
             }
         }
         "dotnet" => {
-            let (dotnet, _) = crate::script_runner::find_runtime("csharp", None)?;
-            let mut cmd = command(dotnet);
-            cmd.args(["tool", "install", &recipe.packages[0], "--tool-path"])
-                .arg(directory)
-                .current_dir(directory);
-            if manifest.version != "latest" {
-                cmd.arg("--version").arg(&manifest.version);
-            }
-            run_installer(cmd, app, &manifest.id, cancel)?;
-            command_path =
-                executable(directory, &recipe.executable).ok_or("Tool executable is missing")?;
+            command_path = sources::install_tool(manifest, directory, app, cancel)?;
         }
         "github" | "archive" | "jdtls" => {
             let client = client()?;
-            let (url, format, checksum) = if recipe.kind == "github" {
+            let (urls, format, checksum) = if recipe.kind == "github" {
                 let format = if recipe.format == "native" {
                     if cfg!(windows) {
                         "zip"
@@ -759,62 +716,64 @@ fn install_payload(
                 let asset_name = release_asset(recipe, &target)?
                     .replace("{target}", &target)
                     .replace("{archive}", format);
-                // 直接下载公开发布文件，避免依赖未认证 API 的请求配额。
-                let release_path = if manifest.version == "latest" {
-                    "latest/download".into()
-                } else {
-                    format!("download/{}", manifest.version)
-                };
-                (
-                    accelerate(
-                        recipe,
-                        format!(
-                            "https://github.com/{}/releases/{release_path}/{asset_name}",
-                            recipe.repository
-                        ),
-                    ),
-                    format.to_string(),
-                    recipe.sha256.clone(),
-                )
+                let (urls, checksum) = sources::github(&client, manifest, &asset_name);
+                (urls, format.to_string(), checksum)
             } else if recipe.kind == "jdtls" {
-                let name = text(
-                    &client,
-                    "https://download.eclipse.org/jdtls/snapshots/latest.txt",
-                )?
-                .trim()
-                .to_string();
-                if !relative(&name) || name.contains('/') || !name.ends_with(".tar.gz") {
-                    return Err("Invalid JDT LS release name".into());
-                }
+                let name =
+                    sources::try_sources(&sources::eclipse("latest.txt"), cancel, |url, _| {
+                        let name = text(&client, url)?.trim().to_owned();
+                        if !relative(&name)
+                            || name.contains('/')
+                            || !name.starts_with("jdt-language-server-")
+                            || !name.ends_with(".tar.gz")
+                        {
+                            return Err("Invalid JDT LS release name".into());
+                        }
+                        Ok(name)
+                    })?;
                 version = name
                     .trim_start_matches("jdt-language-server-")
                     .trim_end_matches(".tar.gz")
                     .into();
                 (
-                    format!("https://download.eclipse.org/jdtls/snapshots/{name}"),
+                    sources::eclipse(&name).to_vec(),
                     "tar.gz".into(),
                     String::new(),
                 )
             } else {
                 (
-                    recipe.url.clone(),
+                    vec![recipe.url.clone()],
                     recipe.format.clone(),
                     recipe.sha256.clone(),
                 )
             };
             let archive = directory.join(".download");
-            let final_url = download(
-                &client,
-                &url,
-                &archive,
-                &checksum,
-                app,
-                &manifest.id,
-                cancel,
-            )?;
+            let final_url = sources::try_sources(&urls, cancel, |url, _| {
+                let address = https(url)?;
+                progress(
+                    app,
+                    &manifest.id,
+                    "downloading",
+                    None,
+                    address.host_str().unwrap_or_default(),
+                );
+                download_once(
+                    client.get(url),
+                    &format,
+                    &archive,
+                    &checksum,
+                    app,
+                    &manifest.id,
+                    cancel,
+                )
+            })?;
             if recipe.kind == "github" {
-                if let Some(rest) = final_url.split("/releases/download/").nth(1) {
-                    version = rest.split('/').next().unwrap_or(&version).to_string();
+                if let Some(rest) = urls
+                    .last()
+                    .and_then(|url| url.split_once("/releases/download/"))
+                    .or_else(|| final_url.split_once("/releases/download/"))
+                {
+                    version = rest.1.split('/').next().unwrap_or(&version).to_string();
                 }
             }
             progress(app, &manifest.id, "extracting", None, "");

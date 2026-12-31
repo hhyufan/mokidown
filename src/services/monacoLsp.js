@@ -90,9 +90,10 @@ export function attachMonacoLsp(monaco, model, tab) {
   let version = 1;
   let diagnosticTimer;
   let changes = [];
+  let pendingCompletion;
   let flushTimer;
   let changeQueue = Promise.resolve();
-  const configuration = language === 'rust' ? { checkOnSave: false, ...settings.configuration } : settings.configuration || {};
+  const configuration = { ...(language === 'rust' && { checkOnSave: false }), ...settings.configuration };
   const connection = new LspConnection((method, params) => {
     if (disposed) return;
     if (method === 'workspace/diagnostic/refresh' && opened) pullDiagnostics();
@@ -101,6 +102,7 @@ export function attachMonacoLsp(monaco, model, tab) {
       for (const registration of params?.registrations || []) {
         const capability = dynamicCapabilities[registration.method];
         if (capability) capabilities[capability] = registration.registerOptions || true;
+        if (opened && capability === 'completionProvider') syncCompletionTriggers();
       }
     }
     if (method === 'textDocument/publishDiagnostics' && document
@@ -131,6 +133,7 @@ export function attachMonacoLsp(monaco, model, tab) {
     disposed = true;
     unwatch();
     clearTimeout(flushTimer); clearTimeout(diagnosticTimer);
+    completionProvider?.dispose();
     changed.dispose(); providers.forEach((provider) => provider.dispose());
     if (!model.isDisposed()) monaco.editor.setModelMarkers(model, 'lsp', []);
     if (clearProblems) useProblemsStore.getState().clearOwner(`lsp:${key}`);
@@ -172,6 +175,18 @@ export function attachMonacoLsp(monaco, model, tab) {
     }, 350);
   }
   const changed = model.onDidChangeContent((event) => {
+    // Monaco 在等待补全时会继续接收输入，但不会按每个字符重发请求。
+    // 只跟踪原光标处连续追加的标识符，替换、删除、换行或多光标编辑都使这次请求失效。
+    if (pendingCompletion) {
+      const edit = event.changes[0];
+      const { lineNumber, column } = pendingCompletion;
+      if (event.changes.length === 1 && !event.isFlush && !event.isUndoing && !event.isRedoing
+        && edit.range.startLineNumber === lineNumber && edit.range.endLineNumber === lineNumber
+        && edit.range.startColumn === column && edit.range.endColumn === column
+        && /^[\p{L}\p{N}\p{M}_$]+$/u.test(edit.text)) {
+        pendingCompletion.column += edit.text.length;
+      } else pendingCompletion = null;
+    }
     version += 1;
     monaco.editor.setModelMarkers(model, 'lsp', []);
     useProblemsStore.getState().clearDocument(problemDocumentKey({ filePath: tab.path, tabId: tab.id }));
@@ -233,6 +248,7 @@ export function attachMonacoLsp(monaco, model, tab) {
     opened = true;
     await opening;
     if (disposed) return;
+    syncCompletionTriggers();
     setStatus('ready');
     pullDiagnostics();
   })().catch((error) => {
@@ -247,6 +263,7 @@ export function attachMonacoLsp(monaco, model, tab) {
     await ready;
     if (disposed || !opened || connection.closed || !capabilities[capability] || token?.isCancellationRequested) return null;
     await flush();
+    if (disposed || connection.closed || token?.isCancellationRequested) return null;
     const requestedVersion = version;
     const result = await connection.request(method, { textDocument: { uri: document.uri },
       ...(position ? { position: toPosition(position) } : {}), ...extra }, token);
@@ -257,24 +274,68 @@ export function attachMonacoLsp(monaco, model, tab) {
     if (args[0] !== model || disposed) return fallback;
     try { return await callback(...args); } catch (_) { return fallback; }
   };
-  providers.push(monaco.languages.registerCompletionItemProvider(language, {
-    triggerCharacters: ['.', ':', '<', '"', "'", '/', '@', ...(language === 'markdown' ? ['[', '(', '#'] : [])],
-    provideCompletionItems: guard({ suggestions: [] }, async (model, position, _context, token) => {
-      const currentVersion = version;
-      const pathContext = key === 'mde.marksman' ? markdownLinkContext(model, position) : null;
-      const result = await request('completionProvider', 'textDocument/completion', position, { context: { triggerKind: 1 } }, token);
-      const local = document && pathContext ? await markdownDirectoryItems(
-        pathContext, document, (dirPath) => invoke('get_directory_contents', { dirPath }),
-        i18n.t('editor.continuePathSuggest'),
-      ) : [];
-      if (disposed || currentVersion !== version || token?.isCancellationRequested) return { suggestions: [] };
-      const items = Array.isArray(result) ? result : result?.items || [];
-      const normalized = document && pathContext ? normalizeMarkdownPathItems(items, document, pathContext) : items;
-      const unique = new Map([...local, ...normalized].map((item) => [item.textEdit?.newText ?? item.label, item]));
-      return { suggestions: [...unique.values()].map((item) => completionItem(monaco, model, position, item, result?.itemDefaults)),
-        incomplete: Boolean(result?.isIncomplete) };
-    }),
-  }));
+  /** 在同一个标识符上追赶最新输入，返回给 Monaco 的替换范围仍相对于它最初发起请求的位置。 */
+  async function provideCompletions(model, position, context, token) {
+    const cursor = { lineNumber: position.lineNumber, column: position.column };
+    pendingCompletion = cursor;
+    try {
+      await ready;
+      while (!disposed && pendingCompletion === cursor && !token?.isCancellationRequested) {
+        const current = { ...cursor };
+        const pathContext = key === 'mde.marksman' ? markdownLinkContext(model, current) : null;
+        const trigger = current.column === position.column && context?.triggerCharacter
+          && capabilities.completionProvider?.triggerCharacters?.includes(context.triggerCharacter)
+          ? { triggerKind: 2, triggerCharacter: context.triggerCharacter }
+          : { triggerKind: context?.triggerKind === 2 ? 3 : 1 };
+        let result;
+        try {
+          result = await request('completionProvider', 'textDocument/completion', current, { context: trigger }, token);
+        } catch (error) {
+          // 部分服务在 didChange 后会主动取消前一版请求。只为仍在输入的同一词重试。
+          if (current.column === cursor.column && !pathContext) throw error;
+        }
+        if (disposed || pendingCompletion !== cursor || token?.isCancellationRequested) break;
+        if (current.column !== cursor.column) continue;
+        const local = document && pathContext ? await markdownDirectoryItems(
+          pathContext, document, (dirPath) => invoke('get_directory_contents', { dirPath }),
+          i18n.t('editor.continuePathSuggest'),
+        ) : [];
+        if (disposed || pendingCompletion !== cursor || token?.isCancellationRequested) break;
+        if (current.column !== cursor.column) continue;
+        const items = Array.isArray(result) ? result : result?.items || [];
+        const normalized = document && pathContext ? normalizeMarkdownPathItems(items, document, pathContext) : items;
+        const unique = new Map([...local, ...normalized].map((item) => [item.textEdit?.newText ?? item.label, item]));
+        const delta = current.column - position.column;
+        const suggestions = [...unique.values()].map((item) => {
+          const suggestion = completionItem(monaco, model, current, item, result?.itemDefaults);
+          // 编辑器接纳候选时会自动补上输入增量，避免重复替换光标右侧的正文。
+          if (delta) {
+            suggestion.range.startColumn = Math.min(position.column, suggestion.range.startColumn);
+            suggestion.range.endColumn = Math.max(position.column, suggestion.range.endColumn - delta);
+          }
+          return suggestion;
+        });
+        return { suggestions, incomplete: Boolean(result?.isIncomplete) };
+      }
+      return { suggestions: [] };
+    } finally {
+      if (pendingCompletion === cursor) pendingCompletion = null;
+    }
+  }
+  const triggers = new Set(['.', ':', '<', '"', "'", '/', '@', ...(language === 'markdown' ? ['[', '(', '#'] : [])]);
+  let completionProvider;
+  /** 初始化之前也接收手动补全。服务声明了额外触发字符时更新 Monaco 缓存的触发列表。 */
+  function syncCompletionTriggers() {
+    const size = triggers.size;
+    for (const character of capabilities.completionProvider?.triggerCharacters || []) triggers.add(character);
+    if (completionProvider && size === triggers.size) return;
+    completionProvider?.dispose();
+    completionProvider = monaco.languages.registerCompletionItemProvider(language, {
+      triggerCharacters: [...triggers],
+      provideCompletionItems: guard({ suggestions: [] }, provideCompletions),
+    });
+  }
+  syncCompletionTriggers();
   if (key === 'mde.marksman' && monaco.languages.registerLinkProvider) providers.push(monaco.languages.registerLinkProvider(language, {
     provideLinks: guard({ links: [] }, async (model) => {
       await ready;

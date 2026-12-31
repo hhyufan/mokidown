@@ -112,3 +112,30 @@ it('没配加速前缀时原样传目录里的配方，不做多余拷贝', asyn
   const [, args] = invoke.mock.calls.at(-1);
   expect(args.manifest).toBe(manifest);
 });
+
+it('刷新同一份安装清单时保留服务连接，不受原生映射键序影响', async () => {
+  const entry = { manifest: { ...manifest, extensions: { foo: 'rust', rs: 'rust' } }, enabled: true };
+  useLspStore.setState({ installed: [entry] });
+  invoke.mockResolvedValueOnce([{ ...entry, manifest: { ...entry.manifest, extensions: { rs: 'rust', foo: 'rust' } } }]);
+  await useLspStore.getState().refresh();
+  expect(useLspStore.getState().installed[0]).toBe(entry);
+  expect(useLspStore.getState().revision).toBe(0);
+  invoke.mockResolvedValueOnce([{ ...entry, enabled: false }]);
+  await useLspStore.getState().refresh();
+  expect(useLspStore.getState().revision).toBe(1);
+  expect(selectLanguagePlugin(useLspStore.getState(), 'rust')).toBeNull();
+});
+
+it('延迟返回的刷新不能撤销刚启用的语言服务，也不能丢掉其他磁盘记录', async () => {
+  const entry = { manifest, enabled: false };
+  useLspStore.setState({ installed: [entry] });
+  let finish;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const refresh = useLspStore.getState().refresh();
+  await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+  await useLspStore.getState().togglePlugin(manifest.id, true);
+  finish([entry, { manifest: { ...manifest, id: 'custom.rust' }, enabled: false }]);
+  await refresh;
+  expect(selectLanguagePlugin(useLspStore.getState(), 'rust')?.manifest.id).toBe(manifest.id);
+  expect(useLspStore.getState().installed).toHaveLength(2);
+});
