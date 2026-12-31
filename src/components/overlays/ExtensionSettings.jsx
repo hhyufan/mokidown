@@ -1,4 +1,5 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
+import { normalizeServiceEndpoint, serviceAuth, supportsLocalAccess } from '@/services/extension/serviceEndpoint';
 import { ApiOutlined, FolderOpenOutlined, SaveOutlined } from '@components/ui/icons';
 import { Tooltip, Button, Input, InputNumber, Select, Space, Switch } from '@components/ui';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
@@ -41,6 +42,8 @@ export default function ExtensionSettings({ entry, act }) {
     ),
     credential: '',
   }));
+  const [manualLocalAccess, setManualLocalAccess] = useState(Boolean(entry.settings.manualLocalAccess));
+  const local = supportsLocalAccess(entry.package, values.endpoint);
   const [workspace, setWorkspace] = useState(entry.settings.workspace || '');
   const [diagnostic, setDiagnostic] = useState('');
   const [diagnosticTone, setDiagnosticTone] = useState('success');
@@ -51,8 +54,12 @@ export default function ExtensionSettings({ entry, act }) {
   const save = async (extra = {}) => {
     const { credential: _credential, ...publicValues } = values;
     const settings = { ...entry.settings, ...publicValues, ...extra };
-    await useExtensionStore.getState().configure(entry.package.id, settings, values.credential);
+    if (config?.localAccess === 'auto') settings.manualLocalAccess = local && manualLocalAccess;
+    if (settings.endpoint) settings.endpoint = normalizeServiceEndpoint(settings.endpoint);
+    const auth = serviceAuth(entry.package, settings);
+    await useExtensionStore.getState().configure(entry.package.id, settings, auth.localAccess ? '' : values.credential);
     setValues((current) => ({ ...current, credential: '' }));
+    return settings;
   };
 
   /** 展示保存成功反馈。 */
@@ -81,16 +88,32 @@ export default function ExtensionSettings({ entry, act }) {
       {fields.map((field) => {
         if (field.type === 'secret') {
           return (
-            <Input.Password
-              key={field.key}
-              aria-label={field.label}
-              placeholder={field.label}
-              autoComplete="off"
-              value={values.credential}
-              onChange={(event) =>
-                setValues((current) => ({ ...current, credential: event.target.value }))
-              }
-            />
+            <Fragment key={field.key}>
+              {local && (
+                <label className="extension-settings__field">
+                  {t('extensions.autoLocalAccess')}
+                  <Switch
+                    checked={!manualLocalAccess}
+                    aria-label={t('extensions.autoLocalAccess')}
+                    onChange={(checked) => {
+                      setManualLocalAccess(!checked);
+                      setValues((current) => ({ ...current, credential: '' }));
+                    }}
+                  />
+                </label>
+              )}
+              {(!local || manualLocalAccess) && (
+                <Input.Password
+                  aria-label={field.label}
+                  placeholder={field.label}
+                  autoComplete="off"
+                  value={values.credential}
+                  onChange={(event) =>
+                    setValues((current) => ({ ...current, credential: event.target.value }))
+                  }
+                />
+              )}
+            </Fragment>
           );
         }
         if (field.type === 'directory') {
@@ -195,7 +218,12 @@ export default function ExtensionSettings({ entry, act }) {
               placeholder={field.placeholder || field.label}
               value={values[field.key]}
               onChange={(event) =>
-                setValues((current) => ({ ...current, [field.key]: event.target.value }))
+                setValues((current) => ({
+                  ...current,
+                  [field.key]: event.target.value,
+                  ...(field.key === 'endpoint' && local !== supportsLocalAccess(entry.package, event.target.value)
+                    ? { credential: '' } : {}),
+                }))
               }
             />
           </label>
@@ -219,15 +247,14 @@ export default function ExtensionSettings({ entry, act }) {
               act(async () => {
                 setDiagnostic('');
                 try {
-                  await save();
-                  const base = String(values.endpoint || '')
-                    .trim()
-                    .replace(/\/+$/, '');
+                  const settings = await save();
+                  const base = settings.endpoint;
+                  if (!base) throw new Error(t('extensions.checkProxy'));
                   const result = await invoke('extension_http_request', {
                     url: `${base}${config.test.path}`,
                     method: 'GET',
                     body: null,
-                    credentialId: entry.package.id,
+                    ...serviceAuth(entry.package, settings),
                   });
                   if (result.status === 401 || result.status === 403)
                     throw new Error(t('extensions.keyRejected'));

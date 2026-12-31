@@ -70,6 +70,43 @@ fn is_local_service(url: &reqwest::Url) -> bool {
         }
 }
 
+/// 按插件和监听端口读取当前用户的临时连接凭据。局域网和任意域名均不能使用本机凭据。
+fn local_service_key(home: &Path, id: &str, url: &reqwest::Url) -> Result<String, String> {
+    let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
+    if !(host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback()))
+        || id.is_empty()
+        || id.len() > 80
+        || !id.starts_with(|c: char| c.is_ascii_alphanumeric())
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+    {
+        return Err("Invalid local service target".into());
+    }
+    let port = url
+        .port_or_known_default()
+        .filter(|port| *port != 0)
+        .ok_or("Invalid service port")?;
+    let file = home
+        .join(".mokidown")
+        .join("services")
+        .join(id)
+        .join(format!("{port}.key"));
+    let mut token = String::new();
+    fs::File::open(file)
+        .and_then(|file| file.take(65).read_to_string(&mut token))
+        .map_err(|_| {
+            format!("未找到端口 {port} 的本机服务，请启动支持自动连接的服务或切换到手动密钥。")
+        })?;
+    if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Invalid local service registration".into());
+    }
+    Ok(token)
+}
+
 /// 查找请求使用的凭证。
 fn credential(id: &str) -> Result<keyring::Entry, String> {
     if id.len() > 80
@@ -125,6 +162,7 @@ pub async fn extension_http_request(
     method: String,
     body: Option<String>,
     credential_id: Option<String>,
+    local_access: Option<bool>,
     request_id: Option<String>,
 ) -> Result<HttpResponse, String> {
     let cancelled = Arc::new(AtomicBool::new(false));
@@ -150,6 +188,17 @@ pub async fn extension_http_request(
         if cancelled.load(Ordering::SeqCst) {
             return Err("Plugin stopped".into());
         }
+        let local_access = local_access.unwrap_or(false);
+        let local_token = if local_access {
+            let home = std::env::home_dir().ok_or("Home directory unavailable")?;
+            Some(local_service_key(
+                &home,
+                credential_id.as_deref().unwrap_or_default(),
+                &parsed,
+            )?)
+        } else {
+            None
+        };
         let target = format!(
             "{}:{}",
             parsed.host_str().unwrap_or_default(),
@@ -167,11 +216,23 @@ pub async fn extension_http_request(
         if is_local_service(&parsed) {
             builder = builder.no_proxy();
         }
+        // localhost 也必须实际连接回环接口，不使用系统 DNS 的地址重写。
+        if local_access && parsed.host_str() == Some("localhost") {
+            builder = builder.resolve_to_addrs(
+                "localhost",
+                &[
+                    std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
+                    std::net::SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 0)),
+                ],
+            );
+        }
         let client = builder
             .build()
             .map_err(|_| "Could not create HTTP client")?;
         let mut request = client.request(method.parse().map_err(|_| "Invalid method")?, parsed);
-        if let Some(id) = credential_id {
+        if let Some(token) = local_token {
+            request = request.header("X-MokiDown-Local", token);
+        } else if let Some(id) = credential_id {
             let token = credential(&id)?
                 .get_password()
                 .map_err(|_| "Configure the plugin access key first")?;
@@ -321,6 +382,46 @@ pub async fn extension_workspace(
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// 自动连接仅使用当前用户、插件和端口对应的注册，内网和伪装主机必须走常规认证。
+    #[test]
+    fn local_access_is_scoped_to_plugin_and_loopback_port() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".mokidown/services/example.sync");
+        fs::create_dir_all(&path).unwrap();
+        let token = "a".repeat(64);
+        fs::write(path.join("4320.key"), &token).unwrap();
+        for host in ["localhost", "127.0.0.1", "[::1]"] {
+            let url = reqwest::Url::parse(&format!("http://{host}:4320/api")).unwrap();
+            assert_eq!(
+                local_service_key(dir.path(), "example.sync", &url).unwrap(),
+                token
+            );
+            assert!(local_service_key(dir.path(), "example.other", &url).is_err());
+            assert!(local_service_key(dir.path(), "../example.sync", &url).is_err());
+        }
+        for address in [
+            "http://localhost:4319",
+            "http://localhost.example:4320",
+            "http://192.168.1.2:4320",
+            "http://0.0.0.0:4320",
+            "http://[fd00::1]:4320",
+        ] {
+            assert!(local_service_key(
+                dir.path(),
+                "example.sync",
+                &reqwest::Url::parse(address).unwrap()
+            )
+            .is_err());
+        }
+        fs::write(path.join("4320.key"), "invalid").unwrap();
+        assert!(local_service_key(
+            dir.path(),
+            "example.sync",
+            &reqwest::Url::parse("http://localhost:4320").unwrap()
+        )
+        .is_err());
+    }
+
     /// 验证本地服务请求绕开外部代理。
     #[test]
     fn local_service_addresses_bypass_external_proxy() {

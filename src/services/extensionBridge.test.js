@@ -46,9 +46,9 @@ const entry = {
   settings: { endpoint: 'https://service.test/api', workspace: '/notes' },
 };
 /** 构造测试扩展与宿主之间的通信桥。 */
-function bridge() {
+function bridge(source = entry) {
   const port = { start: vi.fn(), close: vi.fn(), postMessage: vi.fn() };
-  const { dispose: stop } = createExtensionBridge(entry, port);
+  const { dispose: stop } = createExtensionBridge(source, port);
   return { port, stop };
 }
 it('rejects API and file paths that escape configured resources', async () => {
@@ -87,4 +87,28 @@ it('drops late replies and cancels pending requests after disposal', async () =>
   expect(port.close).toHaveBeenCalledTimes(1);
   expect(port.postMessage).not.toHaveBeenCalled();
   expect(mocks.invoke).toHaveBeenCalledWith('extension_cancel_request', expect.any(Object));
+});
+
+it.each([
+  ['4319', 'http://127.0.0.1:4319'],
+  ['localhost:4320/api', 'http://localhost:4320/api'],
+])('实际网络调用使用本机自动连接并保留路径前缀 %s', async (endpoint, base) => {
+  mocks.invoke.mockResolvedValueOnce({ status: 200, body: '{}' });
+  const { port, stop } = bridge({
+    ...entry,
+    package: { ...entry.package, configuration: { localAccess: 'auto' } },
+    settings: { endpoint },
+  });
+  port.onmessage({ data: { id: 1, method: 'net.request', args: { path: '/sync/changes' } } });
+  await vi.waitFor(() =>
+    expect(mocks.invoke).toHaveBeenCalledWith(
+      'extension_http_request',
+      expect.objectContaining({
+        url: base + '/sync/changes',
+        localAccess: true,
+        credentialId: entry.package.id,
+      }),
+    ),
+  );
+  stop();
 });

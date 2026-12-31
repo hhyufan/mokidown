@@ -123,6 +123,7 @@ function ExtensionFrame({ entry }) {
     endpoint,
     workspace,
     credentialRevision,
+    Boolean(entry.settings?.manualLocalAccess),
   ]);
   useEffect(() => startSession(latestEntry.current, ref.current), [entry.package, key]);
   return (

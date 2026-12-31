@@ -1039,6 +1039,7 @@
   "extensions.builtin": "官方内置",
   "extensions.connectionHelp": "本机填写 http://127.0.0.1:端口；局域网填写服务器内网 IP；远程填写代理或自建反代的 HTTPS 地址。三种方式使用相同访问密钥。",
   "extensions.testConnection": "保存并测试连接",
+  "extensions.autoLocalAccess": "本机自动连接（免填密钥）",
   "extensions.keyRejected": "服务已连接，但访问密钥未通过验证（401/403）。",
   "extensions.checkProxy": "请检查 API 地址、反向代理路径和隧道是否在线。",
   "extensions.connectionOk": "连接成功",

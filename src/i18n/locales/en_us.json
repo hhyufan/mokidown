@@ -1043,6 +1043,7 @@
   "extensions.thirdPartyDescription": "Add a third-party catalog or import an independent plugin package.",
   "extensions.connectionHelp": "Local: http://127.0.0.1:port. LAN: server IP and port. Remote: your tunnel or reverse proxy HTTPS URL. All use the same access key.",
   "extensions.testConnection": "Save and test connection",
+  "extensions.autoLocalAccess": "Connect locally without entering an access key",
   "extensions.keyRejected": "Service reached, but the access key was rejected (401/403).",
   "extensions.checkProxy": "Check the API URL, reverse proxy path and tunnel availability.",
   "extensions.connectionOk": "Connected",

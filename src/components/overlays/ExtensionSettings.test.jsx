@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ExtensionSettings from './ExtensionSettings';
@@ -60,4 +61,40 @@ it('groups a colored select setting, quotes its help, and persists selections im
   } finally {
     unregisterPluginSender(pkg.id);
   }
+});
+
+it('输入本机端口后保存和测试都使用自动连接，切换到远程服务后恢复密钥输入', async () => {
+  const pkg = {
+    format: 'mokidown-extension-v1', id: 'example.local', name: 'Local', version: '1.0.0',
+    permissions: ['network'], fileExtensions: [], script: '',
+    configuration: {
+      localAccess: 'auto',
+      fields: [
+        { key: 'endpoint', type: 'url', label: '连接地址' },
+        { key: 'credential', type: 'secret', label: '手动密钥' },
+      ],
+      actions: { test: '测试连接' },
+      test: { path: '/capabilities', check: ['service'], success: '已连通' },
+    },
+  };
+  const store = useExtensionStore.getState();
+  store.install(pkg);
+  store.toggle(pkg.id, true);
+  vi.mocked(invoke).mockReset().mockResolvedValue({status: 200, body: '{"service":"ok"}'});
+  render(<ExtensionSettings entry={useExtensionStore.getState().installed[0]} act={action => action()} />);
+  fireEvent.change(screen.getByLabelText('手动密钥'), {target:{value:'old'}});
+  fireEvent.change(screen.getByLabelText('连接地址'), {target:{value:' 4320 '}});
+  expect(screen.queryByLabelText('手动密钥')).toBeNull();
+  fireEvent.click(screen.getByRole('button', {name:'测试连接'}));
+  expect(await screen.findByText('已连通')).toBeInTheDocument();
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('extension_http_request', {
+    url: 'http://127.0.0.1:4320/capabilities', method:'GET', body:null, credentialId:pkg.id, localAccess:true,
+  });
+  expect(useExtensionStore.getState().installed[0]).toMatchObject({enabled:true, settings:{endpoint:'http://127.0.0.1:4320'}});
+  fireEvent.click(screen.getByRole('switch'));
+  expect(screen.getByLabelText('手动密钥')).toHaveValue('');
+  fireEvent.click(screen.getByRole('switch'));
+  fireEvent.change(screen.getByLabelText('连接地址'), {target:{value:'http://192.168.1.5:4320'}});
+  expect(screen.getByLabelText('手动密钥')).toHaveValue('');
+  expect(screen.queryByRole('switch')).toBeNull();
 });

@@ -1,4 +1,5 @@
 import i18n from '@/i18n';
+import { normalizeServiceEndpoint, serviceAuth } from './serviceEndpoint';
 import { invoke } from '@utils/tauriInvoke';
 import { getBuffer } from '@utils/editorBuffer';
 import useEditorStore from '@store/useEditorStore';
@@ -70,7 +71,7 @@ export function createResourceApi({ pkg, settings, check, permit, pending }) {
       )
         throw new Error('Invalid API path');
       // 请求路径相对于已配置的服务目录解析。规范化后仍需同源并保留整个目录前缀。
-      const base = `${settings.endpoint.replace(/\/+$/, '')}/`;
+      const base = `${normalizeServiceEndpoint(settings.endpoint)}/`;
       const url = new URL(args.path.slice(1), base);
       if (!url.href.startsWith(base) || url.origin !== new URL(base).origin)
         throw new Error('API request escaped the configured service');
@@ -83,7 +84,7 @@ export function createResourceApi({ pkg, settings, check, permit, pending }) {
           url: url.href,
           method: args.method || 'GET',
           body: args.body === undefined ? null : JSON.stringify(args.body),
-          credentialId: pkg.id,
+          ...serviceAuth(pkg, settings),
           requestId,
         });
         check();

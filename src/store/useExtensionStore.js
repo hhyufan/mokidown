@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { normalizeServiceEndpoint, serviceAuth } from '@/services/extension/serviceEndpoint';
 import { persist } from 'zustand/middleware';
 import { createPreferenceStorage } from './preferenceStorage';
 import { invoke } from '@utils/tauriInvoke';
@@ -279,9 +280,8 @@ const useExtensionStore = create(persist((set, get) => ({
     if (merge) settings = { ...target?.settings, ...settings };
     // 校验失败的保存不参与排队，不能使之前的有效配置失效。
     if (settings.endpoint) {
-      const url = new URL(settings.endpoint);
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('Invalid service URL');
-      settings = { ...settings, endpoint: url.toString().replace(/\/+$/, '') };
+      settings = { ...settings, endpoint: normalizeServiceEndpoint(settings.endpoint) };
+      if (target && serviceAuth(target.package, settings).localAccess) credential = undefined;
     }
     /** 在最新请求仍有效时应用扩展变更。 */
     const apply = async (isLatest) => {
@@ -302,6 +302,7 @@ const useExtensionStore = create(persist((set, get) => ({
         installed: state.installed.map(item => item === current ? next : item),
       }));
       const connectionChanged = Boolean(credential)
+        || Boolean(current.settings?.manualLocalAccess) !== Boolean(settings.manualLocalAccess)
         || (current.settings?.endpoint || '') !== (settings.endpoint || '')
         || (current.settings?.workspace || '') !== (settings.workspace || '');
       if (current.enabled && !connectionChanged) {
