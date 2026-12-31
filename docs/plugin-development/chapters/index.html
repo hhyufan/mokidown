@@ -31,6 +31,7 @@ npm run dev</pre>
 <ol class="instructions"><li>打开 MokiDown，进入 <strong>设置 → 插件 → 插件开发</strong>。</li>
 <li>粘贴开发服务地址，连接并确认模板申请的权限。</li>
 <li>打开 <code>studio/example.mnote</code>。左边是正文，右边是插件生成的摘要。</li></ol>
+<p>如果已经安装了同一 ID 的插件，连接成功后，列表里的启停按钮会变成<strong>开发中</strong>。点击它可以定位到对应的开发服务。关闭开关会停止开发版和自动重载，并恢复本地版原来的启用状态。如果没有安装本地版，临时插件会从列表消失。重新打开开关即可继续调试，点击<strong>断开</strong>则移除开发连接。两个版本共用插件设置。</p>
 <div class="note"><strong>验证插件是否生效</strong><p>将示例正文替换为 <code>Moki 📝</code>。预览区应显示「正文共 5 个字符」，因为模板会忽略空白。点击「复制字符数」，粘贴到空白行应该得到 <code>5</code>。</p></div>
 <h2 id="change">修改第一行代码</h2>
 <p>打开 <code>src/services/stats.ts</code>，替换统计服务的 <code>count</code> 属性。保留末尾的逗号和后面的 <code>copy</code> 方法。</p>
