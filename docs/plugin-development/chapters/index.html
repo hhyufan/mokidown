@@ -7,7 +7,7 @@
 </header>
 <div class="requirements"><span>准备工作</span><a href="https://nodejs.org/zh-cn/download">Node.js 22.13+</a><i></i>npm<i></i>Git<i></i>MokiDown 桌面端</div>
 <h2 id="create">创建项目</h2>
-<p>在准备存放项目的目录里打开终端。推荐使用 <a href="https://github.com/hhyufan/create-mokidown-plugin">MokiDown 插件工坊</a>，在本页顶部切换源码架构，下面的命令、路径和示例会跟着改变。</p>
+<p>在准备存放项目的目录里打开终端。推荐使用 <a href="https://github.com/hhyufan/create-mokidown-plugin">MokiDown 插件工坊</a>，在命令栏选择 TS + DI 或 JavaScript，然后复制命令。各代码块可以独立切换。</p>
 <div class="command-tabs">
 <pre data-file="npx" data-lang="bash" data-create>npx --yes github:hhyufan/create-mokidown-plugin studio local.studio -l ts --di</pre>
 <pre data-file="npm create" data-lang="bash" data-create>npm create --yes github:hhyufan/mokidown-plugin -- studio local.studio -l ts --di</pre>
@@ -15,7 +15,7 @@
 npm ci
 npm run plugin:create -- studio local.studio -l ts --di</pre>
 </div>
-<p>这里的 <code>studio</code> 是新建的目录，<code>local.studio</code> 是插件 ID。<span data-arch="di">TypeScript 使用 SDK 模块和构造器注入，开启类型检查。</span><span data-arch="js">JavaScript 用组合函数装配服务和 JSX 视图，无需配置注入容器。</span>两个项目都包含可直接打开的 <code>example.mnote</code>。</p>
+<p>这里的 <code>studio</code> 是新建的目录，<code>local.studio</code> 是插件 ID。TypeScript 使用 SDK 模块和构造器注入，开启类型检查。JavaScript 用组合函数装配服务和 JSX 视图，无需配置注入容器。两个项目都包含可直接打开的 <code>example.mnote</code>。</p>
 <details class="tip"><summary>想自己选择模板？</summary>
 <p>运行下面的命令，用方向键选择语言，按回车确认，选择 TypeScript 时会询问是否使用 DI 模板，默认选“是”。JavaScript 会跳过这一步。项目目录填 <code>studio</code>。</p>
 <pre data-file="Terminal">npx --yes github:hhyufan/create-mokidown-plugin</pre>
@@ -34,14 +34,13 @@ npm run dev</pre>
 <p>如果已经安装了同一 ID 的插件，连接成功后，列表里的启停按钮会变成<strong>开发中</strong>，卡片显示开发包版本。点击它可以定位到对应的开发服务。关闭开关会停止开发版和自动重载，并恢复本地版原来的启用状态。如果没有安装本地版，临时插件会从列表消失。重新打开开关即可继续调试，点击<strong>断开</strong>则移除开发连接。两个版本共用插件设置。</p>
 <div class="note"><strong>验证插件是否生效</strong><p>将示例正文替换为 <code>Moki 📝</code>。预览区应显示「正文共 5 个字符」，因为模板会忽略空白。点击「复制字符数」，粘贴到空白行应该得到 <code>5</code>。</p></div>
 <h2 id="change">修改第一行代码</h2>
-<div data-arch="di"><p>打开 <code>src/services/stats.service.ts</code>，将 <code>StatsService</code> 的 <code>count</code> 方法替换成下面的实现。控制器和视图都会拿到新的统计结果。</p>
-<pre data-file="src/services/stats.service.ts">/** 只忽略开头和结尾的空白。 */
+<p>打开下方标注的服务文件，替换 <code>count</code>。TypeScript 替换类中的方法，JavaScript 替换对象属性并保留末尾的逗号和后面的 <code>copy</code> 方法。</p>
+<pre data-arch="di" data-file="src/services/stats.service.ts">/** 只忽略开头和结尾的空白。 */
 count(source: string) {
   return Array.from(source.trim()).length;
-}</pre></div>
-<div data-arch="js"><p>打开 <code>src/services/stats.js</code>，替换统计服务的 <code>count</code> 属性。保留末尾的逗号和后面的 <code>copy</code> 方法。</p>
-<pre data-file="src/services/stats.js" data-lang="javascript">/** 只忽略开头和结尾的空白。 */
-count: (source) =&gt; Array.from(source.trim()).length,</pre></div>
+}</pre>
+<pre data-arch="js" data-file="src/services/stats.js" data-lang="javascript">/** 只忽略开头和结尾的空白。 */
+count: (source) =&gt; Array.from(source.trim()).length,</pre>
 <p>保存后等开发服务重载。再把示例正文改成 <code>Moki 📝</code>，这次应该得到 <code>6</code>。<code>trim()</code> 只移除两端的空白，中间的空格现在也算一个字符。预览和状态栏同时变化，因为它们共享一个统计服务。</p>
 <h2 id="build">生成安装包</h2>
 <p>用 <kbd>Ctrl</kbd> + <kbd>C</kbd> 停止开发服务，运行构建命令。</p>

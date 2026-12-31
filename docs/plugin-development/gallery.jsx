@@ -1,3 +1,4 @@
+import { SourceSwitch } from './SourceSwitch';
 import { CodeInput } from './browser-fields.jsx';
 import { launch } from './sandbox.js';
 
@@ -269,7 +270,9 @@ function ExampleAction({ label, icon: Icon, onClick }) {
 }
 
 /** 将组件说明、示例和源码操作组合为参考页。 */
-function Reference({ name, architecture, drafts }) {
+function Reference({ name }) {
+  const [architecture, setArchitecture] = useState(document.documentElement.dataset.source || 'di');
+  const { current: drafts } = useRef({});
   const { title, description, fields, event } = guides[name];
   const [copied, setCopied] = useState(false);
   const node = sample(name);
@@ -285,6 +288,14 @@ function Reference({ name, architecture, drafts }) {
   const [editing, edit] = useState(drafts[architecture] !== undefined);
   const [live, setLive] = useState(null);
   const [runId, bump] = useState(0);
+  /** 仅切换当前示例，保留两份编辑草稿并在卸载旧预览时释放沙箱。 */
+  function switchSource(next) {
+    draft.current = drafts[next] ?? exampleCode(name, next);
+    edit(drafts[next] !== undefined);
+    setLive(null);
+    setCopied(false);
+    setArchitecture(next);
+  }
   /** 用当前草稿重新挂载示例。 */
   function run() {
     setLive({ source: draft.current, path });
@@ -324,9 +335,10 @@ function Reference({ name, architecture, drafts }) {
       <p>{description}</p>
       <h2 id="demo">交互示例</h2>
       <div className="component-example">
-        <Example name={name} live={live} key={runId} />
+        <Example name={name} live={live} key={architecture + runId} />
         <div className="demo-toolbar" role="group" aria-label="示例操作">
           <code>{path}</code>
+          <SourceSwitch value={architecture} onSelect={switchSource} />
           <ExampleAction
             label={editing ? '运行' : '编辑示例'}
             onClick={editing ? run : () => edit(true)}
@@ -340,7 +352,7 @@ function Reference({ name, architecture, drafts }) {
           />
         </div>
         {editing ? (
-          <CodeInput value={draft.current} tsx={typed} jsx={!typed} onChange={(value) => {
+          <CodeInput key={architecture} value={draft.current} tsx={typed} jsx={!typed} onChange={(value) => {
             draft.current = drafts[architecture] = value;
           }} onRun={run} />
         ) : (
@@ -437,12 +449,7 @@ function Reference({ name, architecture, drafts }) {
 const entry = document.getElementById('catalog-entry');
 const drawing = drawings[entry.dataset.name];
 const root = createRoot(entry);
-const drafts = {};
-/** 切换架构时卸载旧沙箱，当前页面中每种语言的编辑草稿独立保留。 */
-function renderReference() {
-  const architecture = document.documentElement.dataset.source || 'di';
-  root.render(drawing ? <DrawingExample guide={drawing} Code={Code} ExampleAction={ExampleAction} /> :
-    <Reference key={architecture} name={entry.dataset.name} architecture={architecture} drafts={drafts} />);
-}
-window.addEventListener('docs-source-change', renderReference);
-renderReference();
+root.render(
+  drawing ? <DrawingExample guide={drawing} Code={Code} ExampleAction={ExampleAction} /> :
+    <Reference name={entry.dataset.name} />,
+);

@@ -18,12 +18,12 @@
 <p>停止时 <code>sdk.signal</code> 先中止，未完成与后续请求以 <code>PLUGIN_STOPPED</code> 拒绝。清理函数应当同步释放资源，页面关闭时无法保证异步清理完成。单次请求默认等待 35 秒，收到 <code>RPC_TIMEOUT</code> 后重试写入前应先重读状态。</p>
 <p>同一类型、相同 ID 的注册与注销依次执行。首次注册超时会请求撤销。替换或注销超时会重发最后一次成功注册的定义。SDK 只尝试恢复一次，若恢复也失败，可以重新注册该项。</p>
 <h2>释放计时器</h2>
-<pre data-file="Dispose resources">import { plugin, on, service } from '@mokidown/sdk';
+<pre data-file="src/index.ts">import { plugin, on, service } from '@mokidown/sdk';
 
 const log = service('recent', ({ onDispose }) =&gt; {
-  let timer;
+  let timer: ReturnType&lt;typeof setTimeout&gt; | undefined;
   onDispose(() =&gt; clearTimeout(timer));
-  return name =&gt; {
+  return (name: string) =&gt; {
     clearTimeout(timer);
     timer = setTimeout(() =&gt; console.log('最近保存的文档', name), 500);
   };

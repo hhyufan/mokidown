@@ -1,3 +1,5 @@
+import { SourceSwitch } from './SourceSwitch';
+import { drawingSource } from './drawing-guides';
 import { useState } from 'react';
 import PluginUiBlocks from '../../src/components/editor/PluginUiBlocks';
 import { PluginStrip, FileTrailing } from '../../src/components/ui/PluginStrip';
@@ -113,7 +115,9 @@ export function DrawingExample({ guide, Code, ExampleAction }) {
   const [blur, setBlur] = useState(false);
   const [copied, setCopied] = useState(false);
   const [blocks, setBlocks] = useState(model?.blocks);
-  const code = guide.code.replace("position: 'editor.bottom'", "position: '" + position + "'");
+  const [architecture, setArchitecture] = useState(document.documentElement.dataset.source || 'di');
+  const code = drawingSource(guide, architecture, position);
+  const path = architecture === 'js' ? 'src/index.js' : 'src/index.ts';
   /** 回写受控字段并保留原始事件，以便核对真实的交互协议。 */
   function action(event) {
     setMessage(event);
@@ -195,19 +199,23 @@ export function DrawingExample({ guide, Code, ExampleAction }) {
       </div>
       <h2 id="props">接入代码</h2>
       <p>
-        {model ? '将下方返回值放入 view 的 render 方法。' : '在插件激活函数中使用下方代码。'}从{' '}
-        <code>@mokidown/sdk</code> 导入 <code>ui</code>。
+        把下面的文件设为清单的 <code>entry</code>。
+        {model ? '声明 mnote 扩展名和 ui.customEditors 权限，打开 .mnote 文件查看绘制效果。' : '启用插件后，宿主会调用 setup 完成注册。'}
       </p>
       <div className="component-example">
         <div className="demo-toolbar">
-          <code>{model ? 'render' : 'setup'}</code>
+          <code>{path}</code>
+          <SourceSwitch value={architecture} onSelect={(next) => {
+            setCopied(false);
+            setArchitecture(next);
+          }} />
           <ExampleAction
             label={copied ? '已复制' : '复制代码'}
             icon={copied ? 'check' : 'copy'}
             onClick={copy}
           />
         </div>
-        <pre id="sample-code">
+        <pre>
           <Code code={code} />
         </pre>
       </div>

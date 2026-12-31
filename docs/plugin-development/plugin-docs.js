@@ -5,36 +5,27 @@
   const root = document.documentElement;
   const page = document.body.dataset.page;
   const params = new URLSearchParams(location.search);
-  const choices = document.querySelectorAll('[data-choose]');
-  /** 同步教程、命令和运行示例，用户禁用存储时仍可在当前页切换。 */
-  function selectSource(source) {
-    document.documentElement.dataset.source = source;
-    for (const button of choices)
-      button.setAttribute('aria-pressed', String(button.dataset.choose === source));
-    window.dispatchEvent(new Event('docs-source-change'));
-  }
-  for (const button of choices) {
-    button.addEventListener('click', () => {
-      selectSource(button.dataset.choose);
-      try {
-        localStorage.setItem('mokidown-docs-source', button.dataset.choose);
-      } catch {
-        // 仅保留当前页选择。
-      }
-    });
-  }
-  /** 返回历史页面时也读取最新语言偏好。 */
-  function restoreSource() {
-    let source = document.documentElement.dataset.source;
-    try {
-      source = localStorage.getItem('mokidown-docs-source') || source;
-    } catch {
-      // 沿用当前页面的临时选择。
+  // 新页沿用上次选择，点击只更新当前代码块，便于并排阅读两种架构。
+  for (const block of document.querySelectorAll('.code-block')) {
+    const choices = block.querySelectorAll('[data-choose]');
+    if (!choices.length) continue;
+    /** 在本块内同步文件名、命令参数和选中状态，保留各文件标签的选择。 */
+    function selectSource(source) {
+      block.dataset.source = source;
+      for (const button of choices)
+        button.setAttribute('aria-pressed', String(button.dataset.choose === source));
     }
-    selectSource(source === 'js' ? 'js' : 'di');
+    selectSource(root.dataset.source || 'di');
+    for (const button of choices)
+      button.addEventListener('click', () => {
+        selectSource(button.dataset.choose);
+        try {
+          localStorage.setItem('mokidown-docs-source', button.dataset.choose);
+        } catch {
+          // 浏览器禁用存储时仍允许切换当前代码块。
+        }
+      });
   }
-  restoreSource();
-  window.addEventListener('pageshow', restoreSource);
   const embedded = window.parent !== window;
   /** 在站内跳转时保留宿主显示参数。 */
   function localUrl(href) {
@@ -151,7 +142,7 @@
     $('sidebar').scrollTop = Math.max(0, active.offsetTop - $('sidebar').clientHeight + 105);
 
   // 同页切换只移动一根滑条，首次展开、字体加载和容器宽度变化时重新测量。
-  for (const strip of document.querySelectorAll('.command-tabs .code-header, .search-scopes')) {
+  for (const strip of document.querySelectorAll('.file-tabs, .search-scopes')) {
     const marker = document.createElement('span');
     marker.className = 'tab-marker';
     marker.setAttribute('aria-hidden', 'true');
@@ -692,7 +683,7 @@
     filter?.oninput?.();
     schedule();
   });
-  for (const tabs of document.querySelectorAll('.command-tabs')) {
+  for (const tabs of document.querySelectorAll('.file-tabs')) {
     for (const button of tabs.querySelectorAll('[data-tab]'))
       /** 切换代码示例的可见面板。 */
       button.onclick = () => {
@@ -700,7 +691,8 @@
           .querySelectorAll('[data-tab]')
           .forEach((item) => item.setAttribute('aria-pressed', String(item === button)));
         tabs
-          .querySelectorAll('pre')
+          .closest('.code-block')
+          .querySelectorAll(tabs.dataset.arch ? 'pre[data-arch=js]' : 'pre')
           .forEach((block, i) => (block.hidden = i !== Number(button.dataset.tab)));
       };
   }
@@ -710,7 +702,11 @@
     /** 复制链接或当前面板中的源码。 */
     button.onclick = async () => {
       const url = button.dataset.copy;
-      const code = button.closest('.code-block')?.querySelector('pre:not([hidden]) code');
+      const block = button.closest('.code-block');
+      const panel =
+        block?.querySelector('pre[data-arch="' + block.dataset.source + '"]:not([hidden])') ||
+        block?.querySelector('pre:not([hidden])');
+      const code = panel?.querySelector('code');
       clearTimeout(timer);
       try {
         await navigator.clipboard.writeText(url || code.innerText);

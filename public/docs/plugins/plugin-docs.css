@@ -562,7 +562,7 @@ a:hover {
     animation-timing-function: cubic-bezier(0.22, 0.75, 0.24, 1);
   }
 }
-.command-tabs .code-header,
+.file-tabs,
 .search-scopes {
   position: relative;
 }
@@ -802,37 +802,109 @@ kbd {
   outline: none;
   padding: 41px max(min(4.4vw, 76px), calc(50% - 432px)) 76px;
 }
-html[data-source='js'] [data-arch='di'],
-html:not([data-source='js']) [data-arch='js'] {
+
+.code-block[data-source='js'] [data-arch='di'],
+.code-block:not([data-source='js']) [data-arch='js'] {
   display: none !important;
 }
-.source-switch {
-  display: inline-flex;
-  gap: 2px;
-  margin-inline-start: auto;
-  padding: 3px;
-  border-radius: 9px;
-  background: var(--panel);
-  border: 1px solid var(--border);
+.code-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
+.file-tabs {
+  display: inline-flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+/* 文件、架构、复制操作共用一行。滑条随当前语言移动，保留键盘焦点描边。 */
+.source-switch {
+  display: inline-grid;
+  position: relative;
+  align-self: stretch;
+  grid-template-columns: repeat(2, 1fr);
+  margin-inline: auto 2px;
+  flex: none;
+  white-space: nowrap;
+  font: 500 12.5px/1.5 var(--font-app);
+}
 .source-switch button {
-  border-radius: 6px;
-  padding: 5px 10px;
-  font: 500 12px/1.4 var(--font-app);
+  appearance: none;
+  border: 0;
+  background: transparent;
   color: var(--text-sec);
-  transition:
-    color 150ms,
-    background 150ms;
+  padding: 0 6px;
+  min-height: 40px;
+  font: inherit;
+  outline-offset: -4px;
+  transition: color 150ms;
 }
-.source-switch button:hover {
-  color: var(--accent);
-  background: var(--hover);
-}
+.source-switch button:hover,
 .source-switch button[aria-pressed='true'] {
   color: var(--accent);
-  background: var(--surface);
-  box-shadow: 0 1px 4px #1629571a;
+}
+.source-switch button[aria-pressed='true'] {
+  font-weight: 600;
+}
+.source-switch::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 50%;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--moki-blue);
+  transform: scaleX(0.58);
+  transition: transform 220ms cubic-bezier(0.22, 0.75, 0.24, 1);
+}
+.source-switch:has([data-choose='js'][aria-pressed='true'])::after {
+  transform: translateX(100%) scaleX(0.86);
+}
+.source-switch + button[data-copy] {
+  margin-left: 0;
+}
+.source-switch + button::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -6px;
+  height: 15px;
+  width: 1px;
+  background: var(--border);
+}
+.source-switch + button {
+  position: relative;
+}
+.code-block,
+.component-example {
+  container-type: inline-size;
+}
+@container (max-width: 510px) {
+  .code-header:has(.source-switch),
+  .demo-toolbar:has(.source-switch) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .code-header:has(.source-switch) > .glyph {
+    display: none;
+  }
+  .code-header:has(.source-switch) :is(.code-path, .file-tabs),
+  .demo-toolbar:has(.source-switch) code {
+    flex-basis: 100%;
+    border-bottom: 1px solid var(--border);
+  }
+  .code-header:has(.source-switch) .code-path,
+  .demo-toolbar:has(.source-switch) code {
+    padding-block: 9px;
+  }
+  .source-switch {
+    margin-inline: 0 auto;
+    font-size: 12px;
+  }
+  .source-switch button {
+    padding-inline: 3px;
+  }
 }
 .crumbs {
   flex-wrap: wrap;
@@ -1030,7 +1102,7 @@ pre {
   font: 500 13px var(--font-app);
   margin-right: 14px;
 }
-.code-header button[aria-pressed='true'] {
+.code-header [data-tab][aria-pressed='true'] {
   color: var(--accent);
   font-weight: 600;
 }

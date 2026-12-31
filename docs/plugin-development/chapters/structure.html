@@ -1,48 +1,36 @@
-<p>用页首的架构开关对照同一个摘要插件。代码取自当前脚手架，文件名和导入路径与生成项目一致。两种写法共享宿主的权限、视图和卸载机制。</p>
-<h2 id="entry">入口与模块</h2>
-<div data-arch="di"><p id="decorators"><code>nestPlugin(AppModule)</code> 创建插件。根模块导入统计服务并登记控制器。这里的装饰器来自 SDK，只需要脚手架配置好的 <code>experimentalDecorators</code>。<a href="https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/incremental-sync/src">增量同步</a> 以同样的方式在手动同步、版本和轮询控制器之间共享会话。</p>
-<pre data-file="src/index.ts">__ENTRY__</pre></div>
-<div data-arch="js"><p><code>plugin()</code> 依次激活统计服务、状态栏和视图。将服务放在使用者之前。<a href="https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/novelaiv5-prompt/src">NovelAI V5</a> 同样先创建展示策略，再挂载文件列表、事件和预览。</p>
-<pre data-file="src/index.js" data-lang="javascript">__JS_ENTRY__</pre></div>
+<p>每个代码块都可以单独切换 TS + DI 和 JavaScript。下面的源码取自脚手架生成的摘要插件，文件名和导入路径与生成项目一致。</p>
+<h2 id="entry">入口文件与模块</h2>
+<p id="decorators">TypeScript 用 <code>nestPlugin(AppModule)</code> 创建插件。根模块导入统计服务并登记控制器。装饰器来自 SDK，脚手架已经开启 <code>experimentalDecorators</code>。<a href="https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/incremental-sync/src">增量同步</a> 就这样在多个控制器之间共享会话。</p>
+<p>JavaScript 的 <code>plugin()</code> 按参数顺序激活功能，先放服务，再放依赖它的状态栏和视图。<a href="https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/novelaiv5-prompt/src">NovelAI V5</a> 也先创建展示策略，再挂载文件列表、事件和预览。</p>
+<pre data-arch="di" data-file="src/index.ts">__ENTRY__</pre>
+<pre data-arch="js" data-file="src/index.js" data-lang="javascript">__JS_ENTRY__</pre>
 <h2 id="files">修改什么文件</h2>
-<div class="table-wrap"><table><thead><tr><th>文件</th><th>职责</th></tr></thead><tbody>
-<tr><td>manifest.json</td><td>声明插件 ID、入口、权限和扩展名</td></tr>
-<tr data-arch="di"><td>src/services/stats.service.ts</td><td>定义统计规则，导出服务令牌</td></tr>
-<tr data-arch="di"><td>src/controllers/summary.ts</td><td>注入服务，注册命令，订阅事件，挂载视图</td></tr>
-<tr data-arch="di"><td>src/views/summary.tsx</td><td>绘制组件并响应复制操作</td></tr>
-<tr data-arch="js"><td>src/services/stats.js</td><td>通过 service() 创建本次激活的共享对象</td></tr>
-<tr data-arch="js"><td>src/features/status.js</td><td>注册命令并在正文变化后更新状态栏</td></tr>
-<tr data-arch="js"><td>src/features/preview.jsx</td><td>注册视图与按钮操作</td></tr>
-<tr data-arch="js"><td>src/views/summary.jsx</td><td>接收统计结果并绘制组件</td></tr>
-<tr><td>example.mnote</td><td>验证预览和命令的示例文档</td></tr>
+<div class="table-wrap"><table><thead><tr><th>职责</th><th>TS + DI</th><th>JavaScript</th></tr></thead><tbody>
+<tr><td>声明插件、入口和权限</td><td colspan="2">manifest.json</td></tr>
+<tr><td>统计字符</td><td>src/services/stats.service.ts</td><td>src/services/stats.js</td></tr>
+<tr><td>注册命令、更新状态栏</td><td>src/controllers/summary.ts</td><td>src/features/status.js</td></tr>
+<tr><td>注册预览、处理点击</td><td>src/views/summary.tsx</td><td>src/features/preview.jsx</td></tr>
+<tr><td>绘制摘要</td><td>src/views/summary.tsx</td><td>src/views/summary.jsx</td></tr>
+<tr><td>测试预览和命令</td><td colspan="2">example.mnote</td></tr>
 </tbody></table></div>
 <h2 id="service">共享一个服务</h2>
-<div data-arch="js"><pre data-file="src/services/stats.js" data-lang="javascript">__JS_STATS__</pre>
-<p>工厂在每次激活时执行一次。命令和预览都通过 <code>get(stats)</code> 拿到这次创建的对象。把插件级缓存也放在工厂里，避免刷新后沿用旧状态。</p></div>
-<div data-arch="di">
-<pre data-file="src/services/stats.service.ts">__STATS__</pre>
+<pre data-arch="di" data-file="src/services/stats.service.ts">__STATS__</pre>
+<pre data-arch="js" data-file="src/services/stats.js" data-lang="javascript">__JS_STATS__</pre>
+<p>JavaScript 工厂在每次激活时执行一次。命令和预览都通过 <code>get(stats)</code> 拿到这次创建的对象。把插件级缓存也放在工厂里，避免刷新后沿用旧状态。</p>
 <p><code>@Injectable()</code> 标记服务类。把服务放进 <code>providers</code> 后，模块内部可以注入它。其他模块只能访问 <code>exports</code> 明确导出的令牌。试着暂时删掉 <code>exports</code>，重新激活时会收到 <code>Missing provider</code>。恢复声明后，状态栏和预览共享同一个实例。</p>
 <p>构造参数使用 <code>@Inject</code> 指明令牌。<code>PLUGIN_API</code> 表示宿主客户端，仍受清单权限约束。<code>PLUGIN_SCOPE</code> 提供当前模块的 <code>signal</code>、<code>get</code> 和 <code>onDispose</code>。接口类型在编译后会消失，注入时请使用实际的类、字符串或共享的 Symbol。</p>
-</div>
 <h2 id="controller">事件和视图</h2>
-<div data-arch="js"><pre data-file="src/features/status.js" data-lang="javascript">__JS_STATUS__</pre>
-<p>最后一个 <code>update</code> 负责首帧更新。预览优先读取 <code>content</code>，只有宿主未附带正文时才读取文档快照。</p>
-<pre data-file="src/features/preview.jsx" data-lang="jsx">__JS_PREVIEW__</pre>
-<pre data-file="src/views/summary.jsx" data-lang="jsx">__JS_VIEW__</pre>
-<p>点击按钮时通过 <code>value</code> 返回当前显示的数字，避免操作发生时重复读取已经变化的文档。</p></div>
-<div data-arch="di">
-<pre data-file="src/controllers/summary.ts">__CONTROLLER__</pre>
-<pre data-file="src/views/summary.tsx" data-lang="tsx">__DI_VIEW__</pre>
-<p><code>@Command</code> 的方法接收命令参数，<code>@On</code> 的方法接收事件载荷。控制器通过 <code>features()</code> 返回视图数组。把正文改成 <code>Moki 📝</code>，检查状态栏和按钮是否都读到了同一个统计结果。</p>
-</div>
+<p>TypeScript 控制器通过 <code>@Command</code> 和 <code>@On</code> 绑定命令和事件，通过 <code>features()</code> 返回视图数组。JavaScript 把事件监听和初次更新放进数组，最后一个 <code>update</code> 在插件激活时执行。</p>
+<pre data-arch="di" data-file="src/controllers/summary.ts">__CONTROLLER__</pre>
+<pre data-arch="js" data-file="src/features/status.js" data-lang="javascript">__JS_STATUS__</pre>
+<p>预览优先读取 <code>content</code>，只有宿主未附带正文时才读取文档快照。JavaScript 将视图注册和组件绘制拆成两个文件，点击文件名分别查看。</p>
+<pre data-arch="di" data-file="src/views/summary.tsx" data-lang="tsx">__DI_VIEW__</pre>
+<pre data-arch="js" data-file="src/features/preview.jsx" data-lang="jsx">__JS_PREVIEW__</pre>
+<pre data-arch="js" data-file="src/views/summary.jsx" data-lang="jsx">__JS_VIEW__</pre>
+<p>点击按钮时通过 <code>value</code> 返回当前显示的数字，避免重复读取已经变化的文档。把正文改成 <code>Moki 📝</code>，检查状态栏和按钮是否都读到了同一个统计结果。</p>
 <h2 id="factory">异步服务初始化</h2>
-<div data-arch="js"><p>在 <code>service()</code> 的异步工厂中读取一次配置。把 <code>settings</code> 放到入口的 <code>plugin()</code> 参数首位，后续功能通过 <code>get(settings)</code> 读取快照。设置变更时可订阅 <code>configurationChanged</code> 更新缓存。</p>
-<pre data-file="src/services/settings.js" data-lang="javascript">import { service } from '@mokidown/sdk'
-
-export const settings = service('settings', ({ api }) =&gt; api.configuration.get())</pre></div>
-<div data-arch="di">
-<p>例如，要让命令和视图使用同一个配置快照，可以定义一个令牌，并把下面的提供者加入模块。清单需声明对应的配置项。</p>
-<pre data-file="src/settings.ts">import { Module, PLUGIN_API, type PluginApi } from '@mokidown/sdk'
+<p>要让命令和视图共享配置快照，可以在激活时读取一次配置。清单需声明对应的配置项。</p>
+<pre data-arch="di" data-file="src/settings.ts">import { Module, PLUGIN_API, type PluginApi } from '@mokidown/sdk'
 
 export const SETTINGS = Symbol('settings')
 
@@ -56,8 +44,11 @@ export const SETTINGS = Symbol('settings')
   exports: [SETTINGS],
 })
 export class SettingsModule {}</pre>
+<pre data-arch="js" data-file="src/services/settings.js" data-lang="javascript">import { service } from '@mokidown/sdk'
+
+export const settings = service('settings', ({ api }) =&gt; api.configuration.get())</pre>
+<p>JavaScript 将 <code>settings</code> 放到入口的 <code>plugin()</code> 参数首位，后续功能通过 <code>get(settings)</code> 读取快照。可订阅 <code>configurationChanged</code> 更新缓存。</p>
 <p>导入 <code>SettingsModule</code>，在构造器中写 <code>@Inject(SETTINGS)</code>。<code>inject</code> 的顺序对应工厂参数，容器会等待异步结果。静态常量可用 <code>useValue</code>，替换实现可用 <code>useClass</code> 指定另一个可注入的类。重复绑定和循环依赖会中止激活。</p>
-</div>
 <h2 id="scope">从组合函数迁移</h2>
 <p>保留 <code>-t starter</code> 的 <code>plugin(...)</code> 入口时，按声明顺序启动服务。迁移时可将原来的 <code>service()</code> 放入模块的 <code>providers</code>，将已有 <code>command()</code>、<code>on()</code> 和 <code>view()</code> 放入 <code>features</code>，保留原有的 <code>get(token)</code> 调用。启动和清理规则见<a href="./lifecycle.html">生命周期</a>。</p>
 <p>完整项目见<a href="https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/incremental-sync/src">增量同步</a>和<a href="https://github.com/hhyufan/mokidown-plugins/tree/main/plugins/novelaiv5-prompt/src">自定义文件预览</a>。</p>

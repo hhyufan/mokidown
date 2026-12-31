@@ -254,6 +254,33 @@ function pager(slug) {
     '</nav>'
   );
 }
+/** 单个文件显示路径，多文件或多种启动命令共用一组可切换的标签。 */
+function addFiles(head, files) {
+  const group = head.ownerDocument.createElement('span');
+  const arch = files[0].dataset.arch;
+  if (arch) group.dataset.arch = arch;
+  head.append(group);
+  if (files.length === 1) {
+    group.className = 'code-path';
+    group.textContent = files[0].dataset.file;
+    return;
+  }
+  group.className = 'file-tabs';
+  for (const [i, file] of files.entries()) {
+    file.hidden = !!i;
+    const button = head.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.dataset.tab = i;
+    button.textContent = file.dataset.file.split('/').pop();
+    button.setAttribute('aria-pressed', String(!i));
+    if (arch) {
+      button.setAttribute('aria-label', file.dataset.file);
+      button.setAttribute('data-tooltip', '');
+    }
+    group.append(button);
+  }
+}
+
 /** 将代码转为带语法配色的标记。 */
 function highlight(document) {
   for (const member of document.querySelectorAll('.api-member')) {
@@ -299,32 +326,40 @@ function highlight(document) {
         '</span>'
       : output;
     pre.innerHTML = '<code>' + body + '</code>';
-    if (pre.parentElement.classList.contains('command-tabs')) continue;
+  }
+
+  // 每个示例只生成一条工具栏。连续的 JS 文件属于前一个 TS 示例。
+  for (const pre of document.querySelectorAll('pre[data-file]')) {
+    if (pre.closest('.code-block, .command-tabs')) continue;
     const wrap = document.createElement('div');
     wrap.className = 'code-block';
-    if (pre.dataset.arch) wrap.dataset.arch = pre.dataset.arch;
     const head = document.createElement('div');
     head.className = 'code-header';
-    head.innerHTML =
-      (type === 'bash' ? icon('terminal') : icon('build')) + '<span>' + name + '</span>';
     pre.replaceWith(wrap);
     wrap.append(head, pre);
+    if (pre.dataset.arch) {
+      if (pre.dataset.arch !== 'di' || !wrap.nextElementSibling?.matches('pre[data-arch="js"]'))
+        throw new Error('示例缺少配对的源码：' + pre.dataset.file);
+      while (wrap.nextElementSibling?.matches('pre[data-arch="js"]'))
+        wrap.append(wrap.nextElementSibling);
+    }
+    head.innerHTML = icon(pre.dataset.file === 'Terminal' ? 'terminal' : 'build');
+    addFiles(head, [pre]);
+    if (pre.dataset.arch) addFiles(head, wrap.querySelectorAll('pre[data-arch="js"]'));
   }
   for (const tabs of document.querySelectorAll('.command-tabs')) {
     const head = document.createElement('div');
     head.className = 'code-header';
-    for (const [i, pre] of Array.from(tabs.querySelectorAll('pre')).entries()) {
-      pre.hidden = !!i;
-      const button = document.createElement('button');
-      button.textContent = pre.dataset.file;
-      button.dataset.tab = i;
-      button.setAttribute('aria-pressed', String(!i));
-      head.append(button);
-    }
+    addFiles(head, tabs.querySelectorAll('pre'));
     tabs.classList.add('code-block');
     tabs.prepend(head);
   }
   for (const head of document.querySelectorAll('.code-header')) {
+    if (head.parentElement.querySelector('pre[data-arch], pre[data-create]'))
+      head.insertAdjacentHTML(
+        'beforeend',
+        '<div class="source-switch" role="group" aria-label="示例源码架构"><button type="button" data-choose="di" aria-pressed="true">TS + DI</button><button type="button" data-choose="js" aria-pressed="false">JavaScript</button></div>',
+      );
     head.insertAdjacentHTML(
       'beforeend',
       '<button data-copy aria-label="复制代码" data-tooltip>' +
@@ -493,10 +528,6 @@ export async function publishPages({ source, publish, rendered, escape }) {
         : section === 'api'
           ? htmlLink('api', 'API 参考')
           : htmlLink('index', '开发指南');
-    const switcher =
-      (component && !drawings[component]) || article.includes('data-arch=')
-        ? '<div class="source-switch" role="group" aria-label="示例源码架构"><button type="button" data-choose="di" aria-pressed="true">TS + DI</button><button type="button" data-choose="js" aria-pressed="false">JavaScript</button></div>'
-        : '';
     const fields = {
       NAV: nav,
       PAGE: slug,
@@ -509,10 +540,7 @@ export async function publishPages({ source, publish, rendered, escape }) {
         : '',
       SIDEBAR: sidebar ?? componentNav(component),
       CRUMBS:
-        parent +
-        icon('next') +
-        escape(slug === 'components' || section === 'api' ? title : group) +
-        switcher,
+        parent + icon('next') + escape(slug === 'components' || section === 'api' ? title : group),
       OUTLINE_TITLE: section === 'api' ? '本组成员' : '本页目录',
       OUTLINE: outline
         .map(([id, label]) => '<a href="#' + id + '">' + escape(label) + '</a>')

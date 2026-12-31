@@ -1,6 +1,6 @@
 <p>将状态绑定到 <code>doc.id</code>，切换标签时宿主会隐藏它。下文的 <code>sdk</code> 指回调作用域中的 <code>api</code>。此例假定你已经注册了 <code>reading.review</code> 和 <code>reading.apply</code>，并持有当前快照 <code>doc</code> 和参考文本 <code>referenceText</code>。清单需要 <code>commands</code>、<code>ui.statusBar</code> 和 <code>editor.read</code>。</p>
 <h2>关联文档与命令</h2>
-<pre data-file="Document status &amp; diff">await sdk.statusBar.set('reading.state', {
+<pre data-file="src/status.ts">await sdk.statusBar.set('reading.state', {
   documentId: doc.id, text: '检查完成', tone: 'success',
   command: 'reading.review',
 });

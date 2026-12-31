@@ -11,7 +11,7 @@
 <p>用 <code>&lt;space&gt;</code> 组合 <code>&lt;button&gt;</code> 和 <code>&lt;text&gt;</code>，或把它们封装为函数组件，直接使用即可。给按钮传入未声明的 <code>style</code>、<code>className</code> 会收到带文件名和行列的 <code>SDK_UI_UNDEFINED</code>。优先选择组件提供的 <code>variant</code>、<code>size</code> 等属性。通过 <a href="./styles.html">Markdown 样式</a> 接口设置的作用域样式按原有权限校验。</p>
 <h3>只给一个定义声明例外</h3>
 <p>如果需要接入自带样式的旧页面，可以在隔离的 HTML 视图定义上一行单独写下指令。下面的注册需要 <code>ui.customEditors</code> 权限。</p>
-<pre data-file="src/legacy.js">// @mokidown-allow-custom-ui
+<pre data-file="src/legacy.ts">// @mokidown-allow-custom-ui
 const panel = {
   id: 'legacy.panel',
   kind: 'html',

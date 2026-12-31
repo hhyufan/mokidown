@@ -115,3 +115,32 @@ drawings['block-syntax'] = {
   code: 'return ui.markdown(' + JSON.stringify(syntax.text) + ')',
   note: '点树中的检查值跳转到第一段 JS，点击脚注在正文和说明之间跳转。桌面端还支持 mermaid 围栏。网页示例不运行脚本。',
 };
+
+/** 把绘制片段装入当前架构的文档视图或激活函数，保留用户在预览区选择的插槽位置。 */
+export function drawingSource(guide, architecture, position = 'editor.bottom') {
+  const js = architecture === 'js';
+  const imports = js ? 'plugin' : 'Module, nestPlugin';
+  const code = guide.code.replace("position: 'editor.bottom'", "position: '" + position + "'");
+  const indentation = guide.model ? '    ' : '  ';
+  const body = code.split('\n').map((line) => indentation + line).join('\n');
+  const feature = guide.model
+    ? `const preview = view({
+  id: 'example.preview',
+  title: '${guide.title}',
+  extensions: ['mnote'],
+  /** 根据当前示例生成宿主绘制模型。 */
+  render() {
+${body}
+  },
+})`
+    : `/** 插件激活时向当前工作台注册功能。 */
+async function setup({ api }${js ? '' : ': PluginScope'}) {
+${body}
+}`;
+  const key = guide.model ? 'preview' : 'setup';
+  const extra = guide.model ? ', view' : js ? '' : ', type PluginScope';
+  const entry = js
+    ? 'export default plugin(' + key + ')'
+    : '@Module({ features: [' + key + '] })\nclass AppModule {}\n\nexport default nestPlugin(AppModule)';
+  return `import { ${imports}, ui${extra} } from '@mokidown/sdk'\n\n${feature}\n\n${entry}`;
+}

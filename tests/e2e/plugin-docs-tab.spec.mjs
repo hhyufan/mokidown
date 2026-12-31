@@ -256,20 +256,44 @@ test('旧书签重定向到独立页面，窄屏可以切换章节', async ({ pa
     .toBe(0);
 });
 
-test('切换架构同步命令、项目文件与组件草稿，JSX 可单独运行', async ({ page, context }) => {
+test('架构切换只影响当前代码块，复制跟随选中的语言和文件', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/docs/plugins/index.html');
-  const js = page.getByRole('button', { name: 'JavaScript', exact: true });
-  const di = page.getByRole('button', { name: 'TS + DI', exact: true });
-  await expect(di).toHaveAttribute('aria-pressed', 'true');
-  await js.click();
+  await expect(page.locator('.crumbs .source-switch')).toHaveCount(0);
+  const commands = page.locator('.command-tabs');
+  await expect(commands.locator('[data-choose="di"]')).toHaveAttribute('aria-pressed', 'true');
+  await commands.locator('[data-choose="js"]').click();
+  await expect(page.locator('pre[data-file="src/services/stats.service.ts"]')).toBeVisible();
   await page.locator('.command-tabs [data-copy]').click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/local\.studio -l js$/);
   await page.goto('/docs/plugins/structure.html');
-  await expect(js).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('pre[data-file="src/features/preview.jsx"]')).toBeVisible();
+  const blocks = page.locator('.code-block');
+  await expect(blocks.locator('.source-switch')).toHaveCount(5);
+  await blocks.first().locator('[data-choose="di"]').click();
+  await expect(blocks.first().locator('pre:visible')).toHaveAttribute('data-file', 'src/index.ts');
   await expect(page.locator('pre[data-file="src/controllers/summary.ts"]')).toBeHidden();
+  const views = blocks.filter({ has: page.locator('pre[data-file="src/features/preview.jsx"]') });
+  await expect(views.locator('pre:visible')).toHaveAttribute(
+    'data-file',
+    'src/features/preview.jsx',
+  );
+  await views.getByRole('button', { name: 'src/views/summary.jsx' }).click();
+  await views.locator('[data-copy]').click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    'export function Summary',
+  );
+  await views.locator('[data-choose="di"]').click();
+  await expect(views.locator('pre:visible')).toHaveAttribute('data-file', 'src/views/summary.tsx');
+  await views.locator('[data-choose="js"]').click();
+  await expect(views.locator('pre:visible')).toHaveAttribute('data-file', 'src/views/summary.jsx');
+});
+
+test('组件工具栏切换架构时保留独立的 JSX 和 TSX 草稿', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/docs/plugins/component-Button.html');
+  const js = page.locator('.demo-toolbar [data-choose="js"]');
+  const di = page.locator('.demo-toolbar [data-choose="di"]');
+  await js.click();
   await expect(page.locator('#sample-code')).toContainText('export default plugin(');
   const code = await page.locator('#sample-code').textContent();
   await page.getByRole('button', { name: '编辑示例' }).click();
@@ -285,6 +309,28 @@ test('切换架构同步命令、项目文件与组件草稿，JSX 可单独运�
   await expect(page.locator('.cm-content')).toContainText('测试 JSX');
   await page.getByRole('button', { name: '复制完整示例' }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('测试 JSX');
+});
+
+test('窄屏源码工具栏保留文件名、架构和操作，切换按钮无原生边框', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  for (const path of ['index', 'structure', 'component-Button']) {
+    await page.goto('/docs/plugins/' + path + '.html');
+    const switches = page.locator('.source-switch');
+    await expect(switches.first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const group of await switches.all()) {
+      const js = group.locator('[data-choose="js"]');
+      await js.click();
+      await expect(js).toHaveCSS('border-top-width', '0px');
+      await expect(js).toHaveCSS('appearance', 'none');
+      await expect(js).toHaveAttribute('aria-pressed', 'true');
+      expect(
+        await group.evaluate(
+          (el) => el.parentElement.scrollWidth <= el.parentElement.clientWidth + 1,
+        ),
+      ).toBe(true);
+    }
+  }
 });
 
 test('组件目录的示例可操作、改写和运行，重置后移除隔离环境', async ({ page }) => {
@@ -588,6 +634,11 @@ test('宿主绘制示例使用真实的 Markdown、控件和动作协议', async
   await page.goto('/docs/plugins/component-block-slots.html');
   await page.locator('.drawing-choices').getByText('文件列表').click();
   await page.locator('[data-position="explorer.top"]').getByText('复查').click();
+  await expect(page.locator('.component-log code')).toContainText('notes.check');
+  await expect(page.locator('#sample-code')).toContainText('nestPlugin(AppModule)');
+  await page.locator('.demo-toolbar [data-choose="js"]').click();
+  await expect(page.locator('#sample-code')).toContainText('export default plugin(');
+  await expect(page.locator('#sample-code')).toContainText("position: 'explorer.top'");
   await expect(page.locator('.component-log code')).toContainText('notes.check');
   await page.goto('/docs/plugins/component-ScrollArea.html');
   await expect(page.locator('.component-canvas .moki-scroll-area')).toBeVisible();

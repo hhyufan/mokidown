@@ -1,3 +1,4 @@
+import { drawingSource, drawings } from '../docs/plugin-development/drawing-guides.js';
 import { blockGuides } from '../docs/plugin-development/block-guides.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -38,6 +39,10 @@ test('分别按 TSX 装饰器和 JSX 语法编译组件与指南中的完整示�
     entry(name, exampleCode(name));
     transformSync(exampleCode(name, 'js'), { loader: 'jsx' });
   }
+  for (const [name, guide] of Object.entries(drawings)) {
+    entry(name, drawingSource(guide, 'di'));
+    transformSync(drawingSource(guide, 'js'), { loader: 'js' });
+  }
   const dom = new JSDOM(readFileSync(resolve(root, 'public/docs/plugins/commands.html'), 'utf8'));
   const examples = dom.window.document.querySelectorAll('pre[data-file="src/index.ts"]');
   assert.equal(examples.length, 2);
@@ -47,6 +52,7 @@ test('分别按 TSX 装饰器和 JSX 语法编译组件与指南中的完整示�
   dom.window.close();
   for (const chapter of [
     'file-view',
+    'lifecycle',
     'presentation',
     'locations',
     'drawing',
@@ -112,6 +118,20 @@ test('文档的站内链接、组件预览入口和章节锚点指向实际生�
     const { document } = dom.window;
     assert.equal(document.querySelectorAll('#playground,script[src$="practice.js"]').length, 0);
     assert.ok(document.querySelector('main h1,main #catalog-entry'), page);
+    assert.equal(document.querySelector('.crumbs .source-switch'), null, page);
+    for (const block of document.querySelectorAll('.code-block')) {
+      const dual = block.querySelector('pre[data-file^="src/"], pre[data-arch], pre[data-create]');
+      assert.equal(
+        block.querySelectorAll('.code-header .source-switch').length,
+        dual ? 1 : 0,
+        page,
+      );
+      if (!dual) continue;
+      for (const language of ['di', 'js']) {
+        assert.ok(block.querySelector('[data-choose="' + language + '"]'), page);
+        assert.ok(block.querySelector('[data-arch="' + language + '"]'), page);
+      }
+    }
     targets.set(page, new Set(Array.from(document.querySelectorAll('[id]'), (node) => node.id)));
     for (const link of document.querySelectorAll('a[href]')) {
       const to = new URL(link.href);
