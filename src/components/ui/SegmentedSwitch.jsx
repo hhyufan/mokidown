@@ -1,6 +1,6 @@
 /** @file 支持点击、指针拖动及键盘切换的单选分段控件。 */
 
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../utils/classNames';
 import { IndicatorRail } from './Primitives';
 import { layout } from './layout';
@@ -8,6 +8,13 @@ import './segmented-switch.scss';
 
 /** 横向移动达到此像素数后才判定为拖动，避免轻微抖动吞掉点击。 */
 const DRAG_THRESHOLD = 4;
+
+/** 以轨道左边缘为原点测量选项，保留不等宽标签产生的小数像素。 */
+function measureSlot(button, bounds) {
+  const rect = button.getBoundingClientRect();
+  const left = rect.left - bounds.left;
+  return { left, width: rect.width, center: left + rect.width / 2 };
+}
 
 /**
  * 在一组互斥选项中切换。受控时由调用方更新 value，未设置初始值时选中首个可用项。
@@ -51,6 +58,28 @@ export default function SegmentedSwitch({
   const gesture = useRef(null);
   const suppressClick = useRef(false);
   const [drag, setDrag] = useState(null);
+  const [position, setPosition] = useState(null);
+  const thumb = drag ?? position;
+
+  useLayoutEffect(() => {
+    if (!compact || selected < 0) return;
+    const group = rail.current;
+    /** 选项、字体或容器宽度变化后，将常驻滑块对齐到当前选项。 */
+    function alignThumb() {
+      const button = buttons.current[selected];
+      if (!button) return;
+      const slot = measureSlot(button, group.getBoundingClientRect());
+      setPosition((prev) => (prev?.left === slot.left && prev.width === slot.width ? prev : slot));
+    }
+    alignThumb();
+    if (typeof ResizeObserver !== 'function') return;
+    const observer = new ResizeObserver(alignThumb);
+    observer.observe(group);
+    for (const button of buttons.current) {
+      if (button) observer.observe(button);
+    }
+    return () => observer.disconnect();
+  }, [compact, selected, choices.length]);
 
   /**
    * 检查整组和单项的禁用状态，按受控模式决定是否写入本地值。
@@ -77,11 +106,7 @@ export default function SegmentedSwitch({
     if (origin < 0 || choices[origin].disabled) return;
     const bounds = rail.current.getBoundingClientRect();
     // 逐项测量中心点，兼容不等宽标签和从右向左排列的界面。
-    const slots = choices.map((_, index) => {
-      const rect = buttons.current[index].getBoundingClientRect();
-      const left = rect.left - bounds.left;
-      return { left, width: rect.width, center: left + rect.width / 2 };
-    });
+    const slots = choices.map((_, index) => measureSlot(buttons.current[index], bounds));
     gesture.current = {
       id: event.pointerId,
       x: event.clientX,
@@ -221,11 +246,11 @@ export default function SegmentedSwitch({
         )}
       >
         <div {...handle} className="moki-ui-segmented-group">
-          {drag && (
+          {thumb && (selected >= 0 || drag) && (
             <span
               aria-hidden="true"
               className="moki-ui-segmented-thumb"
-              {...layout.segmentThumb(drag.left, drag.width)}
+              {...layout.segmentThumb(thumb.left, thumb.width)}
             />
           )}
           {items}
