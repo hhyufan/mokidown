@@ -12,31 +12,29 @@ import {
   Space,
   Tooltip,
 } from '@components/ui';
-import { useResponsiveLayout } from '@hooks/useResponsiveLayout';
 import {
+  FileTextOutlined,
+  FolderOpenOutlined,
+  BranchesOutlined,
+  EyeOutlined,
+  FontSizeOutlined,
+  EditOutlined,
+  VerticalLeftOutlined,
+  PictureOutlined,
+  CheckCircleOutlined,
+  CompressOutlined,
+  CodeOutlined,
   SettingOutlined,
   CloseOutlined,
-  DownloadOutlined,
   InfoCircleOutlined,
-  GithubOutlined,
-  StarFilled,
   GlobalOutlined,
   CameraOutlined,
 } from '@components/ui/icons';
-import AppMark from '@components/ui/AppMark';
-import { REPO_URL, INSTALLER_URL } from '@/configs/repository';
-import { resolveInstallerUrl } from '@utils/installerDownload';
 import { open } from '@tauri-apps/plugin-dialog';
-import { getVersion } from '@tauri-apps/api/app';
-import { openExternal } from '@utils/tauriApi';
-import { openEditorLink } from '@utils/editorLinks';
 import { flushEditorBuffer } from '@utils/editorBuffer';
 import { useTranslation } from 'react-i18next';
 import { markdownPairOptions, normalizeMarkdownPairs } from '@utils/markdownPairs';
-import { canCheckUpdates } from '@utils/appUpdater';
-import { isWebDemo } from '@utils/webDemo';
 import { isAndroidRuntime } from '@utils/platform';
-import useUpdateStore from '@store/useUpdateStore';
 import useConfigStore from '@store/useConfigStore';
 import useEditorStore from '@store/useEditorStore';
 import { useFileManager } from '@hooks/useFileManager';
@@ -51,9 +49,9 @@ import BackgroundSettings from './BackgroundSettings';
 import MokiSettings from '@components/moki/MokiSettings';
 import ShortcutsSettings from './ShortcutsSettings';
 import QuickSnapshotSettings from './QuickSnapshotSettings';
-import MokiSprite from '@components/moki/MokiSprite';
+import AboutSettings from './AboutSettings';
 import SettingsNavigation from './SettingsNavigation';
-import { SettingGroup, SettingRow, SettingsSearchProvider } from './SettingsFields';
+import { SettingFeature, SettingGroup, SettingRow, SettingsSearchProvider } from './SettingsFields';
 import NoteMarksSettings from './NoteMarksSettings';
 import InlineAiSettings, { SparklesIcon } from './InlineAiSettings';
 import MermaidSettings from './MermaidSettings';
@@ -178,7 +176,7 @@ function storeSettingsView(patch) {
 
 const SEARCH_SECTIONS = [
   ['settings.general.', 'general'],
-  ['settings.snapshot.', 'general'],
+  ['settings.snapshot.openLocal', 'general'],
   ['moki.', 'appearance'],
   ['settings.background.', 'appearance'],
   ['settings.appearance.componentBorders', 'appearance'],
@@ -196,6 +194,7 @@ function sectionForSettingKey(key) {
   if (key.startsWith('settings.editor.markdown')) return 'renderer';
   if (key === 'settings.general.externalFileDrag') return 'general';
   if (key === 'web.openLinksInEditor') return 'renderer';
+  if (key === 'settings.shortcuts.filter') return 'shortcuts';
   if (
     key === 'htmlPreview.liveReload' ||
     key === 'htmlPreview.port' ||
@@ -203,7 +202,10 @@ function sectionForSettingKey(key) {
   ) {
     return 'renderer';
   }
-  if (key === 'languageServices.search') return 'languages';
+  if (
+    ['languageServices.search', 'languageServices.title', 'languageServices.enabled'].includes(key)
+  )
+    return 'languages';
   if (
     key === 'workspaceDiff.gitSettings' ||
     key === 'workspaceDiff.gitPath' ||
@@ -224,7 +226,6 @@ function SettingsPage({ side = false }) {
     const saved = readSettingsView();
     return NAV_KEYS.includes(saved?.nav) ? saved.nav : 'general';
   });
-  const [direction, setDirection] = useState('right');
   const [searching, setSearching] = useState(() => Boolean(readSettingsView()?.searching));
   const [query, setQuery] = useState(() => readSettingsView()?.query || '');
   const [matchIndex, setMatchIndex] = useState(() => Number(readSettingsView()?.matchIndex) || 0);
@@ -262,13 +263,6 @@ function SettingsPage({ side = false }) {
   /** 激活指定的分类导航。 */
   const activateNav = useCallback((key) => {
     if (key === activeNavRef.current) return;
-    const index = NAV_KEYS.indexOf(key);
-    setDirection(
-      index !== 0 &&
-        (index === NAV_KEYS.length - 1 || index < NAV_KEYS.indexOf(activeNavRef.current))
-        ? 'left'
-        : 'right',
-    );
     activeNavRef.current = key;
     storeSettingsView({ nav: key, scrollTop: contentRef.current?.scrollTop ?? 0 });
     setActiveNav(key);
@@ -281,8 +275,6 @@ function SettingsPage({ side = false }) {
   };
   const { openFileFromPath } = useFileManager();
 
-  const [appVersion, setAppVersion] = useState('');
-  const [installerUrl, setInstallerUrl] = useState(INSTALLER_URL);
   const directoryRevision = useRef(0);
   /** 选择配置文件目录。 */
   const pickSettingsDirectory = async () => {
@@ -323,21 +315,6 @@ function SettingsPage({ side = false }) {
       console.warn('[settings] Failed to pick image folder:', error);
     }
   };
-  // 网页版没有原生窗口接口，需在点击前解析最新版安装包地址。
-  // 优先读取阿里云清单，再查 GitHub 最新发布的安装包，均失败时转到发布页。
-  // 这样点击链接即可直接跳转，避免触发弹窗拦截。
-  useEffect(() => {
-    if (!isWebDemo()) return undefined;
-    let cancelled = false;
-    resolveInstallerUrl()
-      .then((url) => {
-        if (!cancelled) setInstallerUrl(url);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const config = useConfigStore();
   const [directoryDraft, setDirectoryDraft] = useState(null);
   useLayoutEffect(() => {
@@ -351,37 +328,8 @@ function SettingsPage({ side = false }) {
   useEffect(() => {
     setImageDirDraft(config.imageDefaultDir || '');
   }, [config.imageDefaultDir]);
-  const updateStage = useUpdateStore((s) => s.stage);
 
   const notify = useNotificationStore((s) => s.notify);
-  const { isMobileLayout, isPortrait } = useResponsiveLayout();
-  const compact = side || (isMobileLayout && isPortrait);
-
-  // 从 Tauri 运行时读取应用版本号，避免在前端硬编码版本字符串。
-  useEffect(() => {
-    let alive = true;
-    getVersion()
-      .then((v) => {
-        if (alive) setAppVersion(v);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  /**
-   * 在系统默认浏览器中打开项目仓库地址。
-   *
-   * @returns {Promise<void>} 打开失败时通过通知提示用户。
-   */
-  async function handleOpenRepo() {
-    try {
-      await openEditorLink(REPO_URL);
-    } catch (err) {
-      notify('error', t('notification.error'), err?.message || String(err));
-    }
-  }
 
   /** 只打开当前目录的配置文件，忽略切换目录前发出的加载请求。 */
   async function openSettingsFile(kind) {
@@ -505,18 +453,16 @@ function SettingsPage({ side = false }) {
   useEffect(() => {
     if (!matchKey || activeNav !== matchSection) return undefined;
     const pane = contentRef.current?.querySelector('.settings-modal__pane');
-    const item = [
-      ...(pane?.querySelectorAll(
-        '.setting-row__label, [aria-label], .moki-theme-card__meta strong, dt',
-      ) || []),
-    ].find(
-      (element) =>
-        (element.getAttribute('aria-label') || element.textContent.trim()) === matchLabel,
+    if (!pane) return undefined;
+    // 先定位可见文案，避免命中同名的开关后只高亮空按钮。
+    const labels = pane.querySelectorAll(
+      '.setting-row__label, .settings-group__label, .moki-theme-card__meta strong, dt, .settings-hero button, .settings-hero p',
     );
     const target =
-      item?.closest('.setting-row__label') ||
-      item?.closest('.moki-theme-card__meta strong') ||
-      item;
+      Array.from(labels).find((label) => label.textContent.trim() === matchLabel) ||
+      Array.from(pane.querySelectorAll('[aria-label]')).find(
+        (control) => control.getAttribute('aria-label') === matchLabel,
+      );
     if (!target) return undefined;
     target.setAttribute('data-settings-highlight', '');
     target.scrollIntoView?.({ block: 'center', behavior: 'instant' });
@@ -548,15 +494,11 @@ function SettingsPage({ side = false }) {
 
   return (
     <SettingsSearchProvider query={searching ? query : ''}>
-      <section
-        className={`settings-modal settings-page${compact ? ' settings-page--compact' : ''}`}
-        aria-label={t('settings.title')}
-      >
+      <section className="settings-modal settings-page" aria-label={t('settings.title')}>
         <div className="settings-modal__header">
           <SettingsNavigation
             items={menuItems}
             active={activeNav}
-            direction={direction}
             onSelect={switchNav}
             searching={searching}
             onSearch={openSearch}
@@ -570,8 +512,6 @@ function SettingsPage({ side = false }) {
             matchIndex={match ? Math.min(matchIndex, results.length - 1) : -1}
             matchCount={results.length}
             onMoveMatch={moveMatch}
-            results={results}
-            onSelectResult={(index) => setMatchIndex(index)}
           />
           {side && (
             <div className="settings-page__header-actions">
@@ -599,85 +539,88 @@ function SettingsPage({ side = false }) {
               })
             }
           >
-            <div className="settings-modal__pane" key={activeNav} data-direction={direction}>
+            <div className="settings-modal__pane" key={activeNav}>
               {activeNav === 'general' && (
                 <div className="settings-section">
-                  <SettingGroup label={t('settings.group.snapshot')} />
-                  <SettingRow
-                    label={t('settings.snapshot.title')}
-                    desc={t('settings.snapshot.openLocalDesc')}
-                  >
+                  <SettingFeature section="general">
                     <Button
                       icon={<SettingOutlined />}
                       onClick={() => void openSettingsFile('localSettings')}
                     >
                       {t('settings.snapshot.openLocal')}
                     </Button>
-                  </SettingRow>
-                  <SettingRow
-                    label={t('settings.documents.directory')}
-                    desc={t('settings.documents.directoryDesc')}
-                  >
-                    <Input
-                      className="settings-path-input"
-                      value={directoryDraft ?? config.settingsDocumentDirectory}
-                      placeholder={t('settings.documents.directoryPlaceholder')}
-                      onChange={(event) => setDirectoryDraft(event.target.value)}
-                      onPressEnter={(event) => event.currentTarget.blur()}
-                      onBlur={(event) => changeSettingsDirectory(event.currentTarget.value.trim())}
-                      suffix={
-                        <Tooltip title={t('settings.editor.chooseFolder')} placement="top">
-                          <Button
-                            type="text"
-                            size="small"
-                            icon={<FolderOpenIcon />}
-                            aria-label={t('settings.editor.chooseFolder')}
-                            onClick={() => void pickSettingsDirectory()}
-                          />
-                        </Tooltip>
-                      }
-                    />
-                  </SettingRow>
-                  <SettingGroup label={t('settings.group.workspace')} />
-                  <SettingRow
-                    label={t('settings.general.language')}
-                    desc={t('settings.general.languageDesc')}
-                  >
-                    <AutoWidthSelect
-                      value={config.language}
-                      onChange={(v) => handleChange('language', v)}
-                      options={[
-                        { value: 'en', label: <span>English</span> },
-                        { value: 'zh', label: <span>{t('settings.general.languageZh')}</span> },
-                      ]}
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    label={t('settings.general.workspacePath')}
-                    desc={t('settings.general.workspacePathDesc')}
-                  >
-                    <Input
-                      className="settings-path-input"
-                      value={config.workspacePath}
-                      onChange={(e) => handleChange('workspacePath', e.target.value)}
-                      placeholder="/path/to/workspace"
-                      suffix={
-                        <Tooltip title={t('settings.editor.chooseFolder')} placement="top">
-                          <Button
-                            type="text"
-                            size="small"
-                            icon={<FolderOpenIcon />}
-                            aria-label={t('settings.editor.chooseFolder')}
-                            onClick={() => void pickWorkspaceDirectory()}
-                          />
-                        </Tooltip>
-                      }
-                    />
-                  </SettingRow>
+                  </SettingFeature>
+                  <SettingGroup label={t('settings.group.snapshot')} icon={<FileTextOutlined />}>
+                    <SettingRow
+                      label={t('settings.documents.directory')}
+                      desc={t('settings.documents.directoryDesc')}
+                    >
+                      <Input
+                        className="settings-path-input"
+                        value={directoryDraft ?? config.settingsDocumentDirectory}
+                        placeholder={t('settings.documents.directoryPlaceholder')}
+                        onChange={(event) => setDirectoryDraft(event.target.value)}
+                        onPressEnter={(event) => event.currentTarget.blur()}
+                        onBlur={(event) =>
+                          changeSettingsDirectory(event.currentTarget.value.trim())
+                        }
+                        suffix={
+                          <Tooltip title={t('settings.editor.chooseFolder')} placement="top">
+                            <Button
+                              type="text"
+                              size="small"
+                              icon={<FolderOpenIcon />}
+                              aria-label={t('settings.editor.chooseFolder')}
+                              onClick={() => void pickSettingsDirectory()}
+                            />
+                          </Tooltip>
+                        }
+                      />
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup label={t('settings.group.workspace')} icon={<FolderOpenOutlined />}>
+                    <SettingRow
+                      label={t('settings.general.language')}
+                      desc={t('settings.general.languageDesc')}
+                    >
+                      <AutoWidthSelect
+                        value={config.language}
+                        onChange={(v) => handleChange('language', v)}
+                        options={[
+                          { value: 'en', label: <span>English</span> },
+                          { value: 'zh', label: <span>{t('settings.general.languageZh')}</span> },
+                        ]}
+                      />
+                    </SettingRow>
+                    <SettingRow
+                      label={t('settings.general.workspacePath')}
+                      desc={t('settings.general.workspacePathDesc')}
+                    >
+                      <Input
+                        className="settings-path-input"
+                        value={config.workspacePath}
+                        onChange={(e) => handleChange('workspacePath', e.target.value)}
+                        placeholder="/path/to/workspace"
+                        suffix={
+                          <Tooltip title={t('settings.editor.chooseFolder')} placement="top">
+                            <Button
+                              type="text"
+                              size="small"
+                              icon={<FolderOpenIcon />}
+                              aria-label={t('settings.editor.chooseFolder')}
+                              onClick={() => void pickWorkspaceDirectory()}
+                            />
+                          </Tooltip>
+                        }
+                      />
+                    </SettingRow>
+                  </SettingGroup>
 
                   {window.__TAURI_INTERNALS__ && !isAndroidRuntime() && (
-                    <>
-                      <SettingGroup label={t('workspaceDiff.gitSettings')} />
+                    <SettingGroup
+                      label={t('workspaceDiff.gitSettings')}
+                      icon={<BranchesOutlined />}
+                    >
                       <SettingRow
                         label={t('workspaceDiff.gitPath')}
                         desc={t('workspaceDiff.autoDetect')}
@@ -705,340 +648,348 @@ function SettingsPage({ side = false }) {
                           onChange={(value) => handleChange('gitChangesMarkdownOnly', value)}
                         />
                       </SettingRow>
-                    </>
+                    </SettingGroup>
                   )}
-                  <SettingGroup label={t('settings.group.behavior')} />
-                  <SettingRow
-                    label={t('settings.general.associatedOpenMode')}
-                    desc={t('settings.general.associatedOpenModeDesc')}
-                  >
-                    <AutoWidthSelect
-                      aria-label={t('settings.general.associatedOpenMode')}
-                      value={config.associatedOpenMode}
-                      onChange={(value) => handleChange('associatedOpenMode', value)}
-                      options={[
-                        { value: 'editor', label: t('settings.general.openInEditor') },
-                        { value: 'reader', label: t('settings.general.openInReader') },
-                      ]}
-                    />
-                  </SettingRow>
-                  {windows && (
+                  <SettingGroup label={t('settings.group.behavior')} icon={<SettingOutlined />}>
                     <SettingRow
-                      label={t('settings.general.externalFileDrag')}
-                      desc={t('settings.general.externalFileDragDesc')}
+                      label={t('settings.general.associatedOpenMode')}
+                      desc={t('settings.general.associatedOpenModeDesc')}
                     >
                       <AutoWidthSelect
-                        aria-label={t('settings.general.externalFileDrag')}
-                        value={config.externalFileDrag}
-                        onChange={(value) => handleChange('externalFileDrag', value)}
+                        aria-label={t('settings.general.associatedOpenMode')}
+                        value={config.associatedOpenMode}
+                        onChange={(value) => handleChange('associatedOpenMode', value)}
                         options={[
-                          { value: 'reader', label: t('settings.general.openDragWindow') },
-                          { value: 'explorer', label: t('settings.general.dragToExplorer') },
+                          { value: 'editor', label: t('settings.general.openInEditor') },
+                          { value: 'reader', label: t('settings.general.openInReader') },
                         ]}
                       />
                     </SettingRow>
-                  )}
-                  <SettingRow
-                    label={t('settings.general.startup')}
-                    desc={t('settings.general.startupDesc')}
-                  >
-                    <Switch
-                      checked={config.restoreLastSession !== false}
-                      onChange={(v) => handleChange('restoreLastSession', v)}
-                    />
-                  </SettingRow>
-                  {native && (
+                    {windows && (
+                      <SettingRow
+                        label={t('settings.general.externalFileDrag')}
+                        desc={t('settings.general.externalFileDragDesc')}
+                      >
+                        <AutoWidthSelect
+                          aria-label={t('settings.general.externalFileDrag')}
+                          value={config.externalFileDrag}
+                          onChange={(value) => handleChange('externalFileDrag', value)}
+                          options={[
+                            { value: 'reader', label: t('settings.general.openDragWindow') },
+                            { value: 'explorer', label: t('settings.general.dragToExplorer') },
+                          ]}
+                        />
+                      </SettingRow>
+                    )}
                     <SettingRow
-                      label={t('settings.general.startupAnimation')}
-                      desc={t('settings.general.startupAnimationDesc')}
+                      label={t('settings.general.startup')}
+                      desc={t('settings.general.startupDesc')}
                     >
                       <Switch
-                        aria-label={t('settings.general.startupAnimation')}
-                        checked={config.startupAnimation !== false}
-                        onChange={(value) => handleChange('startupAnimation', value)}
+                        checked={config.restoreLastSession !== false}
+                        onChange={(v) => handleChange('restoreLastSession', v)}
                       />
                     </SettingRow>
-                  )}
+                    {native && (
+                      <SettingRow
+                        label={t('settings.general.startupAnimation')}
+                        desc={t('settings.general.startupAnimationDesc')}
+                      >
+                        <Switch
+                          aria-label={t('settings.general.startupAnimation')}
+                          checked={config.startupAnimation !== false}
+                          onChange={(value) => handleChange('startupAnimation', value)}
+                        />
+                      </SettingRow>
+                    )}
+                  </SettingGroup>
                 </div>
               )}
 
               {activeNav === 'appearance' && (
                 <div className="settings-section">
                   <MokiSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
-                  <SettingGroup label={t('settings.group.display')} />
-                  <SettingRow
-                    label={t('settings.appearance.componentBorders')}
-                    desc={t('settings.appearance.componentBordersDesc')}
-                  >
-                    <Switch
-                      aria-label={t('settings.appearance.componentBorders')}
-                      checked={config.componentBorders === true}
-                      onChange={(checked) => handleChange('componentBorders', checked)}
-                    />
-                  </SettingRow>
+                  <SettingGroup label={t('settings.group.display')} icon={<EyeOutlined />}>
+                    <SettingRow
+                      label={t('settings.appearance.componentBorders')}
+                      desc={t('settings.appearance.componentBordersDesc')}
+                    >
+                      <Switch
+                        aria-label={t('settings.appearance.componentBorders')}
+                        checked={config.componentBorders === true}
+                        onChange={(checked) => handleChange('componentBorders', checked)}
+                      />
+                    </SettingRow>
+                  </SettingGroup>
                   <BackgroundSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
-                  {/* 主题切换统一由上面的 Moki 卡片区承担；这里曾有一份 Light/Dark 单选，
-                    两处改的是同一个 store，属于重复入口，已移除。 */}
                 </div>
               )}
 
               {activeNav === 'editor' && (
                 <div className="settings-section">
-                  <SettingGroup label={t('settings.group.font')} />
-                  <SettingRow
-                    label={t('settings.editor.fontSize')}
-                    desc={t('settings.editor.fontSizeDesc')}
-                  >
-                    <FontSizeControl
+                  <SettingFeature
+                    section="editor"
+                    switchLabel={t('settings.editor.autoSave')}
+                    checked={config.autoSave}
+                    onChange={(value) => handleChange('autoSave', value)}
+                  />
+                  <SettingGroup label={t('settings.group.font')} icon={<FontSizeOutlined />}>
+                    <SettingRow
                       label={t('settings.editor.fontSize')}
-                      value={config.fontSize}
-                      onChange={(v) => handleChange('fontSize', Number(v) || 14)}
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    label={t('settings.editor.fontFamily')}
-                    desc={t('settings.editor.fontFamilyDesc')}
-                  >
-                    <AutoWidthSelect
-                      value={config.fontFamily}
-                      onChange={(v) => handleChange('fontFamily', v)}
-                      options={[
-                        { value: 'JetBrains Mono', label: <span>JetBrains Mono</span> },
-                        { value: 'Fira Code', label: <span>Fira Code</span> },
-                        { value: 'Cascadia Code', label: <span>Cascadia Code</span> },
-                        { value: 'Consolas', label: <span>Consolas</span> },
-                        { value: 'monospace', label: <span>Monospace</span> },
-                      ]}
-                    />
-                  </SettingRow>
-                  <SettingGroup label={t('settings.group.formatting')} />
-                  <SettingRow
-                    label={t('settings.editor.wordWrap')}
-                    desc={t('settings.editor.wordWrapDesc')}
-                  >
-                    <Switch
-                      checked={config.wordWrap}
-                      onChange={(v) => handleChange('wordWrap', v)}
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    label={t('settings.editor.tabBehavior')}
-                    desc={t('settings.editor.tabBehaviorDesc')}
-                  >
-                    <Space size={8}>
-                      <Segmented
-                        className="settings-indent-segmented"
-                        value={config.insertSpaces === false ? 'tab' : 'spaces'}
-                        onChange={(v) => handleChange('insertSpaces', v === 'spaces')}
-                        options={[
-                          { value: 'spaces', label: t('settings.editor.indentUseSpaces') },
-                          { value: 'tab', label: t('settings.editor.indentUseTabs') },
-                        ]}
+                      desc={t('settings.editor.fontSizeDesc')}
+                    >
+                      <FontSizeControl
+                        label={t('settings.editor.fontSize')}
+                        value={config.fontSize}
+                        onChange={(v) => handleChange('fontSize', Number(v) || 14)}
                       />
+                    </SettingRow>
+                    <SettingRow
+                      label={t('settings.editor.fontFamily')}
+                      desc={t('settings.editor.fontFamilyDesc')}
+                    >
                       <AutoWidthSelect
-                        value={config.tabSize}
-                        onChange={(v) => handleChange('tabSize', Number(v))}
+                        value={config.fontFamily}
+                        onChange={(v) => handleChange('fontFamily', v)}
                         options={[
-                          { value: 2, label: '2' },
-                          { value: 4, label: '4' },
-                          { value: 8, label: '8' },
+                          { value: 'JetBrains Mono', label: <span>JetBrains Mono</span> },
+                          { value: 'Fira Code', label: <span>Fira Code</span> },
+                          { value: 'Cascadia Code', label: <span>Cascadia Code</span> },
+                          { value: 'Consolas', label: <span>Consolas</span> },
+                          { value: 'monospace', label: <span>Monospace</span> },
                         ]}
                       />
-                    </Space>
-                  </SettingRow>
-                  <SettingGroup label={t('settings.group.indent')} />
-                  <SettingRow
-                    label={t('settings.editor.showWhitespace')}
-                    desc={t('settings.editor.showWhitespaceDesc')}
-                  >
-                    <Switch
-                      checked={config.renderWhitespaceEnabled !== false}
-                      onChange={(v) => handleChange('renderWhitespaceEnabled', v)}
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    label={t('settings.editor.indentRainbowEnabled')}
-                    desc={t('settings.editor.indentRainbowEnabledDesc')}
-                  >
-                    <Switch
-                      checked={config.indentRainbowEnabled !== false}
-                      onChange={(v) => handleChange('indentRainbowEnabled', v)}
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    label={t('settings.editor.indentRainbowStyle')}
-                    desc={t('settings.editor.indentRainbowStyleDesc')}
-                  >
-                    <AutoWidthSelect
-                      value={config.indentRainbowStyle || 'surface'}
-                      onChange={(v) => handleChange('indentRainbowStyle', v)}
-                      disabled={config.indentRainbowEnabled === false}
-                      options={[
-                        {
-                          value: 'surface',
-                          label: t('settings.editor.indentRainbowSurface'),
-                        },
-                        { value: 'line', label: t('settings.editor.indentRainbowLine') },
-                      ]}
-                    />
-                  </SettingRow>
-                  <SettingGroup label={t('settings.group.display')} />
-                  <SettingRow
-                    label={t('settings.editor.lineNumbers')}
-                    desc={t('settings.editor.lineNumbersDesc')}
-                  >
-                    <Switch
-                      checked={config.lineNumbers}
-                      onChange={(v) => handleChange('lineNumbers', v)}
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    label={t('settings.editor.minimap')}
-                    desc={t('settings.editor.minimapDesc')}
-                  >
-                    <Switch
-                      checked={config.minimap?.enabled ?? false}
-                      onChange={(v) => handleChange('minimap', { enabled: v })}
-                    />
-                  </SettingRow>
-                  <SettingGroup label={t('settings.group.file')} />
-                  <SettingRow
-                    label={t('settings.editor.autoSave')}
-                    desc={t('settings.editor.autoSaveDesc')}
-                  >
-                    <Switch
-                      checked={config.autoSave}
-                      onChange={(v) => handleChange('autoSave', v)}
-                    />
-                  </SettingRow>
-                  <SettingGroup label={t('settings.group.images')} />
-                  <SettingRow
-                    label={t('settings.editor.imageDefaultDir')}
-                    desc={t('settings.editor.imageDefaultDirDesc')}
-                  >
-                    <Input
-                      key={config.imageDefaultDir}
-                      className="moki-ui-fill"
-                      value={imageDirDraft}
-                      placeholder={t('settings.editor.imageDefaultDirPlaceholder')}
-                      onChange={(event) => setImageDirDraft(event.target.value)}
-                      onPressEnter={(event) => event.currentTarget.blur()}
-                      onBlur={(event) => {
-                        const value = event.currentTarget.value.trim();
-                        if (value !== config.imageDefaultDir)
-                          handleChange('imageDefaultDir', value);
-                      }}
-                      suffix={
-                        isImageHostEndpoint(imageDirDraft) ? (
-                          <Tooltip title={t('settings.editor.imageHostRule')} placement="top">
-                            <Button
-                              type="text"
-                              size="small"
-                              icon={<GlobalOutlined />}
-                              aria-label={t('settings.editor.imageHostRule')}
-                              onClick={() => void openSettingsFile('imageHost')}
-                            />
-                          </Tooltip>
-                        ) : (
-                          <Tooltip title={t('settings.editor.chooseFolder')} placement="top">
-                            <Button
-                              type="text"
-                              size="small"
-                              icon={<FolderOpenIcon />}
-                              aria-label={t('settings.editor.chooseFolder')}
-                              onClick={() => void pickImageFolder()}
-                            />
-                          </Tooltip>
-                        )
-                      }
-                    />
-                  </SettingRow>
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup label={t('settings.group.formatting')} icon={<EditOutlined />}>
+                    <SettingRow
+                      label={t('settings.editor.wordWrap')}
+                      desc={t('settings.editor.wordWrapDesc')}
+                    >
+                      <Switch
+                        checked={config.wordWrap}
+                        onChange={(v) => handleChange('wordWrap', v)}
+                      />
+                    </SettingRow>
+                    <SettingRow
+                      label={t('settings.editor.tabBehavior')}
+                      desc={t('settings.editor.tabBehaviorDesc')}
+                    >
+                      <Space size={8}>
+                        <Segmented
+                          className="settings-indent-segmented"
+                          value={config.insertSpaces === false ? 'tab' : 'spaces'}
+                          onChange={(v) => handleChange('insertSpaces', v === 'spaces')}
+                          options={[
+                            { value: 'spaces', label: t('settings.editor.indentUseSpaces') },
+                            { value: 'tab', label: t('settings.editor.indentUseTabs') },
+                          ]}
+                        />
+                        <AutoWidthSelect
+                          value={config.tabSize}
+                          onChange={(v) => handleChange('tabSize', Number(v))}
+                          options={[
+                            { value: 2, label: '2' },
+                            { value: 4, label: '4' },
+                            { value: 8, label: '8' },
+                          ]}
+                        />
+                      </Space>
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup label={t('settings.group.indent')} icon={<VerticalLeftOutlined />}>
+                    <SettingRow
+                      label={t('settings.editor.showWhitespace')}
+                      desc={t('settings.editor.showWhitespaceDesc')}
+                    >
+                      <Switch
+                        checked={config.renderWhitespaceEnabled !== false}
+                        onChange={(v) => handleChange('renderWhitespaceEnabled', v)}
+                      />
+                    </SettingRow>
+                    <SettingRow
+                      label={t('settings.editor.indentRainbowEnabled')}
+                      desc={t('settings.editor.indentRainbowEnabledDesc')}
+                    >
+                      <Switch
+                        checked={config.indentRainbowEnabled !== false}
+                        onChange={(v) => handleChange('indentRainbowEnabled', v)}
+                      />
+                    </SettingRow>
+                    <SettingRow
+                      label={t('settings.editor.indentRainbowStyle')}
+                      desc={t('settings.editor.indentRainbowStyleDesc')}
+                    >
+                      <AutoWidthSelect
+                        value={config.indentRainbowStyle || 'surface'}
+                        onChange={(v) => handleChange('indentRainbowStyle', v)}
+                        disabled={config.indentRainbowEnabled === false}
+                        options={[
+                          {
+                            value: 'surface',
+                            label: t('settings.editor.indentRainbowSurface'),
+                          },
+                          { value: 'line', label: t('settings.editor.indentRainbowLine') },
+                        ]}
+                      />
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup label={t('settings.group.display')} icon={<EyeOutlined />}>
+                    <SettingRow
+                      label={t('settings.editor.lineNumbers')}
+                      desc={t('settings.editor.lineNumbersDesc')}
+                    >
+                      <Switch
+                        checked={config.lineNumbers}
+                        onChange={(v) => handleChange('lineNumbers', v)}
+                      />
+                    </SettingRow>
+                    <SettingRow
+                      label={t('settings.editor.minimap')}
+                      desc={t('settings.editor.minimapDesc')}
+                    >
+                      <Switch
+                        checked={config.minimap?.enabled ?? false}
+                        onChange={(v) => handleChange('minimap', { enabled: v })}
+                      />
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup label={t('settings.group.images')} icon={<PictureOutlined />}>
+                    <SettingRow
+                      label={t('settings.editor.imageDefaultDir')}
+                      desc={t('settings.editor.imageDefaultDirDesc')}
+                    >
+                      <Input
+                        key={config.imageDefaultDir}
+                        className="moki-ui-fill"
+                        value={imageDirDraft}
+                        placeholder={t('settings.editor.imageDefaultDirPlaceholder')}
+                        onChange={(event) => setImageDirDraft(event.target.value)}
+                        onPressEnter={(event) => event.currentTarget.blur()}
+                        onBlur={(event) => {
+                          const value = event.currentTarget.value.trim();
+                          if (value !== config.imageDefaultDir)
+                            handleChange('imageDefaultDir', value);
+                        }}
+                        suffix={
+                          isImageHostEndpoint(imageDirDraft) ? (
+                            <Tooltip title={t('settings.editor.imageHostRule')} placement="top">
+                              <Button
+                                type="text"
+                                size="small"
+                                icon={<GlobalOutlined />}
+                                aria-label={t('settings.editor.imageHostRule')}
+                                onClick={() => void openSettingsFile('imageHost')}
+                              />
+                            </Tooltip>
+                          ) : (
+                            <Tooltip title={t('settings.editor.chooseFolder')} placement="top">
+                              <Button
+                                type="text"
+                                size="small"
+                                icon={<FolderOpenIcon />}
+                                aria-label={t('settings.editor.chooseFolder')}
+                                onClick={() => void pickImageFolder()}
+                              />
+                            </Tooltip>
+                          )
+                        }
+                      />
+                    </SettingRow>
+                  </SettingGroup>
                 </div>
               )}
 
               {activeNav === 'renderer' && (
                 <div className="settings-section">
-                  <SettingGroup label={t('htmlPreview.title')} />
-                  <SettingRow
-                    label={t('web.openLinksInEditor')}
-                    desc={t('web.openLinksInEditorHint')}
-                  >
-                    <Switch
-                      checked={config.openLinksInEditor === true}
-                      onChange={(value) => handleChange('openLinksInEditor', value)}
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    label={t('htmlPreview.liveReload')}
-                    desc={t('htmlPreview.liveReloadHint')}
-                  >
-                    <Switch
-                      checked={config.htmlPreviewLiveReload ?? true}
-                      onChange={(v) => handleChange('htmlPreviewLiveReload', v)}
-                    />
-                  </SettingRow>
-                  <SettingRow label={t('htmlPreview.port')} desc={t('htmlPreview.portHint')}>
-                    <InputNumber
-                      aria-label={t('htmlPreview.port')}
-                      min={0}
-                      max={65535}
-                      precision={0}
-                      value={config.htmlPreviewPort ?? 0}
-                      onChange={(value) => handleChange('htmlPreviewPort', Number(value) || 0)}
-                    />
-                  </SettingRow>
-                  <SettingGroup label={t('settings.group.typography')} />
-                  <SettingRow
-                    label={t('settings.appearance.previewZoomSync')}
-                    desc={t('settings.appearance.previewZoomSyncDesc')}
-                  >
-                    <Switch
-                      checked={config.previewZoomSync ?? true}
-                      onChange={(v) => handleChange('previewZoomSync', v)}
-                    />
-                  </SettingRow>
-                  <SettingRow
-                    label={t('settings.appearance.previewFontSize')}
-                    desc={t('settings.appearance.previewFontSizeDesc')}
-                  >
-                    <FontSizeControl
+                  <SettingFeature section="renderer" />
+                  <SettingGroup label={t('htmlPreview.title')} icon={<GlobalOutlined />}>
+                    <SettingRow
+                      label={t('web.openLinksInEditor')}
+                      desc={t('web.openLinksInEditorHint')}
+                    >
+                      <Switch
+                        checked={config.openLinksInEditor === true}
+                        onChange={(value) => handleChange('openLinksInEditor', value)}
+                      />
+                    </SettingRow>
+                    <SettingRow
+                      label={t('htmlPreview.liveReload')}
+                      desc={t('htmlPreview.liveReloadHint')}
+                    >
+                      <Switch
+                        checked={config.htmlPreviewLiveReload ?? true}
+                        onChange={(v) => handleChange('htmlPreviewLiveReload', v)}
+                      />
+                    </SettingRow>
+                    <SettingRow label={t('htmlPreview.port')} desc={t('htmlPreview.portHint')}>
+                      <InputNumber
+                        aria-label={t('htmlPreview.port')}
+                        min={0}
+                        max={65535}
+                        precision={0}
+                        value={config.htmlPreviewPort ?? 0}
+                        onChange={(value) => handleChange('htmlPreviewPort', Number(value) || 0)}
+                      />
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup label={t('settings.group.typography')} icon={<FontSizeOutlined />}>
+                    <SettingRow
+                      label={t('settings.appearance.previewZoomSync')}
+                      desc={t('settings.appearance.previewZoomSyncDesc')}
+                    >
+                      <Switch
+                        aria-label={t('settings.appearance.previewZoomSync')}
+                        checked={config.previewZoomSync ?? true}
+                        onChange={(value) => handleChange('previewZoomSync', value)}
+                      />
+                    </SettingRow>
+                    <SettingRow
                       label={t('settings.appearance.previewFontSize')}
-                      disabled={config.previewZoomSync ?? true}
-                      value={config.previewFontSize ?? config.fontSize ?? 14}
-                      onChange={(v) =>
-                        handleChange('previewFontSize', Number(v) || config.fontSize || 14)
-                      }
+                      desc={t('settings.appearance.previewFontSizeDesc')}
+                    >
+                      <FontSizeControl
+                        label={t('settings.appearance.previewFontSize')}
+                        disabled={config.previewZoomSync ?? true}
+                        value={config.previewFontSize ?? config.fontSize ?? 14}
+                        onChange={(v) =>
+                          handleChange('previewFontSize', Number(v) || config.fontSize || 14)
+                        }
+                      />
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup label={t('settings.group.taskList')} icon={<CheckCircleOutlined />}>
+                    <SettingRow
+                      label={t('settings.editor.markdownTaskCascade')}
+                      desc={t('settings.editor.markdownTaskCascadeDesc')}
+                    >
+                      <Switch
+                        aria-label={t('settings.editor.markdownTaskCascade')}
+                        checked={config.markdownTaskCascade !== false}
+                        onChange={(value) => handleChange('markdownTaskCascade', value)}
+                      />
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup label={t('settings.group.folding')} icon={<CompressOutlined />}>
+                    <SettingRow
+                      label={t('settings.editor.markdownFolding')}
+                      desc={t('settings.editor.markdownFoldingDesc')}
+                    >
+                      <Switch
+                        aria-label={t('settings.editor.markdownFolding')}
+                        checked={config.markdownFolding !== false}
+                        onChange={(value) => handleChange('markdownFolding', value)}
+                      />
+                    </SettingRow>
+                  </SettingGroup>
+                  <SettingGroup label={t('settings.group.inputAssist')} icon={<CodeOutlined />}>
+                    <MarkdownPairSettings
+                      enabled={config.markdownSmartPairsEnabled}
+                      value={config.markdownSmartPairs}
+                      onToggle={(value) => handleChange('markdownSmartPairsEnabled', value)}
+                      onChange={(value) => handleChange('markdownSmartPairs', value)}
                     />
-                  </SettingRow>
-                  <SettingGroup label={t('settings.group.taskList')} />
-                  <SettingRow
-                    label={t('settings.editor.markdownTaskCascade')}
-                    desc={t('settings.editor.markdownTaskCascadeDesc')}
-                  >
-                    <Switch
-                      aria-label={t('settings.editor.markdownTaskCascade')}
-                      checked={config.markdownTaskCascade !== false}
-                      onChange={(value) => handleChange('markdownTaskCascade', value)}
-                    />
-                  </SettingRow>
-                  <SettingGroup label={t('settings.group.folding')} />
-                  <SettingRow
-                    label={t('settings.editor.markdownFolding')}
-                    desc={t('settings.editor.markdownFoldingDesc')}
-                  >
-                    <Switch
-                      aria-label={t('settings.editor.markdownFolding')}
-                      checked={config.markdownFolding !== false}
-                      onChange={(value) => handleChange('markdownFolding', value)}
-                    />
-                  </SettingRow>
-                  <SettingGroup label={t('settings.group.inputAssist')} />
-                  <MarkdownPairSettings
-                    enabled={config.markdownSmartPairsEnabled}
-                    value={config.markdownSmartPairs}
-                    onToggle={(value) => handleChange('markdownSmartPairsEnabled', value)}
-                    onChange={(value) => handleChange('markdownSmartPairs', value)}
-                  />
+                  </SettingGroup>
                 </div>
               )}
 
@@ -1046,7 +997,10 @@ function SettingsPage({ side = false }) {
 
               {activeNav === 'notes' && (
                 <>
-                  <MermaidSettings />
+                  <div className="settings-section">
+                    <SettingFeature section="notes" />
+                    <MermaidSettings />
+                  </div>
                   <NoteMarksSettings SettingGroup={SettingGroup} SettingRow={SettingRow} />
                 </>
               )}
@@ -1062,92 +1016,7 @@ function SettingsPage({ side = false }) {
               )}
 
               {activeNav === 'about' && (
-                <div className="settings-section">
-                  <div
-                    className={`settings-about__hero ${config.mokiDisplay === 'hidden' ? 'settings-about__hero--plain' : ''}`}
-                  >
-                    {/* 两栏共用一条基线网格：左栏是人物画布（贴底 + 底部柔光），
-                      右栏是品牌、简介与一条 dl 清单，避免原先七八个元素各自对齐的杂乱。 */}
-                    {config.mokiDisplay !== 'hidden' && (
-                      <div className="settings-about__portrait">
-                        <MokiSprite art="themes" />
-                        <div className="settings-about__caption">{t('moki.caption')}</div>
-                      </div>
-                    )}
-                    <div className="settings-about__body">
-                      <div className="settings-about__identity">
-                        <AppMark size={46} className="settings-about__logo" />
-                        <div className="settings-about__identity-text">
-                          <div className="settings-about__name">{t('app.name')}</div>
-                          {appVersion && (
-                            <span className="settings-about__version">v{appVersion}</span>
-                          )}
-                        </div>
-                      </div>
-                      <p className="settings-about__tagline">{t('settings.about.tagline')}</p>
-                      {(canCheckUpdates() || isWebDemo()) && (
-                        <div>
-                          <Button
-                            icon={<DownloadOutlined />}
-                            loading={['checking', 'downloading', 'installing'].includes(
-                              updateStage,
-                            )}
-                            onClick={() => useUpdateStore.getState().check()}
-                          >
-                            {t('sidebar.footer.checkUpdates')}
-                          </Button>
-                          {isWebDemo() ? (
-                            <Button
-                              type="link"
-                              href={installerUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {t('settings.about.installer')}
-                            </Button>
-                          ) : (
-                            <Button
-                              type="link"
-                              onClick={async () => {
-                                const url = await resolveInstallerUrl();
-                                try {
-                                  await openExternal(url);
-                                } catch (err) {
-                                  notify(
-                                    'error',
-                                    t('notification.error'),
-                                    err?.message || String(err),
-                                  );
-                                }
-                              }}
-                            >
-                              {t('settings.about.installer')}
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                      <dl className="settings-about__meta">
-                        <dt>{t('settings.about.author')}</dt>
-                        <dd>{t('settings.about.authorDesc')}</dd>
-                        <dt>{t('settings.about.repository')}</dt>
-                        <dd>
-                          <button
-                            type="button"
-                            className="settings-about__link"
-                            onClick={handleOpenRepo}
-                          >
-                            <GithubOutlined />
-                            <span>{t('settings.about.repositoryDesc')}</span>
-                          </button>
-                        </dd>
-                      </dl>
-                      <div className="settings-about__footer">
-                        <StarFilled className="settings-about__star-icon" />
-                        <span>{t('settings.about.starHint')}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <AboutSettings showCharacter={config.mokiDisplay !== 'hidden'} />
               )}
             </div>
           </div>

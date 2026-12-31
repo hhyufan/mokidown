@@ -1,0 +1,182 @@
+.settings-about {
+  &__hero {
+    display: flex;
+    align-items: center;
+    min-height: clamp(224px, 29cqi, 280px);
+    padding: 32px clamp(20px, 4.5cqi, 54px);
+  }
+
+  &__brand {
+    width: 64%;
+  }
+
+  &__identity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    margin: 0;
+    .app-mark {
+      height: auto;
+      width: min(100%, 246px);
+    }
+  }
+
+  &__version {
+    color: var(--settings-accent);
+    background: var(--moki-glass-selected);
+    border-radius: 7px;
+    padding: 3px 8px;
+    font:
+      500 13px/1.5 'JetBrains Mono',
+      monospace;
+  }
+
+  &__tagline {
+    margin: 18px 0 24px;
+    color: var(--settings-muted);
+    font-size: 14px;
+    line-height: 1.7;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+
+    .moki-ui-btn-text {
+      color: var(--settings-accent);
+    }
+    .moki-ui-btn-text:first-child {
+      background: var(--moki-glass-selected);
+    }
+  }
+
+  &__art {
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 40%;
+    color: var(--accent);
+    pointer-events: none;
+    svg {
+      position: absolute;
+      width: 100%;
+      max-height: 100%;
+    }
+    .moki-sprite {
+      width: min(86%, 284px);
+      align-self: end;
+      margin-bottom: -4%;
+    }
+  }
+
+  &__meta {
+    margin: 0;
+    > div {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-block: 13px;
+      font-size: 13px;
+      min-height: 54px;
+      flex-wrap: wrap;
+    }
+
+    > div + div {
+      border-top: 1px solid var(--settings-line);
+    }
+    dt {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 500;
+      color: var(--text);
+      svg {
+        font-size: 18px;
+        color: var(--settings-muted);
+      }
+    }
+    dd {
+      margin: 0;
+      color: var(--settings-muted);
+    }
+  }
+
+  &__link,
+  &__star {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 0;
+    padding: 2px 0;
+    background: transparent;
+    font: inherit;
+    color: var(--settings-accent);
+    cursor: pointer;
+    &:hover {
+      color: var(--accent);
+    }
+  }
+
+  &__star {
+    align-self: center;
+    color: var(--settings-muted);
+    font-size: 12px;
+    svg {
+      color: #edaa32;
+      font-size: 16px;
+    }
+  }
+}
+
+@container settings-page (max-width: 640px) {
+  .settings-about {
+    &__hero {
+      padding: 24px 18px;
+      min-height: 0;
+    }
+    &__identity {
+      gap: 8px;
+    }
+    &__art {
+      width: 35%;
+    }
+    &__tagline {
+      margin-block: 12px 16px;
+      font-size: 13px;
+    }
+  }
+}
+
+@container settings-page (max-width: 460px) {
+  .settings-about {
+    &__hero {
+      flex-direction: column;
+      text-align: center;
+      padding-bottom: 0;
+    }
+    &__brand {
+      width: 100%;
+      padding-bottom: 16px;
+    }
+    &__identity,
+    &__actions {
+      justify-content: center;
+    }
+    &__identity .app-mark {
+      width: min(100%, 176px);
+    }
+    &__art {
+      position: relative;
+      width: 200px;
+      &:not(:has(.moki-sprite)) {
+        display: none;
+      }
+    }
+  }
+}

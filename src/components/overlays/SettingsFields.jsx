@@ -1,4 +1,7 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useId } from 'react';
+import { useTranslation } from 'react-i18next';
+import SettingsArtwork from './SettingsArtwork';
+import { Switch } from '@components/ui';
 import SearchHighlight from '@components/ui/SearchHighlight';
 import './settings-fields.scss';
 
@@ -9,12 +12,72 @@ export function SettingsSearchProvider({ query, children }) {
   return <SettingsSearchContext.Provider value={query}>{children}</SettingsSearchContext.Provider>;
 }
 
-/** 渲染设置分组标题，分组内的控件由后续设置行承载。 */
-export function SettingGroup({ label }) {
+/** 分类标题即开关名称时并排显示。只控制部分服务的开关单列名称，避免误解作用范围。 */
+export function SettingFeature({
+  section,
+  title,
+  description,
+  switchLabel,
+  checked,
+  onChange,
+  children,
+}) {
+  const { t } = useTranslation();
+  const heading = title || t(`settings.nav.${section}`);
+  const summary = description || t(`settings.hero.${section}`);
+  const query = useContext(SettingsSearchContext);
+  const labelId = useId();
+  const descriptionId = useId();
+  const toggle = onChange && (
+    <Switch
+      aria-labelledby={labelId}
+      aria-describedby={descriptionId}
+      checked={checked}
+      onChange={onChange}
+    />
+  );
   return (
-    <div className="settings-group">
-      <span className="settings-group__label">{label}</span>
-    </div>
+    <section className="settings-hero settings-feature">
+      <div className="settings-feature__content">
+        <div className="settings-feature__heading">
+          <h2 className="setting-row__label" id={switchLabel ? undefined : labelId}>
+            <SearchHighlight text={heading} query={query} />
+          </h2>
+          {!switchLabel && toggle}
+        </div>
+        <p id={descriptionId}>
+          <SearchHighlight text={summary} query={query} />
+        </p>
+        {switchLabel && (
+          <div className="settings-feature__toggle">
+            {toggle}
+            <span className="setting-row__label" id={labelId}>
+              <SearchHighlight text={switchLabel} query={query} />
+            </span>
+          </div>
+        )}
+        {children}
+      </div>
+      <SettingsArtwork section={section} />
+    </section>
+  );
+}
+
+/** 为相关设置提供统一的分组标题，省略子项时只渲染标题供自定义表单复用。 */
+export function SettingGroup({ label, icon, children, count }) {
+  const title = (
+    <h3 className="settings-group__label">
+      {icon}
+      {label}
+      {count != null && <small>{count}</small>}
+    </h3>
+  );
+  if (children == null) return title;
+  return (
+    <section className="settings-group">
+      {title}
+      <div className="settings-group__body">{children}</div>
+    </section>
   );
 }
 
@@ -32,7 +95,11 @@ export function SettingRow({ label, desc, descriptionId, children }) {
     <div className="setting-row">
       <div className="setting-row__info">
         <span className="setting-row__label">{highlight(label)}</span>
-        {desc && <span className="setting-row__desc" id={descriptionId}>{highlight(desc)}</span>}
+        {desc && (
+          <span className="setting-row__desc" id={descriptionId}>
+            {highlight(desc)}
+          </span>
+        )}
       </div>
       <div className="setting-row__control">{children}</div>
     </div>

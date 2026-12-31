@@ -1,3 +1,4 @@
+import { EditOutlined } from '@components/ui/icons';
 import NoteLabel from '@components/ui/NoteLabel';
 import { ColorMark } from '@components/ui/Primitives';
 import { useTranslation } from 'react-i18next';
@@ -24,41 +25,42 @@ export default function NoteMarksSettings({ SettingGroup, SettingRow }) {
 
   return (
     <div className="settings-section">
-      <SettingGroup label={t('settings.notes.group')} />
-      {marks.map((mark, index) => (
-        <SettingRow
-          key={index}
-          label={t('settings.notes.mark', { index: index + 1 })}
-          desc={t('settings.notes.markDesc')}
-        >
-          <ColorMark as="div" className="note-mark-setting" color={mark.color}>
-            <NoteMarkColor
-              value={mark.color}
-              label={t('settings.notes.color')}
-              onPreview={(color) =>
-                window.dispatchEvent(
-                  new CustomEvent('mokidown:note-mark-preview', {
-                    detail: { index, color },
-                  }),
-                )
-              }
-              onChange={(color) => update(index, { color })}
-            />
-            <NoteLabel
-              className="note-mark-setting__label"
-              mark={mark}
-              aria-label={t('settings.notes.label')}
-              onChange={(label) => update(index, { label })}
-            />
-            <ShortcutInput
-              value={mark.shortcut}
-              isDefault={mark.shortcut === DEFAULT_NOTE_MARKS[index].shortcut}
-              onChange={(shortcut) => update(index, { shortcut })}
-              onReset={() => update(index, { shortcut: DEFAULT_NOTE_MARKS[index].shortcut })}
-            />
-          </ColorMark>
-        </SettingRow>
-      ))}
+      <SettingGroup label={t('settings.notes.group')} icon={<EditOutlined />}>
+        {marks.map((mark, index) => (
+          <SettingRow
+            key={index}
+            label={t('settings.notes.mark', { index: index + 1 })}
+            desc={t('settings.notes.markDesc')}
+          >
+            <ColorMark as="div" className="note-mark-setting" color={mark.color}>
+              <NoteMarkColor
+                value={mark.color}
+                label={t('settings.notes.color')}
+                onPreview={(color) =>
+                  window.dispatchEvent(
+                    new CustomEvent('mokidown:note-mark-preview', {
+                      detail: { index, color },
+                    }),
+                  )
+                }
+                onChange={(color) => update(index, { color })}
+              />
+              <NoteLabel
+                className="note-mark-setting__label"
+                mark={mark}
+                aria-label={t('settings.notes.label')}
+                onChange={(label) => update(index, { label })}
+              />
+              <ShortcutInput
+                value={mark.shortcut}
+                isDefault={mark.shortcut === DEFAULT_NOTE_MARKS[index].shortcut}
+                onChange={(shortcut) => update(index, { shortcut })}
+                onReset={() => update(index, { shortcut: DEFAULT_NOTE_MARKS[index].shortcut })}
+              />
+            </ColorMark>
+          </SettingRow>
+        ))}
+      </SettingGroup>
     </div>
   );
 }

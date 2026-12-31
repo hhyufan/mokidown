@@ -269,7 +269,9 @@ it('searches across sections and switches back to the selected category', async 
       container.querySelector('.setting-row__label[data-settings-highlight]'),
     ).toHaveTextContent('预览字号');
     expect(search).toHaveFocus();
-    expect(document.querySelector('.settings-page__results')).toBeNull();
+    expect(container.querySelector('.settings-nav__results, .settings-page__results')).toBeNull();
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(container.querySelector('.settings-modal__header h2')).toBeNull();
     fireEvent.keyDown(search, { key: 'Escape' });
     expect(screen.queryByRole('textbox', { name: '搜索设置' })).toBeNull();
     expect(screen.getByRole('button', { name: '渲染器' })).toHaveAttribute('aria-pressed', 'true');
@@ -340,11 +342,16 @@ it('adjusts both font sizes with compact number inputs', async () => {
   );
   fireEvent.click(screen.getByRole('button', { name: '渲染器' }));
   const preview = screen.getByRole('spinbutton', { name: '预览字号' });
+  const sync = screen.getByRole('switch', { name: '预览跟随编辑器缩放' });
+  expect(sync.closest('.settings-hero')).toBeNull();
+  expect(sync.closest('.settings-group')).toBe(preview.closest('.settings-group'));
   expect(preview).toHaveValue('14');
   fireEvent.change(preview, { target: { value: '15' } });
   expect(useConfigStore.getState().previewFontSize).toBe(15);
-  act(() => useConfigStore.setState({ previewZoomSync: true }));
+  fireEvent.click(sync);
   expect(screen.getByRole('spinbutton', { name: '预览字号' })).toBeDisabled();
+  fireEvent.click(sync);
+  expect(preview).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: '编辑器' }));
   const editor = screen.getByRole('spinbutton', { name: '编辑区字号' });
   fireEvent.change(editor, { target: { value: '13' } });

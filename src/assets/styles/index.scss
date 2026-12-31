@@ -199,7 +199,7 @@ html[data-theme='dark'] {
   --border: var(--moki-control-border);
 }
 
-:root :is(.settings-nav, .settings-about__hero, .service-extensions__developer,
+:root :is(.settings-nav, .settings-hero, .service-extensions__developer,
   .service-extensions__card, .extension-settings__directory, .snapshot-quick-settings__stage,
   .timeline__count, .language-services__icon),
 .shortcut-input:not(.shortcut-input--capturing) .shortcut-input__field:not(:hover, :focus-visible) {
@@ -209,7 +209,7 @@ html[data-theme='dark'] {
 // 关闭装饰边框时只隐藏颜色，保留边框占用的空间。
 html[data-hide-decorative-borders] :is(
   .settings-nav, .settings-capsule, .moki-theme-card,
-  .setting-background__preview, .settings-about__hero, .snapshot-quick-settings__stage, .snapshot-card,
+  .setting-background__preview, .settings-hero, .snapshot-quick-settings__stage, .snapshot-card,
   .service-extensions__developer, .service-extensions__card, .language-services__icon
 ) {
   border-color: transparent !important;

@@ -4,7 +4,6 @@ import { Input, Tooltip } from '@components/ui';
 import { CloseOutlined, SearchOutlined } from '@components/ui/icons';
 import { useTranslation } from 'react-i18next';
 import { ExplorerIcon } from '@components/layout/sidebar/explorer/ExplorerNavigation';
-import SearchHighlight from '@components/ui/SearchHighlight';
 
 /**
  * 设置导航。指示块在圆形图标按钮之间滑动。
@@ -25,8 +24,6 @@ export default function SettingsNavigation({
   matchIndex,
   matchCount,
   onMoveMatch,
-  results = [],
-  onSelectResult,
 }) {
   const { t } = useTranslation();
   const inputRef = useRef(null);
@@ -49,7 +46,9 @@ export default function SettingsNavigation({
     >
       <IndicatorRail
         className="settings-nav__buttons"
-        group={'settings-nav-slot'} count={items.length + 1} index={indicator}
+        group="settings-nav-slot"
+        count={items.length + 1}
+        index={indicator}
         inert={searching ? '' : undefined}
         aria-hidden={searching || undefined}
       >
@@ -140,26 +139,6 @@ export default function SettingsNavigation({
           </button>
         </Tooltip>
       </div>
-      {searching && results.length > 0 && (
-        <div className="settings-nav__results" role="listbox">
-          {results.slice(0, 8).map((item, index) => (
-            <button
-              key={item.key || `${item.section}-${index}`}
-              type="button"
-              role="option"
-              aria-selected={index === matchIndex}
-              className="settings-nav__result"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onSelectResult?.(index)}
-            >
-              <span>
-                <SearchHighlight text={item.label} query={query} />
-              </span>
-              <small>{t(`settings.nav.${item.section}`)}</small>
-            </button>
-          ))}
-        </div>
-      )}
     </nav>
   );
 }

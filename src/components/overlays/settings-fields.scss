@@ -1,28 +1,175 @@
-.settings-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0px 0 4px;
+.settings-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid var(--moki-control-border);
+  // 让渐变和波纹止于同一条边，隐藏装饰边框后不留一圈深色底边。
+  background-image:
+    radial-gradient(
+      ellipse at 90% 120%,
+      color-mix(in srgb, var(--accent) 23%, transparent),
+      transparent 62%
+    ),
+    linear-gradient(
+      112deg,
+      color-mix(in srgb, var(--surface) 65%, transparent),
+      color-mix(in srgb, var(--accent) 12%, var(--surface))
+    );
+  background-clip: padding-box;
 
-  &:first-child {
-    margin-top: 4px;
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    width: 85%;
+    height: 46%;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    transform: rotate(-9deg);
+    bottom: -30%;
+    right: -13%;
   }
 
-  &__label {
-    font-size: 10.5px;
-    font-weight: 700;
-    color: var(--text-dim);
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    white-space: nowrap;
-    flex-shrink: 0;
+  &::after {
+    transform: rotate(6deg);
+    right: 34%;
+    bottom: -40%;
+  }
+}
+
+.settings-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(27%, 220px);
+  gap: 16px;
+  align-items: center;
+  padding: 10px clamp(18px, 4.5cqi, 54px);
+
+  &__content {
+    padding-block: 16px;
+    min-width: 0;
+    > .moki-ui-btn,
+    > .snapshot-quick-settings__top-actions {
+      margin-top: 14px;
+    }
+  }
+
+  &__heading,
+  &__toggle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+  }
+
+  &__heading h2 {
+    font-size: clamp(17px, 2.2cqi, 21px);
+    line-height: 1.4;
+    font-weight: 600;
+    margin: 0;
+  }
+
+  &__content > p {
+    margin: 8px 0 0;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--settings-muted);
+  }
+
+  &__toggle {
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  &__art {
+    display: block;
+    width: 100%;
+    aspect-ratio: 214 / 148;
+    pointer-events: none;
+  }
+}
+
+@container settings-page (max-width: 560px) {
+  .settings-feature {
+    grid-template-columns: minmax(0, 1fr) 66px;
+    gap: 0 8px;
+    padding: 12px 16px 18px;
+
+    &__content {
+      display: contents;
+      > :not(.settings-feature__heading) {
+        grid-column: 1 / -1;
+      }
+    }
+
+    &__art {
+      grid-area: 1 / 2;
+    }
+  }
+}
+
+.settings-modal__pane [data-settings-highlight] {
+  color: var(--settings-accent);
+}
+
+.settings-group {
+  min-width: 0;
+}
+
+.settings-group__label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+
+  svg {
+    width: 17px;
+    height: 17px;
+    color: var(--settings-accent);
   }
 
   &::after {
     content: '';
-    flex: 1;
     height: 1px;
-    background: var(--border-light);
+    flex: 1;
+    margin-inline-start: 5px;
+    background: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--accent) 22%, transparent),
+      var(--settings-line)
+    );
+  }
+
+  small {
+    font:
+      11px/1.6 'JetBrains Mono',
+      monospace;
+    color: var(--settings-accent);
+    background: var(--moki-glass-selected);
+    padding-inline: 6px;
+    border-radius: 6px;
+  }
+}
+
+.settings-group__body {
+  min-width: 0;
+  padding-inline-start: var(--settings-indent, 26px);
+  > .setting-row + .setting-row {
+    border-top: 1px solid var(--settings-line);
+  }
+  > .setting-row {
+    padding-block: 13px;
+  }
+}
+
+@container settings-page (max-width: 620px) {
+  .settings-group__body {
+    padding-inline-start: 0;
   }
 }
 
@@ -37,27 +184,58 @@
 .setting-row__info {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .setting-row__label {
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 1.5;
   font-weight: 500;
   color: var(--text);
 }
 
 .setting-row__desc {
   font-size: 12px;
-  color: var(--text-dim);
+  line-height: 1.55;
+  color: var(--settings-muted, var(--text-sec));
+}
+
+@container settings-page (max-width: 620px) {
+  .settings-group__body > .setting-row {
+    flex-wrap: wrap;
+    gap: 9px;
+    padding-block: 12px;
+
+    .setting-row__info {
+      flex-basis: min(100%, 160px);
+    }
+    .setting-row__control {
+      max-width: 100%;
+    }
+    &:has(.moki-ui-input, .settings-path-input) {
+      flex-direction: column;
+      align-items: stretch;
+      .setting-row__info {
+        flex: auto;
+      }
+      .settings-path-input {
+        width: 100%;
+        min-width: 0;
+      }
+    }
+  }
 }
 
 .setting-row__control {
   flex-shrink: 0;
 
   select,
-  input[type='text']:not(:where(.moki-ui-input-affix-wrapper input, .moki-ui-select-selection-search-input)),
+  input[type='text']:not(
+      :where(.moki-ui-input-affix-wrapper input, .moki-ui-select-selection-search-input)
+    ),
   input[type='number']:not(:where(.moki-ui-input-number-input)) {
     padding: 6px 10px;
     border-radius: var(--radius-sm);
@@ -78,5 +256,44 @@
   input[type='number'] {
     width: 80px;
     min-width: auto;
+  }
+}
+
+/* 快速截图和图表设置共用相同的预览列、参数列和工具栏基线。 */
+.settings-studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(336px, 39cqi, 390px);
+  gap: clamp(16px, 3cqi, 36px);
+
+  &__preview {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    gap: 14px;
+  }
+
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+
+    .settings-group__label {
+      flex: 1 0 max-content;
+      margin: 0;
+    }
+  }
+}
+
+@container settings-page (max-width: 780px) {
+  .settings-studio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container settings-page (max-width: 400px) {
+  .settings-studio__toolbar .settings-group__label {
+    flex-basis: 100%;
   }
 }

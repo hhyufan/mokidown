@@ -39,7 +39,7 @@ body.moki-has-background,
     background: color-mix(in srgb, var(--surface) 18%, transparent);
   }
 
-  :is(.settings-about__hero, .service-extensions__developer, .service-extensions__card,
+  :is(.settings-hero, .service-extensions__developer, .service-extensions__card,
     .extension-settings__directory, .snapshot-quick-settings__stage) {
     background-color: var(--moki-control-surface);
   }

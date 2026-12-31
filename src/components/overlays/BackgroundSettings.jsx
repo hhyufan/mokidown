@@ -114,8 +114,7 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
   }
 
   return (
-    <>
-      <SettingGroup label={t('settings.background.title')} />
+    <SettingGroup label={t('settings.background.title')} icon={<PictureOutlined />}>
       <SettingRow
         label={t('settings.background.enable')}
         desc={t('settings.background.enableDesc')}
@@ -135,10 +134,12 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
           aria-label={t('settings.background.default')}
           checked={config.defaultBackgroundEnabled}
           disabled={busy}
-          onChange={(checked) => config.loadConfig(
-            { defaultBackgroundEnabled: checked, ...(checked && { backgroundEnabled: true }) },
-            { updatedAt: Date.now() },
-          )}
+          onChange={(checked) =>
+            config.loadConfig(
+              { defaultBackgroundEnabled: checked, ...(checked && { backgroundEnabled: true }) },
+              { updatedAt: Date.now() },
+            )
+          }
         />
       </SettingRow>
       <SettingRow
@@ -146,11 +147,20 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
         desc={config.backgroundImageName || t('settings.background.imageDesc')}
       >
         <Space>
-          <Button icon={<PictureOutlined aria-hidden="true" />} loading={busy} onClick={selectImage}>
+          <Button
+            icon={<PictureOutlined aria-hidden="true" />}
+            loading={busy}
+            onClick={selectImage}
+          >
             {t('settings.background.select')}
           </Button>
           {config.backgroundImage && (
-            <Button danger icon={<DeleteOutlined aria-hidden="true" />} disabled={busy} onClick={removeImage}>
+            <Button
+              danger
+              icon={<DeleteOutlined aria-hidden="true" />}
+              disabled={busy}
+              onClick={removeImage}
+            >
               {t('settings.background.remove')}
             </Button>
           )}
@@ -192,7 +202,8 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
                   }
                   tooltip={{
                     /** 显示背景设置的当前值。 */
-                    formatter: (value) => `${value}%` }}
+                    formatter: (value) => `${value}%`,
+                  }}
                 />
                 <span>{getBackgroundTransparency(config.backgroundTransparency, mode)}%</span>
               </div>
@@ -205,11 +216,13 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
           <img
             src={url}
             alt={t('settings.background.preview')}
-            {...layout.opacity((100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100)}
+            {...layout.opacity(
+              (100 - getBackgroundTransparency(selectBackgroundTransparency(config), theme)) / 100,
+            )}
           />
           <span>{t('settings.background.preview')}</span>
         </div>
       )}
-    </>
+    </SettingGroup>
   );
 }

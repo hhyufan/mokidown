@@ -310,7 +310,7 @@
   /* 无人物时的紧凑形态，沿用更名前的两列排布 */
   &--compact {
     gap: 12px;
-    margin: 12px 0 18px;
+    margin: 18px 0 4px;
   }
 }
 
@@ -461,42 +461,61 @@
   &--compact {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
     padding: 12px;
     border: 0;
-    border-radius: 12px;
-    background: #f5f8ff;
+    border-radius: 11px;
     color: #243653;
+    background: radial-gradient(circle at 12% 120%, #d4e6ff, transparent 55%), #eff5ff;
+    box-shadow: inset 0 0 0 1px rgb(97 141 216 / 12%);
+
+    .moki-theme-card__sample {
+      display: grid;
+      width: 33px;
+      aspect-ratio: 1;
+      place-items: center;
+      flex: none;
+      border-radius: 50%;
+      background: #ffffffa8;
+      color: #d99116;
+      font-size: 19px;
+    }
 
     .moki-theme-card__meta {
       flex: 1;
       gap: 4px;
       padding: 0;
-
-      strong {
-        font-size: 13px;
-        font-weight: 500;
-      }
-
-      small {
-        font-size: 10px;
-        opacity: 0.7;
-      }
+      strong { font-size: 14px; font-weight: 600; }
+      small { font-size: 12px; opacity: .8; }
     }
 
     .moki-theme-card__check {
-      font-size: 13px;
-      color: #4091ff;
-    }
-
-    &:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 12%, transparent);
+      display: grid;
+      place-items: center;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1px currentColor;
+      opacity: .35;
+      font-size: 11px;
+      flex: none;
     }
 
     &.moki-theme-card--dark {
-      background: #1c293f;
+      background: radial-gradient(circle at 12% 120%, #365089, transparent 55%), #1c293f;
       color: #e7efff;
+      .moki-theme-card__sample { color: #cfddff; background: #a3b9ff24; }
+    }
+
+    &:hover { transform: translateY(-1px); }
+    &[aria-pressed='true'] {
+      box-shadow: inset 0 0 0 2px var(--accent);
+      .moki-theme-card__check {
+        opacity: 1;
+        background: var(--accent);
+        color: white;
+        box-shadow: none;
+      }
     }
   }
 }
@@ -548,6 +567,8 @@
     font-size: 26px;
     margin: 10px 0;
   }
+}
+@container settings-page (max-width: 780px) {
   .moki-theme-cards {
     grid-template-columns: 1fr;
   }

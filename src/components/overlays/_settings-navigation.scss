@@ -1,0 +1,160 @@
+.settings-nav {
+  position: relative;
+  width: min(100%, 488px);
+  padding: 4px;
+  background: var(--moki-segmented-rail);
+  overflow: hidden;
+  border: 1px solid var(--moki-control-border);
+  border-radius: 999px;
+
+  &__buttons {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--settings-nav-slot-count), minmax(0, 1fr));
+    align-items: center;
+  }
+
+  &__indicator {
+    position: absolute;
+    inset-inline-start: calc(
+      (var(--settings-nav-slot-index) + 0.5) * 100% / var(--settings-nav-slot-count)
+    );
+    transform: translateX(-50%);
+    width: min(36px, 100% / var(--settings-nav-slot-count));
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--moki-segmented-thumb);
+    pointer-events: none;
+  }
+
+  &__button {
+    position: relative;
+    display: flex;
+    justify-self: center;
+    width: min(100%, 36px);
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 36px;
+    padding: 0;
+    background: transparent;
+    color: var(--settings-muted);
+    border: 0;
+    border-radius: 50%;
+    font: inherit;
+    cursor: pointer;
+    transition: color 150ms;
+
+    svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    &:hover {
+      color: var(--text);
+      background: var(--moki-glass-hover);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+    &[data-highlighted='true'] {
+      color: var(--accent);
+    }
+  }
+}
+
+// 搜索态沿用首个按钮的放大镜，输入内容从图标右侧展开。
+.settings-nav__search {
+  position: absolute;
+  inset: 4px 5px 4px 4px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 46px 5px;
+  opacity: 0;
+  pointer-events: none;
+  clip-path: inset(0 100% 0 0);
+
+  .moki-ui-input {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 0;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+}
+
+.settings-nav--searching {
+  .settings-nav__button:not(.settings-nav__button--search) {
+    visibility: hidden;
+  }
+  .settings-nav__indicator {
+    opacity: 0;
+  }
+  .settings-nav__button--search {
+    background: transparent;
+  }
+  .settings-nav__search {
+    opacity: 1;
+    clip-path: inset(0);
+    pointer-events: auto;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-nav__indicator {
+    transition:
+      inset-inline-start 240ms cubic-bezier(0.2, 0.75, 0.25, 1),
+      opacity 120ms ease;
+  }
+  .settings-nav__search {
+    transition:
+      clip-path 240ms cubic-bezier(0.2, 0.75, 0.25, 1),
+      opacity 140ms ease;
+  }
+}
+
+.settings-nav__count {
+  color: var(--text-sec);
+  font:
+    12px 'JetBrains Mono',
+    monospace;
+  white-space: nowrap;
+}
+
+.settings-nav__icon-button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-sec);
+  cursor: pointer;
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+/* 搜索关键词高亮，与文件列表搜索一致。 */
+.search-highlight {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 27%, transparent);
+  color: inherit;
+}
