@@ -202,7 +202,7 @@ import {
 } from './milkdownEditingFlow';
 import { milkdownCodeEditingScroll, milkdownEditingScroll, milkdownPreserveScroll } from './milkdownEditingScroll';
 import { milkdownMarkdownPaste } from './milkdownMarkdownPaste';
-import { htmlBlockSchema, htmlBlockView, sanitizeMilkdownHtml } from './milkdownHtmlBlock';
+import { detailsBlockSchema, detailsBlockView, htmlBlockSchema, htmlBlockView, sanitizeMilkdownHtml } from './milkdownHtmlBlock';
 import { inlineHtmlTag, milkdownInlineHtml } from './milkdownInlineHtml';
 import { configureEditingWhitespace, initialEditingSelection } from './milkdownWhitespace';
 import { milkdownLinkView } from './milkdownLinks';
@@ -1934,6 +1934,8 @@ function MilkdownInner(
         .use(milkdownTableView)
         .use(htmlBlockSchema)
         .use(htmlBlockView)
+        .use(detailsBlockSchema)
+        .use(detailsBlockView)
         .use(milkdownInlineHtml)
         .use(taskListSpacingPlugin)
         .use(milkdownRawText)

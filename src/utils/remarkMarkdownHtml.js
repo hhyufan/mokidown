@@ -13,6 +13,44 @@ const blockTags = new Set(`
 // 注释、声明和原始文本块在结束标签所在行终止，原解析器保留该行末尾的空格。
 const endsAtClosingLine = /^ {0,3}<(?:[!?]|(?:pre|script|style|textarea)(?=[ \t\r\n>]))/i;
 
+const detailsStart = /^\s*<details(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?>\s*/i;
+const summaryBlock = /^<summary(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?>[\s\S]*?<\/summary\s*>$/i;
+
+/** 将被空行分开的 details 标签和中间的 Markdown 配成一组，不跨列表项、引用或代码围栏。 */
+function groupDetails(children) {
+  const result = [];
+  const stack = [];
+  for (const child of children) {
+    if (child.type === 'mokiHtmlBlock') {
+      const start = detailsStart.exec(child.value);
+      if (start) {
+        const tail = child.value.slice(start[0].length).trim();
+        if (!tail || summaryBlock.test(tail)) stack.push({ index: result.length, hasSummary: !!tail });
+      } else if (stack.length && /^\s*<\/details\s*>\s*$/i.test(child.value)) {
+        const { index, hasSummary } = stack.pop();
+        const header = result[index];
+        const next = result[index + 1];
+        const separate = !hasSummary && next?.type === 'mokiHtmlBlock' && summaryBlock.test(next.value.trim());
+        const body = index + (separate ? 2 : 1);
+        if (result.length > body) {
+          const children = result.splice(body);
+          result.length = index;
+          result.push({
+            type: 'mokiDetails',
+            value: separate ? header.value + '\n\n' + next.value : header.value,
+            closing: child.value,
+            children,
+            position: { start: header.position.start, end: child.position.end },
+          });
+          continue;
+        }
+      }
+    }
+    result.push(child);
+  }
+  return result;
+}
+
 /** 判断 HTML 片段是否应按块级内容处理。 */
 function isHtmlBlock(value, processor) {
   const tag = /^ {0,3}<([a-z][a-z0-9]*)(?=[ \t\r\n>]|\/>)/i.exec(value);
@@ -166,7 +204,8 @@ export default function remarkMarkdownHtml({ editing = false } = {}) {
           }
           children.push(child); previous = child;
         }
-        parent.children = children;
+        parent.children = container && children.some((child) => child.type === 'mokiHtmlBlock')
+          ? groupDetails(children) : children;
       };
       normalize(tree);
       if (!tree.children.length && !source.trim()) {

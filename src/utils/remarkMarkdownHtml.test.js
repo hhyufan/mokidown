@@ -95,6 +95,21 @@ describe('editing paragraphs and block boundaries', () => {
     const processor = unified().use(remarkParse).use(remarkMath).use(remarkMarkdownHtml, { editing: true });
     return processor.runSync(processor.parse(text), text);
   };
+  it('仅配对同一层完整的折叠标签，保留空行、头尾标记和嵌套正文的原始坐标', () => {
+    const text = '<DETAILS open>\n<summary>外层</summary>\n\n<details>\n\n<summary>内层</summary>\n\n正文\n\n</details>\n\n</DETAILS>\n\n后文';
+    const [outer, end] = edit(text).children;
+    expect(outer).toMatchObject({
+      type: 'mokiDetails', value: '<DETAILS open>\n<summary>外层</summary>', closing: '</DETAILS>',
+      children: [{ type: 'mokiDetails', value: '<details>\n\n<summary>内层</summary>', children: [{ type: 'paragraph' }] }],
+    });
+    expect(outer.children[0].children[0].position.start.offset).toBe(text.indexOf('正文'));
+    expect(end.type).toBe('paragraph');
+  });
+  it('代码围栏、引用内部的结束标签与不完整的 HTML 不会吞掉后文', () => {
+    const text = '<details>\n<summary>例子</summary>\n\n```html\n</details>\n```\n\n> </details>\n\n后文';
+    expect(edit(text).children.map((node) => node.type)).toEqual(['mokiHtmlBlock', 'code', 'blockquote', 'paragraph']);
+    expect(edit('<details><summary>短例</summary>正文</details>').children[0].type).toBe('mokiHtmlBlock');
+  });
   it('保留注释和原始文本结束行的空格及相邻块的编辑边界', () => {
     const text = '<div>开头</div>\n<!-- 注释 -->  \n<script>"<b>"</script>  \n<br>\n# 标题';
     const nodes = edit(text).children;

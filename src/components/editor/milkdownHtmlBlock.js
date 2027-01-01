@@ -58,14 +58,85 @@ export const htmlBlockSchema = $nodeSchema('html_block', () => ({
   },
 }));
 
-export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, view, getPos) => {
+export const detailsBlockSchema = $nodeSchema('details_block', () => ({
+  group: 'block',
+  content: 'block+',
+  isolating: true,
+  defining: true,
+  attrs: { value: { default: '<details>' }, closing: { default: '</details>' } },
+  parseDOM: [{
+    tag: 'details[data-moki-details]',
+    contentElement: '[data-moki-details-body]',
+    /** 恢复复制时保留的标签及其属性。 */
+    getAttrs: (dom) => ({ value: dom.dataset.mokiDetails, closing: dom.dataset.closing }),
+  }],
+  /** 复制整个折叠区域时保留标题和可编辑正文。 */
+  toDOM(node) {
+    const details = document.createElement('details');
+    details.dataset.mokiDetails = node.attrs.value;
+    details.dataset.closing = node.attrs.closing;
+    const contentDOM = document.createElement('div');
+    contentDOM.dataset.mokiDetailsBody = '';
+    details.append(contentDOM);
+    renderDetailsHeader(details, node.attrs.value);
+    return { dom: details, contentDOM };
+  },
+  parseMarkdown: {
+    /** 仅接管跨 Markdown 块的完整标签对。 */
+    match: (node) => node.type === 'mokiDetails',
+    /** 使用原有的表格、图片、段落等解析器处理内部节点。 */
+    runner(state, node, type) {
+      state.openNode(type, { value: node.value, closing: node.closing });
+      state.next(node.children);
+      state.closeNode();
+    },
+  },
+  toMarkdown: {
+    /** 匹配包含可编辑正文的折叠区。 */
+    match: (node) => node.type.name === 'details_block',
+    /** 展开状态只属于视图，保存时沿用文档中的原始标签。 */
+    runner(state, node) {
+      state.addNode('html', undefined, node.attrs.value);
+      state.next(node.content);
+      state.addNode('html', undefined, node.attrs.closing);
+    },
+  },
+}));
+
+/** 只替换标题，不能用 innerHTML 重建由 ProseMirror 管理的正文。 */
+function renderDetailsHeader(details, value) {
+  const template = document.createElement('template');
+  template.innerHTML = sanitizeMilkdownHtml(value);
+  const source = template.content.querySelector('details');
+  const summary = source?.querySelector(':scope > summary');
+  details.querySelector(':scope > summary')?.remove();
+  if (summary) {
+    summary.contentEditable = 'false';
+    details.prepend(summary);
+  }
+  details.open = !!source?.open;
+}
+
+/** HTML 原子和折叠区共用源码面板，折叠区正文的事件和文档变更交给编辑器。 */
+function createHtmlView(initialNode, view, getPos) {
   let node = initialNode;
   let editing = false;
   let firstInput = false;
   const dom = document.createElement('div');
-  dom.className = 'md-preview__html-block'; dom.dataset.type = 'html_block'; dom.contentEditable = 'false';
-  const preview = document.createElement('div'); preview.className = 'md-preview__html md-preview__html-block-preview';
-  preview.tabIndex = -1;
+  dom.dataset.type = node.type.name;
+  const isDetails = node.type.name === 'details_block';
+  const preview = document.createElement(isDetails ? 'details' : 'div');
+  const contentDOM = isDetails ? document.createElement('div') : undefined;
+  if (contentDOM) {
+    dom.className = 'md-preview__details-block';
+    contentDOM.dataset.mokiDetailsBody = '';
+    preview.append(contentDOM);
+  } else {
+    dom.className = 'md-preview__html-block';
+    dom.contentEditable = 'false';
+    preview.className = 'md-preview__html md-preview__html-block-preview';
+    preview.tabIndex = -1;
+  }
   const button = document.createElement('button'); button.type = 'button'; button.className = 'md-preview__html-edit';
   button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5-13 13H3v-5Z"/><path d="m14 5 5 5"/></svg>';
   button.setAttribute('aria-label', i18n.t('editor.editHtml')); button.dataset.mokiTooltip = i18n.t('editor.editHtml'); button.hidden = !view.editable;
@@ -90,8 +161,11 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
   /** 绘制受控的 HTML 预览。 */
   const render = () => {
     dom.dataset.value = node.attrs.value;
-    preview.innerHTML = sanitizeMilkdownHtml(node.attrs.value);
-    preview.dataset.empty = String(!preview.textContent.trim() && !preview.querySelector('img, video, audio, svg, hr, table'));
+    if (isDetails) renderDetailsHeader(preview, node.attrs.value);
+    else {
+      preview.innerHTML = sanitizeMilkdownHtml(node.attrs.value);
+      preview.dataset.empty = String(!preview.textContent.trim() && !preview.querySelector('img, video, audio, svg, hr, table, details'));
+    }
     if (input.value !== node.attrs.value) input.value = node.attrs.value;
   };
   /** 移动光标引起原生滚动时，让底层高亮与选区保持同步。 */
@@ -139,7 +213,7 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
   input.addEventListener('input', () => {
     const pos = getPos();
     if (typeof pos !== 'number' || input.value === node.attrs.value) return;
-    const tr = view.state.tr.setNodeMarkup(pos, undefined, { value: input.value });
+    const tr = view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, value: input.value });
     // 即使连续两次编辑间隔很短，也能撤销到上一次完成时的源码。
     if (firstInput) closeHistory(tr);
     firstInput = false;
@@ -166,6 +240,7 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
   render();
   return {
     dom,
+    contentDOM,
     /** 节点更新后重绘内容。 */
     update(nextNode) {
       if (nextNode.type !== node.type) return false;
@@ -181,8 +256,12 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
     },
     /** 隔离内嵌控件事件。 */
     stopEvent: (event) =>
-      panel.contains(event.target) || button.contains(event.target) || preview.contains(event.target),
+      panel.contains(event.target) || button.contains(event.target) ||
+      (preview.contains(event.target) && !contentDOM?.contains(event.target)),
     /** 忽略预览内部结构变化。 */
-    ignoreMutation: () => true,
+    ignoreMutation: (mutation) => !contentDOM?.contains(mutation.target),
   };
-});
+}
+
+export const htmlBlockView = $view(htmlBlockSchema.node, () => createHtmlView);
+export const detailsBlockView = $view(detailsBlockSchema.node, () => createHtmlView);

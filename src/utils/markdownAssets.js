@@ -358,6 +358,8 @@ export function createMarkdownImageHydrator(container, documentPath) {
       active.get(img)?.();
       active.delete(img);
       if (!rawSrc) continue;
+      // 折叠内容可能包含大动图。首次展开前不读盘，已加载的图片收起后继续复用。
+      if (img.closest('details:not([open]) > [data-moki-details-body]')) continue;
       delete img.dataset.mokiObjectUrl;
       img.dataset.mokiOriginalSrc = rawSrc;
       img.dataset.mokiResolvedSrc = rawSrc;
@@ -378,8 +380,14 @@ export function createMarkdownImageHydrator(container, documentPath) {
     }
   }
 
+  /** 原生 toggle 不冒泡，捕获展开事件后再解析其中可见的 Markdown 图片。 */
+  function onToggle(event) {
+    if (event.target.matches?.('details[open]')) refresh();
+  }
+  container.addEventListener('toggle', onToggle, true);
   /** 释放资源监听器与临时地址。 */
   function dispose() {
+    container.removeEventListener('toggle', onToggle, true);
     for (const stop of active.values()) stop();
     active.clear();
   }

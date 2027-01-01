@@ -703,6 +703,11 @@
     content: none;
   }
 
+  .md-preview__details-block > details > summary {
+    padding-right: 34px;
+  }
+
+  .md-preview__details-block,
   .md-preview__html-block {
     position: relative;
     display: block;
@@ -777,9 +782,9 @@
         outline-offset: 2px;
       }
     }
-    &:hover .md-preview__html-edit,
-    &:focus-within .md-preview__html-edit,
-    &.ProseMirror-selectednode .md-preview__html-edit {
+    &:hover > .md-preview__html-edit,
+    &:focus-within > .md-preview__html-edit,
+    &.ProseMirror-selectednode > .md-preview__html-edit {
       opacity: 1;
       pointer-events: auto;
     }
