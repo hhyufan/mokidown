@@ -18,6 +18,10 @@ try {
     const player = page.locator('.poster-player');
     await player.locator('.wf-graph').waitFor();
     assert.equal(await page.locator('[data-image],.gallery-image').count(), 0);
+    assert.equal(
+      await player.locator('.wf-flow-code code').evaluate((el) => getComputedStyle(el).textAlign),
+      'left',
+    );
     await player.locator('.wf-nodes strong').nth(2).waitFor();
     await player.locator('.wf-suggest').waitFor();
     await player.getByLabel('上一幕', { exact: true }).click();

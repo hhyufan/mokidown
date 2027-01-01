@@ -82,6 +82,8 @@
   min-width: 0;
 }
 .feature-block__frame {
+  /* 窄屏首屏的居中文案不能改变代码缩进和行号的位置。 */
+  text-align: left;
   position: relative;
   width: 100%;
   aspect-ratio: 746/408;
@@ -117,10 +119,10 @@ html[data-theme='dark'] .feature-scene {
   .feature-block__copy p {
     font-size: 15px;
   }
-  .feature-block__copy h2 br {
+  html:lang(zh) .feature-block__copy h2 br {
     display: none;
   }
-  .feature-block__copy em {
+  html:lang(zh) .feature-block__copy em {
     margin-left: 0.15em;
   }
 }
