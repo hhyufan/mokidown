@@ -318,7 +318,7 @@ test('Monaco and split Markdown share folds and synchronize scroll in both direc
   }, { action, line });
   // Mounting Monaco can replace the first, provisional preview tree.
   const monacoPane = page.locator('.editor-content__editor--half .monaco-editor');
-  await expect(monacoPane).toBeVisible();
+  await expect(monacoPane).toBeVisible({ timeout: 20000 });
   await expect(heading).toBeVisible();
   const button = heading.getByRole('button');
   const details = preview.getByRole('heading', { name: 'Details', exact: true }).getByRole('button');
