@@ -1,4 +1,5 @@
 @use '../../assets/styles/fold-control' as fold;
+@use '../../assets/styles/markdown-block-style' as markdown;
 
 /**
  * Monaco 编辑器容器样式，统一编辑区背景、当前行与内部层级的视觉覆盖规则。
@@ -17,6 +18,13 @@
 
 .monaco-editor {
   &:not(.rename-box) { background: transparent !important; }
+
+  // 仅绘制在文字下方，不改变 Monaco 的点击检测、行宽、语法颜色和修饰键行为。
+  .view-line :is(.detected-link, .detected-link-active),
+  .monaco-hover a[href] {
+    @include markdown.link-line;
+  }
+  .view-line .detected-link-active::before { width: 100%; }
 
   .mtkoverflow,
   .mtkoverflow:hover {
@@ -259,5 +267,35 @@
   .minimap-slider,
   .minimap-slider-horizontal {
     display: none !important;
+  }
+}
+
+// 使用文字盒下缘定位，不改变语法颜色、字宽或链接已有的 ::before 悬停线。
+.monaco-editor .view-line .outline-jump-highlight {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: -2px;
+    height: 1px;
+    background-color: var(--accent);
+    pointer-events: none;
+
+    @media (prefers-reduced-motion: no-preference) {
+      animation: moki-outline-jump-line 1s var(--md-ease, cubic-bezier(0.65, 0.05, 0.36, 1)) both;
+    }
+  }
+}
+
+@keyframes moki-outline-jump-line {
+  0%,
+  100% {
+    transform: scaleX(0);
+  }
+  20%,
+  80% {
+    transform: scaleX(1);
   }
 }

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { expectLinkLine } from './linkLine.mjs';
 
 /** 打开长行文档并应用指定换行设置。 */
 async function setup(page) {
@@ -28,6 +29,66 @@ async function horizontalVisible(page) {
         && style.visibility !== 'hidden' && Number(style.opacity) > 0;
     }));
 }
+
+test('Monaco 链接复用正文底线，不改变宽度或 Ctrl 激活行为', async ({ page }) => {
+  await setup(page);
+  const url = 'https://example.org/notes';
+  await page.evaluate((url) => {
+    const { store, config } = window.wrappingTrial;
+    config.getState().setConfig('openLinksInEditor', true);
+    store.setState({
+      /** 记录 Monaco 交给内置浏览器的地址，避免在测试中访问外网。 */
+      openWebTab: (address) => { window.wrappingTrial.opened = address; },
+    });
+    store.getState().replaceTabContent('/wrapping.md', { content: `See ${url} here` });
+  }, url);
+  const link = page.locator('.monaco-editor .view-line :is(.detected-link, .detected-link-active)').first();
+  await expect(link).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expectLinkLine(link, false);
+  const before = await link.boundingBox();
+  await link.hover();
+  await expectLinkLine(link, true);
+  await page.mouse.move(0, 0);
+  await expectLinkLine(link, false);
+  expect(await link.boundingBox()).toEqual(before);
+  // 按住 Ctrl 从外部移入，避免依赖编辑器已获得键盘焦点。激活时 Monaco 会替换原来的 span。
+  const x = before.x + before.width / 2;
+  const y = before.y + before.height / 2;
+  await page.keyboard.down('Control');
+  try {
+    await page.mouse.move(x, y);
+    await expect(link).toHaveClass(/detected-link-active/);
+    await page.mouse.click(x, y);
+    await expect.poll(() => page.evaluate(() => window.wrappingTrial.opened)).toBe(url);
+  } finally {
+    await page.keyboard.up('Control');
+  }
+});
+
+test('Monaco 激活链接时覆盖 HTML 实体拆分的片段和换行后的完整网址', async ({ page }) => {
+  await setup(page);
+  const html = 'https://example.org/foo?q=1&amp;b=bar';
+  const long = `https://example.org/${'foobar/'.repeat(36)}?long=1`;
+  await page.evaluate((content) => window.wrappingTrial.store.getState().replaceTabContent('/wrapping.md', { content }),
+    `<a href="${html}">foo</a>\n[site](https://example.net/foo)\n${long}`);
+  const links = page.locator('.monaco-editor .view-line :is(.detected-link, .detected-link-active)');
+  const active = page.locator('.monaco-editor .view-line .detected-link-active');
+  await page.keyboard.down('Control');
+  try {
+    for (const [target, url] of [[links.first(), html], [links.last(), long]]) {
+      await target.hover();
+      await expect.poll(async () => (await active.allTextContents()).join('')).toBe(url);
+      expect(await active.count()).toBeGreaterThan(1);
+      for (const part of await active.all()) await expectLinkLine(part, true);
+    }
+    expect(await active.first().evaluate((element) => element.getBoundingClientRect().top))
+      .toBeLessThan(await active.last().evaluate((element) => element.getBoundingClientRect().top));
+    await expect.poll(() => horizontalVisible(page)).toBe(false);
+  } finally {
+    await page.keyboard.up('Control');
+  }
+});
 
 test('word wrap removes the horizontal scrollbar across long lines, resizing and split view', async ({ page }) => {
   await setup(page);

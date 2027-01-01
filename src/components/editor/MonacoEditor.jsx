@@ -21,7 +21,7 @@ import { IUndoRedoService } from 'monaco-editor/esm/vs/platform/undoRedo/common/
 import '@/monaco-worker';
 import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
-import { markdownJumpDuration } from '@hooks/useMarkdownJumpFeedback';
+import { markdownLineDuration } from '@hooks/useMarkdownJumpFeedback';
 import useLspStore from '@store/useLspStore';
 import { attachMonacoLsp } from '@/services/monacoLsp';
 import { languageSuggestionOptions } from '@/services/monacoLanguageServices';
@@ -866,16 +866,12 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
 
     let jumpDecoration = null;
     let jumpDecorTimer = null;
-    /** 显示行号跳转界面。 */
-    const showJumpLine = (line, className, duration) => {
+    /** 替换上一次跳转标记，空行只清除旧标记，避免留下整行底线。 */
+    const showJumpLine = (range, options, duration) => {
       clearTimeout(jumpDecorTimer);
       jumpDecoration?.clear();
-      jumpDecoration = editor.createDecorationsCollection([
-        {
-          range: new monaco.Range(line, 1, line, 1),
-          options: { isWholeLine: true, className },
-        },
-      ]);
+      if (!range) return;
+      jumpDecoration = editor.createDecorationsCollection([{ range, options }]);
       jumpDecorTimer = setTimeout(() => {
         jumpDecoration?.clear();
         jumpDecoration = null;
@@ -896,11 +892,20 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       editor.getContribution('editor.contrib.folding')?.revealCursor?.();
       editor.revealLineInCenter(line);
       editor.focus();
-      showJumpLine(line, 'outline-jump-highlight', markdownJumpDuration);
+      // 行内装饰随 Monaco 的软换行重新分段，同时排除续行的虚拟缩进。
+      const start = model.getLineFirstNonWhitespaceColumn(line);
+      const end = model.getLineLastNonWhitespaceColumn(line);
+      showJumpLine(
+        start ? new monaco.Range(line, start, line, end) : null,
+        { inlineClassName: 'outline-jump-highlight' },
+        markdownLineDuration,
+      );
     };
     window.addEventListener('outline:jump', handleOutlineJump);
 
-    highlightJumpRef.current = showJumpLine;
+    /** 搜索已单独选中匹配文本，保留其原有的整行淡出提示。 */
+    highlightJumpRef.current = (line, className, duration) =>
+      showJumpLine(new monaco.Range(line, 1, line, 1), { isWholeLine: true, className }, duration);
 
     /**
      * 吞掉已取消请求带来的未处理拒绝，避免无意义的全局报错提示。
