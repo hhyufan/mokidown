@@ -444,7 +444,8 @@ html[data-theme='dark'] .wf-card {
   overflow: hidden;
 }
 .wf-card--ecosystem .wf-preferences {
-  padding-block: 8px;
+  /* 为整段动画保留相同的顶部留白，展开开发工具时标题不会跳动。 */
+  padding-block: 24px 8px;
 }
 .wf-preferences [data-ecosystem='true'] {
   zoom: 0.78;
@@ -461,7 +462,7 @@ html[data-theme='dark'] .wf-card {
   margin-top: 8px;
 }
 .wf-preferences .service-extensions__developer {
-  margin: 8px 0;
+  margin: 6px 0;
 }
 .wf-preferences [data-ecosystem='true'] .language-services__card {
   padding-block: 6px;

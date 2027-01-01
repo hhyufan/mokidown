@@ -45,7 +45,11 @@ try {
       if (await body.locator('[data-ecosystem="true"]').count()) {
         const fits = await body.locator('.wf-preferences').evaluate((el) => {
           const hero = el.querySelector('.settings-feature');
-          return hero.offsetHeight > 100 && el.scrollHeight <= el.clientHeight + 1;
+          return (
+            parseFloat(getComputedStyle(el).paddingTop) >= 20 &&
+            hero.offsetHeight > 100 &&
+            el.scrollHeight <= el.clientHeight + 1
+          );
         });
         assert.ok(fits, 'Plugin settings should fit inside the card');
       }
