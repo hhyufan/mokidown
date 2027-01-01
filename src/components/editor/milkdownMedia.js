@@ -81,8 +81,8 @@ export function validMediaAddress(address, kind) {
     : ['http', 'https', 'file', 'mailto', 'tel', 'sms'].includes(scheme);
 }
 
-/** 通过一次 ProseMirror 事务插入或更新媒体并恢复焦点，让序列化、撤销和自动保存读取同一份文档。 */
-export function applyMediaEdit(view, target, { address, text }, fallback) {
+/** 一次事务更新媒体。点击其他控件触发的延迟提交保留新控件的焦点与滚动位置。 */
+export function applyMediaEdit(view, target, { address, text }, fallback, { preserveFocus = false } = {}) {
   const { schema } = view.state;
   const tr = view.state.tr;
   if (target.kind === 'image') {
@@ -117,8 +117,8 @@ export function applyMediaEdit(view, target, { address, text }, fallback) {
     }
     tr.removeStoredMark(schema.marks.link);
   }
-  view.dispatch(tr.scrollIntoView());
-  view.focus();
+  view.dispatch(preserveFocus ? tr : tr.scrollIntoView());
+  if (!preserveFocus) view.focus();
 }
 
 export const milkdownMediaImageView = $view(imageSchema.node, () => (initialNode, view) => {

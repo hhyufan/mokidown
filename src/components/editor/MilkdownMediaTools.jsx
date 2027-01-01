@@ -30,6 +30,7 @@ import { isImageAddress } from '@utils/imageFileTypes';
 import { useOpenImageTab } from '@hooks/useOpenImageTab';
 import { useEditorContextMenu } from '@hooks/useEditorContextMenu';
 import EditorContextMenu from './EditorContextMenu';
+import { deferMilkdownLayout } from './milkdownPointer';
 import { copyMarkdownImage } from './milkdownImageClipboard';
 import MarkdownImageActions from './MarkdownImageActions';
 import {
@@ -78,7 +79,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
   }, []);
   /** 提交媒体属性修改。 */
   const commit = useCallback(
-    (value = current.current, finish = false) => {
+    (value = current.current, finish = false, preserveFocus = false) => {
       if (applying.current) return true;
       applying.current = true;
       try {
@@ -92,12 +93,22 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
           return false;
         }
         const view = value.view;
-        if (view.isDestroyed || !view.state.doc.eq(value.doc)) {
+        if (view.isDestroyed) return false;
+        if (!view.state.doc.eq(value.doc) && preserveFocus) {
+          // 同一次点击可能先勾选了任务或改了表格。仅当映射后的原媒体完全未变才提交。
+          const position = mediaEditorKey.getState(view.state)?.position;
+          const target = position != null && mediaAt(view, position, value.kind);
+          if (target && (value.node?.eq(target.node) ||
+              (value.mark?.eq(target.mark) && target.text === value.doc.textBetween(value.from, value.to)))) {
+            value = { ...value, from: target.from, to: target.to, doc: view.state.doc };
+          }
+        }
+        if (!view.state.doc.eq(value.doc)) {
           setError(t('media.changed'));
           return false;
         }
         view.dispatch(closeHistory(view.state.tr).setMeta(mediaEditorKey, null));
-        applyMediaEdit(view, value, value, t('media.imageFallback'));
+        applyMediaEdit(view, value, value, t('media.imageFallback'), { preserveFocus });
         view.dispatch(closeHistory(view.state.tr));
         if (finish) {
           clear(true);
@@ -142,7 +153,19 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
         if (focus) inputRef.current?.focus();
         return;
       }
-      if (previous && !commit(previous)) return;
+      const before = view.state.doc;
+      if (previous && !commit(previous, false, true)) return;
+      if (target && view.state.doc !== before) {
+        // 保存上一项的文字会移动后续节点。只接受仍指向原图片或链接的最新位置。
+        const delta = previous.to <= target.from ? view.state.doc.content.size - before.content.size : 0;
+        const mapped = mediaAt(view, target.from + delta, kind);
+        if (!mapped || (target.node ? !target.node.eq(mapped.node) :
+            !target.mark?.eq(mapped.mark) || target.text !== mapped.text)) {
+          setError(t('media.changed'));
+          return;
+        }
+        target = mapped;
+      }
       const selection = view.state.selection;
       const dom = document.createElement('span');
       dom.className = 'milkdown-media-inline';
@@ -356,6 +379,9 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
       const value = current.current;
       if (!value || pickerOpen.current || value.dom.contains(event.target)) return;
       if (event.target.closest?.('a, img[src], [data-moki-empty-image]')) return;
+      if (deferMilkdownLayout(value.view.dom, () => {
+        if (current.current === value && !pickerOpen.current && commit(value, false, true)) clear();
+      })) return;
       if (commit(value)) clear();
     };
     root.addEventListener('contextmenu', contextMenu, true);
@@ -503,8 +529,12 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
                 !event.currentTarget.contains(event.relatedTarget) &&
                 !pickerOpen.current &&
                 current.current?.dirty
-              )
-                commit();
+              ) {
+                const value = current.current;
+                if (!deferMilkdownLayout(value.view.dom, () => {
+                  if (current.current === value && !pickerOpen.current) commit(value, false, true);
+                })) commit();
+              }
             }}
           >
             <span className="milkdown-media-tools__icon">

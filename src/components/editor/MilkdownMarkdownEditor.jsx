@@ -93,6 +93,7 @@ import { clipboard } from '@milkdown/kit/plugin/clipboard';
 import { codeBlockComponent, codeBlockConfig } from '@milkdown/kit/component/code-block';
 import { milkdownCodeIndent } from './milkdownCodeIndent';
 import { createSourceNodeVisitor } from './milkdownSourceNodes';
+import { deferMilkdownLayout } from './milkdownPointer';
 import {
   $ctx,
   $inputRule,
@@ -696,6 +697,12 @@ const mathValueEditPlugin = $prose((ctx) => {
   const isSourceNode = (node) =>
     node?.type === blockSourceType || node?.type === imageSourceType || node?.type === tableSourceType;
   const visitSourceNodes = createSourceNodeVisitor(isSourceNode);
+  let mountedView;
+  /** 按手势结束时的最新选区重新决定哪些源码需要收起，不使用按下时已失效的位置。 */
+  const reconcileSources = () => {
+    if (mountedView && !mountedView.isDestroyed && !mountedView.composing)
+      mountedView.dispatch(mountedView.state.tr.setMeta('addToHistory', false));
+  };
   /** 从选区边界删除单个单位。 */
   const deleteOne = (source, fromEnd) => (fromEnd ? source.slice(0, -1) : source.slice(1));
 
@@ -838,6 +845,14 @@ const mathValueEditPlugin = $prose((ctx) => {
   };
 
   return new Plugin({
+    /** 记录当前编辑器实例，让源码折叠与同一视图中的指针手势同步。 */
+    view(view) {
+      mountedView = view;
+      return {
+        /** 文档切换后不再向旧视图派发整理事务。 */
+        destroy() { mountedView = null; },
+      };
+    },
     /** 在事务后修正源码和渲染状态。 */
     appendTransaction(transactions, _oldState, newState) {
       // 撤销和重做已恢复原有节点及选区。
@@ -873,6 +888,7 @@ const mathValueEditPlugin = $prose((ctx) => {
       let tr = null;
       /** 提交当前源码节点的替换。 */
       const replaceSource = (pos, node, replacement) => {
+        if (mountedView && deferMilkdownLayout(mountedView.dom, reconcileSources)) return;
         tr ||= newState.tr;
         // 遍历基于 newState.doc，前面的替换已改变 tr.doc 中的位置。
         tr.replaceWith(
