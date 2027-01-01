@@ -16,6 +16,8 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use tempfile::TempDir;
 
+mod markdown_links;
+
 const MAX_MESSAGE: usize = 16 * 1024 * 1024;
 /// 语言服务启动参数，用会话标识关联后续消息，并提供文档来源及可选的启动命令。
 #[derive(Deserialize)]
@@ -43,6 +45,7 @@ pub struct Started {
 }
 struct Session {
     plugin_id: String,
+    workspace_root: PathBuf,
     input: Mutex<ChildStdin>,
     child: Mutex<Child>,
     _tree: ProcessTree,
@@ -588,6 +591,7 @@ fn spawn(
     let errors = child.stderr.take().ok_or("Missing LSP stderr")?;
     let session = Arc::new(Session {
         plugin_id: plugin_id.to_string(),
+        workspace_root: crate::language_plugins::normal_path(root.to_path_buf()),
         input: Mutex::new(child.stdin.take().ok_or("Missing LSP stdin")?),
         child: Mutex::new(child),
         _tree: tree,
@@ -660,22 +664,45 @@ fn spawn(
     })
 }
 
+/// 只在取出当前会话时持有注册表锁，文件检查和管道写入不阻塞其他语言服务。
+fn active_session(session_id: &str) -> Result<Arc<Session>, String> {
+    SESSIONS
+        .lock()
+        .unwrap()
+        .get(session_id)
+        .cloned()
+        .ok_or_else(|| "LSP session has stopped".into())
+}
+
 /// 把一条 JSON 消息写入指定会话的标准输入。同一会话的写入互斥，成功仅表示已写入，协议响应另由事件回传。
 /// 会话已停止、消息超限或管道写入失败时返回错误。
 #[tauri::command]
 pub async fn send_lsp(session_id: String, message: Value) -> Result<(), String> {
-    let session = SESSIONS
-        .lock()
-        .unwrap()
-        .get(&session_id)
-        .cloned()
-        .ok_or("LSP session has stopped")?;
+    let session = active_session(&session_id)?;
     tauri::async_runtime::spawn_blocking(move || {
         write_message(&mut *session.input.lock().unwrap(), &message)
     })
     .await
     .map_err(|error| error.to_string())?
 }
+
+/// 将漏索引的本地文档批量通知给当前 Marksman 进程，保留由服务自行判断和更新的诊断。
+/// 仅在后台线程检查工作区内的有效目标，不向前端返回任何文件内容。
+#[tauri::command]
+pub async fn lsp_index_markdown_links(session_id: String, uris: Vec<String>) -> Result<(), String> {
+    let session = active_session(&session_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(message) =
+            markdown_links::notification(&session.plugin_id, &session.workspace_root, &uris)?
+        {
+            write_message(&mut *session.input.lock().unwrap(), &message)?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 /// 移除指定会话，终止进程树并等待服务主进程退出。已停止或未知的会话标识直接忽略。
 #[tauri::command]
 pub fn stop_lsp(session_id: String) {

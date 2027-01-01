@@ -216,7 +216,8 @@ export function markdownDocumentLinks(source, uri) {
       const path = match[1] || match[2];
       if (path === '.' || path === '..' || path.endsWith('/')) continue;
       if (/^(?:[a-z][\w+.-]*:|\/|#)/i.test(path)) continue;
-      const column = match.index + match[0].indexOf(path);
+      // 标签和地址可以相同，搜索起点必须越过 ](，否则会把链接标在标签上。
+      const column = match.index + match[0].indexOf(path, match[0].indexOf('](') + 2);
       if (insideCode(lines[index].slice(0, match.index))) continue;
       try {
         links.push({
@@ -234,4 +235,38 @@ export function markdownDocumentLinks(source, uri) {
     }
   }
   return links;
+}
+
+/**
+ * 按 Marksman 诊断范围关联原文中的链接，不把诊断文案当作文件路径。
+ * 只交给原生端核验本地 Markdown 文件，是否在工作区内及是否可读由会话端判定。
+ */
+export function missingMarkdownTargets(diagnostics, source, uri) {
+  const lines = new Map();
+  for (const { code, range, source: owner } of diagnostics) {
+    if (String(code) !== '2' || (owner && owner.toLowerCase() !== 'marksman')) continue;
+    if (!range || range.start.line !== range.end.line) continue;
+    const line = range.start.line + 1;
+    if (!lines.has(line)) lines.set(line, []);
+    lines.get(line).push(range);
+  }
+  if (!lines.size) return [];
+  const targets = new Set();
+  for (const { range, url } of markdownDocumentLinks(source(), uri)) {
+    const matches = lines.get(range.startLineNumber);
+    if (
+      !matches?.some(
+        ({ start, end }) =>
+          start.character <= range.startColumn - 1 && end.character >= range.endColumn - 1,
+      )
+    )
+      continue;
+    const target = new URL(url);
+    if (target.protocol !== 'file:' || target.host || !/\.(?:md|markdown)$/i.test(target.pathname))
+      continue;
+    target.hash = '';
+    target.search = '';
+    if (target.href !== uri) targets.add(target.href);
+  }
+  return [...targets];
 }

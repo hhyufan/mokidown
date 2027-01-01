@@ -15,6 +15,7 @@ vi.mock('./lspConnection', () => ({ LspConnection: class {
     this.notify = vi.fn(async () => {});
     this.request = vi.fn(async (method) => method === 'initialize' ? { capabilities: {
       textDocumentSync: 2, completionProvider: { triggerCharacters: ['<'] }, hoverProvider: true, definitionProvider: true,
+      workspace: { fileOperations: { didCreate: { filters: [] } } },
       diagnosticProvider: mock.diagnostics ? {} : undefined,
     } } : method === 'textDocument/diagnostic' ? { kind: 'full', items: [
       { message: 'syntax error', range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } },
@@ -152,6 +153,35 @@ function openMarkdown(source, installed = [htmlPlugin]) {
   binding = attachMonacoLsp(monaco, model, { id: 'readme', name: 'README.md', path: 'C:/notes/README.md' });
   mock.document = { uri: htmlUri, rootUri: 'file:///C:/notes' };
 }
+
+it('只为当前 Marksman 会话分批补索引，保留原始断链直到服务器发出新诊断', async () => {
+  const body = Array.from({ length: 129 }, (_, i) => `[SDK](plugins/${i}.md)`);
+  openMarkdown(body.join('\n'), [markdownPlugin]);
+  const connection = mock.connections[0];
+  connection.id = 'active';
+  await vi.waitFor(() => expect(useLspStore.getState().statuses['mde.marksman']?.status).toBe('ready'));
+  const diagnostics = body.map((text, line) => ({
+    message: 'Missing', code: '2', source: 'Marksman',
+    range: { start: { line, character: 0 }, end: { line, character: text.length } },
+  }));
+  /** 模拟索引前后的服务端诊断。 */
+  const publish = (version, items) => connection.onNotification('textDocument/publishDiagnostics', {
+    uri: 'file:///C:/notes/README.md', version, diagnostics: items,
+  });
+  publish(0, diagnostics);
+  expect(invoke).not.toHaveBeenCalled();
+  publish(1, diagnostics);
+  publish(1, diagnostics);
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
+  expect(invoke.mock.calls[0][1].uris).toHaveLength(128);
+  expect(invoke).toHaveBeenLastCalledWith('lsp_index_markdown_links', {
+    sessionId: 'active', uris: ['file:///C:/notes/plugins/128.md'],
+  });
+  expect(collectProblems(useProblemsStore.getState())).toHaveLength(129);
+  publish(1, diagnostics.slice(0, 1));
+  expect(collectProblems(useProblemsStore.getState())).toHaveLength(1);
+  expect(invoke).toHaveBeenCalledTimes(2);
+});
 
 it('只在 Markdown 标签内按需启动 HTML 服务并按原始 UTF-16 行列自动补全', async () => {
   openMarkdown('正文\n`<code>`\n~~~html\n<br>\n~~~\n🌟 <');

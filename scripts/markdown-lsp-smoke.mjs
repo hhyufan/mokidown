@@ -5,6 +5,7 @@ import {
   markdownLinkContext,
   normalizeMarkdownPathItems,
   markdownDirectoryItems,
+  missingMarkdownTargets,
 } from '../src/services/markdownLspPaths.js';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -16,6 +17,10 @@ const directory = await mkdtemp(join(tmpdir(), 'mokidown-markdown-lsp-'));
 const uri = pathToFileURL(join(directory, 'main.md')).href;
 const notesUri = pathToFileURL(join(directory, 'notes.md')).href;
 await writeFile(join(directory, '.marksman.toml'), '');
+await writeFile(join(directory, '.gitignore'), 'plugins/*\n!plugins/sdk/\n!plugins/sdk/**\n');
+await mkdir(join(directory, 'plugins/sdk'), { recursive: true });
+const sdk = join(directory, 'plugins/sdk/README.md');
+await writeFile(sdk, '# SDK\n');
 await writeFile(join(directory, 'notes.md'), '# Reading notes\n\n## Summary\n\nA note.\n');
 const source = '# Main\n\n[Read](./no)\n\n[[missing-note]]\n';
 await writeFile(join(directory, 'main.md'), source);
@@ -217,6 +222,52 @@ try {
     }
   }
   console.log(`Relative-path completion and actual file reads passed: ${pathCases.join(', ')}`);
+  // 与实际仓库一样，Git 重新放行目录。服务若已能自行识别，就不需要补发创建通知。
+  const links = '[SDK](plugins/sdk/README.md) [Missing](plugins/absent.md)';
+  const target = { textDocument: { uri }, position: { line: 0, character: 9 } };
+  diagnostics.length = 0;
+  send({
+    method: 'textDocument/didChange',
+    params: { textDocument: { uri, version: 3 }, contentChanges: [{ text: links }] },
+  });
+  /** 只检查主文档的新诊断，避免其他文件的通知干扰结果。 */
+  function currentDiagnostics() {
+    return (
+      diagnostics.findLast(
+        (event) =>
+          decodeURIComponent(event.uri).toLowerCase() === decodeURIComponent(uri).toLowerCase() &&
+          (event.version == null || event.version === 3),
+      )?.diagnostics || []
+    );
+  }
+  const sdkUri = pathToFileURL(sdk).href;
+  let notified = false;
+  const end = Date.now() + 10000;
+  while (Date.now() < end) {
+    const candidates = missingMarkdownTargets(currentDiagnostics(), () => links, uri);
+    if (!notified && candidates.includes(sdkUri)) {
+      assert.ok(initialized.capabilities.workspace.fileOperations.didCreate);
+      send({ method: 'workspace/didCreateFiles', params: { files: [{ uri: sdkUri }] } });
+      notified = true;
+    }
+    if (candidates.length === 1 && candidates[0].endsWith('/absent.md')) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.deepEqual(
+    missingMarkdownTargets(currentDiagnostics(), () => links, uri),
+    [pathToFileURL(join(directory, 'plugins/absent.md')).href],
+  );
+  const result = await request('textDocument/definition', target);
+  assert.ok(
+    [result]
+      .flat()
+      .some(
+        (location) =>
+          decodeURIComponent(location?.uri || location?.targetUri || '').toLowerCase() ===
+          decodeURIComponent(sdkUri).toLowerCase(),
+      ),
+  );
+  console.log('Re-included Markdown definition and real missing link passed, notified:', notified);
   await request('shutdown', null);
   send({ method: 'exit' });
 } finally {

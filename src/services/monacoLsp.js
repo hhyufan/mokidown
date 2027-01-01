@@ -4,7 +4,7 @@ import useLspStore, { selectLanguagePlugin } from '@store/useLspStore';
 import useProblemsStore, { problemDocumentKey, problemPathKey } from '@store/useProblemsStore';
 import { disableBundledLanguageServices } from './monacoLanguageServices';
 import { invoke } from '@utils/tauriInvoke';
-import { markdownLinkContext, normalizeMarkdownPathItems, markdownDirectoryItems, markdownDocumentLinks } from './markdownLspPaths';
+import { markdownLinkContext, normalizeMarkdownPathItems, markdownDirectoryItems, markdownDocumentLinks, missingMarkdownTargets } from './markdownLspPaths';
 import { markdownHtml, mayContainMarkdownHtml } from './markdownHtml';
 
 /** 将 Monaco 的行列位置换算成从 0 起算的 LSP 位置，列仍按 UTF-16 计数。 */
@@ -135,6 +135,17 @@ function attachService(monaco, model, tab, language, plugin) {
   let changeQueue = Promise.resolve();
   let connection;
   let ready;
+  const checkedLinks = new Set();
+  /** 让 Marksman 自行建立遗漏的索引并重新发布诊断，同一版文档的回报不能触发反复检查。 */
+  async function indexMissingLinks(diagnostics) {
+    const current = version;
+    const targets = missingMarkdownTargets(diagnostics, source, document.uri).filter((uri) => !checkedLinks.has(uri));
+    targets.forEach((uri) => checkedLinks.add(uri));
+    for (let start = 0; start < targets.length; start += 128) {
+      if (disposed || connection.closed || current !== version) return;
+      await invoke('lsp_index_markdown_links', { sessionId: connection.id, uris: targets.slice(start, start + 128) });
+    }
+  }
   const configuration = { ...(language === 'rust' && { checkOnSave: false }), ...settings.configuration };
   /** 响应服务端动态能力注册，只有主文档可以更新问题面板和编辑器标记。 */
   function onNotification(method, params) {
@@ -151,6 +162,10 @@ function attachService(monaco, model, tab, language, plugin) {
     if (!embedded && method === 'textDocument/publishDiagnostics' && document
       && problemPathKey(params?.uri) === problemPathKey(document.uri)) {
       if (params.version != null && params.version !== version) return;
+      if (key === 'mde.marksman' && capabilities.workspace?.fileOperations?.didCreate && syncedVersion === version) {
+        // 原始错误照常展示，补索引失败时也不吞掉断链或标题错误。
+        indexMissingLinks(params.diagnostics || []).catch(() => {});
+      }
       const metadata = { uri: model.uri.toString(), filePath: tab.path || '', tabId: tab.id, modelUri: model.uri.toString(),
         fileName: tab.name,
         rootUri: document.rootUri };
@@ -237,6 +252,7 @@ function attachService(monaco, model, tab, language, plugin) {
       } else pendingCompletion = null;
     }
     version += 1;
+    checkedLinks.clear();
     // 内嵌服务没有后台诊断，直到下一次有效请求前才重新投影并同步最新版本。
     if (embedded) return;
     monaco.editor.setModelMarkers(model, 'lsp', []);
@@ -274,6 +290,7 @@ function attachService(monaco, model, tab, language, plugin) {
       capabilities: {
         general: { positionEncodings: ['utf-16'] },
         workspace: { configuration: true, workspaceFolders: true, applyEdit: false,
+          ...(key === 'mde.marksman' && { fileOperations: { didCreate: true } }),
           diagnostics: { refreshSupport: true } },
         textDocument: {
           synchronization: { dynamicRegistration: false, didSave: !embedded },

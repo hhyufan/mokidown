@@ -2345,6 +2345,7 @@ pub fn run() {
             terminal::terminal_close,
             lsp::start_lsp,
             lsp::send_lsp,
+            lsp::lsp_index_markdown_links,
             lsp::stop_lsp,
             language_plugins::list_language_plugins,
             language_plugins::fetch_language_catalog,

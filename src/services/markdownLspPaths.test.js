@@ -6,10 +6,49 @@ import {
   normalizeMarkdownPathItems,
   markdownDirectoryItems,
   markdownDocumentLinks,
+  missingMarkdownTargets,
 } from './markdownLspPaths';
 import { resolveMarkdownLinkPath } from '@utils/markdownAssets';
 
 const document = { uri: 'file:///C:/workspace/sub/main.md', rootUri: 'file:///C:/workspace' };
+it('按 UTF-16 诊断范围识别遗漏目标，忽略相邻链接、代码、外部协议和图片', () => {
+  const line = '🌟 [a.md](a.md) [b](b.md) [文](<../插件/说 明.markdown#标题>) [文](a.md#other)';
+  const body = [
+    line,
+    '`[d](d.md)` [e](https://example.org/e.md) ![f](f.png)',
+    '[c](c.md)',
+    '~~~',
+    '[g](g.md)',
+    '~~~',
+  ];
+  const links = markdownDocumentLinks(line, document.uri);
+  expect(links[0].range.startColumn).toBe(line.indexOf('(a.md)') + 2);
+  /** 在同一行生成只覆盖一个目标的真实 Marksman 范围。 */
+  const error = (line, from = 0, to = body[line].length) => ({
+    source: 'Marksman',
+    code: '2',
+    range: { start: { line, character: from }, end: { line, character: to } },
+  });
+  const source = vi.fn(() => body.join('\n'));
+  expect(missingMarkdownTargets([{ ...error(2), code: '3' }], source, document.uri)).toEqual([]);
+  expect(source).not.toHaveBeenCalled();
+  expect(
+    missingMarkdownTargets(
+      [
+        error(0, 3, line.indexOf(' [b]')),
+        error(0, line.indexOf('[文]')),
+        error(1),
+        error(4),
+        { ...error(2), source: 'Other' },
+      ],
+      source,
+      document.uri,
+    ),
+  ).toEqual([
+    'file:///C:/workspace/sub/a.md',
+    encodeURI('file:///C:/workspace/插件/说 明.markdown'),
+  ]);
+});
 it('真实服务器验证脚本可在 Node 中直接加载路径工具，无需 Vite 别名或页面环境', () => {
   // 使用原生模块解析，避免 Vitest 在测试中替应用解析路径别名。
   const paths = createRequire(import.meta.url)('./markdownLspPaths.js');
@@ -24,7 +63,8 @@ function context(prefix, suffix = ')') {
   return markdownLinkContext(
     {
       /** 读取模拟文本模型当前持有的内容。 */
-      getValue: () => source },
+      getValue: () => source,
+    },
     { lineNumber: 1, column: 8 + prefix.length },
   );
 }
@@ -106,8 +146,12 @@ it('registers clickable relative file links without treating code examples or ex
     'file:///C:/workspace/parent.md',
   ]);
   expect(
-    markdownLinkContext({
-      /** 读取模拟文本模型当前持有的内容。 */
-      getValue: () => '`[code](./`' }, { lineNumber: 1, column: 11 }),
+    markdownLinkContext(
+      {
+        /** 读取模拟文本模型当前持有的内容。 */
+        getValue: () => '`[code](./`',
+      },
+      { lineNumber: 1, column: 11 },
+    ),
   ).toBeNull();
 });
