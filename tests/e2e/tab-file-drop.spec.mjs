@@ -1,5 +1,29 @@
 import { expect, test } from '@playwright/test';
 
+test('新建按钮带目录偏好菜单时也在相邻标签右侧垂直居中', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.editor-content__welcome')).toBeVisible({ timeout: 30000 });
+  await page.evaluate(async () => {
+    const { default: files } = await import('/src/store/useFileStore.js');
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    files.setState({ currentDir: '/workspace' });
+    editor.getState().createUntitledTab({ name: 'draft.md', content: '' });
+  });
+  const button = page.locator('.tabbar__tabs .folder-file-defaults-trigger .tabbar__new-tab');
+  const tab = page.locator('.tabbar__tab--active');
+  for (const width of [1440, 740]) {
+    await page.setViewportSize({ width, height: 780 });
+    await button.hover();
+    await expect(button).toHaveCSS('opacity', '1');
+    const box = await tab.boundingBox();
+    for (const part of [button, button.locator('svg')]) {
+      const bounds = await part.boundingBox();
+      expect(bounds.x).toBeGreaterThanOrEqual(box.x + box.width);
+      expect(bounds.y + bounds.height / 2).toBeCloseTo(box.y + box.height / 2);
+    }
+  }
+});
+
 test('resizing a crowded tab strip keeps its active tab visible', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 800 });
   await page.goto('/');

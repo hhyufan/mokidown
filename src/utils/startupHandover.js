@@ -1,23 +1,37 @@
+import { isWindowsTauri } from './platform';
+
 /**
  * 等首屏准备成功后向原生端发送一次就绪消息和当前主题，由原生端控制窗口显示。
- * 返回的清理函数可取消尚未发出的通知，浏览器环境安全跳过。
+ * Windows 主编辑器就绪后继续跟随主题。清理时取消待发通知和订阅。
  */
-export function announceMainWindowReady(preparation) {
+export function announceMainWindowReady(preparation, subscribeTheme) {
   const bridge = window.__TAURI_INTERNALS__;
   if (!bridge?.invoke) return () => {};
   let cancelled = false;
   let sent = false;
+  let unsubscribe;
   /** 仅向原生窗口发送一次首屏就绪通知。 */
   const send = () => {
     if (cancelled || sent) return;
     sent = true;
     bridge.invoke('main_window_ready', { dark: document.documentElement.dataset.theme === 'dark' })
       .catch((error) => console.warn('[startup] Could not announce main window readiness:', error));
+    // 最大化时 WebView2 提交新帧前可能短暂显示原生底色。只随主题变化更新，缩放时不发消息。
+    if (isWindowsTauri() && subscribeTheme) {
+      unsubscribe = subscribeTheme((current, previous) => {
+        if (current.theme === previous.theme) return;
+        bridge.invoke('sync_editor_background', { dark: current.theme === 'dark' })
+          .catch((error) => console.warn('[theme] Could not update window background:', error));
+      });
+    }
   };
   Promise.resolve(preparation).then(send, (error) =>
     console.warn('[startup] Could not prepare the first workspace frame:', error),
   );
-  return () => { cancelled = true; };
+  return () => {
+    cancelled = true;
+    unsubscribe?.();
+  };
 }
 
 /** 检查目标元素是否位于可见视口。 */

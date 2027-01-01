@@ -171,6 +171,25 @@ pub fn install_watchdog(app: &AppHandle) {
     let _ = app;
 }
 
+/// 同时设置宿主与 WebView 的底色，与 index.html 在工作区绘制前使用的配色一致。
+#[cfg(not(target_os = "android"))]
+fn set_window_background(window: &tauri::WebviewWindow, dark: bool) -> Result<(), String> {
+    let (r, g, b) = if dark { (18, 18, 18) } else { (245, 245, 247) };
+    window
+        .set_background_color(Some(tauri::window::Color(r, g, b, 255)))
+        .map_err(|error| error.to_string())
+}
+
+/// 切换主题时同步主窗口底色，避免最大化等待 WebView2 新帧时露出启动时的旧颜色。
+#[cfg(windows)]
+#[tauri::command]
+pub fn sync_editor_background(window: tauri::WebviewWindow, dark: bool) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Only the main window can update the editor background".into());
+    }
+    set_window_background(&window, dark)
+}
+
 /// 由启动窗口报告首帧就绪。若仍允许显示启动画面，则先按主题设置背景，再显示窗口。
 /// 其他窗口调用或设置窗口失败时返回错误。
 #[tauri::command]
@@ -193,15 +212,7 @@ pub fn splash_ready(
         {
             return Ok(());
         }
-        let background = if dark { (18, 18, 18) } else { (245, 245, 247) };
-        window
-            .set_background_color(Some(tauri::window::Color(
-                background.0,
-                background.1,
-                background.2,
-                255,
-            )))
-            .map_err(|error| error.to_string())?;
+        set_window_background(&window, dark)?;
         window.show().map_err(|error| error.to_string())?;
     }
     #[cfg(target_os = "android")]
@@ -222,14 +233,9 @@ pub fn main_window_ready(
     }
     #[cfg(not(target_os = "android"))]
     {
-        if app.state::<StartupState>().0.lock().unwrap().scheduled {
-            return Ok(());
-        }
+        // 刷新页面或从阅读器重建主窗口时，启动交接已结束，新的底色仍需生效。
         if let Some(dark) = dark {
-            let (r, g, b) = if dark { (18, 18, 18) } else { (245, 245, 247) };
-            window
-                .set_background_color(Some(tauri::window::Color(r, g, b, 255)))
-                .map_err(|error| error.to_string())?;
+            set_window_background(&window, dark)?;
         }
         request_handover(app);
     }

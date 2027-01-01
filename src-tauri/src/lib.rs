@@ -2288,6 +2288,8 @@ pub fn run() {
             show_in_explorer,
             show_main_window,
             startup::main_window_ready,
+            #[cfg(windows)]
+            startup::sync_editor_background,
             startup::request_startup_splash,
             startup::splash_ready,
             startup::startup_after_update,

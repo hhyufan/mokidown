@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import ThemeProvider from '@components/ui/ThemeProvider';
 import { announceMainWindowReady, waitForVisibleAssets } from '@utils/startupHandover';
+import { isWindowsTauri } from '@utils/platform';
 import { installTooltipHygiene } from '@utils/tooltipHygiene';
 import { installWebThemeBridge } from '@utils/webThemeBridge';
 import './i18n';
@@ -50,7 +51,8 @@ export async function mountEditor() {
     if (complete) return;
     complete = true;
     const frame = waitForVisibleAssets(background);
-    announceMainWindowReady(frame);
+    const stopHandover = announceMainWindowReady(frame, useThemeStore.subscribe);
+    if (import.meta.hot) import.meta.hot.dispose(stopHandover);
     void frame.then(() => {
       // 桌面端让打开动作触发渲染器预载，避免欢迎页空闲时创建额外的 WebView 和分词器。
       const idle = window.requestIdleCallback ?? ((callback) => setTimeout(callback, 50));
@@ -62,7 +64,11 @@ export async function mountEditor() {
       }, { timeout: 1000 });
     });
   };
-  ReactDOM.createRoot(document.getElementById('root')).render(
+  const root = document.getElementById('root');
+  // 提示 WebView2 独立合成工作区，在最大化或还原等待重排时尽可能复用上一帧。
+  // 不给根节点加 transform，以免改变固定工具栏和弹窗的定位基准。
+  if (isWindowsTauri()) root.style.willChange = 'opacity';
+  ReactDOM.createRoot(root).render(
     <Root>
       <ThemeProvider>
         <NativeTitleTooltips />
