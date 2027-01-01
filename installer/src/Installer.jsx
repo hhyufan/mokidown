@@ -1,3 +1,4 @@
+import { layout } from '../../src/components/ui/layout';
 import { PercentWidth } from '../../src/components/ui/Primitives';
 import { Tooltip } from '../../src/components/ui/Popups';
 import '../../src/components/ui/components.scss';
@@ -15,6 +16,8 @@ import './scrollbar.css';
 
 import { getScenes } from './featureCopy';
 import { version } from '../../package.json';
+
+const illustrations = import.meta.glob('./assets/mascots/*.webp', { eager: true, import: 'default' });
 
 /** 构建当前流程的进度节点。 */
 const getStages = () => ({
@@ -244,10 +247,9 @@ export default function Installer() {
           {scenes.map((scene, index) => (
             <div
               key={`mascot-${scene.label}`}
-              className={`mascot mascot--${scene.mascot}${slide === index ? ' is-visible' : ''}`}
-              aria-hidden={slide !== index}
-              role="img"
-              aria-label={i18n.t(['installer.mokiWrite','installer.mokiTheme','installer.mokiOrganize','installer.mokiRichText','installer.mokiLanguage'][scene.mascot])}
+              className={`mascot mascot--${scene.mascot ?? 'scene'}${slide === index ? ' is-visible' : ''}`}
+              aria-hidden="true"
+              {...layout.background(scene.legacy === undefined && 'url(' + illustrations['./assets/mascots/' + scene.id + '.webp'] + ')')}
             />
           ))}
         </div>

@@ -189,6 +189,11 @@ h1 em {
   visibility: visible;
   transition-delay: 0s;
 }
+.mascot--scene {
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
 .mascot--1 {
   background-position: 50% 0;
 }
