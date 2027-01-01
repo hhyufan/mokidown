@@ -77,7 +77,7 @@ import {
 import { monacoEditingCommands, pasteMonacoClipboard, pasteMonacoImages } from './monacoImagePaste';
 import { readImagePasteEvent } from '@utils/clipboardImages';
 import { handleEditingShortcut } from '@utils/basicEditingShortcuts';
-import { bindMonacoFoldControls, restoreMonacoViewState } from './markdownSplitSync';
+import { bindMonacoFoldControls, replaceMonacoContent, restoreMonacoViewState, saveMonacoViewState } from './markdownSplitSync';
 import { readMonacoSnapshot, registerSnapshotSource } from '@utils/snapshotCapture';
 import { attachMonacoColorDecorations } from './monacoColorDecorations';
 import MonacoColorPopover from './MonacoColorPopover';
@@ -521,7 +521,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     const stopSessionView = registerDocumentViewState(
       'monaco',
       () => currentTabIdRef.current,
-      () => editor.saveViewState(),
+      () => saveMonacoViewState(editor),
     );
     const stopSnapshotSource = registerSnapshotSource('monaco', () => {
       const tab = useEditorStore.getState().tabs.find((item) => item.id === currentTabIdRef.current);
@@ -988,7 +988,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     const previousId = currentTabIdRef.current;
     const previous = modelsRef.current.get(previousId);
     if (previousId !== activeTabId && previous) {
-      previous.viewState = editor.saveViewState();
+      previous.viewState = saveMonacoViewState(editor);
       setDocumentViewState(previousId, 'monaco', previous.viewState);
     }
     if (!activeTabId || !tab) {
@@ -1035,13 +1035,11 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       entry.syncedValue !== newValue ||
       (entry.contentRevision !== undefined && entry.contentRevision !== (tab.contentRevision ?? 0))
     ) {
-      const pos = editor.getPosition();
       suppressModelChangeRef.current = true;
-      editor.setValue(newValue);
+      replaceMonacoContent(editor, newValue);
       entry.syncedValue = newValue;
       entry.syncedVersion = entry.model.getVersionId();
       suppressModelChangeRef.current = false;
-      if (pos) editor.setPosition(pos);
     }
     entry.contentRevision = tab.contentRevision ?? 0;
 

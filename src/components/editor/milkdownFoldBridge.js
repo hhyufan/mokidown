@@ -2,6 +2,7 @@ import {
   getDocumentViewState, registerDocumentViewState, requestDocumentViewStateSave, setDocumentViewState,
 } from '@utils/documentViewState';
 import { markdownFoldAnchors } from './markdownSections';
+import { relocateMarkdownFolds, rememberMarkdownFolds } from './markdownFoldState';
 
 const foldingId = 'editor.contrib.folding';
 
@@ -47,9 +48,8 @@ export function createMilkdownFoldBridge(documentId, source, serialize) {
       return undefined;
     }
     const { state, folded, previousFolded } = pending;
-    const positions = folded.size
-      ? milkdownFoldPositions(state.doc, initialDoc && state.doc.eq(initialDoc) ? source : serialize(state))
-      : new Map();
+    const text = !folded.size || (initialDoc && state.doc.eq(initialDoc)) ? source : serialize(state);
+    const positions = folded.size ? milkdownFoldPositions(state.doc, text) : new Map();
     const managedLines = new Set([...previousFolded]
       .map((pos) => previousPositions.get(pos)?.start).filter(Boolean));
     for (const pos of folded) if (positions.has(pos)) managedLines.add(positions.get(pos).start);
@@ -68,7 +68,9 @@ export function createMilkdownFoldBridge(documentId, source, serialize) {
       ...saved,
       contributionsState: {
         ...saved.contributionsState,
-        [foldingId]: { ...contribution, collapsedRegions: regions.sort((a, b) => a.startLineNumber - b.startLineNumber) },
+        [foldingId]: rememberMarkdownFolds({
+          ...contribution, collapsedRegions: regions.sort((a, b) => a.startLineNumber - b.startLineNumber),
+        }, text),
       },
     };
   }
@@ -81,13 +83,20 @@ export function createMilkdownFoldBridge(documentId, source, serialize) {
     /** 按当前文档还原初始折叠范围。 */
     initialFolds(doc) {
       const saved = getDocumentViewState(documentId, 'monaco');
-      const regions = saved?.contributionsState?.[foldingId]?.collapsedRegions;
-      if (doc === initialDoc && regions === initialRegions) return initialPositions;
+      const previous = saved?.contributionsState?.[foldingId];
+      if (doc === initialDoc && previous?.collapsedRegions === initialRegions) return initialPositions;
+      previousPositions = previous?.collapsedRegions?.length ? milkdownFoldPositions(doc, source) : new Map();
+      const updated = relocateMarkdownFolds(previous, source, previousPositions.values());
+      if (updated !== previous) {
+        setDocumentViewState(documentId, 'monaco', {
+          ...saved, contributionsState: { ...saved.contributionsState, [foldingId]: updated },
+        });
+      }
+      const regions = updated?.collapsedRegions;
       initialDoc = doc;
       initialRegions = regions;
       const lines = new Map((regions || []).filter((region) => region.isCollapsed !== false)
         .map((region) => [region.startLineNumber, region.endLineNumber]));
-      previousPositions = lines.size ? milkdownFoldPositions(doc, source) : new Map();
       initialPositions = new Set([...previousPositions]
         .filter(([, anchor]) => anchor.end != null && lines.get(anchor.start) === anchor.end).map(([pos]) => pos));
       return initialPositions;

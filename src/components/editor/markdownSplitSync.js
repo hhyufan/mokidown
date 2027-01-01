@@ -1,6 +1,72 @@
 import { getDocumentViewState, setDocumentViewState } from '@utils/documentViewState';
+import { relocateMarkdownFolds, rememberMarkdownFolds } from './markdownFoldState';
+import { sourceModelValue } from './monacoBase64Projection';
 
 const foldingId = 'editor.contrib.folding';
+const replacing = new WeakMap();
+const foldKeys = new WeakMap();
+
+/** 仅为存在折叠的 Markdown 快照记录正文锚点，保留其他语言的原生视图状态。 */
+export function saveMonacoViewState(editor) {
+  const state = editor.saveViewState();
+  const folds = state?.contributionsState?.[foldingId];
+  const model = editor.getModel();
+  const pending = replacing.get(model);
+  if (pending && pending.version === model.getVersionId() && state?.contributionsState) {
+    state.contributionsState[foldingId] = pending.folds;
+  } else if (folds?.collapsedRegions?.length && model?.getLanguageId?.() === 'markdown') {
+    // 滚动和选区也会触发会话采集。同一版本、相同折叠起点直接复用摘要，不扫描长正文。
+    const cached = foldKeys.get(model);
+    const version = model.getVersionId();
+    const starts = folds.collapsedRegions.map((region) => region.startLineNumber).join(',');
+    if (cached?.version === version && cached.starts === starts) {
+      state.contributionsState[foldingId] = { ...folds, markdown: cached.markdown };
+    } else {
+      const updated = rememberMarkdownFolds(folds, sourceModelValue(model));
+      foldKeys.set(model, { version, starts, markdown: updated.markdown });
+      state.contributionsState[foldingId] = updated;
+    }
+  }
+  return state;
+}
+
+/** 将落在折叠正文中的旧光标移至首行，否则 Monaco 的光标可见性检查会自动展开该节。 */
+function visiblePosition(position, regions) {
+  const hidden = regions?.find(({ startLineNumber, endLineNumber, isCollapsed }) =>
+    isCollapsed !== false && position?.lineNumber > startLineNumber && position.lineNumber <= endLineNumber);
+  return hidden ? { lineNumber: hidden.startLineNumber, column: 1 } : position;
+}
+
+/** 外部修改整篇替换时，恢复仍可定位的折叠并保持旧光标可见。 */
+export function replaceMonacoContent(editor, text) {
+  const position = editor.getPosition();
+  const model = editor.getModel();
+  const previous = model.getLanguageId() === 'markdown' && saveMonacoViewState(editor)?.contributionsState?.[foldingId];
+  editor.setValue(text);
+  let regions;
+  if (previous?.collapsedRegions?.length) {
+    const folds = relocateMarkdownFolds(previous, sourceModelValue(model));
+    regions = folds.collapsedRegions;
+    // setValue 会清空装饰，但旧折叠模型在异步分析结束前仍占据旧行号。
+    // 这段间隔内切走标签也应采集新行号，过期的异步回调不能影响后续编辑。
+    const controller = editor.getContribution(foldingId);
+    const scanning = controller?.getFoldingModel();
+    if (!scanning) {
+      if (position) editor.setPosition(position);
+      return;
+    }
+    const pending = { version: model.getVersionId(), folds };
+    replacing.set(model, pending);
+    void scanning.then((current) => {
+      if (replacing.get(model) !== pending) return;
+      replacing.delete(model);
+      if (current && editor.getModel() === model && model.getVersionId() === pending.version) {
+        controller.restoreViewState(folds);
+      }
+    });
+  }
+  if (position) editor.setPosition(visiblePosition(position, regions));
+}
 
 /** 复用模型时只从最新快照更新折叠行号，保留源码视图自己的光标、滚动及其他状态。 */
 export function restoreMonacoViewState(editor, state, documentId) {
@@ -8,13 +74,22 @@ export function restoreMonacoViewState(editor, state, documentId) {
   state ??= latest;
   if (!state) return;
   const folds = state.contributionsState?.[foldingId];
-  const regions = latest?.contributionsState?.[foldingId]?.collapsedRegions;
-  const updated = regions && regions !== folds?.collapsedRegions;
+  const model = editor.getModel?.();
+  const saved = latest?.contributionsState?.[foldingId] ?? folds;
+  const markdown = model?.getLanguageId?.() === 'markdown';
+  const regions = (markdown && saved?.markdown
+    ? relocateMarkdownFolds(saved, sourceModelValue(model)) : saved)?.collapsedRegions;
+  const updated = saved && regions !== folds?.collapsedRegions;
   const folding = updated ? { ...folds, collapsedRegions: regions } : folds;
   if (state.cursorState && state.viewState) {
-    editor.restoreViewState(updated ? {
-      ...state, contributionsState: { ...state.contributionsState, [foldingId]: folding },
-    } : state);
+    const cursors = markdown && regions?.length ? state.cursorState.map((cursor) => ({
+      ...cursor,
+      position: visiblePosition(cursor.position, regions),
+      selectionStart: visiblePosition(cursor.selectionStart, regions),
+    })) : state.cursorState;
+    editor.restoreViewState({
+      ...state, cursorState: cursors, contributionsState: { ...state.contributionsState, [foldingId]: folding },
+    });
   } else editor.getContribution(foldingId)?.restoreViewState(folding);
 }
 
@@ -76,7 +151,7 @@ export function bindMonacoFoldControls(editor, getDocumentId) {
         if (!collapseStateChanged?.length) return;
         // 模式切换前就保存折叠结果，Milkdown 初始化不再依赖 Monaco 卸载时序。
         const id = getDocumentId?.();
-        const state = editor.saveViewState();
+        const state = saveMonacoViewState(editor);
         if (id && state) setDocumentViewState(id, 'monaco', state);
         animated.set(collapseStateChanged.map(({ startLineNumber }) => markLine(startLineNumber, 'moki-fold-rotating')));
         clearTimeout(timer);
@@ -134,8 +209,16 @@ export function bindMarkdownFolding(editor, setRanges) {
 /** 请求切换指定起始行的折叠状态。返回 true 表示已发起请求，模型变更或未命中折叠起点时跳过。 */
 export function toggleMonacoSection(editor, line) {
   const model = editor?.getModel();
-  const pending = editor?.getContribution(foldingId)?.getFoldingModel();
+  const controller = editor?.getContribution(foldingId);
+  const pending = controller?.getFoldingModel();
   if (!model || !pending) return false;
+  // 刚切换标签时恢复的折叠已经可见，但首轮语法扫描可能还未结束。立即展开，
+  // 否则用户紧接着切换视图，等待扫描的回调会因模型更换而丢弃这一次点击。
+  const restored = controller.foldingModel?.getRegionAtLine(line);
+  if (restored?.startLineNumber === line && restored.isCollapsed && !replacing.has(model)) {
+    controller.foldingModel.toggleCollapseState([restored]);
+    return true;
+  }
   void pending.then((folding) => {
     if (!folding || editor.getModel() !== model) return;
     const region = folding.getRegionAtLine(line);
