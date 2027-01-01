@@ -308,11 +308,22 @@ pub(super) fn server_options(
             .parent()
             .and_then(Path::parent)
             .ok_or("Invalid TypeScript installation")?
-            .join("typescript/lib/tsserver.js");
+            .join("typescript")
+            .join("lib")
+            .join("tsserver.js");
         if !tsserver.is_file() {
             return Err("TypeScript 服务缺少兼容的 tsserver，请卸载后重新安装 JavaScript & TypeScript 插件。".into());
         }
-        options["tsserver"] = json!({"path": tsserver});
+        // TSLS 按系统分隔符反推包目录，Windows 混合斜杠会导致回退到错误版本。
+        let tsserver: PathBuf = tsserver.components().collect();
+        if !options["tsserver"].is_object() {
+            options["tsserver"] = json!({});
+        }
+        options["tsserver"]["path"] = json!(crate::language_plugins::normal_path(tsserver));
+        // 首次 QuickInfo 也交给语义服务，避免项目加载期间先返回不含类型信息的 any。
+        if options["tsserver"].get("useSyntaxServer").is_none() {
+            options["tsserver"]["useSyntaxServer"] = json!("never");
+        }
     }
     if plugin.manifest.id == "mde.rust" {
         let (rustc, _) = crate::script_runner::find_runtime("rust", None)?;
@@ -740,6 +751,34 @@ pub(super) fn stop_plugin(plugin_id: &str) {
 mod tests {
     use super::*;
     use std::io::Cursor;
+    /// 即使安装记录使用正斜杠也要传递系统原生路径，并尊重插件显式设置。
+    #[test]
+    fn typescript_uses_native_sdk_path_and_semantic_hover() {
+        let temp = tempfile::tempdir().unwrap();
+        let modules = temp.path().join("node_modules");
+        let sdk = modules.join("typescript").join("lib").join("tsserver.js");
+        fs::create_dir_all(sdk.parent().unwrap()).unwrap();
+        fs::write(&sdk, "").unwrap();
+        let mut plugin: crate::language_plugins::InstalledPlugin = serde_json::from_value(json!({
+            "manifest": {
+                "id":"mde.typescript", "name":"TypeScript", "publisher":"test",
+                "description":"", "version":"1", "languages":["typescript"],
+                "install":{"kind":"npm"}, "configuration":{"tsserver":{"logVerbosity":"off"}}
+            },
+            "enabled":true, "installedVersion":"1", "args":[],
+            "command":modules.join(".bin/typescript-language-server").to_string_lossy().replace('\\', "/")
+        })).unwrap();
+        let options = server_options(&plugin, &temp.path().join("test.ts"), false).unwrap();
+        assert_eq!(
+            options["tsserver"]["path"],
+            json!(crate::language_plugins::normal_path(sdk))
+        );
+        assert_eq!(options["tsserver"]["useSyntaxServer"], "never");
+        assert_eq!(options["tsserver"]["logVerbosity"], "off");
+        plugin.manifest.configuration["tsserver"]["useSyntaxServer"] = json!("auto");
+        let custom = server_options(&plugin, &temp.path().join("test.ts"), false).unwrap();
+        assert_eq!(custom["tsserver"]["useSyntaxServer"], "auto");
+    }
     /// 验证协议长度使用 UTF-8 字节数且支持连续消息。
     #[test]
     fn framing_uses_utf8_bytes_and_handles_multiple_messages() {
