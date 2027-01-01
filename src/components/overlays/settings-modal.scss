@@ -44,6 +44,24 @@
   display: flex;
   min-height: 0;
   overflow: hidden;
+
+  // 同步淡化会让透明卡片下仍能看到上一页。先彻底收起旧页，再原位显示新页。
+  &.content-transition {
+    &::view-transition-group(root) {
+      animation: none;
+    }
+    &::view-transition-old(root) {
+      animation: settings-page-opacity 85ms ease-in reverse both;
+    }
+    &::view-transition-new(root) {
+      animation: settings-page-opacity 130ms ease-out 85ms both;
+    }
+  }
+}
+
+@keyframes settings-page-opacity {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .settings-modal__content {
@@ -59,19 +77,6 @@
   width: 100%;
   max-width: 940px;
   margin-inline: auto;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .settings-modal__pane {
-    animation: settings-pane-fade 180ms ease-out;
-  }
-}
-
-@keyframes settings-pane-fade {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
 }
 
 .settings-section {

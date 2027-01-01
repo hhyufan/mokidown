@@ -38,6 +38,7 @@ import { isAndroidRuntime } from '@utils/platform';
 import useConfigStore from '@store/useConfigStore';
 import useEditorStore from '@store/useEditorStore';
 import { useFileManager } from '@hooks/useFileManager';
+import { useTransitionedView } from '@hooks/useContentTransition';
 import { loadSettingsDocument } from '@/services/settingsDocuments';
 import { settingsDocumentKind } from '@/services/settingsDocumentPaths';
 
@@ -222,7 +223,7 @@ function sectionForSettingKey(key) {
 /** 恢复上次访问的设置分区，并根据 side 在分栏或主区域内显示设置页。 */
 function SettingsPage({ side = false }) {
   const { t, i18n } = useTranslation();
-  const [activeNav, setActiveNav] = useState(() => {
+  const [requestedNav, setActiveNav] = useState(() => {
     const saved = readSettingsView();
     return NAV_KEYS.includes(saved?.nav) ? saved.nav : 'general';
   });
@@ -230,6 +231,15 @@ function SettingsPage({ side = false }) {
   const [query, setQuery] = useState(() => readSettingsView()?.query || '');
   const [matchIndex, setMatchIndex] = useState(() => Number(readSettingsView()?.matchIndex) || 0);
   const contentRef = useRef(null);
+  const surfaceRef = useRef(null);
+  const activeNav = useTransitionedView(surfaceRef, requestedNav);
+  const previousNav = useRef(activeNav);
+
+  // 等旧页捕获完再回到新页顶部，避免淡出时先跳动。搜索定位在此之后执行。
+  useLayoutEffect(() => {
+    if (previousNav.current !== activeNav && contentRef.current) contentRef.current.scrollTop = 0;
+    previousNav.current = activeNav;
+  }, [activeNav]);
 
   useEffect(() => {
     storeSettingsView({ searching, query, matchIndex });
@@ -264,13 +274,13 @@ function SettingsPage({ side = false }) {
   const activateNav = useCallback((key) => {
     if (key === activeNavRef.current) return;
     activeNavRef.current = key;
-    storeSettingsView({ nav: key, scrollTop: contentRef.current?.scrollTop ?? 0 });
+    storeSettingsView({ nav: key, scrollTop: 0 });
     setActiveNav(key);
   }, []);
   /** 切换可见设置分组。 */
   const switchNav = (key) => {
     closeSearch();
-    if (contentRef.current) contentRef.current.scrollTop = 0;
+    if (key === activeNav && contentRef.current) contentRef.current.scrollTop = 0;
     activateNav(key);
   };
   const { openFileFromPath } = useFileManager();
@@ -498,7 +508,7 @@ function SettingsPage({ side = false }) {
         <div className="settings-modal__header">
           <SettingsNavigation
             items={menuItems}
-            active={activeNav}
+            active={requestedNav}
             onSelect={switchNav}
             searching={searching}
             onSearch={openSearch}
@@ -528,13 +538,13 @@ function SettingsPage({ side = false }) {
           )}
         </div>
 
-        <div className="settings-modal__body">
+        <div ref={surfaceRef} className="settings-modal__body content-transition">
           <div
             className="settings-modal__content"
             ref={contentRef}
             onScroll={(event) =>
-              storeSettingsView({
-                nav: activeNavRef.current,
+              activeNav === activeNavRef.current && storeSettingsView({
+                nav: activeNav,
                 scrollTop: event.currentTarget.scrollTop,
               })
             }

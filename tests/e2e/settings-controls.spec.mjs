@@ -5,6 +5,51 @@ test.beforeEach(async ({ page }) => {
   await page.waitForFunction(() => window.trial);
 });
 
+test('切换设置在原位淡出旧页并淡入新页，快速连点以最后一次选择为准', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const nav = page.locator('.settings-nav');
+  const surface = page.locator('.settings-modal__body');
+  const frames = await nav.getByRole('button', { name: '外观', exact: true }).evaluate(async (button) => {
+    const area = document.querySelector('.settings-modal__body');
+    const start = area.startViewTransition?.bind(area);
+    if (!start) return null;
+    let transition;
+    /** 记录真实过渡就绪时的淡入和淡出关键帧。 */
+    area.startViewTransition = (callback) => (transition = start(callback));
+    button.click();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await transition.ready;
+    return document.getAnimations().filter((animation) =>
+      animation.animationName === 'settings-page-opacity'
+    ).map(({ effect }) => {
+      const { direction, duration, delay, fill } = effect.getTiming();
+      return { direction, duration, delay, fill, keys: effect.getKeyframes().map((frame) => ({
+        opacity: Number(frame.opacity), transform: frame.transform,
+      })) };
+    });
+  });
+  if (frames) {
+    expect(frames).toHaveLength(2);
+    for (const { keys, fill } of frames) {
+      expect(keys.every((frame) => !frame.transform)).toBe(true);
+      expect(keys.map((key) => key.opacity)).toEqual([0, 1]);
+      expect(fill).toBe('both');
+    }
+    const out = frames.find((frame) => frame.direction === 'reverse');
+    const incoming = frames.find((frame) => frame.direction === 'normal');
+    expect(incoming.delay).toBeGreaterThanOrEqual(out.delay + out.duration);
+  }
+  await surface.evaluate((area) => { area.startViewTransition = undefined; });
+  await nav.getByRole('button', { name: '编辑器', exact: true }).click();
+  await nav.getByRole('button', { name: '快捷键', exact: true }).click();
+  await expect(surface.locator('.settings-hero')).toContainText('快捷键');
+  await expect(surface.locator('.settings-modal__pane')).toHaveCSS('transform', 'none');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await nav.getByRole('button', { name: '外观', exact: true }).click();
+  await expect(surface.locator('.settings-hero')).toContainText('外观');
+  await expect(surface).toHaveCSS('opacity', '1');
+});
+
 test('设置在胶囊内检索并定位正文，退出后滑块回到命中分类', async ({ page }) => {
   const nav = page.locator('.settings-nav');
   const slider = nav.locator('.settings-nav__indicator');

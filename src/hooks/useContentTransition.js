@@ -32,7 +32,24 @@ export function useTransitionedView(ref, requested, enabled = true) {
       if (animated) flushSync(() => setDisplayed(requested));
       else setDisplayed(requested);
     };
-    const transition = startContentTransition(enabled ? ref.current : null, update);
+    const surface = enabled ? ref.current : null;
+    // 不支持局部视图过渡的 WebView 只交替改变内容区透明度，导航仍能立即响应。
+    if (!surface?.startViewTransition && surface?.animate && surface.getClientRects().length &&
+        !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      let animation = surface.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 85, fill: 'forwards' });
+      /** 旧内容完全不可见时提交最新选择，并在同一次绘制前开始淡入。 */
+      animation.onfinish = () => {
+        if (!current) return;
+        animation.cancel();
+        update(true);
+        if (current) animation = surface.animate([{ opacity: 0 }, { opacity: 1 }], 130);
+      };
+      return () => {
+        current = false;
+        animation.cancel();
+      };
+    }
+    const transition = startContentTransition(surface, update);
     return () => {
       current = false;
       transition?.skipTransition();
