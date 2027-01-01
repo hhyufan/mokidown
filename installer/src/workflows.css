@@ -384,8 +384,6 @@ html[data-theme='dark'] .wf-card {
 /* 同一张画布使用编辑器控件原有的配色、圆角和滑动动效。 */
 .wf-body {
   position: relative;
-  --moki-background-base: var(--surface);
-  --moki-segmented-rail: var(--hover);
 }
 .wf-body .moki-segmented-switch {
   width: 182px;

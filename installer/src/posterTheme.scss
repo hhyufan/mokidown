@@ -1,12 +1,16 @@
 @use '../../src/assets/styles/control-palette' as controls;
 @use '../../src/assets/styles/editor-palette' as palette;
 @use '../../src/assets/styles/fold-control' as fold;
+@use '../../src/assets/styles/markdown-prose' as prose;
 
 // 安装器的浮层挂在 body，官网只在演示容器内使用编辑器配色。
 html[data-installer],
-.feature-scene {
+.feature-scene,
+.feature-scene [data-theme] {
   @include palette.light;
   @include controls.light;
+  --poster-console-surface: color-mix(in srgb, var(--surface) 18%, transparent);
+  --moki-glass-code: color-mix(in srgb, var(--bg) 38%, transparent);
 }
 html[data-installer][data-theme='dark'],
 html[data-theme='dark'] .feature-scene:not(.scene-themes),
@@ -14,6 +18,36 @@ html[data-theme='dark'] .feature-scene:not(.scene-themes),
   @include palette.dark;
   @include controls.dark;
 }
+
+// 关闭壁纸时，应用仍使用默认壁纸主色混合出的工作区底色。每个主题动画帧单独计算，
+// 不继承页面或上一帧已经混合好的颜色。浮层与卡片同底，结构层保持透明。
+.feature-scene .scene-surface,
+.feature-scene .scene-surface [data-theme] {
+  --surface: var(--moki-workspace-surface);
+  --bg: var(--moki-workspace-surface);
+  --sidebar: transparent;
+  background-color: var(--moki-workspace-surface);
+}
+.feature-scene {
+  .tabbar__tab--active,
+  .tabbar__tab--active::after {
+    background: var(--moki-segmented-rail);
+  }
+  .md-preview {
+    @include prose.glass-colors;
+    .md-code-execution__result {
+      background: var(--moki-glass-surface);
+    }
+  }
+  .output-console__body,
+  .problems {
+    background: var(--poster-console-surface);
+  }
+}
+html[data-installer] .moki-ui-tooltip.moki-ui-tooltip {
+  --moki-tooltip-surface: var(--moki-workspace-surface);
+}
+
 .feature-scene svg[data-moki-expanded] {
   @include fold.motion;
   transform: rotate(0deg);
