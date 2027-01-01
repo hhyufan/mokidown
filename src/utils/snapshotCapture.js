@@ -14,16 +14,6 @@ import { getBuffer } from '@utils/editorBuffer';
 import { getFileLanguage } from '@utils/fileLanguage';
 import { sourceModelRange, sourceModelValue } from '@/components/editor/monacoBase64Projection';
 import { selectedMarkdownHtml, selectedRange, selectionElement } from '@utils/markdownSelection';
-import {
-  copySnapshotCanvas,
-  getCardPalette,
-  renderCodeSnapshotCanvas,
-  renderMarkdownSnapshotCanvas,
-  saveSnapshotCanvas,
-  SNAPSHOT_MARKDOWN_INSET,
-  snapshotMarkdownVariables,
-  tokenizeSnapshotCode,
-} from '@utils/snapshotExport';
 
 const sources = new Map();
 
@@ -377,6 +367,8 @@ async function renderOffscreenMarkdownCanvas(payload, commonOptions, fallbackTok
       import('@components/overlays/snapshot-modal.scss'),
     ]);
 
+  const { getCardPalette, renderMarkdownSnapshotCanvas, SNAPSHOT_MARKDOWN_INSET, snapshotMarkdownVariables } =
+    await import('@utils/snapshotExport');
   const palette = getCardPalette(commonOptions.dark, Boolean(commonOptions.appBackground));
   const innerWidth = Math.max(1, (commonOptions.cardWidth || 680) - SNAPSHOT_MARKDOWN_INSET * 2);
   const host = document.createElement('div');
@@ -466,6 +458,9 @@ export async function runQuickSnapshot(payload) {
   );
 
   try {
+    // 按键时先同步采集选区，仅在实际导出截图时加载画布和分词工具。
+    const { copySnapshotCanvas, renderCodeSnapshotCanvas, saveSnapshotCanvas, tokenizeSnapshotCode } =
+      await import('@utils/snapshotExport');
     const commonOptions = {
       dark,
       backdrop: quick.backdrop,
