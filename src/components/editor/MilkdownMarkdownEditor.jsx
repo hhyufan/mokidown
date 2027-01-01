@@ -115,8 +115,8 @@ import {
   StreamLanguage,
   syntaxHighlighting,
 } from '@codemirror/language';
-import { findClusterBreak } from '@codemirror/state';
-import { EditorView as CodeMirrorView } from '@codemirror/view';
+import { Compartment, findClusterBreak } from '@codemirror/state';
+import { EditorView as CodeMirrorView, ViewPlugin } from '@codemirror/view';
 import { mermaidCodeLanguage } from './mermaidCodeMirror';
 import { tags } from '@lezer/highlight';
 import katex from 'katex';
@@ -137,12 +137,9 @@ import {
 import { milkdownRawText } from './milkdownRawText';
 import { milkdownTaskListCheckboxes } from './milkdownTaskListCheckboxes';
 import { javascript, json, typescript } from '@codemirror/legacy-modes/mode/javascript';
-import { css, sCSS } from '@codemirror/legacy-modes/mode/css';
 import { html, xml } from '@codemirror/legacy-modes/mode/xml';
 import { python } from '@codemirror/legacy-modes/mode/python';
-import { sql } from '@codemirror/legacy-modes/mode/sql';
 import { shell } from '@codemirror/legacy-modes/mode/shell';
-import { c, cpp, csharp, dart, java, kotlin } from '@codemirror/legacy-modes/mode/clike';
 import { go } from '@codemirror/legacy-modes/mode/go';
 import { rust } from '@codemirror/legacy-modes/mode/rust';
 import { ruby } from '@codemirror/legacy-modes/mode/ruby';
@@ -1003,29 +1000,54 @@ function languageDescription(name, alias, parser) {
   });
 }
 
+/**
+ * 首次遇到对应围栏才加载较大的语法表。加载结果由语言描述缓存，而安装位置属于当前代码块。
+ * 改选语言或销毁编辑器会同时卸载旧插件，后到的语法表不能覆盖新选择。
+ */
+function deferredLanguage(name, alias, parser) {
+  const description = LanguageDescription.of({
+    name,
+    alias,
+    /** 同一语言的多个代码块共享加载任务，失败后可再次请求。 */
+    load: async () => new LanguageSupport(StreamLanguage.define(await parser())),
+  });
+  const slot = new Compartment();
+  const loader = ViewPlugin.define((view) => {
+    let active = true;
+    description.load().then((language) => {
+      if (active) view.dispatch({ effects: slot.reconfigure(language) });
+    }).catch((error) => console.warn('[milkdown] Could not load ' + name, error));
+    return {
+      /** 切换语言后忽略当前视图已发出的请求。 */
+      destroy() { active = false; },
+    };
+  });
+  return { name, alias: description.alias, support: [slot.of([]), loader] };
+}
+
 const codeLanguages = [
   mermaidCodeLanguage,
   languageDescription('JavaScript', ['js', 'javascript', 'jsx'], javascript),
   languageDescription('TypeScript', ['ts', 'typescript', 'tsx'], typescript),
   languageDescription('JSON', ['json'], json),
-  languageDescription('HTML', ['html', 'xml'], html),
+  languageDescription('HTML', ['html'], html),
   languageDescription('XML', ['xml'], xml),
-  languageDescription('CSS', ['css'], css),
-  languageDescription('SCSS', ['scss', 'sass'], sCSS),
+  deferredLanguage('CSS', ['css'], async () => (await import('@codemirror/legacy-modes/mode/css')).css),
+  deferredLanguage('SCSS', ['scss', 'sass'], async () => (await import('@codemirror/legacy-modes/mode/css')).sCSS),
   languageDescription('Python', ['py', 'python'], python),
-  languageDescription('SQL', ['sql'], sql),
+  deferredLanguage('SQL', ['sql'], async () => (await import('@codemirror/legacy-modes/mode/sql')).standardSQL),
   languageDescription('Shell', ['bash', 'shell', 'sh', 'powershell'], shell),
-  languageDescription('C', ['c'], c),
-  languageDescription('C++', ['cpp', 'c++'], cpp),
-  languageDescription('C#', ['cs', 'csharp', 'c#'], csharp),
-  languageDescription('Java', ['java'], java),
-  languageDescription('Kotlin', ['kotlin', 'kt'], kotlin),
+  deferredLanguage('C', ['c'], async () => (await import('@codemirror/legacy-modes/mode/clike')).c),
+  deferredLanguage('C++', ['cpp', 'c++'], async () => (await import('@codemirror/legacy-modes/mode/clike')).cpp),
+  deferredLanguage('C#', ['cs', 'csharp', 'c#'], async () => (await import('@codemirror/legacy-modes/mode/clike')).csharp),
+  deferredLanguage('Java', ['java'], async () => (await import('@codemirror/legacy-modes/mode/clike')).java),
+  deferredLanguage('Kotlin', ['kotlin', 'kt'], async () => (await import('@codemirror/legacy-modes/mode/clike')).kotlin),
   languageDescription('Go', ['go'], go),
   languageDescription('Rust', ['rust', 'rs'], rust),
   languageDescription('Ruby', ['ruby', 'rb'], ruby),
   languageDescription('YAML', ['yaml', 'yml'], yaml),
   languageDescription('TOML', ['toml'], toml),
-  languageDescription('Dart', ['dart'], dart),
+  deferredLanguage('Dart', ['dart'], async () => (await import('@codemirror/legacy-modes/mode/clike')).dart),
 ];
 
 const copyIconSvg = `
