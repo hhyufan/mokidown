@@ -5,6 +5,7 @@ import { Prec, StateEffect } from '@codemirror/state';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 import { completionQueue, useInlineAi } from '@/services/inlineCompletion';
 import { showCompletionToolbar } from './inlineCompletionToolbar';
+import { deferMilkdownLayout } from './milkdownPointer';
 
 const candidate = StateEffect.define();
 
@@ -161,6 +162,8 @@ export function codeBlockInlineAi(active, languageFor) {
               (update.focusChanged && !view.hasFocus)
             ) {
               queue.cancel();
+              if (text && !update.docChanged && !update.selectionSet &&
+                  deferMilkdownLayout(view.dom, dismiss)) return;
               text = '';
               this.decorations = Decoration.none;
               if (update.docChanged && !accepting) void suggest(false);

@@ -6,6 +6,7 @@ import { syntaxScanText } from './milkdownRawText';
 import { completionQueue, useInlineAi } from '@/services/inlineCompletion';
 import { highlightSuggestion } from './inlineCodeHighlight';
 import { showCompletionToolbar } from './inlineCompletionToolbar';
+import { deferMilkdownLayout } from './milkdownPointer';
 import './milkdown-inline-ai.scss';
 
 const tags = {
@@ -226,8 +227,7 @@ export function acceptMarkdownSuggestion(state, { inline, blocks, replaceEmpty }
 }
 
 /** 让光标所在段落负责首行排版，后续节点作为同级块挂载，避免继承标题字号或额外缩进。 */
-function suggestionDecorations(state, { text, inline, blocks, replaceEmpty }) {
-  const { $from } = state.selection;
+function suggestionDecorations(state, { text, inline, blocks, replaceEmpty, $from }) {
   const decorations = [];
   if (inline) {
     decorations.push(
@@ -277,6 +277,7 @@ function suggestionDecorations(state, { text, inline, blocks, replaceEmpty }) {
 /** 用 ProseMirror 装饰挂载候选。预览、取消及异步结果均不改正文和撤销栈。 */
 export function createMilkdownInlineAi(parse, active) {
   const key = new PluginKey('mokidown-inline');
+  let deferDismiss;
   return new Plugin({
     key,
     state: {
@@ -284,7 +285,8 @@ export function createMilkdownInlineAi(parse, active) {
       init: () => null,
       /** 内容或光标移动后撤销旧候选。 */
       apply(tr, previous) {
-        if (tr.docChanged || tr.selectionSet) return null;
+        if (tr.docChanged) return null;
+        if (tr.selectionSet) return previous && deferDismiss?.() ? previous : null;
         return tr.getMeta(key) === undefined ? previous : tr.getMeta(key);
       },
     },
@@ -319,12 +321,20 @@ export function createMilkdownInlineAi(parse, active) {
       }
       /** 在插件状态内切换临时内容。 */
       function show(value) {
-        view.dispatch(view.state.tr.setMeta(key, value).setMeta('addToHistory', false));
+        const candidate = value && { ...value, $from: view.state.selection.$from };
+        view.dispatch(view.state.tr.setMeta(key, candidate).setMeta('addToHistory', false));
       }
       /** 立即中止计时和网络请求。 */
       function dismiss() {
         queue.cancel();
         if (!stopped && key.getState(view.state)) show(null);
+      }
+      /** 选区已移动时只暂留原位置的装饰，抬手前不重排目标下方的正文。 */
+      deferDismiss = () => deferMilkdownLayout(view.dom, dismiss);
+      /** 即刻撤销网络请求，视图中的占位等本轮点击结束再回收。 */
+      function blur() {
+        queue.cancel();
+        if (key.getState(view.state) && !deferDismiss()) dismiss();
       }
       /** 延迟截取文本，等待期间发生用户输入则丢弃结果。 */
       async function suggest(manual) {
@@ -350,7 +360,7 @@ export function createMilkdownInlineAi(parse, active) {
       /** 鼠标和 Tab 共用同一笔编辑事务，不能接受已经过期的候选。 */
       function accept() {
         const value = key.getState(view.state);
-        if (!value || !ready()) return;
+        if (!value || !ready() || value.$from.pos !== view.state.selection.from) return;
         accepting = true;
         try {
           view.dispatch(acceptMarkdownSuggestion(view.state, value).scrollIntoView());
@@ -399,7 +409,7 @@ export function createMilkdownInlineAi(parse, active) {
       });
       const events = {
         keydown: onKey,
-        blur: dismiss,
+        blur,
         compositionstart: start,
         compositionend: end,
       };
@@ -421,6 +431,7 @@ export function createMilkdownInlineAi(parse, active) {
         /** 标签销毁后释放监听和请求。 */
         destroy() {
           stopped = true;
+          deferDismiss = undefined;
           closeToolbar?.();
           stop();
           queue.cancel();
