@@ -3,7 +3,7 @@ import * as React from 'react';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from '@components/ui';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open } from '@/services/fileDialog';
 import useEditorStore, { getEditorViewMode, useEditorViewMode } from '@store/useEditorStore';
 import useFileStore from '@store/useFileStore';
 import useScriptStore, { isScriptRunning } from '@store/useScriptStore';
@@ -125,6 +125,7 @@ export default function OutputConsole() {
   useEffect(() => {
     /** 解析运行命令的快捷键。 */
     const shortcut = (event) => {
+      if (event.target?.closest?.('dialog.moki-picker')) return;
       if (isCapturingShortcut() || isImeComposing(event)) return;
       const action = matchAction(event, 'app')?.id;
       if (action === 'toggleConsole') {

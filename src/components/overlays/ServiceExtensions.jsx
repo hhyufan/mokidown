@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ImportOutlined, ReloadOutlined, SettingOutlined } from '@components/ui/icons';
 import { Button, Input, Space } from '@components/ui';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open } from '@/services/fileDialog';
 import { readTextFile } from '@tauri-apps/plugin-fs';
 import { useTranslation } from 'react-i18next';
 import ExtensionIcon from './ExtensionIcon';

@@ -413,7 +413,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
     const value = current.current;
     pickerOpen.current = true;
     try {
-      const { open } = await import('@tauri-apps/plugin-dialog');
+      const { open } = await import('@/services/fileDialog');
       const file = await open({
         multiple: false,
         filters: [
@@ -485,7 +485,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
   const choosePreviewFile = async () => {
     pickerOpen.current = true;
     try {
-      const { open } = await import('@tauri-apps/plugin-dialog');
+      const { open } = await import('@/services/fileDialog');
       const file = await open({
         multiple: false,
         filters: [

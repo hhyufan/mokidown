@@ -5,7 +5,7 @@ import { Tooltip, Button, Input, InputNumber, Select, Space, Switch } from '@com
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import { normalizeTextColor } from '@utils/color';
 import ColoredOptionDropdown from '@components/ui/ColoredOptionDropdown';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open } from '@/services/fileDialog';
 import { useTranslation } from 'react-i18next';
 import useExtensionStore from '@store/useExtensionStore';
 import { SettingGroup, SettingRow } from './SettingsFields';

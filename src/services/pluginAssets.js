@@ -1,4 +1,4 @@
-import { open } from '@tauri-apps/plugin-dialog';
+import { open } from '@/services/fileDialog';
 import useEditorStore from '@store/useEditorStore';
 import useFileStore from '@store/useFileStore';
 import { readImageFile } from '@utils/tauriApi';

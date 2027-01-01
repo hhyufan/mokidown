@@ -631,7 +631,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
    */
   const handleKeyDown = useCallback(
     (e) => {
-      if (document.querySelector('.editor-context-menu')) return;
+      if (document.querySelector('.editor-context-menu, dialog.moki-picker[open]')) return;
       // 输入法组合期间不处理任何应用级快捷键：这一阶段 keyCode 会是 229，
       // 并且回车、方向键都属于输入法自身，抢过来会导致中文输入彻底失效。
       if (isImeComposing(e)) return;

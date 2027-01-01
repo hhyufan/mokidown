@@ -30,7 +30,7 @@ import {
   GlobalOutlined,
   CameraOutlined,
 } from '@components/ui/icons';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open } from '@/services/fileDialog';
 import { flushEditorBuffer } from '@utils/editorBuffer';
 import { useTranslation } from 'react-i18next';
 import { markdownPairOptions, normalizeMarkdownPairs } from '@utils/markdownPairs';
@@ -429,7 +429,7 @@ function SettingsPage({ side = false }) {
                   (native ||
                     (!key.startsWith('workspaceDiff.') &&
                       key !== 'settings.general.startupAnimation')) &&
-                  (windows || key !== 'settings.general.externalFileDrag'),
+                  (windows || !['settings.general.externalFileDrag', 'settings.general.useMokiFileDialog'].includes(key)),
               );
             return rows.flatMap((key) => {
               const label = t(key);
@@ -675,6 +675,18 @@ function SettingsPage({ side = false }) {
                         ]}
                       />
                     </SettingRow>
+                    {windows && (
+                      <SettingRow
+                        label={t('settings.general.useMokiFileDialog')}
+                        desc={t('settings.general.useMokiFileDialogDesc')}
+                      >
+                        <Switch
+                          aria-label={t('settings.general.useMokiFileDialog')}
+                          checked={config.useMokiFileDialog !== false}
+                          onChange={(value) => handleChange('useMokiFileDialog', value)}
+                        />
+                      </SettingRow>
+                    )}
                     {windows && (
                       <SettingRow
                         label={t('settings.general.externalFileDrag')}

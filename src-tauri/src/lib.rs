@@ -46,6 +46,8 @@ mod webview_defaults;
 mod window_frame;
 #[cfg(windows)]
 mod windows_external;
+#[cfg(windows)]
+mod windows_picker;
 #[cfg(desktop)]
 mod workspace_git;
 
@@ -2250,6 +2252,8 @@ pub fn run() {
             check_file_text_head,
             menu_clipboard::read_clipboard_for_paste,
             #[cfg(windows)]
+            menu_clipboard::write_clipboard_paths,
+            #[cfg(windows)]
             menu_clipboard::write_clipboard_image,
             read_binary_file,
             download_clipboard_image,
@@ -2273,6 +2277,24 @@ pub fn run() {
             check_file_exists,
             get_file_info,
             get_directory_contents,
+            #[cfg(windows)]
+            windows_picker::picker_locations,
+            #[cfg(windows)]
+            windows_picker::list::picker_list,
+            #[cfg(windows)]
+            windows_picker::list::picker_stop_search,
+            #[cfg(windows)]
+            windows_picker::shell::picker_shell,
+            #[cfg(windows)]
+            windows_picker::shell::picker_quick_access,
+            #[cfg(windows)]
+            windows_picker::thumbnail::picker_thumbnail,
+            #[cfg(windows)]
+            windows_picker::shell::picker_shortcut,
+            #[cfg(windows)]
+            windows_picker::picker_create_folder,
+            #[cfg(windows)]
+            windows_picker::picker_accept,
             directory_index::open_directory_index,
             directory_index::read_directory_page,
             directory_index::locate_directory_entry,

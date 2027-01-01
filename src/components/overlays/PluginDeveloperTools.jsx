@@ -10,7 +10,7 @@ import {
   LinkOutlined,
 } from '@components/ui/icons';
 import { Button, Input, Switch, Tooltip } from '@components/ui';
-import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
+import { open as openFileDialog } from '@/services/fileDialog';
 import { readTextFile } from '@tauri-apps/plugin-fs';
 import { Trans, useTranslation } from 'react-i18next';
 import ChevronIcon from '@components/ui/ChevronIcon';

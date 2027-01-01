@@ -2,7 +2,7 @@ import { layout } from '@components/ui/layout';
 import { useRef, useState } from 'react';
 import { Button, Slider, Space, Switch } from '@components/ui';
 import { DeleteOutlined, PictureOutlined } from '@components/ui/icons';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open } from '@/services/fileDialog';
 import { readFile } from '@tauri-apps/plugin-fs';
 import { useTranslation } from 'react-i18next';
 import useConfigStore from '@store/useConfigStore';

@@ -5,6 +5,7 @@ use serde::Serialize;
 pub(crate) struct ClipboardContents {
     text: String,
     paths: Vec<String>,
+    cut: bool,
     html: String,
     image: Option<ClipboardImage>,
 }
@@ -54,6 +55,23 @@ pub(crate) async fn write_clipboard_image(
     .map_err(|error| error.to_string())?
 }
 
+/// 写入资源管理器识别的文件列表和粘贴意图。剪切只登记意图，不提前移动文件。
+#[cfg(windows)]
+#[tauri::command]
+pub(crate) async fn write_clipboard_paths(
+    window: tauri::WebviewWindow,
+    paths: Vec<String>,
+    cut: bool,
+) -> Result<(), String> {
+    if window.label() != "main" && !window.label().starts_with("reader-") {
+        return Err("Invalid window".into());
+    }
+    let owner = window.hwnd().map_err(|err| err.to_string())?.0 as isize;
+    tauri::async_runtime::spawn_blocking(move || windows_clipboard::write_paths(owner, &paths, cut))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
 #[cfg(windows)]
 mod windows_clipboard {
     use super::{ClipboardContents, ClipboardImage};
@@ -73,6 +91,64 @@ mod windows_clipboard {
     const CF_UNICODETEXT: u32 = 13;
     const CF_DIBV5: u32 = 17;
     const CF_HDROP: u32 = 15;
+    /// 与资源管理器协商复制或移动，缺少此格式时只复制。
+    fn drop_effect_format() -> u32 {
+        let format = windows_sys::w!("Preferred DropEffect");
+        unsafe { RegisterClipboardFormatW(format) }
+    }
+
+    /// 序列化 DROPFILES 头和双零结尾的 UTF-16 绝对路径列表。
+    fn drop_files(paths: &[String]) -> Result<Vec<u8>, String> {
+        if paths.is_empty() {
+            return Err("Empty file list".into());
+        }
+        let mut bytes = vec![0; 20];
+        bytes[0] = 20;
+        bytes[16] = 1;
+        for path in paths {
+            if path.contains('\0') || !std::path::Path::new(path).is_absolute() {
+                return Err("Invalid file path".into());
+            }
+            bytes.extend(path.encode_utf16().chain([0]).flat_map(u16::to_le_bytes));
+        }
+        bytes.extend([0, 0]);
+        Ok(bytes)
+    }
+
+    /// 提前分配两个缓冲区，写入成功后由系统持有内存。
+    pub(super) fn write_paths(owner: HWND, paths: &[String], cut: bool) -> Result<(), String> {
+        let data = drop_files(paths)?;
+        let format = drop_effect_format();
+        if format == 0 {
+            return Err(io::Error::last_os_error().to_string());
+        }
+        let files = ClipboardBuffer::new(&data).map_err(|err| err.to_string())?;
+        let effect = ClipboardBuffer::new(&if cut { 2u32 } else { 1u32 }.to_le_bytes())
+            .map_err(|err| err.to_string())?;
+        let _clipboard = open(owner).map_err(|err| err.to_string())?;
+        if unsafe { EmptyClipboard() } == 0 {
+            return Err(io::Error::last_os_error().to_string());
+        }
+        files.publish(CF_HDROP).map_err(|err| err.to_string())?;
+        effect.publish(format).map_err(|err| err.to_string())
+    }
+
+    /// 只验证编码，不触碰用户当前的剪贴板。
+    #[test]
+    fn encodes_file_list_for_explorer() {
+        let data = drop_files(&[r"C:\目录\a".into(), r"D:\b.md".into()]).unwrap();
+        assert_eq!(data[0], 20);
+        assert_eq!(data[16], 1);
+        let names = data[20..]
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            String::from_utf16(&names).unwrap(),
+            "C:\\目录\\a\0D:\\b.md\0\0"
+        );
+        assert!(drop_files(&["relative".into()]).is_err());
+    }
     const BMP_HEADER_SIZE: u32 = 14;
     const PNG_NAME: [u16; 4] = [b'P' as u16, b'N' as u16, b'G' as u16, 0];
 
@@ -187,7 +263,7 @@ mod windows_clipboard {
     /// 在同一次剪贴板会话中读取各格式。启用图片粘贴时，文件路径和纯文本优先于图像。
     /// 若没有文件路径，且文本为空或同时含有 HTML，则取出图像并在释放剪贴板后编码为 Base64。
     pub(super) fn read(include_image: bool) -> Result<ClipboardContents, String> {
-        let (text, paths, html, image) = {
+        let (text, paths, cut, html, image) = {
             let _clipboard = open(0).map_err(|error| error.to_string())?;
             let text = with_format(CF_UNICODETEXT, |bytes| {
                 let units: Vec<_> = bytes
@@ -201,6 +277,11 @@ mod windows_clipboard {
             })
             .unwrap_or_default();
             let paths = read_paths();
+            let cut = !paths.is_empty()
+                && with_format(drop_effect_format(), |bytes| {
+                    Some(bytes.get(..4)? == 2u32.to_le_bytes())
+                })
+                .unwrap_or(false);
             let html = if include_image {
                 read_html()
             } else {
@@ -212,11 +293,12 @@ mod windows_clipboard {
                 } else {
                     None
                 };
-            (text, paths, html, image)
+            (text, paths, cut, html, image)
         };
         Ok(ClipboardContents {
             text,
             paths,
+            cut,
             html,
             image: image.map(|(mime, bytes)| ClipboardImage {
                 mime,

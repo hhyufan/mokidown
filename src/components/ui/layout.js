@@ -126,6 +126,9 @@ export const layout = {
     }),
   /** 设置虚拟画布物理高度 height 与最小宽度 width，尚未测得宽度时铺满容器。 */
   virtualCanvas: (height, width) => bind({ height, minWidth: width || '100%' }),
+  /** 为文件选择器设置虚拟列表总高、首行偏移和每行的图标数。 */
+  pickerRows: (height, paddingTop, across) =>
+    bind({ height, paddingTop, gridTemplateColumns: 'repeat(' + across + ',minmax(0,1fr))' }),
   /**
    * 生成虚拟行的绝对定位样式，内容过长时允许横向扩展。
    * @param {number} top 相对虚拟画布的顶部偏移，单位为像素。

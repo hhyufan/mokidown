@@ -89,6 +89,11 @@ html[data-theme='dark'] {
   background: transparent;
 }
 
+// 只去掉右下角的原生斜纹，保留弹窗和面板的拖动热区。
+::-webkit-resizer {
+  background: transparent;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --moki-scrollbar-fade-in: 0ms;

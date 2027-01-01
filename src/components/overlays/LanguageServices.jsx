@@ -364,7 +364,7 @@ export default function LanguageServices({ onOpenDocs, onOpenConfig }) {
                   onClick={() =>
                     act(async () => {
                       const [{ open }, { readTextFile }] = await Promise.all([
-                        import('@tauri-apps/plugin-dialog'),
+                        import('@/services/fileDialog'),
                         import('@tauri-apps/plugin-fs'),
                       ]);
                       const path = await open({

@@ -267,6 +267,7 @@ export default function SnapshotModal() {
     if (!open) return undefined;
     /** 处理快照界面快捷键。 */
     const onKeyDown = (event) => {
+      if (event.target?.closest?.('dialog.moki-picker')) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();

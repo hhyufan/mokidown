@@ -114,6 +114,7 @@ const useConfigStore = create(
       gitChangesMarkdownOnly: true,
       associatedOpenMode: 'editor',
       externalFileDrag: 'explorer',
+      useMokiFileDialog: true,
       noteMarks: DEFAULT_NOTE_MARKS.map((mark) => ({ ...mark })),
 
       hotkeys: { ...DEFAULT_HOTKEYS },

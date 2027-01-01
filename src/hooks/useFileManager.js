@@ -1,7 +1,7 @@
 import { broadcastToPlugins } from '@utils/pluginBus';
 import { saveImageSession } from '@/services/imageTabSessions';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { open, save } from '@tauri-apps/plugin-dialog';
+import { open, save } from '@/services/fileDialog';
 import {
   readFileContent,
   saveFile,
@@ -401,7 +401,7 @@ export function useFileManager() {
     }
 
     try {
-      const { open: openDialog } = await import('@tauri-apps/plugin-dialog');
+      const { open: openDialog } = await import('@/services/fileDialog');
       const dir = await openDialog({ directory: true });
       if (!dir) return;
 
@@ -1239,7 +1239,7 @@ export function useFileManager() {
         await loadDirectory(root);
         return;
       }
-      const { open: openDialog } = await import('@tauri-apps/plugin-dialog');
+      const { open: openDialog } = await import('@/services/fileDialog');
       const dir = await openDialog({ directory: true });
       if (dir) {
         const dirPath = typeof dir === 'string' ? dir : dir.path;
@@ -1384,8 +1384,10 @@ export function useFileManager() {
           return { ok: true, path };
         });
         if (!result.ok) notify('error', t('notification.renameFailed'), result.message || '');
-        else if (currentDir && currentDir === useFileStore.getState().currentDir) {
-          await loadDirectory(currentDir);
+        else if (currentDir) {
+          // 项目根目录改名后工作区已切到新路径，不能再读取旧目录。
+          const nextDir = explorerPathKey(currentDir) === explorerPathKey(sourcePath) ? result.path : currentDir;
+          if (nextDir === useFileStore.getState().currentDir) await loadFilesOnly(nextDir);
         }
         return result;
       } catch (error) {
@@ -1393,7 +1395,7 @@ export function useFileManager() {
         return { ok: false };
       }
     },
-    [loadDirectory, notify, t],
+    [loadFilesOnly, notify, t],
   );
 
   return {

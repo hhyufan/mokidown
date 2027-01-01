@@ -40,7 +40,7 @@ export function blobToBase64(blob) {
 export async function saveImageBlob(blob, suggestedName) {
   const format = blob.type === 'image/svg+xml' ? 'svg' : 'png';
   if (window.__TAURI_INTERNALS__) {
-    const { save } = await import('@tauri-apps/plugin-dialog');
+    const { save } = await import('@/services/fileDialog');
     const path = await save({
       defaultPath: suggestedName,
       filters: [{ name: format.toUpperCase() + ' Image', extensions: [format] }],

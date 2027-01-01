@@ -4,7 +4,7 @@ import { SwapOutlined } from '@components/ui/icons';
 import ManualCompareIcon from '@components/ui/ManualCompareIcon';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import { useTranslation } from 'react-i18next';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open } from '@/services/fileDialog';
 import { isAndroidRuntime } from '@utils/platform';
 import { isImageAddress } from '@utils/imageFileTypes';
 import { readFileContent } from '@utils/tauriApi';

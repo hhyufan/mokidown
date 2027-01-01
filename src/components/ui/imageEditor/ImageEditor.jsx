@@ -187,6 +187,7 @@ export function ImageWorkspace({
   useEffect(() => {
     /** 按编辑状态分派快捷键。 */
     const keydown = (e) => {
+      if (e.target?.closest?.('dialog.moki-picker')) return;
       if (file && !root.current?.contains(e.target) && e.target !== document.body) return;
       if (e.isComposing || e.defaultPrevented || e.altKey) return;
       if (document.querySelector('.image-tools__palette')) return;

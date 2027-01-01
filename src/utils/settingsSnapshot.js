@@ -69,6 +69,7 @@ export function getLocalSettingsSnapshot({ includeDeviceLocal = false } = {}) {
     snapshot.gitExecutablePath = config.gitExecutablePath || '';
     snapshot.associatedOpenMode = config.associatedOpenMode;
     snapshot.externalFileDrag = config.externalFileDrag;
+    snapshot.useMokiFileDialog = config.useMokiFileDialog !== false;
     snapshot.htmlPreviewPort = config.htmlPreviewPort ?? 0;
     snapshot.htmlPreviewLiveReload = config.htmlPreviewLiveReload !== false;
     snapshot.imageDefaultDir = config.imageDefaultDir || '';
@@ -163,6 +164,10 @@ export function applySettingsSnapshot(snapshot = {}, { includeDeviceLocal = true
         includeDeviceLocal && ['reader', 'explorer'].includes(snapshot.externalFileDrag)
           ? snapshot.externalFileDrag
           : useConfigStore.getState().externalFileDrag,
+      useMokiFileDialog:
+        includeDeviceLocal && typeof snapshot.useMokiFileDialog === 'boolean'
+          ? snapshot.useMokiFileDialog
+          : useConfigStore.getState().useMokiFileDialog,
       htmlPreviewPort:
         includeDeviceLocal &&
         Number.isInteger(snapshot.htmlPreviewPort) &&
