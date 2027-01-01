@@ -117,10 +117,6 @@
 .scene-welcome .moki-welcome__visual {
   width: 136px;
 }
-.scene-welcome .moki-sprite {
-  background: url('../../installer/src/assets/moki-thumbnails.webp') left center / 300% 100%
-    no-repeat;
-}
 .scene-welcome .moki-welcome__workspace h1 {
   font-size: 32px;
 }

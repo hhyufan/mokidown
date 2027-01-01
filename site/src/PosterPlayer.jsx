@@ -8,7 +8,10 @@ import {
 } from '../../src/components/ui/icons';
 import FileIcon from '../../src/components/ui/MaterialFileTypeIcon';
 import MokiAmbient from '../../src/components/moki/MokiAmbient';
-import '../../src/components/moki/moki.scss';
+import MokiSpriteArtwork from '../../src/components/moki/MokiSpriteArtwork';
+import usePosterTheme from '../../installer/src/usePosterTheme';
+
+const welcome = { src: '/assets/moki-day-night-bust.png' };
 
 /** 保留每一幕的排版空间，只在接近视口时挂载动画和编辑器。 */
 export function PosterFrame({ children }) {
@@ -46,6 +49,7 @@ const actions = [
 /** 首屏沿用欢迎页的工作区布局和符号动效，用固定文件名代替用户的真实最近记录。 */
 export default function WorkspaceIntro() {
   const { t } = useTranslation();
+  const theme = usePosterTheme();
   return (
     <PosterFrame>
       <div className="feature-scene scene-welcome" aria-hidden="true">
@@ -61,7 +65,7 @@ export default function WorkspaceIntro() {
               <div className="moki-welcome__visual">
                 <div className="moki-welcome__orbit" />
                 <MokiAmbient />
-                <div className="moki-sprite" />
+                <MokiSpriteArtwork atlas={welcome} atlasKey="bust" mode={theme} />
               </div>
             </div>
             <div className="moki-welcome__columns">

@@ -15,7 +15,12 @@ try {
     page.on('pageerror', (error) => errors.push(error.message));
     page.setDefaultTimeout(60000);
     await page.goto(process.argv[2] || 'http://127.0.0.1:3300/', { waitUntil: 'domcontentloaded' });
-    await page.locator('.scene-welcome .moki-welcome').waitFor();
+    const mascot = page.locator(
+      '.scene-welcome .moki-sprite--light.moki-sprite--bust .moki-sprite__art--light',
+    );
+    await mascot.waitFor();
+    const artwork = await mascot.evaluate((el) => getComputedStyle(el).backgroundImage);
+    assert.ok(artwork.includes('/assets/moki-day-night-bust.png'), artwork);
     assert.equal(
       await page
         .locator('[data-image],.gallery-image,.poster-player__controls,.feature-block__tabs')
@@ -64,6 +69,10 @@ try {
     assert.match(await diagram.locator('h2').innerText(), /Edit a chart/i);
     await page.locator('#theme-toggle').click();
     await page.locator('html[data-theme=dark]').waitFor();
+    await page
+      .locator('.intro')
+      .evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await page.locator('.scene-welcome .moki-sprite--dark.moki-sprite--bust').waitFor();
 
     for (const article of await articles.all()) {
       await article.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));

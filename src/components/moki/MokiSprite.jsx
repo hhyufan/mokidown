@@ -1,11 +1,10 @@
-import { layout } from '@components/ui/layout';
+import MokiSpriteArtwork from './MokiSpriteArtwork';
 import useThemeStore from '@store/useThemeStore';
 import bustAtlas from '@/assets/characters/moki-day-night-bust.png';
 import themeAtlas from '@/assets/characters/moki-themes.png';
 import statusAtlas from '@/assets/characters/moki-status-empty.png';
 import historyLight from '@/assets/characters/history-empty-light.png';
 import historyDark from '@/assets/characters/history-empty-dark.png';
-import './moki.scss';
 
 /**
  * 人物立绘精灵。
@@ -19,7 +18,7 @@ import './moki.scss';
  * 服装明暗由传入的 theme 决定，未传时跟随界面主题。
  */
 const ATLASES = {
-  bust: { src: bustAtlas, offset: { light: { left: '-3.4%', top: '0%' }, dark: { left: '3.2%', top: '0%' } } },
+  bust: { src: bustAtlas },
   // 偏移按素材实测的“不透明像素重心”换算（重心对挥手这类细长手臂不敏感，
   // 比包围盒中心更接近人眼判断）：浅色格重心 X=55.75%/Y=40.58%，深色格 X=46.94%/Y=50.28%。
   // 纵向只补一半——浅色人物内容高度占到 92.7%，整量下移会让脚被裁掉。
@@ -54,20 +53,5 @@ export default function MokiSprite({ theme: explicitTheme, art = 'bust' }) {
   // 未收录的 art 回落到 bust；类名用兜底后的键，样式才能按素材比例对齐。
   const atlasKey = ATLASES[art] ? art : 'bust';
   const atlas = ATLASES[atlasKey];
-  return (
-    <span aria-hidden="true" className={`moki-sprite moki-sprite--${mode} moki-sprite--${atlasKey}`}>
-      {/* 两帧各占一层：切换主题时靠交叉淡入淡出完成"换装"，硬切会显得生硬（见 moki.scss）。 */}
-      {['light', 'dark'].map((frame) => {
-        // 没给偏移的素材（构图本身就是成品）就整张居中显示，不做微调。
-        const offset = atlas.offset?.[frame] || atlas.offset?.light || { left: '0%', top: '0%' };
-        return (
-          <span
-            key={frame}
-            className={`moki-sprite__art moki-sprite__art--${frame}`}
-            {...layout.sprite(atlas, frame, offset)}
-          />
-        );
-      })}
-    </span>
-  );
+  return <MokiSpriteArtwork atlas={atlas} atlasKey={atlasKey} mode={mode} />;
 }
