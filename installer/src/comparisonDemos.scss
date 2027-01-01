@@ -1,0 +1,196 @@
+@use '../../src/assets/styles/markdown-block-style' as markdown;
+.wf-history,
+.wf-compare,
+.wf-revision {
+  height: 100%;
+  min-width: 0;
+}
+.wf-git,
+.wf-timeline,
+.wf-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.wf-timeline {
+  grid-template-columns: 252px 1fr;
+}
+.wf-git {
+  grid-template-columns: 192px minmax(0, 1fr);
+}
+.wf-git aside,
+.wf-timeline aside {
+  background: var(--sidebar);
+  border-right: 1px solid var(--border);
+  padding: 14px 10px;
+  font-size: 16px;
+}
+.wf-timeline aside > *,
+.wf-git aside > *,
+.wf-compare-title,
+.wf-version,
+.wf-version small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wf-timeline aside > * {
+  padding: 11px 9px;
+}
+.wf-git aside > * {
+  padding: 6px 9px;
+}
+.wf-timeline aside strong > :last-child,
+.wf-compare-title small,
+.wf-version small,
+.wf-group small,
+.wf-file em {
+  margin-left: auto;
+}
+.wf-timeline .wf-rendered {
+  padding: 24px 36px;
+}
+.wf-compare-title,
+.wf-version,
+.wf-nav {
+  border-bottom: 1px solid var(--border-light);
+}
+.wf-compare-title,
+.wf-version {
+  font-size: 15px;
+  height: 40px;
+  padding-inline: 12px;
+}
+.wf-compare-title .on,
+.wf-nav .on {
+  padding: 5px;
+}
+.wf-compare-title .wf-edited,
+.wf-version > span:not(.moki-ui-icon) {
+  color: var(--ink-blue);
+  background: var(--wash);
+  padding: 2px 5px;
+  border-radius: 5px;
+  font-size: 13px;
+}
+.wf-version small {
+  font-size: 13px;
+  gap: 4px;
+}
+.wf-revision + .wf-revision {
+  border-left: 1px solid var(--border);
+}
+.wf-rendered {
+  @include markdown.headings;
+  font-size: 17px;
+  font-weight: 400;
+}
+.wf-history .wf-compare {
+  height: calc(100% - 40px);
+}
+.wf-rendered h1 {
+  display: block;
+  text-align: center;
+  margin: 12px 0;
+  font-size: 23px;
+}
+.wf-rendered h2 {
+  font-size: 19px;
+  margin: 14px 18px 5px;
+}
+.wf-rendered > div > div {
+  position: relative;
+  padding: 6px 18px;
+  transition: background-color 0.32s;
+}
+.wf-rendered .removed {
+  --mark: var(--ink-red);
+}
+.wf-rendered .added {
+  --mark: var(--ink-green);
+}
+.wf-rendered :is(.added, .removed) {
+  background: color-mix(in srgb, var(--mark) 11%, transparent);
+}
+.wf-rendered :is(.added, .removed) > span {
+  background: color-mix(in srgb, var(--mark) 23%, transparent);
+}
+.wf-rendered i {
+  position: absolute;
+  right: -13px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  z-index: 1;
+  background: var(--surface);
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  color: var(--text-sec);
+}
+.wf-rendered .wf-revert {
+  color: white;
+  background: var(--accent);
+}
+.wf-git .wf-nav {
+  justify-content: space-between;
+  height: 36px;
+  color: var(--text-sec);
+  margin-bottom: 8px;
+}
+.wf-git .wf-query {
+  font-size: 14px;
+  border-radius: 7px;
+  margin-bottom: 6px;
+  height: 30px;
+}
+.wf-git .wf-branch,
+.wf-git .wf-group {
+  font-size: 14px;
+  color: var(--text-sec);
+}
+.wf-git .wf-file {
+  font-size: 15px;
+  padding-left: 15px;
+}
+.wf-git .wf-file[data-layer='index'] {
+  padding-left: 28px;
+}
+.wf-git .wf-file em {
+  font: 600 11px var(--font-editor);
+  width: 16px;
+  height: 16px;
+  text-align: center;
+  border: 1px solid;
+  border-radius: 3px;
+  color: var(--ink-blue);
+}
+.wf-git .wf-rendered h1 {
+  margin-top: 24px;
+}
+.wf-git .wf-rendered h2 {
+  margin-top: 20px;
+}
+.wf-git .wf-version {
+  height: 45px;
+}
+.wf-git .wf-version > span:last-child {
+  margin-left: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wf-timeline .on,
+  .wf-git .wf-file.on,
+  .wf-compare-title .wf-edited,
+  .wf-picker .wp-rows {
+    animation: wf-show 0.26s ease-out;
+  }
+  .wf-revert {
+    animation: wf-revert 0.45s 1.38s ease-in-out;
+  }
+}
+@keyframes wf-revert {
+  50% {
+    transform: translateY(-50%) scale(0.84);
+    box-shadow: 0 0 0 6px var(--accent-bg);
+  }
+}

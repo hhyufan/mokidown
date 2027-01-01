@@ -33,6 +33,29 @@ try {
       if (step) await animated.clock.runFor(2150);
       assert.equal(await body.getAttribute('data-step'), String(step));
       frames.add(await body.innerHTML());
+      if (await body.locator('.wf-history').count()) {
+        assert.equal(await body.locator('.removed').count(), step === 1 ? 2 : 1);
+        assert.equal(await body.locator('.added').count(), step === 1 ? 2 : 1);
+        assert.equal(await body.locator('.wf-edited').count(), step === 2 ? 1 : 0);
+      }
+      if (await body.locator('.wf-git').count()) {
+        const labels = await body.locator('.wf-version > span:last-child').allTextContents();
+        assert.deepEqual(labels, step === 2 ? ['已暂存', '工作区'] : ['HEAD', '已暂存']);
+        assert.equal(
+          await body.locator('.wf-file.on').getAttribute('data-layer'),
+          step === 2 ? 'worktree' : 'index',
+        );
+      }
+      if (await body.locator('.wf-picker').count()) {
+        assert.equal(
+          await body.locator('.wp-combo input').inputValue(),
+          step === 2 ? 'guide.md' : '',
+        );
+        assert.equal(
+          await body.locator('.wp-trail button').last().textContent(),
+          step ? 'docs' : 'Notes',
+        );
+      }
     }
     assert.equal(frames.size, 3, 'Expected three distinct steps in scene ' + i);
   }

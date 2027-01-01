@@ -1,22 +1,25 @@
 import useDemoClock from './useDemoClock';
 import useDemoComplete from './useDemoComplete';
-import { RunBlock, Outline, Tasks, HtmlBlock, GitChanges, Shortcut } from './EditingDemos';
+import { RunBlock, Outline, Tasks, HtmlBlock, Shortcut } from './EditingDemos';
 import { label } from './posterLabels';
 import {
   ArrowRightOutlined,
   CameraOutlined,
   CheckCircleOutlined,
+  SettingOutlined,
   CheckOutlined,
   CopyOutlined,
   FolderOpenOutlined,
   FolderOutlined,
-  PictureOutlined,
   RightOutlined,
   SearchOutlined,
-  HistoryOutlined,
-  FileTextOutlined,
 } from '../../src/components/ui/icons';
 import FileIcon from '../../src/components/ui/MaterialFileTypeIcon';
+import { LocalHistory, GitChanges } from './ComparisonDemos';
+import PickerDemo from './PickerDemo';
+import i18n from '../../src/i18n';
+import '../../src/components/ui/segmented-switch.scss';
+import '../../src/components/editor/inline-completion-toolbar.scss';
 import './workflows.css';
 
 /** 演示使用固定的本地数据，避免安装时访问工作区、终端和网络。 */
@@ -103,11 +106,17 @@ function Suggest({ step }) {
     <div className="wf-suggest">
       <Snippet step={step} />
       {step === 0 ? null : step === 1 ? (
-        <div className="wf-hint">
-          <b>
-            {label('accept')} <kbd>Tab</kbd>
-          </b>{' '}
-          {label('cancel')} <kbd>Esc</kbd>
+        <div className="moki-completion-toolbar" inert="">
+          {[
+            ['accept', 'Tab'],
+            ['retry', 'Alt+\\'],
+            ['dismiss', 'Esc'],
+          ].map(([action, key]) => (
+            <button type="button" key={key} aria-current={action === 'accept'}>
+              {i18n.t(`ai.${action}`)}
+              <kbd>{key}</kbd>
+            </button>
+          ))}
         </div>
       ) : (
         <div className="wf-hint">
@@ -120,9 +129,11 @@ function Suggest({ step }) {
 
 /** 展示跨文件检索、命中高亮和键盘定位。 */
 function Find({ step, elapsed }) {
-  const query = label('query').slice(0, Math.floor(elapsed / 160));
+  const content = elapsed >= 420;
+  const query = label('query').slice(0, Math.max(0, Math.floor((elapsed - 530) / 155)));
 
-  if (step === 2)
+  if (step === 2) {
+    const [before, after] = label('hit2').split(query);
     return (
       <div className="wf-match">
         <div className="wf-line">
@@ -133,7 +144,9 @@ function Find({ step, elapsed }) {
           <br />
           <small>21</small>
           <b>## </b>
-          <mark>{label('hit2')}</mark>
+          {before}
+          <mark>{query}</mark>
+          {after}
           <br />
           <small>22</small>
           <br />
@@ -142,6 +155,7 @@ function Find({ step, elapsed }) {
         </code>
       </div>
     );
+  }
   return (
     <div className="wf-search">
       <div className="wf-query">
@@ -150,8 +164,22 @@ function Find({ step, elapsed }) {
         <kbd>Ctrl+P</kbd>
       </div>
       <div className="wf-line">
-        <span>{label('file')}</span>
-        <b>{label('body')}</b>
+        <div
+          className="moki-segmented-switch"
+          style={{ '--segment-count': 2, '--segment-index': Number(content) }}
+          inert=""
+        >
+          <div className="moki-segmented-switch__thumb" />
+          {['file', 'body'].map((key, index) => (
+            <span
+              key={key}
+              className="moki-segmented-switch__option"
+              data-selected={content === Boolean(index)}
+            >
+              {label(key)}
+            </span>
+          ))}
+        </div>
         <small>{label('hits')}</small>
       </div>
       {query &&
@@ -179,100 +207,14 @@ function Find({ step, elapsed }) {
   );
 }
 
-/** 并排比较同一份源码快照，逐处定位删除和新增行。 */
-function Diff({ step }) {
-  const rows = step === 2 ? [1] : [1, 3];
-  return (
-    <div className="wf-diff">
-      {[false, true].map((next) => (
-        <div key={String(next)}>
-          <div className="wf-line">
-            {next ? <FileTextOutlined /> : <HistoryOutlined />}
-            {label(next ? 'today' : 'yesterday')}
-            <small>
-              {next ? '+ ' : '− '}
-              {rows.length}
-            </small>
-          </div>
-          <code>
-            {[
-              'const note = {',
-              next ? '  draft: false,' : '  draft: true,',
-              '  title: "Moki",',
-              next && step < 2 ? '  tags: ["md", "js"]' : '  tags: ["md"]',
-              '};',
-              '',
-              'save(note);',
-            ].map((row, i) => (
-              <span
-                key={i}
-                className={
-                  rows.includes(i)
-                    ? (next ? 'added' : 'removed') +
-                      (step === 2 || (step === 0 ? 1 : 3) === i ? ' current' : '')
-                    : ''
-                }
-              >
-                <small>{i + 1}</small>
-                {row}
-              </span>
-            ))}
-          </code>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** 使用安装器内置的角色素材展示缩略图选择与右侧大图联动。 */
-function Picker({ step }) {
-  return (
-    <div className="wf-picker">
-      <div className="wf-line">
-        <FolderOpenOutlined /> {label('path')} <RightOutlined /> Moki{' '}
-        <small>
-          <kbd>Alt+P</kbd>
-        </small>
-      </div>
-      <div className="wf-browser">
-        <aside>
-          <FolderOutlined /> {label('desktop')}
-          <br />
-          <span>
-            <PictureOutlined /> {label('path')}
-          </span>
-          <FolderOutlined /> {label('download')}
-        </aside>
-        <div className="wf-files">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className={i === step ? 'on' : ''}>
-              <i className={'wf-photo photo-' + i} />
-              moki-0{i + 1}.png
-            </div>
-          ))}
-        </div>
-        <div className="wf-preview">
-          <i key={step} className={'wf-photo photo-' + step} />
-          <b>moki-0{step + 1}.png</b>
-        </div>
-      </div>
-      <div className="wf-line">
-        <span>{label('thumb')}</span>
-        <small>moki-0{step + 1}.png</small>
-        <b>{label('open')}</b>
-      </div>
-    </div>
-  );
-}
-
-/** 运行当前文件，终端展示与代码对应的检查结果。 */
+/** 在底部终端传入参数，再回到命令提示符。 */
 function Shell({ step, elapsed }) {
   return (
     <div className="wf-terminal">
       <code>
-        <b>const</b> docs = [<em>'intro.md'</em>, <em>'guide.md'</em>];
+        <b>const</b> name = process.argv[<em>2</em>];
         <br />
-        docs.<i>forEach</i>(file =&gt; console.<i>log</i>(<em>'✓ '</em> + file));
+        console.<i>log</i>(<em>'Hello, '</em> + name + <em>'!'</em>);
       </code>
       <div className="wf-line">
         <span>{label('problem')}</span>
@@ -281,19 +223,17 @@ function Shell({ step, elapsed }) {
         <small>PowerShell ＋</small>
       </div>
       <code>
-        <i>PS C:\Notes&gt;</i> {'node check.js'.slice(0, Math.floor(elapsed / 110))}
+        <i>PS C:\Notes&gt;</i> {'node hello.js Moki'.slice(0, Math.floor(elapsed / 98))}
         {!step && <u />}
         <br />
         {step >= 1 && (
           <>
-            <em>✓ intro.md</em>
+            <em>Hello, Moki!</em>
             <br />
           </>
         )}
         {step === 2 && (
           <>
-            <em>✓ guide.md</em>
-            <br />
             <i>PS C:\Notes&gt; </i>
             <u />
           </>
@@ -436,29 +376,25 @@ const samples = {
   diagram: Flow,
   suggest: Suggest,
   find: Find,
-  diff: Diff,
-  picker: Picker,
+  diff: LocalHistory,
+  picker: PickerDemo,
   shell: Shell,
   snapshot: Snapshot,
   rename: Rename,
   plugins: Plugins,
 };
 const names = {
-  run: 'check.md',
+  run: 'total.md',
   fold: 'guide.md',
   tasks: 'tasks.md',
   html: 'intro.md',
-  git: 'README.md',
-  keys: 'MokiDown',
+  git: 'guide.md',
   diagram: 'flow.md',
   suggest: 'total.ts',
-  find: 'Notes',
-  diff: 'note.js',
-  picker: 'Moki',
-  shell: 'check.js',
+  diff: 'guide.md',
+  shell: 'hello.js',
   snapshot: 'total.ts',
   rename: 'intro.md',
-  plugins: 'MokiDown',
 };
 
 /** 复用原海报时钟。安装器每幕完成后翻页，官网章节只在进入视口时循环播放。 */
@@ -466,16 +402,25 @@ export default function WorkflowDemo({ scene, complete, Header, loop }) {
   const clock = useDemoClock(loop ? 6500 : 0, 100);
   const elapsed = Number.isFinite(clock)
     ? Math.min(clock, 6000)
-    : ['shell', 'run', 'fold', 'git', 'keys'].includes(scene.id)
+    : ['shell', 'run', 'fold', 'git', 'keys', 'picker', 'rename'].includes(scene.id)
       ? 5500
       : 3500;
   const step = Math.min(2, Math.floor(elapsed / 2000));
   useDemoComplete(clock >= 6000, complete);
   const Sample = samples[scene.id];
+  const settings = scene.id === 'keys' || scene.id === 'plugins';
   const name = scene.id === 'find' && step === 2 ? 'editor.md' : names[scene.id];
   return (
     <div className={'scene-surface scene-editor-card wf-card wf-card--' + scene.id}>
-      <Header name={name} extension={name.includes('.') ? name.split('.').at(-1) : 'md'} />
+      {settings ? (
+        <div className="wf-settings">
+          <SettingOutlined />
+          {i18n.t('settings.title')} <RightOutlined />
+          {scene.tab}
+        </div>
+      ) : (
+        name && <Header name={name} extension={name.split('.').at(-1)} />
+      )}
       <div className="wf-body" data-step={step}>
         <Sample step={step} elapsed={elapsed} />
       </div>

@@ -3,45 +3,36 @@ import {
   CodeOutlined,
   DownOutlined,
   EditOutlined,
-  BranchesOutlined,
   SearchOutlined,
-  FileTextOutlined,
 } from '../../src/components/ui/icons';
-import FileIcon from '../../src/components/ui/MaterialFileTypeIcon';
 import { label } from './posterLabels';
 
-/** 以一段固定脚本的逐行输出展示笔记里的执行过程。 */
-export function RunBlock({ step, elapsed }) {
-  const files = ['intro.md', 'setup.md', 'api.md'];
-  const count = Math.max(0, Math.min(files.length, Math.floor((elapsed - 1800) / 600)));
+/** 以同一组数值生成笔记中的示例和输出，演示不启动运行时。 */
+export function RunBlock({ step }) {
+  const prices = [12, 8, 5];
   return (
     <div className="wf-run">
-      <strong className="wf-heading">{label('links')}</strong>
+      <strong className="wf-heading">{label('sum')}</strong>
       <div className="wf-block">
         <div className="wf-line">
-          JavaScript{' '}
+          javascript{' '}
           <small className={step === 1 ? 'wf-busy' : ''}>
             {step === 1 ? '■ ' : '▷ '}
             {label(step === 1 ? 'running' : 'runIt')}
           </small>
         </div>
         <code>
-          <b>for</b> (<b>const</b> page <b>of</b> [<em>'intro'</em>, <em>'setup'</em>,{' '}
-          <em>'api'</em>]) {'{'}
+          <b>const</b> prices = [<em>{prices.join(', ')}</em>];
           <br />
-          {'  '}console.<i>log</i>(<em>'✓ '</em> + page + <em>'.md'</em>);
+          <b>const</b> total = prices.<i>reduce</i>((a, b) =&gt; a + b, <em>0</em>);
           <br />
-          {'}'}
+          console.<i>log</i>(total);
         </code>
       </div>
       {step > 0 && (
         <div className="wf-result">
           <b>{label('output')}</b>
-          {files.slice(0, count).map((file) => (
-            <em key={file}>
-              <CheckOutlined /> {file}
-            </em>
-          ))}
+          {step === 2 ? <em>{prices.reduce((a, b) => a + b, 0)}</em> : label('running')}
         </div>
       )}
     </div>
@@ -55,8 +46,9 @@ export function Outline({ step }) {
       <aside>
         <strong>{label('fold.tab')}</strong>
         {['guide', 'setup', 'publishTitle'].map((key, i) => (
-          <div key={key} className={i === step ? 'on' : ''}>
-            {i === 0 ? 'H1' : 'H2'} {label(key)}
+          <div key={key}>
+            <span className={i === step ? 'wf-traced' : ''}>{label(key)}</span>
+            <small>{i === 0 ? 'H1' : 'H2'}</small>
           </div>
         ))}
       </aside>
@@ -160,52 +152,6 @@ export function HtmlBlock({ step, elapsed }) {
   );
 }
 
-/** 从工作区选择一个文件，暂存后继续保留另一处未暂存修改。 */
-export function GitChanges({ step }) {
-  const staged = step === 2;
-  const row = (
-    <div className="wf-file on">
-      <FileIcon extension="md" size={21} /> README.md <em>{step === 1 ? '+' : 'M'}</em>
-    </div>
-  );
-  return (
-    <div className="wf-git">
-      <aside>
-        <strong>
-          <BranchesOutlined /> main
-        </strong>
-        <div className="wf-sub">
-          <DownOutlined /> {label('staged')} · {staged ? 1 : 0}
-        </div>
-        {staged && row}
-        <div className="wf-sub">
-          <DownOutlined /> {label('changes')} · {staged ? 1 : 2}
-        </div>
-        {!staged && row}
-        <div className="wf-file">
-          <FileIcon extension="ts" size={21} /> api.ts <em>M</em>
-        </div>
-      </aside>
-      <div>
-        <div className="wf-line">
-          <FileTextOutlined /> README.md{' '}
-          <small>
-            {staged ? <CheckOutlined /> : '＋'} {label(staged ? 'staged' : 'stageIt')}
-          </small>
-        </div>
-        <code>
-          # MokiDown
-          <br />
-          <br />
-          <span>− [ ] {label('links')}</span>
-          <em>+ [x] {label('links')}</em>
-          <br /> [ ] {label('step3')}
-        </code>
-      </div>
-    </div>
-  );
-}
-
 /** 搜索命令后捕获新的组合键，示例只更新画面。 */
 export function Shortcut({ step, elapsed }) {
   const query = label('toggle').slice(0, Math.max(0, Math.floor((elapsed - 400) / 170)));
@@ -229,7 +175,11 @@ export function Shortcut({ step, elapsed }) {
                 </em>
               )}
               <kbd className={i === 0 && step === 1 ? 'wf-editing' : ''}>
-                {i === 0 ? keys[elapsed > 3100 ? 1 : 0] : i === 1 ? 'Ctrl+Shift+/' : 'Ctrl+P'}
+                {id === 'side'
+                  ? keys[elapsed > 3100 ? 1 : 0]
+                  : id === 'themeKey'
+                    ? 'Ctrl+Shift+/'
+                    : 'Ctrl+P'}
               </kbd>
             </small>
           </div>
