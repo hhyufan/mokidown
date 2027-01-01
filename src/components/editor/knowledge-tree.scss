@@ -1,3 +1,5 @@
+@use '../../assets/styles/markdown-block-style' as markdown;
+
 .knowledge-tree {
   --tree-font-size: 12px;
   flex: 0 0 auto;
@@ -7,7 +9,16 @@
   font-size: var(--tree-font-size);
   .moki-tree__canvas { padding: 8px 8px 16px; min-width: 0; }
   .moki-tree__node { gap: 7px; }
-  .moki-tree__title { cursor: pointer; }
+  .moki-tree__title {
+    @include markdown.link-line;
+    cursor: pointer;
+  }
+  .moki-ui-tree .moki-ui-tree-node-content-wrapper {
+    &:hover, &.moki-ui-tree-node-selected { background: transparent; }
+    &:hover .moki-tree__title::before, &.moki-ui-tree-node-selected .moki-tree__title::before {
+      width: 100%;
+    }
+  }
   .moki-tree__scroll { overflow: visible; }
   &__header {
     position: sticky;
@@ -25,7 +36,7 @@
   }
   &__heading { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   &__header .moki-tree__corner-controls { padding: 0; margin-left: auto; }
-  .moki-tree__node--jumping { animation: knowledge-node-arrival 4s ease-out both; border-radius: 4px; }
+  .moki-tree__node--jumping .moki-tree__title::before { width: 100%; }
 }
 .knowledge-tree__list {
   display: flex; flex-direction: column; overflow: hidden; min-height: 0; flex: 1;
@@ -40,10 +51,3 @@
   .moki-tree__scroll { overflow: auto; min-height: 0; flex: 1; }
 }
 .md-preview .knowledge-tree { border: 1px solid var(--border); border-radius: 6px; margin: 16px 0; }
-@keyframes knowledge-node-arrival {
-  0%, 25% { background-color: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
-  100% { background-color: transparent; box-shadow: inset 0 0 0 1px transparent; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .knowledge-tree .moki-tree__node--jumping { animation: none; background-color: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
-}

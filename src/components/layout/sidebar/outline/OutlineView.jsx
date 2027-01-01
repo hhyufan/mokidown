@@ -203,7 +203,7 @@ function OutlineView({ activeTabId, content, refresh }) {
               <Heading className="outline__heading">
                 <Tooltip title={item.text} placement="top" mouseEnterDelay={0.3}>
                   <button type="button" className="outline__jump">
-                    {item.text}
+                    <span className="outline__label"><span className="outline__text">{item.text}</span></span>
                   </button>
                 </Tooltip>
               </Heading>
@@ -254,7 +254,7 @@ function OutlineView({ activeTabId, content, refresh }) {
                           aria-label={t('toolbar.taskList')}
                         />
                       )}
-                      <span className="outline__text">{item.text || '\u00a0'}</span>
+                      <span className="outline__label"><span className="outline__text">{item.text || '\u00a0'}</span></span>
                     </button>
                   </Tooltip>
                 </li>

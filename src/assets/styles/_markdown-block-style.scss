@@ -1,7 +1,6 @@
-// Markdown 链接和跳转到源码位置的操作共用此样式。
-@mixin link {
+// 链接和导航共用一条位于文字盒外的底线，保持原字号、行高和点击范围。
+@mixin link-line($color: var(--accent)) {
   position: relative;
-  color: var(--accent);
   text-decoration: none;
 
   &::before {
@@ -12,7 +11,8 @@
     transform: translateX(-50%);
     width: 0;
     height: 1px;
-    background-color: var(--accent);
+    pointer-events: none;
+    background-color: $color;
     transition: width var(--md-duration, .2s) var(--md-ease, cubic-bezier(.65, .05, .36, 1));
     @media (prefers-reduced-motion: reduce) { transition: none; }
   }
@@ -20,6 +20,11 @@
   &:is(:hover, :focus-visible, [data-footnote-jump='reference'])::before {
     width: 100%;
   }
+}
+
+@mixin link {
+  @include link-line;
+  color: var(--accent);
 }
 
 @mixin table-colors {

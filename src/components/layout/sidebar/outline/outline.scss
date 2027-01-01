@@ -62,8 +62,9 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
 
-  &:hover {
-    background: color-mix(in srgb, var(--hover) 65%, transparent);
+  &:hover .outline__label::before,
+  .outline__jump:focus-visible .outline__label::before {
+    width: 100%;
   }
 
   &[data-task-state='true'] .outline__text {
@@ -95,8 +96,6 @@
 
   .outline__jump {
     min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }
 
@@ -139,6 +138,13 @@
 .outline__list .outline__jump {
   display: block;
   inline-size: 100%;
+}
+
+.outline__label {
+  @include markdown.link-line;
+  display: block;
+  inline-size: fit-content;
+  max-inline-size: 100%;
 }
 
 .outline__text {

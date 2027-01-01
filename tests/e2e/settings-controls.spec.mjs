@@ -1,8 +1,21 @@
 import { expect, test } from '@playwright/test';
+import { expectLinkLine } from './linkLine.mjs';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/tests/settings-harness.html');
   await page.waitForFunction(() => window.trial);
+});
+
+test('关于页的外部链接和 Star 只在文字下方展开底线', async ({ page }) => {
+  await page.locator('.settings-nav').getByRole('button', { name: '关于', exact: true }).click();
+  const labels = page.locator('.settings-about__link-label');
+  await expect(labels).toHaveCount(4);
+  for (const label of await labels.all()) {
+    await label.hover();
+    await expectLinkLine(label, true);
+    await page.mouse.move(0, 0);
+    await expectLinkLine(label, false);
+  }
 });
 
 test('切换设置在原位淡出旧页并淡入新页，快速连点以最后一次选择为准', async ({ page }) => {
@@ -201,6 +214,8 @@ test('quick snapshot value sliders follow a handle drag in both directions', asy
   for (const rail of await rails.all()) {
     await rail.scrollIntoViewIfNeeded();
     const handle = rail.getByRole('slider');
+    // 淡入期间滑块已有尺寸，但指针仍会命中过渡层。等把手实际可交互后再按坐标拖动。
+    await handle.click({ trial: true });
     const box = await rail.boundingBox();
     const min = Number(await handle.getAttribute('aria-valuemin'));
     const max = Number(await handle.getAttribute('aria-valuemax'));

@@ -1,3 +1,5 @@
+@use '../../assets/styles/markdown-block-style' as markdown;
+
 .settings-about {
   &__hero {
     display: flex;
@@ -118,6 +120,12 @@
     font: inherit;
     color: var(--settings-accent);
     cursor: pointer;
+    .settings-about__link-label {
+      @include markdown.link-line;
+    }
+    &:is(:hover, :focus-visible) .settings-about__link-label::before {
+      width: 100%;
+    }
     &:hover {
       color: var(--accent);
     }

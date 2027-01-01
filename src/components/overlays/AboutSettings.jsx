@@ -159,7 +159,7 @@ export default function AboutSettings({ showCharacter }) {
               </dt>
               <dd>
                 <button className="settings-about__link" type="button" onClick={() => visit(url)}>
-                  {value}
+                  <span className="settings-about__link-label">{value}</span>
                   <ExportOutlined />
                 </button>
               </dd>
@@ -169,7 +169,7 @@ export default function AboutSettings({ showCharacter }) {
       </SettingGroup>
       <button type="button" className="settings-about__star" onClick={() => visit(REPO_URL)}>
         <StarFilled />
-        {t('settings.about.starHint')}
+        <span className="settings-about__link-label">{t('settings.about.starHint')}</span>
       </button>
     </div>
   );
