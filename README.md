@@ -193,7 +193,7 @@ npx --yes github:hhyufan/create-mokidown-plugin
 | Android | 安装 APK，通过系统文件选择器授予目录或文件访问权限。桌面终端、本地脚本等能力受平台限制。 |
 | 浏览器 | [打开在线版](https://www.miaogu.xyz/app/) 或 [GitHub Pages 预览](https://hhyufan.github.io/mde-server/app/)。可编辑示例、切换视图和主题。打开和保存本地文件取决于浏览器支持及授权。Git、本地执行和语言服务请使用桌面版。 |
 
-安装器和[官网](https://www.miaogu.xyz/)共用 20 幕动态演示。在官网向下滚动即可逐幕观看。安装器自动播放，也可以点击下方圆点选看。海报使用本地示例，不会执行代码或读取你的项目。
+安装器和[官网](https://www.miaogu.xyz/)共用 21 幕动态演示，分别介绍[语言服务](https://www.miaogu.xyz/#feature-plugins)、[插件生态](https://www.miaogu.xyz/#feature-ecosystem)等功能。在官网向下滚动即可逐幕观看。安装器自动播放，也可以点击下方圆点选看。海报使用本地示例，不会执行代码或读取你的项目。
 
 | 安装器浅色预览 | 安装器深色预览 |
 | --- | --- |
