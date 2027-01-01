@@ -29,7 +29,6 @@ const url = process.env.MDE_HERO_URL || 'http://127.0.0.1:1437';
 let server;
 let browser;
 let context;
-let recordingStartedAt;
 let recorder;
 const chapters = [];
 const errors = [];
@@ -145,7 +144,7 @@ try {
     stageSnapshots.push(name);
   };
   /** 切换录制章节。 */
-  const chapter = async name => { stage = name; chapters.push({ name, timeMs: Date.now() - recordingStartedAt }); console.log('Recording: ' + name); };
+  const chapter = async name => { stage = name; chapters.push({ name, timeMs: recorder.elapsedMs() }); console.log('Recording: ' + name); };
   let pointer = { x: 1150, y: 690 };
   let pointerMoving = false;
   await page.mouse.move(pointer.x, pointer.y);
@@ -219,7 +218,6 @@ try {
     /** 判断画面是否还在运动。 */
     isMoving: () => pointerMoving,
   });
-  recordingStartedAt = Date.now();
 
   await authorHeroNote(page, { click, doubleClick, typeText, hold, chapter, snapshot });
   // Bind the authored sample to the recording workspace, then attach its tree.
@@ -261,6 +259,37 @@ try {
   await page.keyboard.press('Control+End'); await page.keyboard.press('Enter');
   await typeText('分屏中修改源码，右侧实时呈现。'); await hold(1100);
   await snapshot('02-split');
+  await chapter('Mermaid · 输入流程图');
+  const mermaidStart = recorder.elapsedMs();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  // 先配对围栏，再在围栏里输入图表，避免中途把后续正文当作代码。
+  const fence = '\x60\x60\x60';
+  await page.keyboard.insertText(fence + 'mermaid\nflowchart LR\nA[记录] --> B[验证]\n' + fence + '\n\n\n\n');
+  for(let line=0;line<5;line++) await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('End');
+  const chart = page.locator('.md-preview__mermaid svg').last();
+  await chart.waitFor({timeout:20000});
+  await chart.scrollIntoViewIfNeeded();
+  await hold(1300);
+  await page.keyboard.insertText(' --> C[整理]');
+  await page.keyboard.press('End');
+  await page.waitForFunction(() => document.querySelector('.md-preview__mermaid svg')?.textContent.includes('整理'));
+  await chart.scrollIntoViewIfNeeded();
+  await hold(1600);
+  await snapshot('02a-mermaid');
+  await chapter('Mermaid · 修改节点并查看实时预览');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await hold(650);
+  await page.keyboard.insertText('归档');
+  await page.waitForFunction(() => document.querySelector('.md-preview__mermaid svg')?.textContent.includes('归档'));
+  await chart.scrollIntoViewIfNeeded();
+  await hold(2000);
+  assert.ok(!(await chart.textContent()).includes(fence), 'The closing fence cannot become a Mermaid node');
+  await snapshot('02b-mermaid');
+  const mermaidEnd = recorder.elapsedMs();
   await click(page.locator('.tabbar__action-btn--active').filter({ has: page.locator('svg line[x1="12"][y1="3"]') }));
   await click(page.getByRole('button', { name: /预览 \(Ctrl/ }));
   await page.locator('.milkdown-editor').waitFor(); await hold(800);
@@ -328,11 +357,11 @@ try {
   });
   await glide(1130, 690);
   await hold(1900); await snapshot('08-final');
-  const durationMs = Date.now() - recordingStartedAt;
   const pointerStats = await page.evaluate(() => window.demoPointerStats);
   assert.ok(pointerStats.text > 0 && pointerStats.pointer > 0 && pointerStats.resize > 0);
   assert.equal(errors.length, 0, errors.join('\n'));
   const captured = await recorder.stop(); recorder = null;
+  const { durationMs } = captured;
   // Reject the large blank lower-right canvas produced by a scale reset.
   const fullFrameChecks = [];
   for (const name of stageSnapshots) {
@@ -365,18 +394,21 @@ try {
   const videoInput = ['-t', duration, '-i', videoPath];
   await run([...videoInput, '-vf', `fps=${fps},palettegen=max_colors=256:stats_mode=full`, '-frames:v', '1', palette]);
   await run([...videoInput, '-i', palette, '-lavfi', `[0:v]fps=${fps}[v];[v][1:v]paletteuse=dither=none:diff_mode=rectangle`, '-loop', '0', temporaryOutput]);
+  // 同一段实录另导出短版，读者可以直接查看图表更新过程。
+  const clip = ['-ss', String(mermaidStart / 1000), '-t', String((mermaidEnd-mermaidStart) / 1000), '-i', videoPath];
+  await run([...clip, '-i', palette, '-lavfi', '[0:v]fps=25,scale=1280:800:flags=lanczos[v];[v][1:v]paletteuse=dither=none:diff_mode=rectangle', '-loop', '0', path.join(root, 'screenshots', 'mermaid.gif')]);
   const metadata = await sharp(temporaryOutput, { animated: true, limitInputPixels: false }).metadata();
   assert.equal(metadata.width, recordingSize.width);
   assert.equal(metadata.pageHeight, recordingSize.height);
   assert.ok(metadata.delay.every(delay => delay === 1000 / fps));
-  assert.ok(metadata.pages > durationMs / 1000 * fps * 0.8);
+  assert.ok(Math.abs(metadata.pages - captured.frames) <= 1);
   await fs.copyFile(temporaryOutput, output);
   const report = { background: 'src/assets/characters/昼夜双生的星光书页.png',
     transparency: { light: 85, dark: 85 }, viewport: { width: 1280, height: 800 },
     output: 'screenshots/hero-demo.gif', resolution: recordingSize, colours: 256, frames: metadata.pages, fps, durationMs, capture: captured, fullFrameChecks,
     bytes: (await fs.stat(output)).size, backend: 'headless browser demo adapter; actual isolated Node.js execution', cursor: 'ghost-cursor paths; live CSS hit-testing; pointer hidden while typing', pointerStats,
     caret: 'native blinking caret, preserved by continuous video capture',
-    authoring: { createdFromBlank: true, newDocumentViaUI: true, basicSyntax: ['headings', 'emphasis', 'quote', 'tasks', 'fenced-code', 'table'], source: authoredSource }, chapters, errors };
+    authoring: { createdFromBlank: true, newDocumentViaUI: true, basicSyntax: ['headings', 'emphasis', 'quote', 'tasks', 'fenced-code', 'table'], source: authoredSource }, mermaidStart, mermaidEnd, chapters, errors };
   await fs.writeFile(path.join(artifacts, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
 } catch (error) {

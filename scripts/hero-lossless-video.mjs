@@ -129,6 +129,10 @@ export async function startLosslessVideo(
     }
   })();
   return {
+    /** 以实际写入的帧计时，避免编码背压使章节时间偏移。 */
+    elapsedMs() {
+      return (frames * 1000) / fps;
+    },
     /** 取得当前录制帧。 */
     currentFrame() {
       if (geometryError) throw geometryError;

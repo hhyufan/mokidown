@@ -1,3 +1,4 @@
+import { applyNoteBackground } from './capture-background.mjs';
 /** Run against an isolated local Vite preview. Screenshots use only sample documents. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -9,7 +10,7 @@ const require = createRequire(
     ? path.join(process.env.MDE_SCREENSHOT_RUNTIME, 'package.json')
     : import.meta.url,
 );
-const { chromium } = require('playwright');
+const { chromium } = createRequire(import.meta.url)('playwright');
 const sharp = require('sharp');
 const browser = await chromium.launch({
   headless: true,
@@ -68,6 +69,7 @@ async function openFile(name, content, mode = 'split') {
 /** 保存当前演示画面。 */
 async function shot(name) {
   await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(480);
   await page.screenshot({ path: path.join(output, name), animations: 'disabled' });
   console.log(`Captured ${name}`);
 }
@@ -94,13 +96,23 @@ try {
       await page.waitForLoadState('networkidle');
     }
   }
-  await page.getByRole('heading', { name: '让灵感，在这里落笔。' }).waitFor();
+  await page.locator('.moki-welcome__header').waitFor();
   // 立绘可能因主题/配置未渲染：等待失败不该让整轮截图作废（后续断言会兜底）。
   await page
     .locator('.moki-welcome .moki-sprite, .moki-welcome .moki-sprite__art')
     .first()
     .waitFor({ timeout: 5000 })
     .catch(() => {});
+  await applyNoteBackground(page);
+  await page.evaluate(async () => {
+    (await import('/src/store/useFileStore.js')).default.setState({
+      currentDir: '/MokiDown Notes',
+      recentFiles: ['灵感笔记.md', '示例/词频统计.js', '知识树.mgtree', '读书笔记/春景.md', '开发日志.md']
+        .map(file => ({ name: file.split('/').at(-1), path: '/MokiDown Notes/' + file })),
+    });
+    (await import('/src/store/useEditorStore.js')).default.setState({ sidebarView: 'recent' });
+  });
+  await page.waitForTimeout(600);
   await shot('welcome-light.png');
   const ambient = page.locator('.moki-welcome .moki-ambient__symbol').first();
   const before = await ambient.evaluate((node) => getComputedStyle(node).transform);
@@ -110,22 +122,21 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await ambient.evaluate((node) => getComputedStyle(node).animationName), 'none');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  // 周边轻动效开关已下线：飘散动画常驻，是否播放只由 prefers-reduced-motion 决定
-  // （107-108 行已断言 reduce 下 animationName 为 none，这里不再切换开关）。
-  await page.evaluate(async () =>
-    (await import('/src/store/useConfigStore.js')).default.setState({ mokiMotion: true }),
-  );
-  await page.locator('.moki-welcome .moki-ambient--animated').waitFor();
   await theme('dark');
   await shot('welcome-dark.png');
+  await page.keyboard.press('Control+p');
+  await page.locator('.search-dropdown__idle').waitFor();
+  await shot('search.png');
+  await page.keyboard.press('Escape');
   await theme('light');
-  await page.getByRole('button', { name: /新建文档/ }).click();
   assert.equal(await page.locator('.moki-companion').count(), 0);
   await openFile('灵感笔记.md', md);
   await page.locator('.monaco-editor').first().waitFor();
   await page.locator('.md-preview').first().waitFor();
   await page.waitForTimeout(1500);
+  await page.evaluate(async () => (await import('/src/store/useEditorStore.js')).default.getState().setSidebarView('outline'));
   await shot('main.png');
+  await page.evaluate(async () => (await import('/src/store/useEditorStore.js')).default.getState().setSidebarView('recent'));
   await shot('editor.png');
   await theme('dark');
   await shot('editor-dark.png');
@@ -180,43 +191,35 @@ try {
     });
   });
   await shot('code-run.png');
-  await page.keyboard.press('Control+,');
-  await page.getByText('外观', { exact: true }).click();
-  await page.getByText('Moki · 主题与形象', { exact: true }).waitFor();
-  await shot('moki-settings.png');
-  await page.keyboard.press('Escape');
   await page.evaluate(async () => {
-    const sync = (await import('/src/store/useSyncStore.js')).default;
-    sync.getState().addConflict({
-      fileId: 'screenshot-sample',
-      name: '灵感笔记.md',
-      path: '示例文档 / 灵感笔记.md',
-      localContent:
-        '# 我的灵感\n\n## 写作计划\n\n- 整理 Markdown 笔记\n- 完成代码实验\n- 周五分享学习心得\n',
-      remoteContent:
-        '# 我的灵感\n\n## 写作计划\n\n- 整理 Markdown 笔记\n- 补充实验结果\n- 周六分享学习心得\n',
-    });
+    const history = (await import('/src/store/useHistoryStore.js')).default;
+    const path = '/MokiDown Notes/开发日志.md';
+    const before = '# 搜索体验\n\n## 本周进度\n\n- [x] 搜索文件名\n- [ ] 按内容检索\n\n## 下一步\n\n记录用户最近打开的文档。';
+    const modified = '# 搜索体验\n\n## 本周进度\n\n- [x] 搜索文件名\n- [x] 按内容检索\n- [ ] 用键盘切换搜索模式\n\n## 下一步\n\n空搜索框显示输入建议。\n\n> 文件名和正文可以分别搜索。';
+    history.getState().openFileComparison(path, before, {
+      recoveryId: 'review', originalPath: path, modifiedPath: path,
+      originalName: '开发日志.md', modifiedName: '开发日志.md',
+      originalLabel: '磁盘版本', modifiedLabel: '当前草稿', modified,
+    }, '开发日志.md');
   });
-  await page.getByRole('button', { name: '查看并处理' }).click();
-  await page.locator('.conflict-dialog .monaco-diff-editor').waitFor();
-  await page.waitForTimeout(600);
-  await shot('sync-conflict.png');
-  await page.keyboard.press('Escape');
-  await page.evaluate(async () =>
-    (await import('/src/store/useSyncStore.js')).default.setState({ conflicts: [] }),
-  );
-  await page.evaluate(async () =>
-    (await import('/src/store/useEditorStore.js')).default.setState({
-      tabs: [],
-      tabRenderList: [],
-      activeTabId: null,
-    }),
-  );
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('heading', { name: '让灵感，在这里落笔。' }).waitFor();
-  await shot('welcome-mobile.png');
+  await page.locator('.history-markdown-draft__pane[data-side="modified"] .ProseMirror').waitFor();
+  await shot('comparison.png');
+  await page.keyboard.press('Control+,');
+  await page.locator('.settings-nav__button[aria-label="外观"]').click();
+  await page.locator('.settings-modal [aria-label="显示装饰边框"]').waitFor();
+  await shot('moki-settings.png');
+  await page.locator('.settings-nav__button[aria-label="AI"]').click();
+  await page.waitForTimeout(650);
+  await shot('completion.png');
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  await mobile.goto(page.url(), { waitUntil: 'networkidle' });
+  await applyNoteBackground(mobile);
+  await mobile.evaluate(async () => (await import('/src/store/useEditorStore.js')).default.setState({ sidebarVisible: false }));
+  await mobile.locator('.moki-welcome__header').waitFor();
+  await mobile.evaluate(() => document.fonts.ready);
+  await mobile.screenshot({ path: path.join(output, 'welcome-mobile.png'), animations: 'disabled' });
   assert.ok(
-    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     'Mobile welcome must not overflow horizontally',
   );
   await fs.writeFile(
@@ -225,7 +228,7 @@ try {
       {
         viewport: { width: 1600, height: 1000 },
         errors,
-        fixtures: ['code-run.png', 'sync-conflict.png'],
+        fixtures: ['code-run.png', 'comparison.png'],
       },
       null,
       2,
@@ -233,7 +236,7 @@ try {
   );
   assert.equal(errors.length, 0, `Browser errors: ${errors.join('\n')}`);
 } catch (error) {
-  await shot('capture-debug.png');
+  await page.screenshot({ path: '.cache/capture-debug.png' });
   console.error('Page errors:', errors);
   console.error((await page.locator('body').innerText()).slice(0, 3000));
   throw error;

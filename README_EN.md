@@ -1,178 +1,230 @@
 <p align="center">
-  <img src="src/assets/characters/moki-icon.png" width="200" height="200" alt="MokiDown · Moki icon" />
+  <img src="src/assets/characters/moki-icon.png" width="136" height="136" alt="Moki" />
 </p>
 
 <h1 align="center">MokiDown</h1>
 
-<p align="center">A local-first personal workbench: writing, code, versions, and knowledge in one window.</p>
+<p align="center">Write Markdown, run code and review changes in the same project.</p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue" alt="GPL-3.0-only License" /></a>
+  <a href="https://www.miaogu.xyz/">Website</a> ·
+  <a href="https://www.miaogu.xyz/app/">Web editor</a> ·
+  <a href="https://github.com/hhyufan/mokidown/releases/latest">Download</a> ·
+  <a href="https://www.miaogu.xyz/docs/plugins/">Plugin docs</a> ·
+  <a href="README.md">简体中文</a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue" alt="GPL-3.0-only" /></a>
   <img src="https://img.shields.io/badge/Tauri-2.x-24C8DB?logo=tauri" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/React-18.3.1-61DAFB?logo=react" alt="React 18.3.1" />
 </p>
 
-<p align="center">
-  <a href="https://www.miaogu.xyz/">Live demo</a> ·
-  <a href="https://github.com/hhyufan/mokidown/releases">Download</a> ·
-  <a href="#-screenshots">Screenshots</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="docs/Function/README.md">Feature docs</a> ·
-  <a href="README.md">中文</a>
-</p>
+MokiDown is an open-source, local-first Markdown and code editor. Open an existing folder and keep notes, images and source files in place. Local editing and saving work offline without an account.
 
-## Overview
+![Markdown source beside the live preview](screenshots/editor.png)
 
-MokiDown is a **local-first personal workbench**.
+**Try a note**　In the [web editor](https://www.miaogu.xyz/app/), choose **Open sample note**. Check off the screenshot task, rename a step in the diagram and search for “links” in the note. The example opens as a fresh draft.
 
-It starts from Markdown editing, but is no longer just an editor: files, code, version history, plugins, and reading views are organized around the same local workspace. The daily loop of *write → run → compare → roll back* stays in one window, without moving content between separate tools.
+[What’s new](#recent-changes) · [Writing](#writing-and-diagrams) · [Code](#code-and-completion) · [History](#version-comparison) · [Knowledge trees](#knowledge-trees) · [Snapshots](#snapshots-and-appearance) · [Plugins](#plugins-and-sync) · [Setup](#installation-and-development)
 
-The workbench follows four principles:
+## Recent changes
 
-* **Files are the source of truth**: read and write local files directly, with no private database; the workspace opens on any machine.
+This tour follows the main branch. See [Releases](https://github.com/hhyufan/mokidown/releases) for the features and packages in each published version. Open any screenshot at full size for details.
 
-* **Keep the workflow in place**: edit, run code, inspect Git changes, compare history, and write back without leaving the workspace.
+### Resume work in a folder
 
-* **Extend rather than pile up**: language services, sync, file icons, and Markdown styles plug in around a small core.
+The welcome screen shows the active folder, its path, shortcuts and recent files. Parent paths distinguish files with the same name. Use the arrow keys to move between columns and Enter to open a row.
 
-* **Offline by default**: no login and no network required; history and versions stay on your machine.
+| Light workspace | Dark workspace |
+| --- | --- |
+| ![Light workspace](screenshots/welcome-light.png) | ![Dark workspace](screenshots/welcome-dark.png) |
 
-<p align="center">
-  <img src="screenshots/hero-demo.gif" width="1920" alt="MokiDown in action: create a blank note, write task lists, code blocks and tables, run code in WYSIWYG, edit in split view, switch themes, edit knowledge trees and navigate to code" />
-</p>
+### Find a file or a line of text
 
-## Capabilities
+Press **Ctrl+P** for global search. An empty query shows a hint. Recent files stay on the welcome screen and in the sidebar. **Alt+1** searches names and partial paths. **Alt+2** searches text. Choose the workspace or open files, toggle case sensitivity and press Enter to jump to a match.
 
-### Writing and rendering
+| Before typing | Matches across open notes |
+| --- | --- |
+| ![Before typing](screenshots/search.png) | ![Matches across open notes](screenshots/search-results.png) |
 
-* **Three editing modes**: source, WYSIWYG, and split view, with GFM, LaTeX math, and Mermaid diagrams.
+### Manage files in the project tree
 
-* **Virtual rendering**: inline code, bold, italic, strikethrough, links, and math render in place, with delimiters that follow the caret.
+Double-click a file or folder name, or press **F2**, to rename it in place. The file extension stays separate. Dots in folder names remain editable. Enter confirms and Esc cancels. You can also rename folders from the context menu. Open tabs and expanded paths follow the move.
 
-* **Math**: inline math adds a KaTeX live preview bubble, symbol completion, and paired input gestures; block math shares one layout with preview.
+| Folder context menu | Inline rename |
+| --- | --- |
+| ![Folder context menu](screenshots/project-menu.png) | ![Inline rename](screenshots/rename.png) |
 
-* **Markdown preview**: tables, task lists, footnotes, quotes, images, Mermaid, and KaTeX; code blocks wrap instead of scrolling horizontally.
+### Windows file picker
 
-* **Folding and outline**: headings, task lists, regular lists, and code blocks fold; the outline follows the caret.
+Choose the MokiDown picker or the system dialog in **Settings → General** on Windows. The custom picker reads Explorer Quick Access, accepts typed paths and offers search, multi-select, file filters and context menus. For images, switch to thumbnails and toggle the preview pane with **Alt+P**.
 
-* **Typographic details**: Monaco and code blocks share rainbow indentation (auto-detects 2/4-space units), and a blue I-beam cursor is shared by editor and preview.
+| Details and Quick Access | Thumbnails and preview pane |
+| --- | --- |
+| ![Details and Quick Access](screenshots/file-picker.png) | ![Thumbnails and preview pane](screenshots/thumbnails.png) |
 
-### Code and execution
+## Writing and diagrams
 
-* **Runnable code blocks**: on desktop, run C#, JavaScript, Python, Java, Kotlin, and Rust with output, interactive input, and stop; the matching language runtime must be installed.
+**One Markdown document, three views.** Edit headings, quotes, tables, tasks, images and footnotes in place. Switch to Monaco for exact control over the markup or use split view to check the result. Fold headings, lists and code blocks, or jump from the outline.
 
-* **Language services**: install LSP plugins in **Settings → Plugins** for completion, hover info, and diagnostics.
+![Switching between split, WYSIWYG and source views](screenshots/mode-switch.gif)
 
-* **Source editing**: Monaco provides multi-cursor, find and replace, folding, and code navigation.
+Edit an HTML block at its natural height, then click the edit button on the next block. Outline jumps underline the target text without shifting a centered HTML heading.
 
-* **Terminal**: an integrated terminal runs commands in the current workspace.
+| Editing an HTML block | Navigating to a heading |
+| --- | --- |
+| ![Editing an HTML block](screenshots/html-edit.png) | ![Navigating to a heading](screenshots/outline.png) |
 
-* **Command palette**: common actions, file jumps, and view switches in one entry point.
+### Draw a Mermaid flowchart
 
-### Versions and history
+Create a fenced block marked `mermaid`. In split view, append `--> C[整理]` and change the last label to `归档` (Archive). The diagram updates beside the source.
 
-* **Git workspace**: the Changes panel lists staged and working-tree changes by file mtime and watches the repository automatically, with a Markdown-only filter, branch switching, and open on GitHub.
+![Live edit adding a third node and renaming it to Archive](screenshots/mermaid.gif)
 
-* **History comparison**: Markdown files open in rendered diff by default; the right side is editable with per-line revert, save, and revert-all. Each comparison gets its own tab and does not overwrite the file being edited.
+````markdown
+```mermaid
+flowchart LR
+A[Capture] --> B[Verify] --> C[Archive]
+```
+````
 
-* **Local history**: file snapshots and version lists stay on the machine and can roll back to any version.
+In **Settings → Notes**, choose a drawing style, palette and background pattern. Diagrams unsupported by Agentic Mermaid fall back to Mermaid 13. KaTeX renders inline and display math. See [Gantt charts](docs/mermaid-gantt.md) for project schedules.
 
-* **Git file history**: tracks local branches, remote-tracking branches, and the checked-out commit for a file, following renames across paths.
+| Flowchart and equation in a note | Diagram styles and note markers |
+| --- | --- |
+| ![Flowchart and equation in a note](screenshots/diagram.png) | ![Diagram styles and note markers](screenshots/notes.png) |
 
-### Extensions and plugins
+<details>
+<summary>Watch the full recording with code execution, Mermaid, theme switching and tree navigation</summary>
 
-* **[Plugin SDK 2.0](plugins/sdk/README.md)** exposes API 1 capabilities according to the permissions in the plugin manifest. Use `npx --yes github:hhyufan/create-mokidown-plugin` from any directory or `npm run plugin:create` from this checkout to scaffold the [official TypeScript + TSX starter](plugins/_template/README.md).
+![Writing from a blank note, running a snippet and navigating to code](screenshots/hero-demo.gif)
 
-* **Plugin management** is available in **Settings → Plugins**. The bundled incremental sync plugin is off by default.
+</details>
 
-* **Extension points** include commands, the status bar, file icons, Markdown styles and custom editors. Declarative views can use the host's themed controls.
+## Code and completion
 
-### Files and workspace
+### Run a snippet or a source file
 
-* **Tabs**: open files and comparisons side by side without stealing the current tab.
+On desktop, supported Markdown code blocks show output below the snippet. Open a JavaScript, Python, C#, Java, Kotlin or Rust file and press **F5** to run the current buffer or **Shift+F5** to stop. Send input, copy output or clear the console. Toggle the bottom panel with **Ctrl+J** to run commands in the terminal.
 
-* **File and project trees**: directory browsing, breadcrumb jumps, context menus, and file operations.
+| Output below a code block | Checking links in the integrated terminal |
+| --- | --- |
+| ![Output below a code block](screenshots/code-run.png) | ![Checking links in the integrated terminal](screenshots/terminal.png) |
 
-* **Find and locate**: global search, outline, bookmarks, and recent files.
+Install the required [local runtimes](docs/本地脚本运行.md) first. Code runs with your local user permissions. Only run code you trust.
 
-* **Auto-save**: external-change detection and conflict handling, backed by local history.
+### Language servers and AI suggestions
 
-* **Reading and split view**: multi-window reader, web split view, and live HTML preview.
+- **Language services** install on demand under **Settings → Plugins**. Open the project folder with its configuration and dependencies. Hover for types, signatures and docs, jump to definitions or inspect diagnostics. Results depend on the server and its index. Diff editors also support language services.
+- **Available servers** cover JavaScript / TypeScript, HTML, CSS, Python, C#, Java, Kotlin, Rust and Markdown. Marksman checks Markdown links. See [language service requirements](docs/语言服务.md) for setup and troubleshooting.
+- **AI suggestions** use a plugin or a Chat Completions compatible endpoint under **Settings → AI**. Press `Alt+\` to request or regenerate, **Tab** to accept and **Esc** to dismiss. Suggestions use both sides of the caret, filter adjacent repetitions and adapt multiline indentation.
 
-* **Knowledge trees**: organize note hierarchy with `.mgtree` files, with node editing and jumps to document code blocks.
+| TypeScript signature and docs at a call site | Multiline suggestion and keyboard controls |
+| --- | --- |
+| ![TypeScript signature and docs at a call site](screenshots/language-hover.png) | ![Multiline suggestion and keyboard controls](screenshots/inline-completion.png) |
 
-* **Import paths**: file drop, image insertion, and Markdown paste conversion.
+AI completion sends nearby text to the configured service or plugin. Check what you can share before using it with private projects.
 
-### Personalization and mobile
+## Version comparison
 
-* **Theme and appearance**: light / dark themes, wallpapers and opacity, Chinese / English UI, fonts, line height, and indent width.
+Browse and restore snapshots from local history. If a file changes on disk, compare the external version with the draft before choosing what to keep. The comparison opens in its own tab. Markdown starts in rendered view and can switch to source. Edit the right pane or revert individual changes or the whole draft.
 
-* **Interaction preferences**: custom hotkeys, command palette, and settings search.
+| Rendered Markdown comparison | Source comparison with line changes |
+| --- | --- |
+| ![Rendered Markdown comparison](screenshots/comparison.png) | ![Source comparison with line changes](screenshots/code-diff.png) |
 
-* **Android**: responsive layout with platform-specific file access; see the build section below.
+In a Git repository, the Changes panel separates staged and working-tree changes. Filter Markdown files, switch branches and inspect file history. Follow renames to compare versions of a file across branches.
 
-## 📸 Screenshots
+## Knowledge trees
 
-|            Sunny note · Light welcome           |           Night read · Dark welcome           |
-| :---------------------------------------------: | :-------------------------------------------: |
-| ![Light welcome](screenshots/welcome-light.png) | ![Dark welcome](screenshots/welcome-dark.png) |
+The outline follows the headings and lists in your document. A knowledge tree can follow a different reading order. Create `lesson.mgtree` beside `lesson.md` and indent the child nodes. These two children target the first JavaScript block and the next one.
 
-| Three editing modes (source / WYSIWYG / split) |         Tree editor (mgtree)         |
-| :--------------------------------------------: | :----------------------------------: |
-| ![Three editing modes](screenshots/editor.png) | ![Tree editor](screenshots/tree.png) |
+```text
+Check links
+  Read the files >javascript[1]
+  Report totals >javascript++
+```
 
-|                Running code blocks               |
-| :----------------------------------------------: |
-| ![Running code blocks](screenshots/code-run.png) |
+Select a node to jump to and highlight its target block. You can also embed a tree in a Markdown fence named `tree`. See [file associations and jump syntax](docs/knowledge-tree.md).
 
-|                 Dark editing                 |           Appearance and character settings          |
-| :------------------------------------------: | :--------------------------------------------------: |
-| ![Dark editing](screenshots/editor-dark.png) | ![Character settings](screenshots/moki-settings.png) |
+![Editing a tree and previewing its structure](screenshots/tree.png)
 
-Captured from the running application with sample documents. Code output uses demonstration data in the real components; these images do not indicate browser access to the desktop execution engine. [Mobile welcome](screenshots/welcome-mobile.png) · [Design and capture notes](docs/character-design/moki-integration.md)
+## Snapshots and appearance
 
-## Installation
+Select code or Markdown and press **Ctrl+Alt+S** to style a snapshot. Adjust the backdrop, spacing and window details, then copy or save the image. Save defaults in **Settings → Quick snapshot** and export directly with **Ctrl+Alt+Shift+S**.
 
-Download `MokiDown_<version>_x64-setup.exe` for Windows from [Releases](https://github.com/hhyufan/mokidown/releases). Check the release assets for other platforms.
+| Quick snapshot preview | Appearance, wallpaper and mascot |
+| --- | --- |
+| ![Quick snapshot preview](screenshots/snapshot.png) | ![Appearance, wallpaper and mascot](screenshots/moki-settings.png) |
 
-The [live demo](https://www.miaogu.xyz/) shows the interface without installing; the browser demo cannot execute code locally the way the desktop app does. Android also differs in file access and local script execution.
+Choose a Chinese or English interface, adjust the source and preview font sizes independently, and set wallpaper opacity per theme. Appearance controls the welcome mascot and its surrounding symbols. **Ctrl+,** opens Settings. **F1** opens the command palette. Shortcuts here use Windows defaults.
 
-## Quick start
+<details>
+<summary>Show shortcut settings and dark split view</summary>
 
-Local editing requires no login or server. For optional sync, open **Settings → Plugins** on desktop and enable the bundled incremental sync plugin. Open its details, enter your server address and access key, choose the authorized folder and save. The plugin exchanges document data with your server during sync. See the [incremental sync plugin repository](https://github.com/hhyufan/incremental-sync).
+| Custom shortcuts | Dark split view |
+| --- | --- |
+| ![Custom shortcuts](screenshots/shortcuts.png) | ![Dark split view](screenshots/editor-dark.png) |
 
-### Local development
+</details>
 
-Prepare Node.js (22 is recommended, matching CI), a stable Rust toolchain, and the Tauri build dependencies for your platform. On Windows you also need the MSVC C++ toolchain, the Windows SDK, and WebView2.
+## Plugins and sync
 
-From the repository root:
+| Manage language services and plugins | Select a completion provider |
+| --- | --- |
+| ![Manage language services and plugins](screenshots/plugins.png) | ![Select a completion provider](screenshots/completion.png) |
+
+**Optional sync**　The bundled [incremental sync service](https://github.com/hhyufan/incremental-sync) is off by default. Enable it in **Settings → Plugins**, enter your server URL and access key, and authorize a folder. Sync exchanges document data with that server.
+
+**Plugin development**　[SDK 2.6.0](plugins/sdk/README.md) uses API 1. Manifest permissions govern commands, status items, editors, icons, Markdown styles and declarative views. Generate a TypeScript + TSX starter with the command below, or run `npm run plugin:create` from this checkout.
 
 ```bash
+npx --yes github:hhyufan/create-mokidown-plugin
+```
+
+[Scaffolder](https://github.com/hhyufan/create-mokidown-plugin) · [Starter](plugins/_template/README.md) · [Examples](plugins/examples/) · [SDK guide](plugins/SDK.md) · [Component reference](https://www.miaogu.xyz/docs/plugins/)
+
+## Installation and development
+
+| Environment | Getting started |
+| --- | --- |
+| Windows, macOS, Linux | Choose the package for your platform from [Releases](https://github.com/hhyufan/mokidown/releases). Install runtimes, language servers and project dependencies as needed. |
+| Android | Install the APK and grant file or folder access through the system picker. Desktop terminal and local execution have platform restrictions. |
+| Browser | [Open the editor](https://www.miaogu.xyz/app/) or [GitHub Pages preview](https://hhyufan.github.io/mde-server/app/). Edit the sample and switch views or themes. File access depends on browser support and permissions. Use desktop for Git, local execution and language services. |
+
+| Installer preview in light mode | Installer preview in dark mode |
+| --- | --- |
+| ![Installer preview in light mode](screenshots/installer-light.png) | ![Installer preview in dark mode](screenshots/installer-dark.png) |
+
+### Run from source
+
+Use Node.js 22, stable Rust and the Tauri 2 prerequisites for your platform. Windows also requires the MSVC C++ toolchain, Windows SDK and WebView2.
+
+```bash
+git clone https://github.com/hhyufan/mokidown.git
+cd mokidown
 npm ci --legacy-peer-deps
 npm run tauri:dev
 ```
 
-To debug the frontend only, run `npm run dev`. Common commands:
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start only the front-end dev server |
+| `npm run build` | Refresh plugin docs and build the app front end |
+| `npm run check:sdk` | Check SDK types, examples and protocol |
+| `npm run check` | Run standards, tests, builds, size budgets and Rust checks |
+| `npm run tauri:build` | Package the current desktop app and installer under `src-tauri/target/release/react/` by default |
+| `npm run web:build` | Build the site demo, web editor and plugin docs into the sibling `mde-server` checkout or the path in `MDE_SERVER_DIR` |
 
-| Command               | Purpose                                        |
-| --------------------- | ---------------------------------------------- |
-| `npm run build`       | Generate the plugin docs and build the main app and drag preview |
-| `npm run check:sdk`   | Check SDK types and examples and run the protocol tests |
-| `npm run tauri:build` | Build the React installer for the current Windows, macOS or Linux host |
-| `npm run check`       | Run frontend, SDK, documentation and Rust checks, including app and installer frontend builds and bundle size checks |
+## Documentation and contributions
 
-Desktop installers are written to `src-tauri/target/release/react/`. The separate `npm run web:build` command builds the browser demo and copies it into a sibling `mde-server` checkout. Set `MDE_SERVER_DIR` if the checkout is elsewhere.
+- [Platform builds](docs/platform-builds.md) · [Default shortcuts](src/configs/hotkeys.js) · [Large folders](docs/large-directories.md) · [Quality and performance](docs/质量与性能验证.md)
+- Some account and sync sections of the [implementation index](docs/Function/README.md) describe earlier designs. See the [sync plugin](https://github.com/hhyufan/incremental-sync) for current setup.
+- [All screenshots](screenshots/) · [Narrow welcome screen](screenshots/welcome-mobile.png) · [Outline and split view](screenshots/main.png) · [WYSIWYG](screenshots/wysiwyg.png) · [Capture notes](screenshots/README.md)
 
-### macOS, Linux and Android
+Screenshots show the running UI with sample files. The picker, terminal output, comparisons, language server responses and AI suggestions use local fixtures. The recording runs JavaScript with Node.js on the capture machine. Installer screenshots show the interactive preview.
 
-macOS and Linux share the React installer. Android uses APK packages and the system document picker. See the [platform build guide](docs/platform-builds.md) for setup, development commands, artifacts and feature support.
+Report reproducible problems in [Issues](https://github.com/hhyufan/mokidown/issues) or open a pull request. Read [CONTRIBUTING](CONTRIBUTING.md), document custom methods in Chinese and run `npm run check:standards` before committing.
 
-## Docs and contributing
-
-* [Feature docs](docs/Function/README.md) · [Language services](docs/语言服务.md) · [Local script execution](docs/本地脚本运行.md)
-
-* [Plugin API](plugins/SDK.md) · [Plugin examples](plugins/examples/) · [Default shortcuts](src/configs/hotkeys.js) · [More screenshots](screenshots/)
-
-* Report problems or open a Pull Request via [Issues](https://github.com/hhyufan/mokidown/issues).
-
-Licensed under the [GNU General Public License v3.0](LICENSE).
+[GNU General Public License v3.0](LICENSE)
