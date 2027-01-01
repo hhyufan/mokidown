@@ -4,13 +4,13 @@ import remarkGfm from 'remark-gfm';
 import useDemoClock from './useDemoClock';
 import useDemoComplete from './useDemoComplete';
 
-const source =
-  '# 写下新的想法\n\n## 从灵感开始\n\n让 **文字** 自然流淌。\n\n> 好的想法，值得记录。\n\n- [x] 记录今天的灵感\n- [ ] 写下新的故事';
+import { sampleMarkdown } from './posterLabels';
 
 /**
  * 循环演示分栏写作。源码和预览共用同一段已输入的文本，整篇示例显示完毕时通知父级。
  */
 export default function SplitDemo({ onComplete }) {
+  const source = sampleMarkdown();
   const elapsed = useDemoClock(450 + source.length * 75 + 1550);
   const count = Math.max(0, Math.min(source.length, Math.floor((elapsed - 450) / 75)));
   const text = source.slice(0, count);

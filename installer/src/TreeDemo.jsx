@@ -89,9 +89,9 @@ export default function TreeDemo({ onComplete, loop = false }) {
     t('installer.tree.reading'),
     '  ' + t('installer.tree.notes') + ' >js++'].join('\n');
   const samples = [
-    { title: t('installer.tree.runEdited'), description: t('installer.tree.intro'), code: 'const message = "Hello Moki";\nconst notes = [];', result: 'Hello Moki' },
+    { title: t('installer.tree.runEdited'), description: t('installer.tree.intro'), code: 'const message = "Hello Moki";\nconst notes = [];\nconsole.log(message);', result: 'Hello Moki' },
     { title: t('installer.tree.output'), description: t('installer.tree.outputHint'), code: 'console.log(message);\nconsole.log(notes.length);', result: 'Hello Moki\n0' },
-    { title: t('installer.tree.notes'), description: t('installer.tree.notesHint'), code: 'notes.push({\n  title: message,\n  done: true\n});', result: '[{ title: "Hello Moki", done: true }]' },
+    { title: t('installer.tree.notes'), description: t('installer.tree.notesHint'), code: 'notes.push({\n  title: message,\n  done: true\n});\nconsole.log(notes[0].title);', result: 'Hello Moki' },
   ];
   return <>
     <div className="scene-tree-demo scene-surface scene-knowledge-workspace" data-step={step} data-complete={elapsed >= 11000}>

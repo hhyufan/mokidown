@@ -1,3 +1,4 @@
+import { label } from './posterLabels';
 import i18n from '../../src/i18n';
 import { useEffect, useState } from 'react';
 import { FileTextOutlined, CheckCircleOutlined } from '../../src/components/ui/icons';
@@ -37,7 +38,7 @@ export default function LanguageDemo({ onComplete }) {
       <div className="scene-language-source">
         <div>
           <span className="scene-line-number">1</span>
-          <span className="scene-token-heading"># 我的阅读清单</span>
+          <span className="scene-token-heading"># {label('reading')}</span>
         </div>
         <div>
           <span className="scene-line-number">2</span>
@@ -45,7 +46,7 @@ export default function LanguageDemo({ onComplete }) {
         <div>
           <span className="scene-line-number">3</span>
           <span>
-            继续阅读 <span className="scene-link-text">[阅读笔记]</span>(
+            {label('readMore')} <span className="scene-link-text">[{label('note')}]</span>(
             <span className={step === 0 ? 'scene-link-diagnostic' : 'scene-link-path'}>
               {step === 2 ? './notes.md' : './no'}
             </span>
@@ -70,7 +71,7 @@ export default function LanguageDemo({ onComplete }) {
             <small>{i18n.t('installer.document')}</small>
           </div>
           <div className="scene-completion-detail">
-            阅读笔记 <span>Enter ↵</span>
+            {label('note')} <span>Enter ↵</span>
           </div>
         </div>
       )}

@@ -260,11 +260,11 @@
 .scene-knowledge-phase { margin-left: auto; padding: 0 8px; color: var(--text-sec); font-size: 11px; }
 .scene-knowledge-layout { display: flex; flex: 1; min-height: 0; overflow: hidden; }
 .scene-knowledge-nav { width: var(--scene-nav-width); flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; background: var(--sidebar); }
-.scene-knowledge-nav .sidebar__tabs { flex-shrink: 0; padding: 5px; gap: 2px; }
-.scene-knowledge-nav .sidebar__tab { padding: 0 4px; gap: 3px; font-size: 10px; white-space: nowrap; min-width: max-content; }
+.scene-knowledge-nav .sidebar__tabs { --moki-segmented-rail:var(--hover);--moki-segmented-thumb:var(--surface);display:flex;flex-shrink: 0; padding: 5px; gap: 2px; }
+.scene-knowledge-nav .sidebar__tab { flex:1; width:auto; padding: 0 4px; gap: 3px; font-size: 10px; white-space: nowrap; min-width: max-content; }
 .scene-knowledge-nav .knowledge-tree__list { padding: 0; }
-.scene-knowledge-nav .knowledge-tree { --tree-font-size: 12px; border: 0; border-radius: 0; }
-.scene-knowledge-nav .knowledge-tree__header { padding: 8px; gap: 4px; }
+.scene-knowledge-nav .knowledge-tree { --tree-font-size: 12px;display:flex;flex-direction:column; border: 0; border-radius: 0; }
+.scene-knowledge-nav .knowledge-tree__header { padding: 4px 8px; min-height:34px; gap: 4px; }
 .scene-knowledge-nav .knowledge-tree__heading { font-size: 12px; }
 .scene-knowledge-nav .moki-tree__canvas { padding: 10px 8px; }
 .scene-knowledge-divider { flex: 0 0 4px; background: var(--border-light); cursor: col-resize; touch-action: none; transition: background 150ms; }
@@ -345,11 +345,11 @@
 .scene-language-demo {
   position: relative;
   min-height: 342px;
-  background: #fafafa;
+  background: var(--sidebar);
   font:
     14px 'JetBrains Mono',
     monospace;
-  color: #383a42;
+  color: var(--text);
 }
 .scene-language-source {
   padding-top: 28px;
@@ -364,7 +364,7 @@
   width: 48px;
 }
 .scene-link-text {
-  color: #4078f2;
+  color: var(--accent);
 }
 .scene-link-path {
   color: #50a14f;
@@ -386,8 +386,8 @@
   top: 120px;
   left: 235px;
   width: 310px;
-  background: #fff;
-  border: 1px solid #c8c8c8;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 3px;
   box-shadow: 0 3px 8px #0002;
   overflow: hidden;
@@ -406,18 +406,18 @@
   padding: 0 9px;
 }
 .scene-completion-row.is-selected {
-  background: #dceafe;
+  background: var(--accent-bg);
 }
 .scene-completion-row .moki-ui-icon {
   color: #519aba;
 }
 .scene-completion-row b {
   font-weight: 600;
-  color: #0066bf;
+  color: var(--accent);
 }
 .scene-completion-row small {
   margin-left: auto;
-  color: #8b8b8b;
+  color: var(--text-sec);
   font: 11px var(--font-app);
 }
 .scene-completion-detail {
@@ -426,10 +426,10 @@
   padding: 8px 10px;
   border-top: 1px solid #efefef;
   font: 11px var(--font-app);
-  color: #707070;
+  color: var(--text-sec);
 }
 .scene-completion-detail span {
-  color: #9a9a9a;
+  color: var(--text-sec);
 }
 .scene-language-message {
   position: absolute;
@@ -439,7 +439,7 @@
   align-items: center;
   gap: 8px;
   font: 12px var(--font-app);
-  color: #8793a4;
+  color: var(--text-sec);
 }
 .scene-language-message.is-resolved {
   color: #4b9b7c;

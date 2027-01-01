@@ -15,15 +15,7 @@ import { Plugin } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
 
-const sequence = [
-  '# 写下新的想法',
-  '## 捕捉今天的灵感',
-  '让 **灵感** 自然流淌。',
-  '> 好的想法，值得记录。',
-  '- [x] 记录今天的灵感',
-  '[ ] 写下新的故事',
-];
-const completed = sequence.slice(0, 5).join('\n\n') + '\n- ' + sequence[5];
+import { label, sampleMarkdown } from './posterLabels';
 const demoCaret = $prose(
   () =>
     new Plugin({
@@ -58,6 +50,8 @@ export default function WritingDemo({ onComplete }) {
   // Bump to remount the editor and replay the typing loop while visible.
   const [runId, setRunId] = useState(0);
   useEffect(() => {
+    const sequence = label('sample').split('\n');
+    const completed = sampleMarkdown();
     let disposed = false;
     let created = false;
     let timer;
@@ -145,7 +139,7 @@ export default function WritingDemo({ onComplete }) {
   return (
     <div className="md-preview md-preview--milkdown scene-writing-demo" data-complete={finished}>
       <div ref={root} />
-      {failed && <p>写下新的想法，让灵感自然流淌。</p>}
+      {failed && <p>{label('sample').split('\n')[0].slice(2)}</p>}
     </div>
   );
 }

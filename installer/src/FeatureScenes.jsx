@@ -19,11 +19,11 @@ import './feature-scenes.css';
 const TreeDemo = lazy(() => import('./TreeDemo'));
 const WritingDemo = lazy(() => import('./WritingDemo'));
 
-const markdown =
-  '# 写下新的想法\n\n从一行文字，开始新的创作。\n\n> 好的想法，值得被认真记录。\n\n- [x] 记录今天的灵感\n- [ ] 写下新的故事';
+import { sampleMarkdown } from './posterLabels';
 
 /** 展示安装流程中的文档示例。 */
 function DocumentPreview({ compact = false }) {
+  const markdown = sampleMarkdown({ compact });
   return (
     <div className={`md-preview scene-markdown${compact ? ' scene-markdown--compact' : ''}`}>
       <ReactMarkdown remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown>
@@ -79,13 +79,20 @@ export default function FeatureScenes({ slide, scene, active, onComplete, loop =
   const complete = useCallback(() => {
     if (activeRef.current) onComplete?.(slide);
   }, [slide, onComplete]);
-  if (scene && scene.legacy === undefined) return <div className="feature-scene scene-workflow" aria-label={scene.tab}>{present && <WorkflowDemo scene={scene} complete={complete} Header={PanelHeader} loop={loop}/>}</div>;
+  if (scene && scene.legacy === undefined)
+    return (
+      <div className="feature-scene scene-workflow" aria-label={scene.tab}>
+        {present && (
+          <WorkflowDemo scene={scene} complete={complete} Header={PanelHeader} loop={loop} />
+        )}
+      </div>
+    );
   const legacy = scene?.legacy ?? slide;
   if (legacy === 0)
     return (
       <div className="feature-scene scene-wysiwyg" aria-label={i18n.t('installer.richTextDemo')}>
         <div className="scene-surface scene-editor-card">
-          <PanelHeader name="灵感随笔.md" />
+          <PanelHeader name="ideas.md" />
           <div className="scene-demo-body">
             {present && (
               <Suspense fallback={<div className="scene-demo-loading" />}>
@@ -104,7 +111,7 @@ export default function FeatureScenes({ slide, scene, active, onComplete, loop =
     return (
       <div className="feature-scene scene-language" aria-label={i18n.t('installer.languageDemo')}>
         <div className="scene-surface scene-editor-card">
-          <PanelHeader name="阅读清单.md" />
+          <PanelHeader name="reading.md" />
           {present && <LanguageDemo onComplete={complete} />}
         </div>
       </div>
@@ -114,7 +121,7 @@ export default function FeatureScenes({ slide, scene, active, onComplete, loop =
       <div className="feature-scene scene-themes" aria-label={i18n.t('installer.themesDemo')}>
         {present && (
           <ThemeDemo onComplete={complete}>
-            <PanelHeader name="开始创作.md" />
+            <PanelHeader name="guide.md" />
             <DocumentPreview compact />
           </ThemeDemo>
         )}
@@ -123,13 +130,17 @@ export default function FeatureScenes({ slide, scene, active, onComplete, loop =
   if (legacy === 4)
     return (
       <div className="feature-scene scene-organize" aria-label={i18n.t('installer.organizeDemo')}>
-        {present && <Suspense fallback={null}><TreeDemo onComplete={complete} loop={loop} /></Suspense>}
+        {present && (
+          <Suspense fallback={null}>
+            <TreeDemo onComplete={complete} loop={loop} />
+          </Suspense>
+        )}
       </div>
     );
   return (
     <div className="feature-scene scene-write" aria-label={i18n.t('installer.splitDemo')}>
       <div className="scene-surface scene-editor-card">
-        <PanelHeader name="开始创作.md" />
+        <PanelHeader name="guide.md" />
         {present && <SplitDemo onComplete={complete} />}
         <div className="scene-editor-footer">
           <span>Markdown</span>
