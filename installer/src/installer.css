@@ -210,15 +210,17 @@ h1 em {
   position: absolute;
   display: flex;
   align-items: center;
-  gap: 3px;
-  bottom: 23px;
-  left: 31px;
+  gap: 2px;
+  bottom: 21px;
+  left: 320px;
+  width: 558px;
+  justify-content: center;
   height: 26px;
 }
 .dot {
   display: grid;
   place-items: center;
-  width: 22px;
+  width: 21px;
   height: 26px;
   padding: 0;
   border: 0;
@@ -555,7 +557,9 @@ h1 em {
     display: none;
   }
   .dots {
-    left: 24px;
+    left: 36%;
+    width: 56%;
+    bottom: 24px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -2,6 +2,7 @@ import i18n from '../../src/i18n';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import LanguageDemo from './LanguageDemo';
+import WorkflowDemo from './WorkflowDemo';
 import SplitDemo from './SplitDemo';
 import ThemeDemo from './ThemeDemo';
 
@@ -59,9 +60,9 @@ function PanelHeader({ name, extension = 'md' }) {
 
 /**
  * 按从零开始的页码渲染安装器的功能演示。退场时短暂保留画面，
- * 只有当前页能通过 onComplete 回报页码。loop 仅控制知识树演示的循环。
+ * 只有当前页能通过 onComplete 回报页码。loop 用于官网持续播放。
  */
-export default function FeatureScenes({ slide, active, onComplete, loop = false }) {
+export default function FeatureScenes({ slide, scene, active, onComplete, loop = false }) {
   const [retained, setRetained] = useState(active);
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -78,7 +79,9 @@ export default function FeatureScenes({ slide, active, onComplete, loop = false 
   const complete = useCallback(() => {
     if (activeRef.current) onComplete?.(slide);
   }, [slide, onComplete]);
-  if (slide === 0)
+  if (scene && scene.legacy === undefined) return <div className="feature-scene scene-workflow" aria-label={scene.tab}>{present && <WorkflowDemo scene={scene} complete={complete} Header={PanelHeader} loop={loop}/>}</div>;
+  const legacy = scene?.legacy ?? slide;
+  if (legacy === 0)
     return (
       <div className="feature-scene scene-wysiwyg" aria-label={i18n.t('installer.richTextDemo')}>
         <div className="scene-surface scene-editor-card">
@@ -97,7 +100,7 @@ export default function FeatureScenes({ slide, active, onComplete, loop = false 
         </div>
       </div>
     );
-  if (slide === 2)
+  if (legacy === 2)
     return (
       <div className="feature-scene scene-language" aria-label={i18n.t('installer.languageDemo')}>
         <div className="scene-surface scene-editor-card">
@@ -106,7 +109,7 @@ export default function FeatureScenes({ slide, active, onComplete, loop = false 
         </div>
       </div>
     );
-  if (slide === 3)
+  if (legacy === 3)
     return (
       <div className="feature-scene scene-themes" aria-label={i18n.t('installer.themesDemo')}>
         {present && (
@@ -117,7 +120,7 @@ export default function FeatureScenes({ slide, active, onComplete, loop = false 
         )}
       </div>
     );
-  if (slide === 4)
+  if (legacy === 4)
     return (
       <div className="feature-scene scene-organize" aria-label={i18n.t('installer.organizeDemo')}>
         {present && <Suspense fallback={null}><TreeDemo onComplete={complete} loop={loop} /></Suspense>}

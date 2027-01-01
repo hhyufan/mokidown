@@ -208,7 +208,7 @@ export default function Installer() {
           >
             <div className="eyebrow">
               <b aria-hidden="true">#</b>
-              0{index + 1} / {scene.label}
+              {String(index + 1).padStart(2, '0')} / {scene.label}
             </div>
             <h1>
               {done ? (
@@ -234,6 +234,7 @@ export default function Installer() {
               aria-hidden={slide !== index}
             >
               <FeatureScenes
+                scene={scene}
                 slide={index}
                 active={slide === index}
                 onComplete={handleSceneComplete}
@@ -243,26 +244,18 @@ export default function Installer() {
           {scenes.map((scene, index) => (
             <div
               key={`mascot-${scene.label}`}
-              className={`mascot mascot--${[3, 0, 4, 1, 2][index]}${slide === index ? ' is-visible' : ''}`}
+              className={`mascot mascot--${scene.mascot}${slide === index ? ' is-visible' : ''}`}
               aria-hidden={slide !== index}
               role="img"
-              aria-label={
-                [
-                  i18n.t('installer.mokiRichText'),
-                  i18n.t('installer.mokiWrite'),
-                  i18n.t('installer.mokiLanguage'),
-                  i18n.t('installer.mokiTheme'),
-                  i18n.t('installer.mokiOrganize'),
-                ][index]
-              }
+              aria-label={i18n.t(['installer.mokiWrite','installer.mokiTheme','installer.mokiOrganize','installer.mokiRichText','installer.mokiLanguage'][scene.mascot])}
             />
           ))}
         </div>
         <nav className="dots" aria-label={i18n.t('installer.switchFeature')}>
           {scenes.map((scene, index) => (
-            <Tooltip key={scene.label} title={i18n.t('installer.featureSlide', { number: index + 1 })} mouseEnterDelay={0.3}><button type="button"
+            <Tooltip key={scene.label} title={scene.tab} mouseEnterDelay={0.3}><button type="button"
 
-              aria-label={i18n.t('installer.featureSlide', { number: index + 1 })}
+              aria-label={i18n.t('installer.featureSlide', { number: index + 1 })+' · '+scene.tab}
 
               aria-pressed={slide === index}
               className={`dot ${slide === index ? 'active' : ''}`}

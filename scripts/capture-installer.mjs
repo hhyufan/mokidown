@@ -9,6 +9,37 @@ const server = await preview({
 });
 const browser = await chromium.launch({ channel: process.env.MDE_BROWSER_CHANNEL || 'msedge' });
 try {
+  // 用虚拟时钟播放每幕，避免只验证静态首帧而遗漏动画或翻页失效。
+  const animated = await browser.newPage({
+    locale: 'zh-CN',
+    reducedMotion: 'no-preference',
+    viewport: { width: 960, height: 660 },
+  });
+  const issues = [];
+  animated.on('pageerror', (error) => issues.push(error.message));
+  await animated.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+  await animated.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  await animated.goto('http://127.0.0.1:1498/', { waitUntil: 'networkidle' });
+  const body = animated.locator('.card-motion.is-visible .wf-body');
+  assert.equal(await animated.locator('.card-motion .scene-workflow').count(), 15);
+  for (let i = 0; i < 15; i++) {
+    await animated
+      .locator('.dot')
+      .nth(i)
+      .evaluate((button) => button.click());
+    await animated.clock.runFor(600);
+    const frames = new Set();
+    for (const step of [0, 1, 2]) {
+      if (step) await animated.clock.runFor(2150);
+      assert.equal(await body.getAttribute('data-step'), String(step));
+      frames.add(await body.innerHTML());
+    }
+    assert.equal(frames.size, 3, 'Expected three distinct steps in scene ' + i);
+  }
+  await animated.clock.runFor(2350);
+  assert.equal(await animated.locator('.dot').nth(15).getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(issues, []);
+  await animated.close();
   for (const locale of ['zh-CN', 'en-US']) {
     for (const colorScheme of ['light', 'dark']) {
       const page = await browser.newPage({
@@ -25,8 +56,9 @@ try {
       await card.waitFor();
       await page.evaluate(() => document.fonts.ready);
       const dots = page.locator('.dot');
-      assert.equal(await dots.count(), 5);
-      for (let i = 0; i < 5; i++) {
+      const count = await dots.count();
+      assert.equal(count, 20);
+      for (let i = 0; i < count; i++) {
         await dots.nth(i).click();
         await page.mouse.move(0, 0);
         await page.waitForTimeout(350);
@@ -36,7 +68,10 @@ try {
           return Math.round(copy.bottom - mascot.top);
         });
         console.log(locale, colorScheme, i, overlap);
-        if (locale === 'zh-CN' && i === (colorScheme === 'light' ? 0 : 4)) {
+        assert.equal(await dots.nth(i).getAttribute('aria-pressed'), 'true');
+        if (locale === 'zh-CN' && colorScheme === 'light')
+          await card.screenshot({ path: '.cache/poster-' + i + '.png' });
+        if (locale === 'zh-CN' && i === (colorScheme === 'light' ? 0 : 3)) {
           await card.screenshot({ path: 'screenshots/installer-' + colorScheme + '.png' });
         }
         if (locale === 'en-US' && i === 2)

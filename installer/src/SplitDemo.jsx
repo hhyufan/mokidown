@@ -11,7 +11,7 @@ const source =
  * 循环演示分栏写作。源码和预览共用同一段已输入的文本，整篇示例显示完毕时通知父级。
  */
 export default function SplitDemo({ onComplete }) {
-  const elapsed = useDemoClock(5200);
+  const elapsed = useDemoClock(450 + source.length * 75 + 1550);
   const count = Math.max(0, Math.min(source.length, Math.floor((elapsed - 450) / 75)));
   const text = source.slice(0, count);
   useDemoComplete(count === source.length, onComplete);
