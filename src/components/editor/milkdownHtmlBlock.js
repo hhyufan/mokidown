@@ -3,6 +3,7 @@ import { closeHistory } from '@milkdown/kit/prose/history';
 import i18n from '@/i18n';
 import { matchesHotkey } from '@hooks/useHotkeys';
 import { moveOutsideBlock } from './milkdownEditingFlow';
+import { highlightSuggestion } from './inlineCodeHighlight';
 import './milkdown-html.scss';
 
 /** 为 HTML 块预览移除脚本、嵌入元素、内联事件和 javascript: 属性值，保留文档中的原始源码。 */
@@ -68,6 +69,14 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
   button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5-13 13H3v-5Z"/><path d="m14 5 5 5"/></svg>';
   button.setAttribute('aria-label', i18n.t('editor.editHtml')); button.dataset.mokiTooltip = i18n.t('editor.editHtml'); button.hidden = !view.editable;
   const input = document.createElement('textarea'); input.className = 'md-preview__html-input'; input.setAttribute('aria-label', i18n.t('editor.htmlContent')); input.hidden = true;
+  input.spellcheck = false;
+  const source = document.createElement('div');
+  source.className = 'md-preview__html-source';
+  const mirror = document.createElement('div');
+  mirror.className = 'md-preview__html-highlight';
+  mirror.setAttribute('aria-hidden', 'true');
+  mirror.inert = true;
+  source.append(mirror, input);
   const panel = document.createElement('div'); panel.className = 'md-preview__html-panel'; panel.hidden = true;
   const toolbar = document.createElement('div'); toolbar.className = 'md-preview__html-toolbar';
   const label = document.createElement('span'); label.textContent = 'HTML';
@@ -75,7 +84,7 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
   done.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
   done.setAttribute('aria-label', i18n.t('editor.finishHtml'));
   done.dataset.mokiTooltip = i18n.t('editor.finishHtml');
-  toolbar.append(label, done); panel.append(toolbar, input); dom.append(preview, button, panel);
+  toolbar.append(label, done); panel.append(toolbar, source); dom.append(preview, button, panel);
   /** 绘制受控的 HTML 预览。 */
   const render = () => {
     dom.dataset.value = node.attrs.value;
@@ -83,19 +92,34 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
     preview.dataset.empty = String(!preview.textContent.trim() && !preview.querySelector('img, video, audio, svg, hr, table'));
     if (input.value !== node.attrs.value) input.value = node.attrs.value;
   };
-  /** 同步内容与预览高度。 */
-  const resize = () => { input.style.height = 'auto'; input.style.height = `${Math.max(120, input.scrollHeight)}px`; };
+  /** 手动缩小输入框或移动光标时，让底层高亮与原生选区保持同步。 */
+  const syncScroll = () => {
+    mirror.scrollTop = input.scrollTop;
+    mirror.scrollLeft = input.scrollLeft;
+  };
+  /** 仅在源码面板打开时按文本节点着色，输入、选区和撤销始终由原生输入框处理。 */
+  const refreshSource = () => {
+    if (!CSS.supports('field-sizing', 'content')) {
+      input.style.height = 'auto';
+      input.style.height = `${Math.max(120, input.scrollHeight)}px`;
+    }
+    if (mirror.hidden) return;
+    void highlightSuggestion(mirror, input.value, { language: 'html' });
+    syncScroll();
+  };
   /** 转入源码编辑态。 */
   const edit = () => {
     if (!view.editable) return;
     firstInput = true;
     editing = true; preview.hidden = true; panel.hidden = false; input.hidden = false; button.hidden = true;
-    input.focus(); resize();
+    mirror.hidden = false;
+    input.focus(); refreshSource();
   };
   /** 结束编辑并恢复预览。 */
   const finish = () => {
     if (!editing) return;
     editing = false; render(); input.hidden = true; panel.hidden = true; preview.hidden = false; button.hidden = !view.editable;
+    mirror.replaceChildren();
   };
   /** 主动结束编辑时移到相邻正文，避免下一次输入替换整块 HTML 或改写标题。 */
   const exit = (direction) => {
@@ -104,6 +128,14 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
     if (typeof pos === 'number') moveOutsideBlock(view, { node, pos }, direction, { proseOnly: true });
   };
   button.addEventListener('click', edit);
+  input.addEventListener('scroll', syncScroll);
+  // 输入法组词时交还原生文字与下划线，确认后再用最新源码重绘。
+  input.addEventListener('compositionstart', () => { mirror.hidden = true; });
+  input.addEventListener('compositionend', () => {
+    if (!editing) return;
+    mirror.hidden = false;
+    refreshSource();
+  });
   input.addEventListener('input', () => {
     const pos = getPos();
     if (typeof pos !== 'number' || input.value === node.attrs.value) return;
@@ -111,7 +143,7 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
     // 即使连续两次编辑间隔很短，也能撤销到上一次完成时的源码。
     if (firstInput) closeHistory(tr);
     firstInput = false;
-    view.dispatch(tr); resize();
+    view.dispatch(tr);
   });
   input.addEventListener('blur', (event) => { if (!panel.contains(event.relatedTarget)) finish(); });
   done.addEventListener('click', () => exit(1));
@@ -136,7 +168,7 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
         if (editing) {
           dom.dataset.value = node.attrs.value;
           if (input.value !== node.attrs.value) input.value = node.attrs.value;
-          resize();
+          refreshSource();
         } else render();
       }
       return true;

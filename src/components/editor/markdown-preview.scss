@@ -901,6 +901,11 @@
         outline: 2px solid var(--success);
       }
     }
+    .md-preview__html-source {
+      position: relative;
+    }
+    // 两层共用所有影响换行的属性，包括滚动条预留宽度，避免缩放后选区与源码错位。
+    .md-preview__html-highlight,
     .md-preview__html-input {
       box-sizing: border-box;
       display: block;
@@ -908,12 +913,39 @@
       min-height: 120px;
       padding: 14px 16px;
       margin: 0;
-      font-family: var(--font-editor);
-      font-size: 13px;
-      line-height: 1.6;
+      font: 400 0.9em/1.6 var(--font-editor);
+      font-variant-ligatures: none;
+      text-rendering: auto;
+      text-align: start;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+      word-break: normal;
       tab-size: 2;
-      resize: vertical;
+      scrollbar-gutter: stable;
       color: var(--md-code-text, var(--text));
+    }
+    .md-preview__html-highlight {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      user-select: none;
+      pointer-events: none;
+
+      // 和 textarea 一样为末尾的换行保留一行高度。
+      &::after {
+        content: '\200b';
+      }
+      .moki-ai-token {
+        color: var(--ghost-light);
+      }
+      [data-theme='dark'] & .moki-ai-token {
+        color: var(--ghost-dark);
+      }
+    }
+    .md-preview__html-input {
+      position: relative;
+      field-sizing: content;
+      resize: vertical;
       caret-color: var(--accent);
       background: transparent;
       border: 0;
@@ -921,6 +953,16 @@
       border-radius: 0;
       &::selection {
         background: var(--selection-bg);
+      }
+    }
+    @media (forced-colors: none) {
+      .md-preview__html-highlight:not([hidden]) + .md-preview__html-input {
+        color: transparent;
+      }
+    }
+    @media (forced-colors: active) {
+      .md-preview__html-highlight {
+        display: none;
       }
     }
   }
