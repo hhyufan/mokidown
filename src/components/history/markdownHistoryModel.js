@@ -12,16 +12,17 @@ const renderedLineKinds = {
 
 /** 按渲染文本拆分行内片段。 */
 function renderedTextFragments(node, lines) {
-  if (!node.position || !['text', 'inlineCode'].includes(node.type)) {
+  if (!node.position || !['text', 'inlineCode', 'inlineMath'].includes(node.type)) {
     return node.children?.flatMap((child) => renderedTextFragments(child, lines)) ?? [];
   }
   const { start, end } = node.position;
-  return node.value.split('\n').flatMap((text, offset) => {
+  return node.value.split(/\r\n?|\n/).flatMap((text, offset) => {
     if (!text) return [];
     const line = start.line + offset;
     const raw = lines[line - 1];
     if (raw == null || line > end.line) return [];
     const column = raw.indexOf(text, offset === 0 ? start.column - 1 : 0) + 1;
+    if (line === end.line && column + text.length > end.column) return [];
     return [{ line, column, text }];
   });
 }
@@ -38,11 +39,12 @@ function renderedLineSpans(block, lines) {
   if (kind && block.position) {
     const { start, end } = block.position;
     const codeStart = kind === 'code_block'
-      ? start.line + Number(/^(?:`{3,}|~{3,})/.test(lines[start.line - 1].slice(start.column - 1)))
+      ? start.line + Number(!!block.data?.mokiFrontmatter ||
+        /^(?:`{3,}|~{3,})/.test(lines[start.line - 1].slice(start.column - 1)))
       : null;
     const fragments = codeStart == null
       ? renderedTextFragments(block, lines)
-      : block.value.split('\n').map((text, offset) => {
+      : block.value.split(/\r\n?|\n/).map((text, offset) => {
         const line = codeStart + offset;
         return { line, column: (lines[line - 1]?.lastIndexOf(text) ?? -1) + 1, text };
       });
@@ -55,6 +57,22 @@ function renderedLineSpans(block, lines) {
     }];
   }
   return block.children?.flatMap((child) => renderedLineSpans(child, lines)) ?? [];
+}
+
+/**
+ * 仅为可编辑预览提取源码坐标。复用历史对比的同一套语法边界，后台只传递
+ * 行、列和 UTF-16 长度，正文仍从当前缓冲读取，不向主线程再拷贝整份文本。
+ */
+export function cursorLineSpans(source, blocks) {
+  const lines = source.replace(/^\uFEFF/, '').split(/\r\n?|\n/);
+  return blocks.flatMap((block) => renderedLineSpans(block, lines))
+    .filter(({ kind }) => ['paragraph', 'heading', 'table_cell', 'code_block', 'math_block'].includes(kind))
+    .map(({ kind, start, end, fragments }) => ({
+      kind, start, end,
+      offsets: kind === 'math_block'
+        ? lines.slice(start, end - 1).flatMap((text, i) => [start + i + 1, 1, text.length])
+        : fragments.flatMap(({ line, column, text }) => [line, column, text.length]),
+    }));
 }
 
 /** 提取任务勾选状态及位置。 */

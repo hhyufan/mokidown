@@ -133,8 +133,14 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
   }
 
   /** 向线程发送完整文档快照。 */
-  function sendFull({ id, content, tabSize, base }) {
-    worker.postMessage({ id, content, tabSize, indentOnly: !!base });
+  function sendFull({ id, content, tabSize, base, withCursor }) {
+    worker.postMessage({
+      id,
+      content,
+      tabSize,
+      indentOnly: !!base,
+      ...(withCursor && { withCursor }),
+    });
   }
 
   /** 启动一次分析计算。 */
@@ -180,21 +186,31 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
      * @param {string} content 当前完整原文。
      * @param {number} [tabSize] 缩进折叠使用的制表宽度。
      * @param {AbortSignal} [signal] 仅取消本次等待。最后一名使用者离开时跳过尚未发送的版本。
+     * @param {boolean} [withCursor] 活动富文本视图需要行列。长文可直接用已有轻量预览计划。
      * @returns {Promise<object|null>} 取消或版本被取代时返回 null，线程出错时拒绝。
      */
-    analyze(documentId, content, tabSize, signal) {
+    analyze(documentId, content, tabSize, signal, withCursor = false) {
       if (signal?.aborted) return Promise.resolve(null);
       /** 判断缓存结果是否适用于当前请求。 */
       const matches = (entry) =>
         entry?.content === content && (tabSize == null || entry.tabSize === tabSize);
+      /** 已有行计划的版本直接复用，不为长文额外复制坐标数组。 */
+      const hasPositions = (entry) =>
+        !withCursor || entry?.withCursor || entry?.result?.preview || entry?.result?.cursorSpans;
       const queued = pending.get(documentId);
       // 预览先排队时尚未选定宽度，允许随后到达的源码折叠请求补上模型设置。
-      if (queued?.content === content) queued.tabSize ??= tabSize;
+      if (queued?.content === content) {
+        queued.tabSize ??= tabSize;
+        if (withCursor && !hasPositions(queued.base)) {
+          queued.base = null;
+          queued.withCursor = true;
+        }
+      }
       if (matches(queued)) return waitFor(queued, signal);
       settle(queued);
       pending.delete(documentId);
       const previous = active?.documentId === documentId ? active : cache.get(documentId);
-      if (matches(previous)) {
+      if (matches(previous) && hasPositions(previous)) {
         if (previous !== active) remember(previous);
         return waitFor(previous, signal);
       }
@@ -204,7 +220,8 @@ export function createMarkdownAnalysisClient(createWorker, idleMs = 30000, maxCh
         content,
         tabSize,
         readers: new Set(),
-        base: previous?.content === content ? previous : null,
+        withCursor,
+        base: previous?.content === content && hasPositions(previous) ? previous : null,
       };
       const promise = waitFor(entry, signal);
       pending.set(documentId, entry);

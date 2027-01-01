@@ -16,6 +16,41 @@ afterEach(() => {
 const finish = (result) =>
   worker.onmessage({ data: { id: worker.postMessage.mock.calls.at(-1)[0].id, result } });
 
+it('只有活动富文本请求行列，已有的长文预览计划不重复分析', async () => {
+  const full = client.analyze('a', '第一行');
+  expect(worker.postMessage.mock.calls[0][0]).not.toHaveProperty('withCursor');
+  finish({ preview: [{ line: 1, from: 0, to: 3 }] });
+  expect(client.analyze('a', '第一行', undefined, undefined, true)).toBe(full);
+  const mixed = client.analyze('b', '> 引用');
+  finish({ preview: null });
+  const cursor = client.analyze('b', '> 引用', undefined, undefined, true);
+  expect(cursor).not.toBe(mixed);
+  expect(worker.postMessage.mock.calls[2][0]).toMatchObject({
+    withCursor: true,
+    indentOnly: false,
+  });
+  finish({ cursorSpans: [{ kind: 'paragraph', start: 1, end: 1, offsets: [1, 3, 2] }] });
+  expect(client.analyze('b', '> 引用')).toBe(cursor);
+  expect(client.analyze('b', '> 引用', undefined, undefined, true)).toBe(cursor);
+  expect(worker.postMessage).toHaveBeenCalledTimes(3);
+  await Promise.all([full, mixed, cursor]);
+});
+
+it('同一版本排队时合并对光标位置的需求，切换标签取消订阅不影响大纲', async () => {
+  const first = client.analyze('a', '暂时占用线程');
+  const overview = client.analyze('b', '> 待处理');
+  const controller = new AbortController();
+  const cursor = client.analyze('b', '> 待处理', undefined, controller.signal, true);
+  controller.abort();
+  expect(await cursor).toBeNull();
+  finish({});
+  expect(worker.postMessage.mock.calls[1][0]).toMatchObject({ withCursor: true });
+  finish({ outline: ['新大纲'], cursorSpans: [] });
+  expect((await overview).outline).toEqual(['新大纲']);
+  expect(worker.postMessage).toHaveBeenCalledTimes(2);
+  await first;
+});
+
 it('局部编辑仅发送变化的一段，改成标题时再提交完整内容，缓存使用新版本', async () => {
   const preview = [
     { line: 1, level: 0, from: 0, to: 2 },

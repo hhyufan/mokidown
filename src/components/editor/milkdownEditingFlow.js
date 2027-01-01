@@ -429,6 +429,9 @@ export function handleMilkdownBlockKeyDown(view, event) {
   }
   if (['Home', 'End'].includes(event.key) && selection.empty && selection.$from.parent.type.name === 'heading'
     && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    // 点击正文后 selectionchange 可能晚于按键。此时浏览器已在别处，不能把光标拉回旧标题。
+    const focusNode = view.dom.ownerDocument.getSelection()?.focusNode;
+    if (focusNode && !view.nodeDOM(selection.$from.before())?.contains(focusNode)) return false;
     // Chromium 的 Home/End 可能落在居中标题的装饰伪元素上。首尾行需显式同步文档选区。
     const start = selection.$from.start();
     const end = selection.$from.end();

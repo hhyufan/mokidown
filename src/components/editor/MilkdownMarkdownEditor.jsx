@@ -33,6 +33,7 @@ import {
 } from './milkdownHeadingFolds';
 import { jumpToFootnote } from '@utils/footnoteParser';
 import { createMilkdownFoldBridge, milkdownFoldPositions } from './milkdownFoldBridge';
+import { bindMilkdownCursor } from './milkdownCursorPosition';
 import { findOutlineDomTarget } from './outlineNavigation';
 import { highlightOutlinePosition, milkdownOutlineHighlight } from './milkdownOutlineHighlight';
 import { hasPendingMilkdownCodeBlocks } from './milkdownViewport';
@@ -178,7 +179,7 @@ import {
   registerDocumentViewState,
   requestDocumentViewStateSave,
 } from '@utils/documentViewState';
-import { getBuffer, setBuffer, registerEditorBufferFlusher } from '@utils/editorBuffer';
+import { getBuffer, setBuffer, registerEditorBufferFlusher, subscribe } from '@utils/editorBuffer';
 import { hasMarkdownUndoStep } from '@utils/markdownUndo';
 import { milkdownHistory, milkdownSharedHistory, replayMilkdownHistory } from './milkdownSharedHistory';
 import { isImeComposing } from '@utils/keyboard';
@@ -1556,8 +1557,8 @@ function MilkdownInner(
   const editorRef = useRef(null);
   const currentTabIdRef = useRef(activeTabId);
   const onAutoSaveRef = useRef(onAutoSave);
-  const charTimerRef = useRef(null);
   const saveTimerRef = useRef(null);
+  const cursorRef = useRef(null);
   const publishedMarkdownRef = useRef(null);
   const publishedDocumentRef = useRef(null);
   // 序列化器内部按 LF 计算选区和标记位置，写回缓冲区与共享历史时才恢复文件中的换行符。
@@ -1662,7 +1663,6 @@ function MilkdownInner(
   const { openFileFromPath } = useFileManager();
   const markTabDirty = useEditorStore((s) => s.markTabDirty);
   const openImageTab = useEditorStore((s) => s.openImageTab);
-  const setCharacterCount = useEditorStore((s) => s.setCharacterCount);
   const documentPath = useMemo(() => {
     if (comparisonPath != null) return comparisonPath;
     return useEditorStore.getState().tabs.find((tab) => tab.id === activeTabId)?.path || '';
@@ -1671,10 +1671,32 @@ function MilkdownInner(
   currentTabIdRef.current = activeTabId;
   onAutoSaveRef.current = onAutoSave;
 
+  useLayoutEffect(() => {
+    if (!active || !activeTabId || readOnly || isComparison) return undefined;
+    let timer;
+    /** 切回标签时立即取当前正文，连续输入时只统计最新缓冲，旧版本不能覆盖新标签的页脚。 */
+    const refreshCount = () => {
+      timer = null;
+      const state = useEditorStore.getState();
+      const tab = state.getActiveTab();
+      if (tab?.id !== activeTabId || (tab.contentRevision ?? 0) !== contentRevision) return;
+      const count = tab.content?.length ?? 0;
+      if (state.characterCount !== count) state.setCharacterCount(count);
+    };
+    refreshCount();
+    const unsubscribe = subscribe((ids) => {
+      if (ids.has(activeTabId) && !timer) timer = setTimeout(refreshCount, 250);
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(timer);
+    };
+  }, [active, activeTabId, contentRevision, isComparison, readOnly]);
+
   /**
    * 将编辑器内部变更批量转发到应用层副作用。
    *
-   * 这里把内容缓冲、脏标记、字数统计与自动保存拆成不同节流窗口，
+   * 这里把内容缓冲、脏标记与自动保存拆成不同节流窗口，
    * 避免每次按键都立刻触发整条 React/Zustand 链路。
    */
   const scheduleEditorSideEffects = useCallback(
@@ -1691,13 +1713,6 @@ function MilkdownInner(
       // 保存后才触发的延迟回调会再次点亮未保存标记。
       markTabDirty(tabId, true);
 
-      if (!charTimerRef.current) {
-        charTimerRef.current = setTimeout(() => {
-          charTimerRef.current = null;
-          if (useEditorStore.getState().activeTabId === tabId) setCharacterCount(markdown.length);
-        }, 250);
-      }
-
       if (!saveTimerRef.current) {
         saveTimerRef.current = setTimeout(() => {
           saveTimerRef.current = null;
@@ -1707,7 +1722,7 @@ function MilkdownInner(
         }, 300);
       }
     },
-    [contentRevision, isComparison, markTabDirty, readOnly, setCharacterCount],
+    [contentRevision, isComparison, markTabDirty, readOnly],
   );
 
   /** 向工作区同步编辑缓冲内容。 */
@@ -1946,9 +1961,15 @@ function MilkdownInner(
                   return {
                     /** 内容改变后调度更新。 */
                     update(view, previous) {
-                      if (view.state.doc === previous.doc) return;
+                      if (view.state.doc === previous.doc) {
+                        cursorRef.current?.move();
+                        return;
+                      }
                       clearTimeout(timer);
-                      timer = setTimeout(() => publishEditorContent(ctx), 200);
+                      timer = setTimeout(() => {
+                        publishEditorContent(ctx);
+                        cursorRef.current?.refresh();
+                      }, 200);
                     },
                     /** 卸载时取消待执行任务。 */
                     destroy() {
@@ -2013,6 +2034,17 @@ function MilkdownInner(
   );
 
   const viewportReady = !editorInfo.loading && readyEditor === editorRef.current;
+  useLayoutEffect(() => {
+    if (!active || !viewportReady || isComparison || readOnly || !activeTabId) return undefined;
+    const view = getMediaView();
+    if (!view) return undefined;
+    const cursor = bindMilkdownCursor(view, activeTabId, contentRevision);
+    cursorRef.current = cursor;
+    return () => {
+      cursor.destroy();
+      cursorRef.current = null;
+    };
+  }, [active, activeTabId, contentRevision, getMediaView, isComparison, readOnly, viewportReady]);
   const windowParagraphs = !isComparison && content?.length >= 100_000;
   useParagraphWindow(wrapperRef, windowParagraphs && viewportReady, activeTabId, fontSize, lineHeight);
   useLayoutEffect(() => {
@@ -2628,9 +2660,7 @@ function MilkdownInner(
 
   useEffect(
     () => () => {
-      [charTimerRef, saveTimerRef].forEach((timerRef) => {
-        if (timerRef.current) clearTimeout(timerRef.current);
-      });
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       mermaidRootsRef.current.forEach((root) => root.unmount());
       mermaidRootsRef.current.clear();
     },
