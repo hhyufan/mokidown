@@ -21,8 +21,8 @@ try {
   await animated.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
   await animated.goto('http://127.0.0.1:1498/', { waitUntil: 'networkidle' });
   const body = animated.locator('.card-motion.is-visible .wf-body');
-  assert.equal(await animated.locator('.card-motion .scene-workflow').count(), 15);
-  for (let i = 0; i < 15; i++) {
+  assert.equal(await animated.locator('.card-motion .scene-workflow').count(), 16);
+  for (let i = 0; i < 16; i++) {
     await animated
       .locator('.dot')
       .nth(i)
@@ -34,16 +34,49 @@ try {
       assert.equal(await body.getAttribute('data-step'), String(step));
       frames.add(await body.innerHTML());
       if (await body.locator('.wf-history').count()) {
-        assert.equal(await body.locator('.removed').count(), step === 1 ? 2 : 1);
-        assert.equal(await body.locator('.added').count(), step === 1 ? 2 : 1);
-        assert.equal(await body.locator('.wf-edited').count(), step === 2 ? 1 : 0);
+        assert.equal(
+          await body.locator('.history-markdown-word--removed').count(),
+          step === 1 ? 2 : 1,
+        );
+        assert.equal(
+          await body.locator('.history-markdown-word--added').count(),
+          step === 1 ? 2 : 1,
+        );
+        assert.equal(await body.locator('.history-diff__pending').count(), step === 2 ? 1 : 0);
       }
       if (await body.locator('.wf-git').count()) {
-        const labels = await body.locator('.wf-version > span:last-child').allTextContents();
+        assert.equal(await body.locator('.workspace-changes__indicator').count(), 1);
+        const labels = await body.locator('.history-diff__version').allTextContents();
         assert.deepEqual(labels, step === 2 ? ['已暂存', '工作区'] : ['HEAD', '已暂存']);
         assert.equal(
-          await body.locator('.wf-file.on').getAttribute('data-layer'),
+          await body
+            .locator('.workspace-changes__file[data-selected="true"]')
+            .getAttribute('data-layer'),
           step === 2 ? 'worktree' : 'index',
+        );
+      }
+      if (await body.locator('.wf-suggest:not(.wf-selection)').count()) {
+        assert.equal(await body.locator('.moki-completion-toolbar').count(), Number(step === 1));
+        assert.equal(await body.locator('.wf-hint').count(), 0);
+      }
+      if (await body.locator('.wf-run').count()) {
+        assert.equal(await body.locator('.md-code-execution__toolbar').count(), 1);
+        if (step === 2)
+          assert.equal(await body.locator('.md-code-execution__stdout').textContent(), '25');
+      }
+      if (await body.locator('[data-ecosystem="false"]').count()) {
+        assert.equal(
+          await body.locator('.language-services__status.is-enabled:not([data-severity])').count(),
+          Number(step === 2),
+        );
+      }
+      if (await body.locator('.wf-timeline').count()) {
+        assert.equal(await body.locator('.timeline__item .timeline__size').count(), 3);
+      }
+      if (await body.locator('.service-extensions__developer').count()) {
+        assert.equal(
+          await body.locator('.service-extensions__developer.is-open').count(),
+          Number(step === 2),
         );
       }
       if (await body.locator('.wf-picker').count()) {
@@ -60,7 +93,7 @@ try {
     assert.equal(frames.size, 3, 'Expected three distinct steps in scene ' + i);
   }
   await animated.clock.runFor(2350);
-  assert.equal(await animated.locator('.dot').nth(15).getAttribute('aria-pressed'), 'true');
+  assert.equal(await animated.locator('.dot').nth(16).getAttribute('aria-pressed'), 'true');
   assert.deepEqual(issues, []);
   await animated.close();
   for (const locale of ['zh-CN', 'en-US']) {
@@ -80,11 +113,50 @@ try {
       await page.evaluate(() => document.fonts.ready);
       const dots = page.locator('.dot');
       const count = await dots.count();
-      assert.equal(count, 20);
+      assert.equal(count, 21);
+      const poses = await page.locator('.mascot').evaluateAll((els) =>
+        els.map((el) => {
+          const css = getComputedStyle(el);
+          return [css.backgroundImage, css.backgroundPosition].join(' ');
+        }),
+      );
+      assert.equal(new Set(poses).size, count);
+      assert.ok(!poses.some((p) => p.includes('undefined')));
+      await dots.first().hover();
+      const tooltip = page.locator('.moki-ui-tooltip-inner:visible').first();
+      await tooltip.waitFor();
+      assert.equal(
+        await tooltip.evaluate((el) => getComputedStyle(el).backgroundColor),
+        colorScheme === 'dark' ? 'rgb(30, 30, 30)' : 'rgb(255, 255, 255)',
+      );
+      await page.mouse.move(0, 0);
       for (let i = 0; i < count; i++) {
         await dots.nth(i).click();
         await page.mouse.move(0, 0);
         await page.waitForTimeout(350);
+        if (i === count - 1) {
+          const railAlpha = await page
+            .locator('.card-motion.is-visible .scene-knowledge-nav .sidebar__tabs')
+            .evaluate((el) => {
+              const ctx = document.createElement('canvas').getContext('2d');
+              ctx.fillStyle = getComputedStyle(el).backgroundColor;
+              ctx.fillRect(0, 0, 1, 1);
+              return ctx.getImageData(0, 0, 1, 1).data[3];
+            });
+          assert.ok(railAlpha > 0 && railAlpha < 80, 'Expected a translucent tab rail');
+          const foreground = await page
+            .locator('.card-motion.is-visible .scene-knowledge-code code')
+            .first()
+            .evaluate((el) => getComputedStyle(el).color);
+          const rgb = foreground
+            .match(/[0-9]+/g)
+            .slice(0, 3)
+            .map(Number);
+          assert.ok(
+            colorScheme === 'dark' ? Math.min(...rgb) > 150 : Math.max(...rgb) < 120,
+            foreground,
+          );
+        }
         const overlap = await page.evaluate(() => {
           const copy = document.querySelector('.copy.is-visible').getBoundingClientRect();
           const mascot = document.querySelector('.mascot.is-visible').getBoundingClientRect();

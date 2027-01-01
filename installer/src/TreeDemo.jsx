@@ -1,6 +1,6 @@
 import { layout } from '../../src/components/ui/layout';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import Prism from 'prismjs';
+import { useEffect, useRef, useState } from 'react';
+import DemoCode from './DemoCode';
 import { useTranslation } from 'react-i18next';
 import FileIcon from '../../src/components/ui/MaterialFileTypeIcon';
 import KnowledgeTree from '../../src/components/editor/KnowledgeTree';
@@ -8,18 +8,6 @@ import { InlineTreeTitle } from '../../src/components/editor/TreeView';
 import useDemoClock from './useDemoClock';
 import useDemoComplete from './useDemoComplete';
 import '../../src/components/editor/knowledge-tree.scss';
-import '../../src/assets/styles/prism-theme.scss';
-
-/** 显示文件树对应的代码片段。 */
-function CodeSample({ source }) {
-  const tokens = useMemo(() => Prism.tokenize(source, Prism.languages.javascript), [source]);
-  /** 为带类型的代码片段添加语法配色。 */
-  const render = (items) => items.map((token, index) => typeof token === 'string' ? token
-    : <span key={index} className={['token', token.type, ...[].concat(token.alias || [])].join(' ')}>
-      {Array.isArray(token.content) ? render(token.content) : token.content}
-    </span>);
-  return <pre className="language-javascript"><code className="language-javascript">{render(tokens)}</code></pre>;
-}
 
 /**
  * 通过知识树依次定位示例代码，loop 控制是否重复播放。
@@ -134,10 +122,8 @@ export default function TreeDemo({ onComplete, loop = false }) {
             <p>{sample.description}</p>
             <div data-code-index={index + 1} key={target.index === index + 1 ? target.revision : 0}
               className={'scene-knowledge-code ' + (target.index === index + 1 ? 'is-target' : '')}>
-              <span className="scene-knowledge-code-label">javascript <span>{index + 1}</span></span>
-              <CodeSample source={sample.code} />
+              <DemoCode source={sample.code} result={sample.result} />
             </div>
-            <blockquote><pre>{sample.result}</pre></blockquote>
           </section>)}
         </div>
       </div>

@@ -1,21 +1,28 @@
+import ChevronIcon from '../../src/components/ui/ChevronIcon';
+import { Segmented } from '../../src/components/ui/Controls';
+import { Select } from '../../src/components/ui/Fields';
+import { Highlight } from '../../src/components/layout/sidebar/ChangeDetails';
+import '../../src/components/layout/title-bar/search-dropdown.scss';
+import '../../src/components/layout/sidebar/explorer/project-explorer.scss';
+import '../../src/assets/styles/rename-input.scss';
+import ConsoleIcon from '../../src/components/editor/ConsoleIcon';
+import '../../src/components/editor/output-console.scss';
+import SnapshotDemo from './SnapshotDemo';
 import useDemoClock from './useDemoClock';
 import useDemoComplete from './useDemoComplete';
-import { RunBlock, Outline, Tasks, HtmlBlock, Shortcut } from './EditingDemos';
+import { RunBlock, Outline, Tasks, HtmlBlock, TaskList } from './EditingDemos';
 import { label } from './posterLabels';
 import {
   ArrowRightOutlined,
-  CameraOutlined,
-  CheckCircleOutlined,
-  SettingOutlined,
-  CheckOutlined,
-  CopyOutlined,
   FolderOpenOutlined,
-  FolderOutlined,
+  EnterOutlined,
+  FontSizeOutlined,
   RightOutlined,
   SearchOutlined,
 } from '../../src/components/ui/icons';
 import FileIcon from '../../src/components/ui/MaterialFileTypeIcon';
 import { LocalHistory, GitChanges } from './ComparisonDemos';
+import { PluginDemo, Shortcut } from './SettingsDemos';
 import PickerDemo from './PickerDemo';
 import i18n from '../../src/i18n';
 import '../../src/components/ui/segmented-switch.scss';
@@ -66,7 +73,7 @@ function Flow({ step, elapsed }) {
 }
 
 /** 用同一个函数展示建议、采纳后排版及可导出的代码卡片。 */
-function Snippet({ step }) {
+function Snippet({ step, caret = false }) {
   return (
     <code className="wf-code">
       <span>
@@ -88,7 +95,10 @@ function Snippet({ step }) {
             <b>for</b> (<b>const</b> item <b>of</b> items) {'{'}
           </span>
           <span className={step === 1 ? 'wf-ghost' : ''}>{'    '}sum += item;</span>
-          <span className={step === 1 ? 'wf-ghost' : ''}>{'  }'}</span>
+          <span className={step === 1 ? 'wf-ghost' : ''}>
+            {'  }'}
+            {caret && step === 2 && <u />}
+          </span>
         </>
       )}
       <span>
@@ -104,8 +114,8 @@ function Snippet({ step }) {
 function Suggest({ step }) {
   return (
     <div className="wf-suggest">
-      <Snippet step={step} />
-      {step === 0 ? null : step === 1 ? (
+      <Snippet step={step} caret />
+      {step === 1 && (
         <div className="moki-completion-toolbar" inert="">
           {[
             ['accept', 'Tab'],
@@ -117,10 +127,6 @@ function Suggest({ step }) {
               <kbd>{key}</kbd>
             </button>
           ))}
-        </div>
-      ) : (
-        <div className="wf-hint">
-          <CheckCircleOutlined /> <b>Tab</b>
         </div>
       )}
     </div>
@@ -157,52 +163,69 @@ function Find({ step, elapsed }) {
     );
   }
   return (
-    <div className="wf-search">
+    <div className="wf-search search-dropdown" inert="">
       <div className="wf-query">
-        <SearchOutlined /> {query}
+        <SearchOutlined />
+        {query}
         <u />
         <kbd>Ctrl+P</kbd>
       </div>
-      <div className="wf-line">
-        <div
-          className="moki-segmented-switch"
-          style={{ '--segment-count': 2, '--segment-index': Number(content) }}
-          inert=""
-        >
-          <div className="moki-segmented-switch__thumb" />
-          {['file', 'body'].map((key, index) => (
-            <span
-              key={key}
-              className="moki-segmented-switch__option"
-              data-selected={content === Boolean(index)}
-            >
-              {label(key)}
-            </span>
-          ))}
+      <div className="search-dropdown__panel">
+        <div className="search-dropdown__toolbar">
+          <Segmented
+            className="search-dropdown__modes"
+            value={content ? 'content' : 'files'}
+            options={[
+              { value: 'files', label: i18n.t('search.fileTab') },
+              { value: 'content', label: i18n.t('search.contentTab') },
+            ]}
+          />
+          <Select
+            className="search-dropdown__scope"
+            size="small"
+            value="project"
+            options={[{ label: i18n.t('search.project'), value: 'project' }]}
+            suffixIcon={<ChevronIcon className="search-dropdown__scope-arrow" />}
+          />
+          <button type="button">
+            <FontSizeOutlined />
+          </button>
+          <button type="button">
+            <FolderOpenOutlined />
+          </button>
         </div>
-        <small>{label('hits')}</small>
-      </div>
-      {query &&
-        ['README.md', 'docs/editor.md', 'docs/media.md'].map((path, i) => (
-          <div className={'wf-hit ' + (step === i ? 'on' : '')} key={path}>
-            <FileIcon extension="md" size={23} />
-            <div>
-              {path}
-              <small>
-                {label('row')} {14 + i * 7} ·{' '}
-                {label('hit' + (i + 1))
-                  .split(query)
-                  .map((part, n) => (
-                    <span key={n}>
-                      {n > 0 && <mark>{query}</mark>}
-                      {part}
-                    </span>
-                  ))}
-              </small>
+        {query && (
+          <>
+            <div className="search-dropdown__context">
+              {label('hits')}
+              <span className="search-dropdown__root">C:\Notes</span>
             </div>
-            {step === i && <span>↵</span>}
-          </div>
-        ))}
+            <div className="search-dropdown__results">
+              {['README.md', 'docs/editor.md', 'docs/media.md'].map((path, i) => {
+                const line = label('hit' + (i + 1));
+                return (
+                  <div key={path} className="search-dropdown__item" aria-selected={step === i}>
+                    <FileIcon extension="md" size={18} />
+                    <div className="search-dropdown__info">
+                      <div className="search-dropdown__name">
+                        <span className="search-dropdown__filename">{path.split('/').at(-1)}</span>
+                        <span className="search-dropdown__line">
+                          {14 + i * 7}:{Math.max(1, line.indexOf(query) + 1)}
+                        </span>
+                      </div>
+                      <div className="search-dropdown__path">{path}</div>
+                      <div className="search-dropdown__preview">
+                        <Highlight text={line} query={query} />
+                      </div>
+                    </div>
+                    <EnterOutlined className="search-dropdown__enter" />
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -216,152 +239,124 @@ function Shell({ step, elapsed }) {
         <br />
         console.<i>log</i>(<em>'Hello, '</em> + name + <em>'!'</em>);
       </code>
-      <div className="wf-line">
-        <span>{label('problem')}</span>
-        <span>{label('output')}</span>
-        <b>{label('terminal')}</b>
-        <small>PowerShell ＋</small>
-      </div>
-      <code>
-        <i>PS C:\Notes&gt;</i> {'node hello.js Moki'.slice(0, Math.floor(elapsed / 98))}
-        {!step && <u />}
-        <br />
-        {step >= 1 && (
-          <>
-            <em>Hello, Moki!</em>
-            <br />
-          </>
-        )}
-        {step === 2 && (
-          <>
-            <i>PS C:\Notes&gt; </i>
-            <u />
-          </>
-        )}
-      </code>
-    </div>
-  );
-}
-
-/** 切换导出底色，保持文字和选区大小一致。 */
-function Snapshot({ step, elapsed }) {
-  if (!step)
-    return (
-      <div className="wf-suggest wf-selection">
-        <Snippet step={2} />
-        <div className="wf-hint">
-          <CameraOutlined /> <kbd>Ctrl+Alt+S</kbd>
-        </div>
-      </div>
-    );
-  return (
-    <div className={'wf-snap tone-' + step}>
-      <div className="wf-poster">
-        <div className="wf-paper">
-          <div className="wf-lights">
-            ● ● ● <span>total.ts</span>
+      <div className="output-console" inert="">
+        <header className="output-console__header">
+          <div className="output-console__tabs">
+            <button type="button" aria-selected="true">
+              <ConsoleIcon type="terminal" />
+              {i18n.t('terminal.title')}
+            </button>
+            <button type="button">
+              <ConsoleIcon type="console" />
+              {i18n.t('console.title')}
+            </button>
+            <button type="button">
+              <svg
+                className="problems__severity problems__severity--2"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+              >
+                <path d="m10 2 8 15H2Z" />
+                <path d="M10 7v4m0 2v1" />
+              </svg>
+              {i18n.t('problems.title')}
+              <span className="output-console__badge">0</span>
+            </button>
           </div>
-          <Snippet step={2} />
-        </div>
-      </div>
-      <div className="wf-line">
-        <CameraOutlined />
-        {label('shade')} <i />
-        <i />
-        <i />
-        <small>
-          {elapsed < 5100 ? (
+          <div className="output-console__actions">
+            <button type="button">
+              <ConsoleIcon type="close" />
+            </button>
+          </div>
+        </header>
+        <code>
+          <i>PS C:\Notes&gt;</i> {'node hello.js Moki'.slice(0, Math.floor(elapsed / 98))}
+          {!step && <u />}
+          <br />
+          {step >= 1 && (
             <>
-              <CopyOutlined /> {label('copy')}
+              <em>Hello, Moki!</em>
+              <br />
             </>
-          ) : (
-            <em>
-              <CheckOutlined /> {label('copied')}
-            </em>
           )}
-        </small>
-        <b>{label('save')}</b>
+          {step === 2 && (
+            <>
+              <i>PS C:\Notes&gt; </i>
+              <u />
+            </>
+          )}
+        </code>
       </div>
     </div>
   );
 }
 
 /** 文件夹改名时保持打开的标签，更新项目树及底部面包屑。 */
-function Rename({ step, elapsed }) {
+function Rename({ step, elapsed, Header }) {
   const name =
     step === 0 ? 'drafts' : 'guides'.slice(0, Math.max(0, Math.floor((elapsed - 2000) / 180)));
   return (
-    <div className="wf-rename">
+    <div className="wf-rename" inert="">
       <aside>
-        <strong>{label('project')}</strong>
-        <div>
-          <FolderOpenOutlined /> Notes
+        <div className="sidebar__toolbar">
+          <span className="sidebar__toolbar-label">{label('project')}</span>
         </div>
-        <div className="on">
-          <FolderOpenOutlined /> <span className={step === 1 ? 'wf-editing' : ''}>{name}</span>
-        </div>
-        <div>
-          <FileIcon extension="md" size={19} /> intro.md
-        </div>
-        <div>
-          <FolderOutlined /> images
-        </div>
-        <div>
-          <FileIcon extension="md" size={19} /> README.md
+        <div className="project-tree">
+          {['Notes', name, 'intro.md', 'images', 'README.md'].map((file, i) => {
+            const folder = [0, 1, 3].includes(i);
+            return (
+              <div
+                key={i}
+                className={
+                  'project-tree__row moki-ui-row' +
+                  (!i ? ' project-tree__row--root' : '') +
+                  (i === 1 ? ' project-tree__row--active' : '')
+                }
+                data-depth={!i ? 0 : i === 2 ? 2 : 1}
+              >
+                {folder ? (
+                  <button type="button" className="project-tree__toggle">
+                    <ChevronIcon expanded={i !== 3} />
+                  </button>
+                ) : (
+                  <span className="project-tree__toggle-space" />
+                )}
+                <span className="project-tree__icon">
+                  <FileIcon fileName={file} isFolder={folder} size={18} />
+                </span>
+                {step === 1 && i === 1 ? (
+                  <div className="file-tree__name-field">
+                    <input
+                      className="moki-rename-input file-tree__item-input file-tree__name-input"
+                      value={name}
+                      readOnly
+                    />
+                  </div>
+                ) : (
+                  <span className="project-tree__name">{file}</span>
+                )}
+              </div>
+            );
+          })}
         </div>
       </aside>
       <div className="wf-article">
-        <strong>
-          <b>#</b> MokiDown
-        </strong>
-        <p>☑ {label('check')}</p>
-        <p>☐ {label('hit3')}</p>
-        <kbd>F2</kbd> <ArrowRightOutlined /> <kbd>Enter</kbd>
-        <div className="wf-line">
-          Notes <RightOutlined /> <b>{step === 2 ? name : 'drafts'}</b> <RightOutlined /> intro.md
+        <Header name="intro.md" />
+        <div className="md-preview">
+          <h1>MokiDown</h1>
+          <TaskList
+            items={[
+              { text: label('check'), checked: true },
+              { text: label('hit3'), checked: false },
+            ]}
+          />
+        </div>
+        <div className="scene-editor-footer">
+          Notes <ChevronIcon /> {step === 2 ? name : 'drafts'} <ChevronIcon /> intro.md
         </div>
       </div>
-    </div>
-  );
-}
-
-/** 展示按语言管理的服务条目，逐项点亮正在检查的服务。 */
-function Plugins({ step, elapsed }) {
-  const progress = Math.floor((elapsed - 2000) / 20);
-  return (
-    <div className="wf-plugins">
-      <div className="wf-line">
-        <b>{label('language')}</b> {label('package')}{' '}
-        <small>
-          <SearchOutlined /> {label('store')}
-        </small>
-      </div>
-      {[
-        ['ts', 'TypeScript', 'typescript-language-server'],
-        ['md', 'Markdown', 'Marksman'],
-        ['rs', 'Rust', 'rust-analyzer'],
-      ].map(([ext, name, service], i) => (
-        <div className={'wf-hit ' + (i === 1 ? 'on' : '')} key={name}>
-          <FileIcon extension={ext} size={32} />
-          <div>
-            {name}
-            <small>{service}</small>
-          </div>
-          {i !== 1 ? (
-            <small>{label('ready')}</small>
-          ) : step === 0 ? (
-            <b>＋ {label('install')}</b>
-          ) : step === 1 ? (
-            <small>
-              <progress max={100} value={progress} /> {progress}%
-            </small>
-          ) : (
-            <em>
-              <CheckOutlined /> {label('active')}
-            </em>
-          )}
-        </div>
-      ))}
     </div>
   );
 }
@@ -379,22 +374,19 @@ const samples = {
   diff: LocalHistory,
   picker: PickerDemo,
   shell: Shell,
-  snapshot: Snapshot,
+  snapshot: SnapshotDemo,
   rename: Rename,
-  plugins: Plugins,
+  plugins: PluginDemo,
+  ecosystem: PluginDemo,
 };
 const names = {
   run: 'total.md',
-  fold: 'guide.md',
   tasks: 'tasks.md',
   html: 'intro.md',
-  git: 'guide.md',
   diagram: 'flow.md',
   suggest: 'total.ts',
-  diff: 'guide.md',
   shell: 'hello.js',
   snapshot: 'total.ts',
-  rename: 'intro.md',
 };
 
 /** 复用原海报时钟。安装器每幕完成后翻页，官网章节只在进入视口时循环播放。 */
@@ -402,27 +394,23 @@ export default function WorkflowDemo({ scene, complete, Header, loop }) {
   const clock = useDemoClock(loop ? 6500 : 0, 100);
   const elapsed = Number.isFinite(clock)
     ? Math.min(clock, 6000)
-    : ['shell', 'run', 'fold', 'git', 'keys', 'picker', 'rename'].includes(scene.id)
+    : ['shell', 'ecosystem', 'run', 'fold', 'git', 'keys', 'picker', 'rename'].includes(scene.id)
       ? 5500
       : 3500;
   const step = Math.min(2, Math.floor(elapsed / 2000));
   useDemoComplete(clock >= 6000, complete);
   const Sample = samples[scene.id];
-  const settings = scene.id === 'keys' || scene.id === 'plugins';
-  const name = scene.id === 'find' && step === 2 ? 'editor.md' : names[scene.id];
+  const name =
+    scene.id === 'snapshot' && step
+      ? null
+      : scene.id === 'find' && step === 2
+        ? 'editor.md'
+        : names[scene.id];
   return (
     <div className={'scene-surface scene-editor-card wf-card wf-card--' + scene.id}>
-      {settings ? (
-        <div className="wf-settings">
-          <SettingOutlined />
-          {i18n.t('settings.title')} <RightOutlined />
-          {scene.tab}
-        </div>
-      ) : (
-        name && <Header name={name} extension={name.split('.').at(-1)} />
-      )}
+      {name && <Header name={name} extension={name.split('.').at(-1)} />}
       <div className="wf-body" data-step={step}>
-        <Sample step={step} elapsed={elapsed} />
+        <Sample Snippet={Snippet} Header={Header} scene={scene} step={step} elapsed={elapsed} />
       </div>
     </div>
   );

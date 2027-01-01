@@ -24,8 +24,10 @@ try {
     );
     const articles = page.locator('article[data-demo]');
     const ids = await articles.evaluateAll((els) => els.map((el) => el.dataset.demo));
-    assert.equal(ids.length, 20);
-    assert.equal(new Set(ids).size, 20);
+    assert.equal(ids.length, 21);
+    assert.equal(new Set(ids).size, 21);
+    assert.ok(ids.includes('plugins'));
+    assert.ok(ids.includes('ecosystem'));
     const diagram = page.locator('#feature-diagram');
     await diagram.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await diagram.locator('.wf-nodes strong').nth(2).waitFor();
@@ -73,6 +75,14 @@ try {
       const navHeight = (await page.locator('.site-header').boundingBox()).height;
       assert.ok((await article.boundingBox()).height >= page.viewportSize().height - navHeight);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      if (id === 'plugins') {
+        await article.locator('.language-services__status.is-enabled').waitFor();
+      }
+      if (id === 'ecosystem') {
+        await article
+          .locator('.service-extensions__developer.is-open .plugin-dev__connect')
+          .waitFor();
+      }
       if (id === 'picker') {
         await article.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
         assert.ok(Math.abs((await article.boundingBox()).y - navHeight) < 1);
@@ -81,15 +91,15 @@ try {
       }
       if (id === 'diff') {
         await article.locator('.wf-revert').waitFor();
-        assert.equal(await article.locator('.added').count(), 2);
-        await article.locator('.wf-compare-title .wf-edited').first().waitFor();
-        assert.equal(await article.locator('.added').count(), 1);
+        assert.equal(await article.locator('.history-markdown-word--added').count(), 2);
+        await article.locator('.history-diff__pending').first().waitFor();
+        assert.equal(await article.locator('.history-markdown-word--added').count(), 1);
       }
       if (id === 'git') {
         await article.getByText('HEAD', { exact: true }).waitFor();
-        await article.locator('.wf-query').waitFor();
+        await article.locator('.workspace-changes__search--open').waitFor();
         await article.getByText('HEAD', { exact: true }).waitFor({ state: 'hidden' });
-        assert.equal(await article.locator('.wf-file').count(), 2);
+        assert.equal(await article.locator('.workspace-changes__file').count(), 2);
       }
     }
     await page.locator('#demo').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
@@ -103,7 +113,7 @@ try {
     assert.deepEqual(errors, []);
     console.log(
       width,
-      '20 standalone scenes, picker, history and Git comparisons, language animation and embedded editor passed',
+      '21 standalone scenes, picker, history and Git comparisons, language animation and embedded editor passed',
     );
     await page.close();
   }

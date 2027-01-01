@@ -65,18 +65,6 @@
   inset: 0;
   transform: scale(var(--scene-scale, 0));
 }
-html[data-theme='dark'] .feature-scene:not(.scene-themes) {
-  --accent: #8eb7ff;
-  --accent-light: #263650;
-  --surface: #1d2331;
-  --sidebar: #202737;
-  --border: #3a4152;
-  --border-light: #343d51;
-  --text: #ecf1ff;
-  --text-sec: #b7c2da;
-  --hover: rgb(255 255 255 / 8%);
-  --accent-bg: rgb(64 145 255 / 18%);
-}
 @media (max-width: 800px) {
   .feature-block__inner,
   .feature-block--flip .feature-block__inner {

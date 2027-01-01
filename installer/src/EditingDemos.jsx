@@ -1,95 +1,125 @@
-import {
-  CheckOutlined,
-  CodeOutlined,
-  DownOutlined,
-  EditOutlined,
-  SearchOutlined,
-} from '../../src/components/ui/icons';
+import ChevronIcon from '../../src/components/ui/ChevronIcon';
+import { OutlineRow } from '../../src/components/ui/Primitives';
+import '../../src/components/layout/sidebar/outline/outline.scss';
+import DemoCode from './DemoCode';
+import { CheckOutlined, EditOutlined } from '../../src/components/ui/icons';
 import { label } from './posterLabels';
 
 /** 以同一组数值生成笔记中的示例和输出，演示不启动运行时。 */
 export function RunBlock({ step }) {
   const prices = [12, 8, 5];
   return (
-    <div className="wf-run">
-      <strong className="wf-heading">{label('sum')}</strong>
-      <div className="wf-block">
-        <div className="wf-line">
-          javascript{' '}
-          <small className={step === 1 ? 'wf-busy' : ''}>
-            {step === 1 ? '■ ' : '▷ '}
-            {label(step === 1 ? 'running' : 'runIt')}
-          </small>
-        </div>
-        <code>
-          <b>const</b> prices = [<em>{prices.join(', ')}</em>];
-          <br />
-          <b>const</b> total = prices.<i>reduce</i>((a, b) =&gt; a + b, <em>0</em>);
-          <br />
-          console.<i>log</i>(total);
-        </code>
-      </div>
-      {step > 0 && (
-        <div className="wf-result">
-          <b>{label('output')}</b>
-          {step === 2 ? <em>{prices.reduce((a, b) => a + b, 0)}</em> : label('running')}
-        </div>
-      )}
+    <div className="md-preview wf-run">
+      <h2>{label('sum')}</h2>
+      <DemoCode
+        step={step}
+        source={[
+          'const prices = [' + prices.join(', ') + '];',
+          'const total = prices.reduce((a, b) => a + b, 0);',
+          'console.log(total);',
+        ].join('\n')}
+        result={prices.reduce((a, b) => a + b, 0)}
+      />
     </div>
   );
 }
 
-/** 收起章节后再通过大纲定位，标题的提示线保持与文字等宽。 */
-export function Outline({ step }) {
+/** 复用 Markdown 任务框的选中态、分支缩进和完成动画。 */
+export function TaskList({ items }) {
   return (
-    <div className="wf-outline">
+    <ul className="contains-task-list">
+      {items.map(({ text, checked }) => (
+        <li key={text} className="task-list-item" data-task-state={String(checked)}>
+          <p>
+            <button
+              type="button"
+              className="md-preview__task-checkbox"
+              role="checkbox"
+              aria-checked={checked}
+            />
+            {text}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 点击大纲定位章节，折叠前一节后再跳转。 */
+export function Outline({ step, Header }) {
+  return (
+    <div className="wf-outline" inert="">
       <aside>
-        <strong>{label('fold.tab')}</strong>
-        {['guide', 'setup', 'publishTitle'].map((key, i) => (
-          <div key={key}>
-            <span className={i === step ? 'wf-traced' : ''}>{label(key)}</span>
-            <small>{i === 0 ? 'H1' : 'H2'}</small>
-          </div>
-        ))}
+        <div className="sidebar__toolbar">
+          <span className="sidebar__toolbar-label">{label('fold.tab')}</span>
+        </div>
+        <div className="outline">
+          {['guide', 'setup', 'publishTitle'].map((key, i) => {
+            const Heading = i ? 'h2' : 'h1';
+            return (
+              <OutlineRow
+                key={key}
+                className="outline__item outline__item--heading"
+                depth={i ? 1 : 0}
+              >
+                {!i ? (
+                  <button type="button" className="outline__toggle">
+                    <ChevronIcon expanded />
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <Heading className="outline__heading">
+                  <button type="button" className="outline__jump">
+                    <span className="outline__label">
+                      <span className={'outline__text' + (i === step ? ' wf-traced' : '')}>
+                        {label(key)}
+                      </span>
+                    </span>
+                  </button>
+                </Heading>
+                <span className="outline__heading-level">H{i ? 2 : 1}</span>
+              </OutlineRow>
+            );
+          })}
+        </div>
       </aside>
-      <div className="wf-page">
-        <strong className="wf-heading">{label('guide')}</strong>
-        <div className="wf-sub">
-          <DownOutlined className={step ? 'wf-collapsed' : ''} /> {label('setup')}
-          {step > 0 && <small> ···</small>}
-        </div>
-        <div className={'wf-fold' + (step ? ' closed' : '')}>
-          <div>
-            <div>{label('step1')}</div>
-            <code>notes/intro.md</code>
+      <div>
+        <Header name="guide.md" />
+        <div className="wf-page md-preview">
+          <h1>{label('guide')}</h1>
+          <h2>
+            <ChevronIcon className="wf-fold-arrow" expanded={!step} />
+            {label('setup')}
+          </h2>
+          <div className={'wf-fold' + (step ? ' closed' : '')}>
+            <div>
+              {label('step1')} <code>intro.md</code>
+            </div>
           </div>
+          <h2>
+            <span className={step === 2 ? 'wf-traced' : ''}>{label('publishTitle')}</span>
+          </h2>
+          <TaskList
+            items={[
+              { text: label('step2'), checked: true },
+              { text: label('step3'), checked: false },
+            ]}
+          />
         </div>
-        <div className="wf-sub">
-          <DownOutlined />{' '}
-          <span className={step === 2 ? 'wf-traced' : ''}>{label('publishTitle')}</span>
-        </div>
-        <div>☑ {label('step2')}</div>
-        <div>☐ {label('step3')}</div>
       </div>
     </div>
   );
 }
 
-/** 前两步改变勾选状态，第三步以同一份数据绘制 Markdown 源码。 */
+/** 勾选后的源码由同一份清单产生，视图切换时沿用工作区标签。 */
 export function Tasks({ step }) {
-  const items = ['step1', 'step2', 'step3'].map((id, i) => ({
-    text: label(id),
+  const items = ['step1', 'step2', 'step3'].map((key, i) => ({
+    text: label(key),
     checked: i === 0 || (i === 1 && step > 0),
   }));
   return (
-    <div className="wf-tasks">
-      <div className="wf-line">
-        <span className={step < 2 ? 'on' : ''}>{label('markup')}</span>
-        <span className={step === 2 ? 'on' : ''}>
-          <CodeOutlined /> {label('code')}
-        </span>
-        <small>{items.filter((item) => item.checked).length} / 3</small>
-      </div>
+    <div className="wf-tasks" inert="">
       {step === 2 ? (
         <code>
           {'## ' + label('publishTitle') + '\n\n'}
@@ -101,89 +131,61 @@ export function Tasks({ step }) {
           ))}
         </code>
       ) : (
-        <div className="wf-checklist">
-          <strong className="wf-heading">{label('publishTitle')}</strong>
-          {items.map(({ text, checked }) => (
-            <div key={text}>
-              <span className={checked ? 'wf-ticked' : ''}>{checked && <CheckOutlined />}</span>
-              {text}
-            </div>
-          ))}
+        <div className="md-preview wf-checklist">
+          <h2>{label('publishTitle')}</h2>
+          <TaskList items={items} />
         </div>
       )}
     </div>
   );
 }
 
-/** 展示同一个居中标题在渲染和块级源码编辑之间切换的过程。 */
+/** 编辑 HTML 标题时保持源码和高亮层同高，确认后显示渲染后的标题。 */
 export function HtmlBlock({ step, elapsed }) {
-  const title =
-    elapsed < 2300 ? 'Moki' : 'Moki' + 'Down'.slice(0, Math.floor((elapsed - 2300) / 220));
+  const title = 'Moki' + 'Down'.slice(0, Math.max(0, Math.floor((elapsed - 2300) / 220)));
   return (
-    <div className="wf-html">
-      {step === 1 ? (
-        <div className="wf-block">
-          <div className="wf-line">
-            HTML{' '}
-            <small>
-              <CheckOutlined />
-            </small>
+    <div className="wf-html md-preview md-preview--milkdown" inert="">
+      <div className="md-preview__html-block ProseMirror-selectednode">
+        {step === 1 ? (
+          <div className="md-preview__html-panel">
+            <div className="md-preview__html-toolbar">
+              HTML
+              <button type="button" className="md-preview__html-done">
+                <CheckOutlined />
+              </button>
+            </div>
+            <div className="md-preview__html-source">
+              <div className="md-preview__html-highlight">
+                &lt;<b>h1</b> <i>align</i>=<em>"center"</em>&gt;{title}
+                <u />
+                &lt;/<b>h1</b>&gt;
+              </div>
+              <textarea
+                className="md-preview__html-input"
+                rows={1}
+                readOnly
+                value={'<h1 align="center">' + title + '</h1>'}
+              />
+            </div>
           </div>
-          <code>
-            &lt;<b>h1</b> align=<em>"center"</em>&gt;{title}
-            <u />
-            &lt;/<b>h1</b>&gt;
-          </code>
-        </div>
-      ) : (
-        <div className="wf-center-title">
-          {title}
-          <EditOutlined />
-        </div>
-      )}
-      <div className="wf-sub">{label('guide')}</div>
-      <div className="wf-chapter">
-        <span>01</span> {label('step1')}
+        ) : (
+          <>
+            <div className="md-preview__html-block-preview">
+              <h1>{title}</h1>
+            </div>
+            {!step && (
+              <button type="button" className="md-preview__html-edit">
+                <EditOutlined />
+              </button>
+            )}
+          </>
+        )}
       </div>
-      <div className="wf-chapter">
-        <span>02</span> {label('step3')}
-      </div>
-    </div>
-  );
-}
-
-/** 搜索命令后捕获新的组合键，示例只更新画面。 */
-export function Shortcut({ step, elapsed }) {
-  const query = label('toggle').slice(0, Math.max(0, Math.floor((elapsed - 400) / 170)));
-  const keys = ['Ctrl+B', 'Ctrl+Shift+B'];
-  return (
-    <div className="wf-keys">
-      <strong className="wf-heading">{label('shortcuts')}</strong>
-      <div className="wf-query">
-        <SearchOutlined /> {query || <small>{label('command')}</small>}
-        {step === 0 && <u />}
-      </div>
-      {['side', 'themeKey', 'find.tab']
-        .filter((id) => label(id).toLowerCase().includes(query.toLowerCase()))
-        .map((id, i) => (
-          <div className="wf-line" key={id}>
-            {label(id)}
-            <small>
-              {i === 0 && step === 2 && (
-                <em>
-                  <CheckOutlined /> {label('done')}{' '}
-                </em>
-              )}
-              <kbd className={i === 0 && step === 1 ? 'wf-editing' : ''}>
-                {id === 'side'
-                  ? keys[elapsed > 3100 ? 1 : 0]
-                  : id === 'themeKey'
-                    ? 'Ctrl+Shift+/'
-                    : 'Ctrl+P'}
-              </kbd>
-            </small>
-          </div>
-        ))}
+      <h2>{label('guide')}</h2>
+      <ol>
+        <li>{label('step1')}</li>
+        <li>{label('step3')}</li>
+      </ol>
     </div>
   );
 }

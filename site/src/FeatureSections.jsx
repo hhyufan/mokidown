@@ -23,6 +23,7 @@ const order = [
   'suggest',
   'plugins',
   'lsp',
+  'ecosystem',
   'snapshot',
   'keys',
   'theme',

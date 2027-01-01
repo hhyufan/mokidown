@@ -1,87 +1,191 @@
+import ChangeIndicator from '../../src/components/layout/sidebar/ChangeIndicator';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowRightOutlined,
   BranchesOutlined,
   CheckOutlined,
   CloseOutlined,
-  DownOutlined,
   EditOutlined,
   EyeOutlined,
   HistoryOutlined,
   ReloadOutlined,
-  SearchOutlined,
-  UpOutlined,
+  SwapOutlined,
 } from '../../src/components/ui/icons';
+import { Button } from '../../src/components/ui/Controls';
 import FileIcon from '../../src/components/ui/MaterialFileTypeIcon';
+import MarkdownIcon from '../../src/components/ui/MarkdownIcon';
+import ChevronIcon from '../../src/components/ui/ChevronIcon';
+import { ExplorerIcon } from '../../src/components/layout/sidebar/explorer/ExplorerIcon';
+import { ChangeStatus, Highlight } from '../../src/components/layout/sidebar/ChangeDetails';
+import HistoryTimeline from '../../src/components/history/HistoryTimeline';
+import { formatHistoryBytes } from '../../src/utils/historyFormat';
 import { label } from './posterLabels';
+import '../../src/components/layout/sidebar/explorer/explorer-navigation.scss';
+import '../../src/components/layout/sidebar/workspace-changes.scss';
+import '../../src/components/history/comparison-file.scss';
 import './comparisonDemos.scss';
 
-/** 各版本共享标题和任务，局部撤销只改右栏的一段。Git 的中间版本同时是下一组对比的基准。 */
-const revisions = {
-  head: ['step1', 'firstDraft'],
-  index: ['step2', 'firstDraft'],
-  worktree: ['step2', 'newDraft'],
-};
+const head = ['step1', 'firstDraft'];
+const index = ['step2', 'firstDraft'];
+const worktree = ['step2', 'newDraft'];
 
-/** 按内容判定红绿差异，用同一份数据生成左右预览及可回退的位置。 */
-function Comparison({ left, right, versions, editable = false, edited = false }) {
+/** 用同一组版本数据构造逐段比对，只有发生变化的行显示标记和回退操作。 */
+function Comparison({ left, right, versions, local = false, edited = false }) {
   const { t } = useTranslation();
+  const rows = [
+    ['guide', 'guide'],
+    ['setup', 'setup'],
+    [left[0], right[0]],
+    ['publish', 'publish'],
+    [left[1], right[1]],
+  ];
   return (
-    <div className="wf-compare">
-      {[left, right].map((lines, side) => (
-        <div className="wf-revision" key={side}>
-          <div className="wf-version">
-            <FileIcon extension="md" size={17} />
-            guide.md
-            <span>{versions[side]}</span>
-            {editable && (
-              <small>
-                {side ? <EditOutlined /> : <EyeOutlined />}
-                {t(side ? 'history.editable' : 'reader.readOnly')}
-              </small>
+    <div className="history-diff" inert="">
+      <header className="history-diff__bar">
+        <span className="history-diff__kind">
+          <SwapOutlined />
+        </span>
+        <span className="history-diff__title">{local ? t('history.title') : 'guide.md'}</span>
+        {edited && <span className="history-diff__pending">{t('history.draftChanged')}</span>}
+        <div className="history-diff__actions">
+          <Button size="small" icon={<CloseOutlined />} />
+          {edited && <Button size="small" icon={<CheckOutlined />} />}
+          <Button size="small" icon={<HistoryOutlined />} />
+        </div>
+      </header>
+      <div className="history-diff__files history-diff__files--preview">
+        {versions.map((version, i) => (
+          <div key={i} className="history-diff__file" data-side={i ? 'modified' : 'original'}>
+            <FileIcon extension="md" className="comparison-file__icon" size={16} />
+            <span className="comparison-file__name history-diff__filename">
+              <span className="comparison-file__basename">
+                <bdi>guide.md</bdi>
+              </span>
+            </span>
+            {local && !i ? (
+              <time>{version}</time>
+            ) : (
+              <span className="history-diff__version">{version}</span>
+            )}
+            <span className="history-diff__access" data-editable={!!i}>
+              {i ? <EditOutlined /> : <EyeOutlined />}
+              {t(i ? 'history.editable' : 'reader.readOnly')}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="history-markdown-diff">
+        {rows.map(([a, b], n) => (
+          <div key={n} className="history-markdown-diff__row">
+            {[a, b].map((key, i) => {
+              const tone = i ? 'added' : 'removed';
+              return (
+                <div className="history-markdown-diff__cell" key={i}>
+                  {a !== b && (
+                    <>
+                      <span className="history-markdown-diff__background" data-kind={tone} />
+                      <span className="history-markdown-diff__line">
+                        <span className="history-markdown-diff__marker">{i ? '+' : '−'}</span>
+                      </span>
+                    </>
+                  )}
+                  <div className="md-preview wf-rendered">
+                    {n === 0 ? (
+                      <h1>{label(key)}</h1>
+                    ) : n % 2 ? (
+                      <h2>{label(key)}</h2>
+                    ) : (
+                      <span className={a === b ? '' : 'history-markdown-word--' + tone}>
+                        {label(key)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+            {a !== b && (
+              <div className="history-markdown-diff__revert-actions" data-direction="right">
+                <button
+                  className={
+                    'history-markdown-diff__revert' + (local && n === 4 ? ' wf-revert' : '')
+                  }
+                  type="button"
+                >
+                  <span className="codicon codicon-arrow-right" />
+                </button>
+              </div>
             )}
           </div>
-          <div className="wf-rendered">
-            <h1>{label('guide')}</h1>
-            {lines.map((key, i) => (
-              <div key={i}>
-                <h2>{label(i ? 'publish' : 'setup')}</h2>
-                <div className={left[i] === right[i] ? '' : side ? 'added' : 'removed'}>
-                  <span>{label(key)}</span>
-                  {editable && !side && left[i] !== right[i] && (
-                    <i className={i === 1 && !edited ? 'wf-revert' : ''}>
-                      <ArrowRightOutlined />
-                    </i>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
 
-/** 从本地历史选中旧稿，按渲染效果检查两处差异，最终只撤销第二处，保留第一处。 */
-export function LocalHistory({ step }) {
+/** 在项目底部选中时间线记录，再将旧稿的一段恢复到当前草稿。 */
+export function LocalHistory({ step, Header }) {
   const { t } = useTranslation();
-  const edited = step === 2;
-  if (!step)
+  if (step)
     return (
-      <div className="wf-timeline">
-        <aside>
-          <strong>
-            <DownOutlined /> {t('history.title')} <ReloadOutlined />
-          </strong>
-          {['14:36', '11:20', '09:15'].map((time) => (
-            <div key={time} className={time === '11:20' ? 'on' : ''}>
-              <HistoryOutlined /> {time} <FileIcon extension="md" size={16} />
-              guide.md
-            </div>
-          ))}
-        </aside>
-        <div className="wf-rendered">
+      <div className="wf-history">
+        <Comparison
+          local
+          edited={step === 2}
+          versions={['11:20', t('history.current')]}
+          left={head}
+          right={step === 2 ? index : worktree}
+        />
+      </div>
+    );
+  return (
+    <div className="wf-timeline" inert="">
+      <aside>
+        <div className="sidebar__toolbar">
+          <span className="sidebar__toolbar-label">{label('project')}</span>
+        </div>
+        <div className="file-tree__item">
+          <ChevronIcon expanded />
+          <FileIcon isFolder fileName="Notes" size={18} /> Notes
+        </div>
+        {['guide.md', 'README.md', 'intro.md'].map((name, i) => (
+          <div className={'file-tree__item' + (!i ? ' file-tree__item--active' : '')} key={name}>
+            <FileIcon extension="md" size={18} />
+            {name}
+          </div>
+        ))}
+        <HistoryTimeline
+          expanded
+          label={t('history.title')}
+          header={
+            <>
+              <button type="button" className="timeline__toggle">
+                <ChevronIcon className="timeline__chevron" expanded />
+              </button>
+              <span className="timeline__label">{t('history.title')}</span>
+              <span className="timeline__count">3</span>
+              <button type="button" className="timeline__refresh">
+                <ReloadOutlined />
+              </button>
+            </>
+          }
+        >
+          <ul className="timeline__list">
+            {['14:36', '11:20', '09:15'].map((time, i) => (
+              <li key={time}>
+                <button
+                  type="button"
+                  className={'timeline__item' + (i === 1 ? ' is-selected' : '')}
+                >
+                  <span className="timeline__time">{time}</span>
+                  <span className="timeline__size">{formatHistoryBytes([1370, 1152, 874][i])}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </HistoryTimeline>
+      </aside>
+      <div>
+        <Header name="guide.md" />
+        <div className="md-preview">
           <h1>{label('guide')}</h1>
           <h2>{label('setup')}</h2>
           {label('step2')}
@@ -89,80 +193,106 @@ export function LocalHistory({ step }) {
           {label('newDraft')}
         </div>
       </div>
-    );
-  return (
-    <div className="wf-history">
-      <div className="wf-compare-title">
-        <HistoryOutlined /> {t('history.title')}
-        {edited && <span className="wf-edited">{t('history.draftChanged')}</span>}
-        <small>{edited ? t('history.applyChanges') : t('history.revertBlock')}</small>
-        <CloseOutlined />
-        <CheckOutlined className={edited ? 'on' : ''} />
-      </div>
-      <Comparison
-        editable
-        edited={edited}
-        versions={['11:20', t('history.current')]}
-        left={revisions.head}
-        right={edited ? revisions.index : revisions.worktree}
-      />
     </div>
   );
 }
 
-/** 选中同一文件的不同 Git 记录，先查看 HEAD 到暂存区，再核对暂存区到工作区。 */
+/** 在与项目相同的导航栏中筛选文件，先检查暂存内容再查看尚未暂存的修改。 */
 export function GitChanges({ step, elapsed }) {
   const { t } = useTranslation();
-  const index = t('workspaceDiff.index');
-  const working = t('workspaceDiff.worktree');
   const staged = step < 2;
   const query = 'guide'.slice(0, Math.max(0, Math.floor((elapsed - 2050) / 210)));
+  const stagedLabel = t('workspaceDiff.index');
+  /** 用仓库相对路径和图层共同标记选中项。 */
+  const file = (layer, name = 'guide.md') => (
+    <button
+      type="button"
+      className="workspace-changes__file workspace-changes__row"
+      data-layer={layer}
+      data-selected={name === 'guide.md' && (layer === 'index') === staged}
+    >
+      <FileIcon fileName={name} size={18} />
+      <span className="workspace-changes__name">
+        <span>
+          <Highlight text={name} query={query} />
+        </span>
+      </span>
+      <ChangeStatus code="M" label={t('workspaceDiff.status.modified')} />
+    </button>
+  );
   return (
-    <div className="wf-git">
-      <aside>
-        <strong>
-          {t('workspaceDiff.tab')} <small>{query ? 2 : 3}</small>
-        </strong>
-        <div className="wf-nav">
-          <UpOutlined />
-          <DownOutlined />
-          <SearchOutlined className={step ? 'on' : ''} />
-          <ReloadOutlined />
-          <FileIcon extension="md" size={18} />
+    <div className="wf-git" inert="">
+      <aside className="sidebar__view workspace-changes">
+        <div className="sidebar__toolbar">
+          <span className="sidebar__toolbar-label">
+            {t('workspaceDiff.tab')}
+            <span className="workspace-changes__total">{query ? 2 : 3}</span>
+          </span>
         </div>
-        {step > 0 && (
-          <div className="wf-query">
-            <SearchOutlined />
-            {query}
-            <u />
-          </div>
-        )}
-        <div className="wf-branch">
-          <BranchesOutlined /> main <DownOutlined />
+        <div className="file-tree__nav workspace-changes__nav">
+          {['previous', 'next', 'search', 'separator', 'refresh', 'markdown'].map((name) =>
+            name === 'separator' ? (
+              <span key={name} className="file-tree__nav-sep" />
+            ) : (
+              <button
+                type="button"
+                key={name}
+                className="file-tree__nav-btn"
+                aria-pressed={name === 'search' && !!step}
+              >
+                {name === 'markdown' ? <MarkdownIcon /> : <ExplorerIcon name={name} />}
+              </button>
+            ),
+          )}
         </div>
-        <div className="wf-group">
-          <DownOutlined />
-          {index}
-          <small>1</small>
-        </div>
-        {['index', 'worktree', 'other'].map((layer, i) =>
-          i === 2 && query ? null : (
-            <div
-              key={layer}
-              data-layer={layer}
-              className={'wf-file' + (i === (staged ? 0 : 1) ? ' on' : '')}
-            >
-              <FileIcon extension="md" size={18} />
-              {i === 2 ? 'intro.md' : 'guide.md'}
-              <em>M</em>
+        <div
+          className={'workspace-changes__search' + (step ? ' workspace-changes__search--open' : '')}
+        >
+          <div className="workspace-changes__search-clip">
+            <div className="workspace-changes__search-bar">
+              <ExplorerIcon name="search" />
+              <input readOnly value={query} placeholder={t('workspaceDiff.filterFiles')} />
+              {query && (
+                <button type="button">
+                  <CloseOutlined />
+                </button>
+              )}
             </div>
-          ),
-        )}
+          </div>
+        </div>
+        <div className="workspace-changes__controls">
+          <button type="button" className="workspace-changes__branch-toggle">
+            <ChevronIcon className="workspace-changes__chevron" expanded={false} />
+            <BranchesOutlined />
+            <span>main</span>
+          </button>
+          <span className="workspace-changes__repository">
+            <FileIcon isFolder fileName="Notes" size={16} />
+            <span className="workspace-changes__hint">Notes</span>
+          </span>
+        </div>
+        <div className="workspace-changes__list">
+          <ChangeIndicator selectedChange={staged ? 'index' : 'worktree'} query={query} />
+          <section className="workspace-changes__group" data-expanded="true">
+            <button className="workspace-changes__group-toggle" type="button">
+              <ChevronIcon className="workspace-changes__chevron" expanded />
+              <span>{stagedLabel}</span>
+              <span className="workspace-changes__count">1</span>
+            </button>
+            <div className="workspace-changes__drawer">
+              <div className="workspace-changes__drawer-content">{file('index')}</div>
+            </div>
+          </section>
+          <div className="workspace-changes__worktree">
+            {file('worktree')}
+            {!query && file('worktree', 'intro.md')}
+          </div>
+        </div>
       </aside>
       <Comparison
-        versions={staged ? ['HEAD', index] : [index, working]}
-        left={staged ? revisions.head : revisions.index}
-        right={staged ? revisions.index : revisions.worktree}
+        versions={staged ? ['HEAD', stagedLabel] : [stagedLabel, t('workspaceDiff.worktree')]}
+        left={staged ? head : index}
+        right={staged ? index : worktree}
       />
     </div>
   );

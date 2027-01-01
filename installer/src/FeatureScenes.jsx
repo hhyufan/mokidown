@@ -15,6 +15,7 @@ import '../../src/components/layout/tab-bar/tabbar.scss';
 import '../../src/components/layout/sidebar/sidebar.scss';
 import '../../src/components/editor/tree-editor.scss';
 import './feature-scenes.css';
+import './posterTheme.scss';
 
 const TreeDemo = lazy(() => import('./TreeDemo'));
 const WritingDemo = lazy(() => import('./WritingDemo'));

@@ -1,0 +1,23 @@
+@use '../../src/assets/styles/control-palette' as controls;
+@use '../../src/assets/styles/editor-palette' as palette;
+@use '../../src/assets/styles/fold-control' as fold;
+
+// 安装器的浮层挂在 body，官网只在演示容器内使用编辑器配色。
+html[data-installer],
+.feature-scene {
+  @include palette.light;
+  @include controls.light;
+}
+html[data-installer][data-theme='dark'],
+html[data-theme='dark'] .feature-scene:not(.scene-themes),
+.feature-scene [data-theme='dark'] {
+  @include palette.dark;
+  @include controls.dark;
+}
+.feature-scene svg[data-moki-expanded] {
+  @include fold.motion;
+  transform: rotate(0deg);
+  &[data-moki-expanded='false'] {
+    transform: rotate(-90deg);
+  }
+}
