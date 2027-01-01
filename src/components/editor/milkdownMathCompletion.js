@@ -103,7 +103,26 @@ export const milkdownMathCompletion = $prose(() => new Plugin({
     // Escape 关掉的那次记住控制序列起点：同一段还没写完时继续打字不该再把列表弹回来，
     // 删干净之后（不再命中）才重新武装。
     let dismissed = null;
+    /** 将当前候选或关闭信号交给浮层，不改变编辑器选区。 */
+    const publish = (detail) =>
+      editorView.dom.dispatchEvent(new CustomEvent(MATH_COMPLETION_EVENT, { bubbles: true, detail }));
+    /** 候选面板可能还没完成渲染，Esc 直接按编辑器此刻的命令起点关闭，避免依赖上一帧的查询。 */
+    const escape = (event) => {
+      if (event.key !== 'Escape' || !previous || event.isComposing || editorView.composing ||
+          event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      const token = completionAt(editorView);
+      if (!token || dismissed === token.from || completeMacros.has(token.query) || !hasCandidate(token.query)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dismissed = token.from;
+      publish(null);
+    };
+    editorView.dom.addEventListener('keydown', escape, true);
     return {
+      /** 关闭视图时移除捕获监听，避免旧编辑器响应新标签的按键。 */
+      destroy() {
+        editorView.dom.removeEventListener('keydown', escape, true);
+      },
       /** 随选区刷新候选项。 */
       update(view) {
         // 列表只认光标底下有没有半个控制序列，不看公式是怎么展开的：点开、双击、贴边退格
@@ -140,13 +159,11 @@ export const milkdownMathCompletion = $prose(() => new Plugin({
             },
             /** 应用选中的公式片段。 */
             select: (snippet) => { if (current()) insertSnippet(view, snippet); },
-            /** 撤下候选面板。 */
-            dismiss: () => { dismissed = hit.from; },
           };
         } else if (!hit) {
           dismissed = null;
         }
-        editorView.dom.dispatchEvent(new CustomEvent(MATH_COMPLETION_EVENT, { bubbles: true, detail }));
+        publish(detail);
       },
     };
   },

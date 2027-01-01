@@ -115,6 +115,7 @@ import {
   StreamLanguage,
   syntaxHighlighting,
 } from '@codemirror/language';
+import { findClusterBreak } from '@codemirror/state';
 import { EditorView as CodeMirrorView } from '@codemirror/view';
 import { mermaidCodeLanguage } from './mermaidCodeMirror';
 import { tags } from '@lezer/highlight';
@@ -716,10 +717,25 @@ const mathValueEditPlugin = $prose((ctx) => {
     return true;
   };
 
+  /**
+   * Home、End 等原生移动可能比 selectionchange 早一个按键。仅同步当前公式内的选区，
+   * 让随后的删除和撤销都采用用户看到的位置，保留浏览器对软换行和跨行选择的处理。
+   */
+  const syncMathSelectionForDeletion = (view) => {
+    const { doc, selection } = view.state;
+    const { $from, $to } = selection;
+    if ($from.parent.type !== blockSourceType || !$from.sameParent($to)) return;
+    const { anchor, head } = readMilkdownSelection(view);
+    if (anchor === selection.anchor && head === selection.head) return;
+    if (Math.min(anchor, head) < $from.start() || Math.max(anchor, head) > $from.end()) return;
+    const tr = view.state.tr.setSelection(TextSelection.create(doc, anchor, head));
+    view.dispatch(tr.setMeta('addToHistory', false));
+  };
+
   /** 处理源码节点内的删除键。 */
   const deleteInSourceNode = (view, event) => {
     if (event.key !== 'Backspace' && event.key !== 'Delete') return false;
-    const { selection, schema } = view.state;
+    const { selection } = view.state;
     if (!selection.empty) return false;
 
     const { $from } = selection;
@@ -742,20 +758,14 @@ const mathValueEditPlugin = $prose((ctx) => {
     )
       return false;
 
-    const nextOffset = event.key === 'Backspace' ? offset - 1 : offset;
-    const nextSource =
-      event.key === 'Backspace'
-        ? `${source.slice(0, offset - 1)}${source.slice(offset)}`
-        : `${source.slice(0, offset)}${source.slice(offset + 1)}`;
-    const nextNode = node.type.create(
-      node.attrs,
-      nextSource ? schema.text(nextSource) : null,
-      node.marks,
-    );
+    // 文档位置使用 UTF-16 偏移，删除范围需要覆盖完整字素，避免把 𝛼 或组合音标切成两半。
+    const edge = findClusterBreak(source, offset, event.key === 'Delete');
+    const from = start + Math.min(offset, edge);
+    const to = start + Math.max(offset, edge);
     const tr = view.state.tr
-      .replaceWith(pos, pos + node.nodeSize, nextNode)
+      .delete(from, to)
       .setMeta(markdownSourceEditMeta, true);
-    tr.setSelection(TextSelection.create(tr.doc, start + nextOffset));
+    tr.setSelection(TextSelection.create(tr.doc, from));
     view.dispatch(tr.scrollIntoView());
     event.preventDefault();
     return true;
@@ -905,6 +915,7 @@ const mathValueEditPlugin = $prose((ctx) => {
       /** 分派源码编辑快捷键。 */
       handleKeyDown(view, event) {
         if (event.key !== 'Backspace' && event.key !== 'Delete') return false;
+        if (!event.isComposing) syncMathSelectionForDeletion(view);
         if (deleteInSourceNode(view, event)) return true;
         const { selection } = view.state;
         if (!selection.empty && !(selection instanceof NodeSelection)) return false;
@@ -1257,7 +1268,11 @@ function locateMermaidError(element, { source, line, column, length }) {
  */
 function mathSourceTransaction(state, pos, node, sourceType, fromEnd, keepValue) {
   const value = node.attrs.value || '';
-  const nextValue = keepValue ? value : fromEnd ? value.slice(0, -1) : value.slice(1);
+  const nextValue = keepValue
+    ? value
+    : fromEnd
+      ? value.slice(0, findClusterBreak(value, value.length, false))
+      : value.slice(findClusterBreak(value, 0));
   const tr = state.tr
     .replaceWith(
       pos,
@@ -1265,7 +1280,9 @@ function mathSourceTransaction(state, pos, node, sourceType, fromEnd, keepValue)
       sourceType.create(null, nextValue ? state.schema.text(nextValue) : null),
     )
     .setMeta(mathSourceEditMeta, true);
-  tr.setSelection(TextSelection.create(tr.doc, pos + 1 + nextValue.length));
+  // Delete 从开头删，紧接着输入的字符也应留在开头。双击和退格仍从公式末尾继续编辑。
+  const offset = keepValue || fromEnd ? nextValue.length : 0;
+  tr.setSelection(TextSelection.create(tr.doc, pos + 1 + offset));
   return tr;
 }
 

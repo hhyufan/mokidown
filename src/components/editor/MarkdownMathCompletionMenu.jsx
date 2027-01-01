@@ -62,19 +62,13 @@ export default function MarkdownMathCompletionMenu({ request, onClose }) {
   useLayoutEffect(() => {
     if (active >= 0) listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' });
   }, [active]);
-  useEffect(() => {
+  // 候选一旦可见就要接收按键，不能等下一次绘制后才替换上个查询的监听器。
+  useLayoutEffect(() => {
     if (!visible) return undefined;
     /** 用键盘切换或确认补全。 */
     const keyDown = (event) => {
       if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
       if (request.isCurrent && !request.isCurrent()) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        request.dismiss();
-        onClose();
-        return;
-      }
       const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
       if (!step) {
         // 只剩唯一候选时不用先按方向键：这时候不存在抢按键的问题，

@@ -326,7 +326,10 @@ function movePastList(view, key) {
 export function handleMilkdownBlockKeyDown(view, event) {
   if (!view.editable || view.composing || isImeComposing(event)) return false;
   const target = event.target instanceof Element ? event.target : null;
-  if (!target || target.closest('input, textarea, button, select, .md-code-execution-mount')) return false;
+  if (!target) return false;
+  // 收起 Mermaid 源码后焦点还在切换按钮，允许立即撤销或重做刚刚的编辑。
+  const control = target.closest('input, textarea, button, select, .md-code-execution-mount');
+  if (control && (event.altKey || !control.matches('.milkdown-code-block .preview-toggle-button'))) return false;
   if ((event.ctrlKey || event.metaKey) && view.dom?.contains(target)) {
     const key = event.key.toLowerCase();
     const command = key === 'z' ? (event.shiftKey ? redo : undo) : key === 'y' && !event.shiftKey ? redo : null;
@@ -337,6 +340,7 @@ export function handleMilkdownBlockKeyDown(view, event) {
       return true;
     }
   }
+  if (control) return false;
   const exitBlock = matchesHotkey(event, 'markdownExitBlock', 'markdownExitBlockAbove');
   if (!exitBlock && (event.altKey ||
     !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Home', 'End', 'Backspace', 'Delete'].includes(event.key))) return false;
