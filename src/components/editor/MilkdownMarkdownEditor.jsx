@@ -2626,7 +2626,8 @@ function MilkdownInner(
           event.target.closest('input, textarea, .cm-editor, .milkdown-media-inline')
         )
           return;
-        if (selectedMarkdownHtml(view.dom)) {
+        // 预览内的原生拖选只复制可见文字。正文全选或跨过 HTML 时保留 Markdown 与注释。
+        if ((!view.hasFocus() || view.state.selection.empty) && selectedMarkdownHtml(view.dom)) {
           event.preventDefault();
           event.stopPropagation();
           event.clipboardData.setData(

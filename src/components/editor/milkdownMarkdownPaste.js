@@ -1,5 +1,5 @@
 import { parserCtx } from '@milkdown/kit/core';
-import { DOMParser as PMDOMParser, Slice } from '@milkdown/kit/prose/model';
+import { Slice } from '@milkdown/kit/prose/model';
 import { Plugin } from '@milkdown/kit/prose/state';
 import { $prose } from '@milkdown/kit/utils';
 import { completePastedInlinePair } from './milkdownLiveSyntax';
@@ -79,20 +79,20 @@ export function looksLikeMarkdown(text) {
 }
 
 const RICH_HTML = /<(?:h[1-6]|table|thead|tbody|ul|ol|pre|blockquote|strong|em)\b/i;
+const BLOCK_MARKDOWN = /^ {0,3}(?:>|(?:[-+*]|\d{1,9}[.)])[ \t]+|~{3,}|<!--)/m;
 
 /**
- * 解析 HTML 片段并插入。不能调用 view.pasteHTML：它会再次触发 handlePaste，
- * 在本插件里形成递归（Maximum call stack size exceeded）。
+ * 只允许普通段落与选区两侧拼接。若开放标题、列表或表格的首尾，
+ * ProseMirror 会把首项合入前文，或把选区后的正文接到末尾单元格里。
  */
-function insertHtml(view, html) {
-  const dom = new window.DOMParser().parseFromString(html, 'text/html');
-  const slice = PMDOMParser.fromSchema(view.state.schema).parseSlice(dom.body, {
-    preserveWhitespace: true,
-  });
-  if (!slice || slice.size === 0) return false;
+function insertStructuredSlice(view, slice) {
+  if (!slice?.size) return false;
+  const { content, openStart, openEnd } = slice;
+  const start = content.firstChild.type.name === 'paragraph' ? openStart : 0;
+  const end = content.lastChild.type.name === 'paragraph' ? openEnd : 0;
   view.dispatch(
     view.state.tr
-      .replaceSelection(slice)
+      .replaceSelection(new Slice(content, start, end))
       .scrollIntoView()
       .setMeta('paste', true)
       .setMeta('uiEvent', 'paste'),
@@ -103,15 +103,7 @@ function insertHtml(view, html) {
 /** 将 Markdown 解析为当前选区可插入的节点。 */
 function insertMarkdown(view, ctx, markdown) {
   const doc = ctx.get(parserCtx)(String(markdown).replace(/\r\n?/g, '\n'));
-  if (!doc) return false;
-  view.dispatch(
-    view.state.tr
-      .replaceSelection(Slice.maxOpen(doc.content))
-      .scrollIntoView()
-      .setMeta('paste', true)
-      .setMeta('uiEvent', 'paste'),
-  );
-  return true;
+  return !!doc && insertStructuredSlice(view, Slice.maxOpen(doc.content));
 }
 
 /** 读取图片文件为 data URL。 */
@@ -247,24 +239,31 @@ export const createMarkdownPastePlugin = (ctx) =>
   new Plugin({
     props: {
       /** 按内容类型选择粘贴流程。 */
-      handlePaste(view, event) {
+      handlePaste(view, event, slice) {
         if (!view.editable || view.state.selection.$from.parent.type.spec.code) return false;
         const data = event.clipboardData;
+        // 一些编辑器会同时提供源码和渲染结果，后者可能省略注释、标记和换行。
+        const markdown = data?.getData('text/markdown') || data?.getData('text/x-markdown');
+        if (markdown?.trim() && insertMarkdown(view, ctx, markdown)) return true;
         const { files, sources } = readImagePasteEvent(data);
         if (files.length || sources.length) {
           event.preventDefault();
           void insertPastedImages(view, ctx, files, sources);
           return true;
         }
-        const text = data?.getData('text/plain');
-        if (!text) return false;
-        const html = data.getData('text/html') || '';
+        const text = data?.getData('text/plain') || '';
+        const html = data?.getData('text/html') || '';
+        if (!text && !html) return false;
+        const internal = /data-pm-slice\s*=/i.test(html);
+        const rich = RICH_HTML.test(html);
+        // 已复制的整块源码交给 ProseMirror 原样粘贴，避免把其中的示例误解成正文或表格。
+        if (internal && slice?.openStart === 0 && slice.content.firstChild?.type.name === 'code_block')
+          return false;
+        // 网页列表也会提供带数字的纯文本。仅在源码或内部复制时依据这些前缀判断。
+        const source = looksLikeMarkdown(text);
+        const blockSource = (!html || internal || /<pre\b/i.test(html)) && BLOCK_MARKDOWN.test(text);
         // 普通文本粘贴也要完成空标记对；富文本和 Markdown 结构保留原解析路径。
-        if (
-          !looksLikeMarkdown(text) &&
-          !RICH_HTML.test(html) &&
-          completePastedInlinePair(view, text)
-        )
+        if (text && !source && !blockSource && !rich && completePastedInlinePair(view, text))
           return true;
         // 表格软件/网页表格复制出的纯文本是 TSV，优先转成 GFM 表格。
         const table = tsvToMarkdownTable(text);
@@ -277,14 +276,10 @@ export const createMarkdownPastePlugin = (ctx) =>
         }
         // 非 Markdown 来源（如 VS Code 的 plaintext）也可能复制出 **...** 文本，
         // 只要文本本身带 Markdown 结构就继续解析，不能直接放弃。
-        if (mode && mode !== 'markdown' && !looksLikeMarkdown(text)) return false;
-        if (mode === 'markdown' || looksLikeMarkdown(text)) {
-          return insertMarkdown(view, ctx, text);
-        }
-        // 渲染后的富文本（DeepSeek/网页复制）：text/plain 已失去语法，改用 HTML 解析，
-        // 保留标题、表格、列表和代码块。
-        if (RICH_HTML.test(html) && !/data-pm-slice\s*=/i.test(html) && insertHtml(view, html))
-          return true;
+        if (mode && mode !== 'markdown' && !source) return false;
+        if (mode === 'markdown' || source || blockSource) return insertMarkdown(view, ctx, text);
+        // 直接复用已由 ProseMirror 清理并解析的网页片段，避免二次解析破坏空白和表格结构。
+        if (rich && !internal) return insertStructuredSlice(view, slice);
         // 没有可用的 HTML 时，退回混合文本处理：连续制表符行转表格，其余保留。
         const mixed = mixedTextToMarkdown(text);
         if (mixed) return insertMarkdown(view, ctx, mixed);
