@@ -21,6 +21,9 @@ sharp.concurrency(2);
 const output = path.join(root, 'screenshots', 'hero-demo.gif');
 const recordingSize = { width: 1920, height: 1200 };
 const fps = 50;
+// 保留原始采集帧，README 使用较小的播放尺寸，降低本地读取和解码开销。
+const gifFps = 20;
+const gifSize = { width: 1280, height: 800 };
 const ffmpeg = process.env.MDE_FFMPEG_PATH || require(path.join(root, '.cache', 'hero-tools', 'node_modules', 'ffmpeg-static'));
 const { path: humanPath } = require(path.join(root, '.cache', 'hero-tools', 'node_modules', 'ghost-cursor')); 
 const artifacts = path.join(root, '.cache', 'hero-recording');
@@ -393,19 +396,19 @@ try {
   console.log(`Encoding ${recordingSize.width}×${recordingSize.height} video at ${fps} fps…`);
   const videoInput = ['-t', duration, '-i', videoPath];
   await run([...videoInput, '-vf', `fps=${fps},palettegen=max_colors=256:stats_mode=full`, '-frames:v', '1', palette]);
-  await run([...videoInput, '-i', palette, '-lavfi', `[0:v]fps=${fps}[v];[v][1:v]paletteuse=dither=none:diff_mode=rectangle`, '-loop', '0', temporaryOutput]);
+  await run([...videoInput, '-i', palette, '-lavfi', `[0:v]fps=${gifFps},scale=${gifSize.width}:${gifSize.height}:flags=lanczos[v];[v][1:v]paletteuse=dither=none:diff_mode=rectangle`, '-loop', '0', temporaryOutput]);
   // 同一段实录另导出短版，读者可以直接查看图表更新过程。
   const clip = ['-ss', String(mermaidStart / 1000), '-t', String((mermaidEnd-mermaidStart) / 1000), '-i', videoPath];
   await run([...clip, '-i', palette, '-lavfi', '[0:v]fps=25,scale=1280:800:flags=lanczos[v];[v][1:v]paletteuse=dither=none:diff_mode=rectangle', '-loop', '0', path.join(root, 'screenshots', 'mermaid.gif')]);
   const metadata = await sharp(temporaryOutput, { animated: true, limitInputPixels: false }).metadata();
-  assert.equal(metadata.width, recordingSize.width);
-  assert.equal(metadata.pageHeight, recordingSize.height);
-  assert.ok(metadata.delay.every(delay => delay === 1000 / fps));
-  assert.ok(Math.abs(metadata.pages - captured.frames) <= 1);
+  assert.equal(metadata.width, gifSize.width);
+  assert.equal(metadata.pageHeight, gifSize.height);
+  assert.ok(metadata.delay.every(delay => delay === 1000 / gifFps));
+  assert.ok(Math.abs(metadata.pages - (durationMs / 1000) * gifFps) <= 1);
   await fs.copyFile(temporaryOutput, output);
   const report = { background: 'src/assets/characters/昼夜双生的星光书页.png',
     transparency: { light: 85, dark: 85 }, viewport: { width: 1280, height: 800 },
-    output: 'screenshots/hero-demo.gif', resolution: recordingSize, colours: 256, frames: metadata.pages, fps, durationMs, capture: captured, fullFrameChecks,
+    output: 'screenshots/hero-demo.gif', resolution: gifSize, colours: 256, frames: metadata.pages, fps: gifFps, durationMs, capture: captured, fullFrameChecks,
     bytes: (await fs.stat(output)).size, backend: 'headless browser demo adapter; actual isolated Node.js execution', cursor: 'ghost-cursor paths; live CSS hit-testing; pointer hidden while typing', pointerStats,
     caret: 'native blinking caret, preserved by continuous video capture',
     authoring: { createdFromBlank: true, newDocumentViaUI: true, basicSyntax: ['headings', 'emphasis', 'quote', 'tasks', 'fenced-code', 'table'], source: authoredSource }, mermaidStart, mermaidEnd, chapters, errors };
