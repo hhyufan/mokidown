@@ -32,9 +32,10 @@ const LANGUAGES = [
 
 // 这些嵌入语法原本随 Markdown 一起加载。首个文档为其他语言时也需为它们保留注册入口。
 const EMBEDDED = ['regexp', 'glsl', 'graphql', 'jsx', 'tsx', 'haml'];
-// YAML 用于文档头，HTML 自带 CSS 和 JavaScript。其余语言只在遇到对应围栏时载入。
+// Markdown 引用 text.html.derivative，它会连同 HTML、CSS 和 JavaScript 一起注册。
+// YAML 用于文档头，其余语言只在遇到对应围栏时载入。
 // 例如 Ruby 的语法会传递引入 C++、TSX 等，不能仅因打开一篇笔记就全部预取。
-const MARKDOWN_BASE = ['markdown', 'html', 'yaml', 'json'];
+const MARKDOWN_BASE = [loadMarkdownGrammar, 'html-derivative', 'yaml', 'json'];
 const FENCE_ALIASES = new Map(
   [
     ['cpp', 'cxx'],
@@ -58,6 +59,51 @@ const FENCE_ALIASES = new Map(
 let request;
 
 /**
+ * 表格单元格只引用 Markdown 的 #inline 规则。在原有行内代码、自动链接等规则之后
+ * 补入与正文相同的 HTML 语法，并保留转义的左尖括号。使用副本，避免改写 Shiki 缓存。
+ */
+async function loadMarkdownGrammar() {
+  const { default: grammars } = await import('shiki/langs/markdown.mjs');
+  return grammars.map((grammar) => {
+    if (grammar.name !== 'markdown') return grammar;
+    const { repository } = grammar;
+    const { inline } = repository;
+    const patterns = [
+      ...inline.patterns,
+      { name: 'constant.character.escape.markdown', match: '\\\\<' },
+      { include: 'text.html.derivative' },
+    ];
+    return { ...grammar, repository: { ...repository, inline: { ...inline, patterns } } };
+  });
+}
+
+/**
+ * Shiki 批量分词会跳过空行，导致 HTML 块在空行后仍吞掉 Markdown 标题等内容。
+ * 临时用一个空格驱动 TextMate 退出块，随后去掉占位并还原原文的 UTF-16 偏移。
+ */
+function tokenizeMarkdown(core, source, options) {
+  const padding = [];
+  const padded = source.replace(/\n(?=\r?\n)/g, (_, offset) => {
+    padding.push(offset + 1 + padding.length);
+    return '\n ';
+  });
+  const result = core.codeToTokens(padded, options);
+  if (!padding.length) return result;
+
+  let removed = 0;
+  for (const line of result.tokens) {
+    if (!line.length) continue;
+    if (line[0].offset === padding[removed]) {
+      line.length = 0;
+      removed++;
+    } else if (removed) {
+      for (const token of line) token.offset -= removed;
+    }
+  }
+  return result;
+}
+
+/**
  * Shiki 在分词时也会切换主题。Monaco 适配器则只在显式 setTheme 时重建颜色表。
  * 共享语法缓存，记录适配器最后成功设置的主题，同步导出完成后立即恢复它。
  * 不在异步资源准备前保存主题，避免加载期间用户切换的主题被旧值覆盖。
@@ -75,6 +121,9 @@ function shareHighlighter(core) {
     /** 将源代码解析成带位置信息的着色令牌。 */
     codeToTokens(source, options) {
       try {
+        if ((options?.lang === 'markdown' || options?.lang === 'md') && source.includes('<')) {
+          return tokenizeMarkdown(core, source, options);
+        }
         return core.codeToTokens(source, options);
       } finally {
         if (editorTheme && options?.theme !== editorTheme) core.setTheme(editorTheme);
