@@ -3,7 +3,11 @@
 @use '../../src/assets/styles/markdown-block-style' as markdown;
 
 // 正文和章节跳转沿用编辑器的链接。侧栏、目录保留各自的选中态和缩进。
-#content a:not(.component-row),
+#content a:not(.component-row) {
+  @include markdown.inline-link-line;
+  color: var(--accent);
+}
+
 .related a,
 .text-link {
   @include markdown.link;
