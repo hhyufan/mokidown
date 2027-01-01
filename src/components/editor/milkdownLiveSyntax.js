@@ -2,7 +2,7 @@ import { parserCtx, serializerCtx } from '@milkdown/kit/core';
 import { InputRule } from '@milkdown/kit/prose/inputrules';
 import { closeHistory, undo } from '@milkdown/kit/prose/history';
 import { Fragment } from '@milkdown/kit/prose/model';
-import { Plugin, PluginKey, TextSelection } from '@milkdown/kit/prose/state';
+import { Plugin, TextSelection } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { EditorView as CodeMirrorView } from '@codemirror/view';
 import { $inputRule, $nodeSchema, $prose } from '@milkdown/kit/utils';
@@ -13,9 +13,11 @@ import { CODE_FENCE_LANGUAGE_EVENT, completedFenceLanguage, readMarkdownFence } 
 import { markdownPopupScroller } from './editorPopupPlacement';
 import { isMathEditing, mathDraftAt, mathDraftRange, mathMarkName } from './milkdownMathMark';
 import { characterEscapeMarkName, syntaxScanText } from './milkdownRawText';
+import { compositionSession, confirmComposition, liveSyntaxKey, mapComposition } from './milkdownComposition';
+import { activeReference } from './milkdownReferences';
 
 const sourceTypeName = 'moki_inline_syntax_source';
-export const liveSyntaxKey = new PluginKey('moki-live-syntax');
+export { liveSyntaxKey };
 const inlinePointerGestures = new WeakMap();
 const inlineLinkPattern = /(?<!\\)!?\[([^\n[\]]*)\]\((?:[^()\n]|\([^()\n]*\))*\)$/;
 const graphemes = Intl.Segmenter && new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -103,6 +105,12 @@ function markDelimiters(mark, text) {
       return [fence + padding, padding + fence];
     }
     case 'link': {
+      const ref = activeReference(mark.attrs);
+      if (ref && !ref.missing) {
+        if (ref.referenceType === 'shortcut') return ['[', ']'];
+        if (ref.referenceType === 'collapsed') return ['[', '][]'];
+        return ['[', `][${ref.label}]`];
+      }
       const href = String(mark.attrs.href || '');
       const destination = /\s/.test(href)
         ? `<${href.replace(/>/g, '\\>')}>`
@@ -176,7 +184,7 @@ export function pendingPointerSelection(state) {
 }
 
 /** 定位语法字符边界。 */
-function delimiterBoundary(
+export function delimiterBoundary(
   state,
   $pos,
   selection = state.selection,
@@ -444,6 +452,16 @@ function deleteDelimiter(ctx, view, event) {
   if (range?.mark?.type.name === mathMarkName) return false;
   const preference = activeMarkdownPairs(useConfigStore.getState());
   if (!range?.mark) {
+    // Chromium 退格有时只移除浊点或重音符，留下基础字符。按一个可见字形删除。
+    const previous = !forward && $from.nodeBefore?.text;
+    if (graphemes && previous && /\p{Mark}$/u.test(previous)) {
+      const start = graphemes.segment(previous).containing(previous.length - 1).index;
+      if (start < previous.length - 1) {
+        view.dispatch(state.tr.delete($from.pos - previous.length + start, $from.pos).scrollIntoView());
+        event.preventDefault();
+        return true;
+      }
+    }
     let text = '';
     $from.parent.forEach((node) => {
       text +=
@@ -1354,10 +1372,120 @@ export function completePastedInlinePair(view, text) {
   return completeInlinePair(view, $from, value, text, undefined, true);
 }
 
+/** 在同一段落内用已启用的括号包住选区，保留内部格式以及正向或反向选择。 */
+function wrapSelectedText(view, selection, text, composition) {
+  const close = markdownBrackets.get(text);
+  const { $from, $to, from, to, anchor, head } = selection;
+  if (!close || selection.empty || !(selection instanceof TextSelection)
+    || !$from.sameParent($to) || !$from.parent.isTextblock || $from.parent.type.spec.code
+    || !markdownPairEnabled(activeMarkdownPairs(useConfigStore.getState()), text)) return false;
+  const { state } = view;
+  const marks = $from.marks().filter((mark) => mark.isInSet($to.marks()));
+  const tr = composition ? restoreCompositionSelection(view, selection, composition) : closeHistory(state.tr);
+  if (!tr) return false;
+  tr.insert(to, state.schema.text(close, marks)).insert(from, state.schema.text(text, marks));
+  view.dispatch(tr.setSelection(TextSelection.create(tr.doc, anchor + text.length, head + text.length)).scrollIntoView());
+  return true;
+}
+
+/** 对输入法已写入的单个括号补齐另一端，或越过原有闭括号，和键盘输入保持一致。 */
+function completeComposedBracket(view, before, value, text, composition) {
+  if (!bracketKeys.has(text) || !markdownPairEnabled(activeMarkdownPairs(useConfigStore.getState()), text)) return;
+  const edit = matchingMarkdownBracket(value, before.parentOffset, text);
+  if (!edit) return;
+  const tr = view.state.tr;
+  if (composition.id) tr.setMeta('composition', composition.id);
+  if (edit.text) tr.insertText(edit.text.slice(text.length), before.pos + text.length);
+  else tr.delete(before.pos, before.pos + text.length);
+  view.dispatch(tr.setSelection(TextSelection.create(tr.doc, before.pos + edit.advance)).scrollIntoView());
+}
+
+/** 还原被候选和相邻不间断空格覆盖的选区，仅当事务能精确重建组词前的文档时返回。 */
+function restoreCompositionSelection(view, original, { length, id }) {
+  const { state } = view;
+  const start = state.doc.resolve(original.from);
+  const end = state.selection.$from;
+  if (end.pos !== start.pos + length || !start.sameParent(end) || start.parent.type !== original.$from.parent.type) return;
+  const left = start.nodeBefore?.text?.endsWith('\u00a0') ? 1 : 0;
+  const right = end.nodeAfter?.text?.startsWith('\u00a0') ? 1 : 0;
+  const from = original.from - left;
+  const to = original.to + right;
+  if (from < original.$from.start() || to > original.$to.end()) return;
+  const previous = original.$from.doc;
+  const tr = state.tr.replace(from, end.pos + right, previous.slice(from, to));
+  if (!tr.doc.eq(previous)) return;
+  if (id) tr.setMeta('composition', id);
+  return tr.setSelection(TextSelection.create(tr.doc, original.anchor, original.head));
+}
+
+/** 核实组词发生在原选区，再执行配对或清理链接内残留的候选前缀。 */
+function finishInlineComposition(view, pending, final) {
+  const { selection: original, previousId, candidates } = pending;
+  const { $from: before, $to: after } = original;
+  const { doc, selection } = view.state;
+  if (!selection.empty || before.pos > doc.content.size) return;
+  const $pos = doc.resolve(before.pos);
+  const offset = before.parentOffset;
+  const length = $pos.parent.content.size - before.parent.content.size + original.to - original.from;
+  const id = liveSyntaxKey.getState(view.state).composition;
+  // 沿用本次组词的事务编号，即使选词耗时超过历史分组间隔，也能一次撤销输入和样式转换。
+  const composition = { length, id: id !== previousId ? id : null };
+  if (final === '' && !original.empty && length === 0) {
+    const tr = restoreCompositionSelection(view, original, composition);
+    if (tr) view.dispatch(tr);
+    return;
+  }
+  if (length <= 0 || selection.from !== before.pos + length
+    || $pos.parent.type !== before.parent.type || $pos.parentOffset !== offset
+    || !$pos.sameParent(selection.$from)) return;
+  const text = $pos.parent.textBetween(offset, offset + length);
+  if (text.length !== length) return;
+  if (!original.empty && text === final && wrapSelectedText(view, original, text, composition)) return;
+  if (!$pos.parent.content.cut(0, offset).eq(before.parent.content.cut(0, offset))
+    || !$pos.parent.content.cut(offset + length).eq(before.parent.content.cut(after.parentOffset))) return;
+  if (!original.empty) {
+    // Edge 在链接末尾增量更新候选时，会把增长的后缀放到链接外。仅移除本次组词的已知残留。
+    if (final && text.endsWith(final) && candidates?.has(text.slice(0, -final.length))) {
+      const tr = view.state.tr.delete(before.pos, before.pos + length - final.length);
+      if (composition.id) tr.setMeta('composition', composition.id);
+      view.dispatch(tr);
+    }
+    return;
+  }
+  const value = syntaxScanText(before.parent);
+  if (!completeInlinePair(view, $pos, value, text, composition) && text === final) {
+    completeComposedBracket(view, before, value, text, composition);
+  }
+}
+
+/** 取消组词且原文可精确重建时，整体恢复输入前的编辑状态，保留原本的撤销和重做记录。 */
+function endCompositionSession(view, pending, final) {
+  if (view.isDestroyed || view.composing || !view.editable) return;
+  const session = compositionSession(view.state);
+  if (!session || session.origin !== pending.origin) return;
+  const { state } = view;
+  const { origin, canRestore } = session;
+  const unchangedSelection = state.selection.eq(origin.selection)
+    || (state.selection.empty && state.selection.from === origin.selection.from);
+  if (final === '' && canRestore && unchangedSelection && state.plugins === origin.plugins) {
+    const cancelled = state.doc.eq(origin.doc) || (!origin.selection.empty
+      && restoreCompositionSelection(view, origin.selection, { length: 0 }));
+    if (cancelled) {
+      view.updateState(origin);
+      return;
+    }
+  }
+  view.dispatch(state.tr.setMeta(liveSyntaxKey, { session: null }));
+  finishInlineComposition(view, pending, final);
+}
+
 /** 在普通插入前处理自动配对。 */
 function handleSmartTextInput(view, from, to, text) {
-  if (view.composing || from !== to) return false;
+  if (view.composing) return false;
   const { state } = view;
+  if (from !== to) {
+    return from === state.selection.from && to === state.selection.to && wrapSelectedText(view, state.selection, text);
+  }
   const $pos = state.doc.resolve(from);
   if (!$pos.parent.isTextblock || $pos.parent.type.spec.code) return false;
   const value = syntaxScanText($pos.parent);
@@ -1424,15 +1552,17 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
   key: liveSyntaxKey,
   state: {
     /** 初始化语法输入和指针状态。 */
-    init: () => ({ closing: false, caret: null, composition: null, pointer: null }),
+    init: () => ({ closing: false, caret: null, composition: null, session: null, pointer: null }),
     /** 根据事务更新临时标记。 */
     apply(tr, previous, oldState) {
       const update = tr.getMeta(liveSyntaxKey);
-      if (!update && !tr.docChanged && !tr.selectionSet && !tr.storedMarksSet) return previous;
+      const session = mapComposition(tr, previous.session, update);
+      if (!update && session === previous.session && !tr.docChanged && !tr.selectionSet && !tr.storedMarksSet) return previous;
       const caret = update ? update.caret ?? null
         : !tr.docChanged && !tr.getMeta('pointer') && tr.selection.eq(oldState.selection) ? previous.caret : null;
       return { closing: update?.closing || false, caret,
         composition: tr.getMeta('composition') ?? previous.composition,
+        session,
         pointer: update && 'pointer' in update ? update.pointer : tr.docChanged ? null : previous.pointer };
     },
   },
@@ -1533,41 +1663,38 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
         if (event.target === view.dom) focusTimes.set(view, event.timeStamp);
         return false;
       },
-      // 组词期间浏览器可能多次替换候选文本。记录空标记对的初始位置和内容，等确认后再识别。
-      /** 组合输入开始时暂停配对。 */
+      /** 保存组词前的选区，等浏览器确认最后一个候选后再配对。 */
       compositionstart(view) {
-        inlineCompositions.delete(view);
-        const { empty, $from } = view.state.selection;
-        if (!empty || !$from.parent.isTextblock || $from.parent.type.spec.code) return false;
-        const value = $from.parent.textBetween(0, $from.parent.content.size, '\n', '\ufffc');
-        if (emptyMarkdownMarkPair(value, $from.parentOffset)) {
-          inlineCompositions.set(view, { $from, value, previousId: liveSyntaxKey.getState(view.state).composition });
+        if (compositionSession(view.state)) {
+          if (inlineCompositions.has(view)) return false;
+          view.dispatch(view.state.tr.setMeta(liveSyntaxKey, { session: null }));
         }
+        inlineCompositions.delete(view);
+        const origin = view.state;
+        const { selection } = origin;
+        const { empty, $from, $to } = selection;
+        if (!view.editable || !(selection instanceof TextSelection) || !$from.sameParent($to)
+          || !$from.parent.isTextblock || $from.parent.type.spec.code) return false;
+        // 浏览器在第一轮候选时会收起选区，此时插入虚拟定界符会截断原生组词区。
+        view.dispatch(origin.tr.setMeta(liveSyntaxKey, { session: { origin, canRestore: true } }));
+        const previousId = liveSyntaxKey.getState(view.state).composition;
+        const candidates = !empty && $from.nodeAfter?.marks.some((mark) => mark.type.name === 'link') ? new Set() : null;
+        inlineCompositions.set(view, { origin, selection, previousId, candidates });
+        return false;
+      },
+      /** 仅记录链接选区实际出现过的候选，供确认时核对浏览器是否留下候选前缀。 */
+      compositionupdate(view, event) {
+        if (event.data) inlineCompositions.get(view)?.candidates?.add(event.data);
         return false;
       },
       /** 组合输入结束后恢复语法更新。 */
-      compositionend(view) {
+      compositionend(view, event) {
         const pending = inlineCompositions.get(view);
         inlineCompositions.delete(view);
         if (!pending) return false;
-        // 等待 ProseMirror 提交组词结果。只有原位置新增了纯文本且两侧内容不变，才转换标记。
-        setTimeout(() => {
-          if (view.isDestroyed || view.composing || !view.editable) return;
-          const { $from: before, value, previousId } = pending;
-          const { doc, selection } = view.state;
-          if (!selection.empty || before.pos > doc.content.size) return;
-          const $pos = doc.resolve(before.pos);
-          const offset = before.parentOffset;
-          const length = $pos.parent.content.size - before.parent.content.size;
-          if (length <= 0 || selection.from !== before.pos + length
-            || $pos.parent.type !== before.parent.type || $pos.parentOffset !== offset
-            || !$pos.parent.content.cut(0, offset).eq(before.parent.content.cut(0, offset))
-            || !$pos.parent.content.cut(offset + length).eq(before.parent.content.cut(offset))) return;
-          const text = $pos.parent.textBetween(offset, offset + length);
-          const id = liveSyntaxKey.getState(view.state).composition;
-          // 沿用本次组词的事务编号，即使选词耗时超过历史分组间隔，也能一次撤销输入和样式转换。
-          if (text.length === length) completeInlinePair(view, $pos, value, text, { length, id: id !== previousId ? id : null });
-        }, 0);
+        if (event.data) confirmComposition(pending.origin);
+        // 等待 ProseMirror 提交组词结果。只有原位置新增或替换了纯文本且两侧内容不变，才处理标记。
+        setTimeout(() => endCompositionSession(view, pending, event.data), 0);
         return false;
       },
       /** 响应定界符附近的键盘操作。 */
@@ -1613,16 +1740,23 @@ export const milkdownLiveSyntax = $prose((ctx) => new Plugin({
         return true;
       },
       /** 在浏览器提交输入前检查自动配对。 */
-      beforeinput(view) {
+      beforeinput(view, event) {
         inlinePointerGestures.get(view)?.finish();
+        // 跨格式替换有时绕过 ProseMirror 的 handleTextInput，在浏览器改写选区前保留原节点。
+        if (view.editable && !view.composing && !event.isComposing && event.cancelable
+          && event.inputType === 'insertText' && !view.state.selection.empty
+          && wrapSelectedText(view, view.state.selection, event.data)) {
+          event.preventDefault();
+          return true;
+        }
         return false;
       },
     },
     /** 绘制当前语法标记。 */
     decorations(state) {
       const { doc } = state;
-      const { caret, pointer } = liveSyntaxKey.getState(state);
-      if (pointer && !pointer.focused) return null;
+      const { caret, pointer, session } = liveSyntaxKey.getState(state);
+      if ((session && !session.origin.selection.empty) || (pointer && !pointer.focused)) return null;
       const selection = pointer?.selection || state.selection;
       const { $from } = selection;
       if (!$from.parent.isTextblock || $from.parent.type.spec.code) return null;

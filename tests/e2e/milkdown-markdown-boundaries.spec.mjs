@@ -54,7 +54,12 @@ test('code Run shows the bottom panel and its cross shares the HTML action hover
   await expect(done.locator('svg')).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, -1)');
   await done.click();
   const block = page.locator('.milkdown-code-block');
-  await block.locator('.md-code-execution__toolbar button').click();
+  const run = block.locator('.md-code-execution__toolbar button');
+  await run.hover();
+  const before = await run.boundingBox();
+  await page.mouse.down();
+  expect((await run.boundingBox()).y).toBeCloseTo(before.y, 0);
+  await page.mouse.up();
   const result = block.locator('.md-code-execution__result');
   await expect(result).toBeVisible();
   const clear = result.locator('header .md-code-execution__clear');

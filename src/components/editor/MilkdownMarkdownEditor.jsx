@@ -88,7 +88,6 @@ import {
   toggleStrikethroughCommand,
   wrapInTaskListInputRule,
 } from '@milkdown/kit/preset/gfm';
-import { history } from '@milkdown/kit/plugin/history';
 import { clipboard } from '@milkdown/kit/plugin/clipboard';
 import { codeBlockComponent, codeBlockConfig } from '@milkdown/kit/component/code-block';
 import { milkdownCodeIndent } from './milkdownCodeIndent';
@@ -183,7 +182,7 @@ import {
 } from '@utils/documentViewState';
 import { getBuffer, setBuffer, registerEditorBufferFlusher } from '@utils/editorBuffer';
 import { hasMarkdownUndoStep } from '@utils/markdownUndo';
-import { milkdownSharedHistory, replayMilkdownHistory } from './milkdownSharedHistory';
+import { milkdownHistory, milkdownSharedHistory, replayMilkdownHistory } from './milkdownSharedHistory';
 import { isImeComposing } from '@utils/keyboard';
 import { createMarkdownImageHydrator, resolveMarkdownLinkPath } from '@utils/markdownAssets';
 import { openMarkdownLink } from '@/services/markdownNavigation';
@@ -1520,6 +1519,13 @@ function MilkdownInner(
   const saveTimerRef = useRef(null);
   const publishedMarkdownRef = useRef(null);
   const publishedDocumentRef = useRef(null);
+  // 序列化器内部按 LF 计算选区和标记位置，写回缓冲区与共享历史时才恢复文件中的换行符。
+  const fileLineEnding = useMemo(() => content?.match(/\r\n?|\n/)?.[0] ?? '\n', [content]);
+  /** 按打开文档的换行约定输出 Markdown，避免给代码块里尚存的 CRLF 叠加回车。 */
+  const fileText = useCallback(
+    (text) => fileLineEnding === '\n' ? text : text.replace(/\r\n?|\n/g, fileLineEnding),
+    [fileLineEnding],
+  );
   const mermaidRootsRef = useRef(new Map());
   const [inlinePreviews, setInlinePreviews] = useState([]);
   const [readyEditor, setReadyEditor] = useState(null);
@@ -1679,14 +1685,14 @@ function MilkdownInner(
         return;
       const doc = persistentMilkdownDocument(view.state);
       if (publishedDocumentRef.current?.eq(doc)) return;
-      const markdown = ctx.get(serializerCtx)(doc);
+      const markdown = fileText(ctx.get(serializerCtx)(doc));
       publishedDocumentRef.current = doc;
       if (markdown === publishedMarkdownRef.current) return;
       publishedMarkdownRef.current = markdown;
       scheduleEditorSideEffects(markdown);
       setRenderTick((value) => value + 1);
     },
-    [activeTabId, contentRevision, isComparison, readOnly, scheduleEditorSideEffects],
+    [activeTabId, contentRevision, fileText, isComparison, readOnly, scheduleEditorSideEffects],
   );
 
   /** 按共享历史回放撤销或重做。 */
@@ -1698,7 +1704,7 @@ function MilkdownInner(
       const result = replayMilkdownHistory(ctx, view, activeTabId, direction);
       if (!result) return false;
       publishedDocumentRef.current = persistentMilkdownDocument(view.state);
-      publishedMarkdownRef.current = result.serialized;
+      publishedMarkdownRef.current = fileText(result.serialized);
       scheduleEditorSideEffects(result.text);
       setRenderTick((value) => value + 1);
       return true;
@@ -1860,7 +1866,7 @@ function MilkdownInner(
         .use(milkdownTaskListCheckboxes(taskListMarker, convertTaskListMarker))
         .use(taskListInputRule)
         .use(mathPlugins)
-        .use(history)
+        .use(milkdownHistory)
         .use(milkdownMediaEditor)
         .use(milkdownMediaImageView)
         .use(codeBlockComponent)
@@ -1885,7 +1891,7 @@ function MilkdownInner(
             const store = useEditorStore.getState();
             const tab = store.tabs.find((item) => item.id === activeTabId);
             return tab && (tab.contentRevision ?? 0) === contentRevision;
-          }),
+          }, fileText),
         );
         editor.use(milkdownEditingScroll);
         editor.use(
@@ -2031,7 +2037,7 @@ function MilkdownInner(
           if (!next) throw new Error(i18n.t('pluginErrors.richTextEdits'));
           applyParsedMarkdown(view, next);
           publishedDocumentRef.current = persistentMilkdownDocument(view.state);
-          publishedMarkdownRef.current = ctx.get(serializerCtx)(publishedDocumentRef.current);
+          publishedMarkdownRef.current = fileText(ctx.get(serializerCtx)(publishedDocumentRef.current));
           scheduleEditorSideEffects(source);
           return source;
         });
@@ -2042,6 +2048,7 @@ function MilkdownInner(
     activeTabId,
     contentRevision,
     editorInfo.loading,
+    fileText,
     isComparison,
     readOnly,
     scheduleEditorSideEffects,
@@ -2192,7 +2199,7 @@ function MilkdownInner(
       getCurrentValue: () => {
         const markdown = editorRef.current?.action((ctx) => {
           const view = getLiveMilkdownView(ctx);
-          if (view) return ctx.get(serializerCtx)(persistentMilkdownDocument(view.state));
+          if (view) return fileText(ctx.get(serializerCtx)(persistentMilkdownDocument(view.state)));
         });
         if (markdown != null) return markdown;
         return isComparison ? content ?? '' : getBuffer(activeTabId, content ?? '');
@@ -2285,7 +2292,7 @@ function MilkdownInner(
         });
       },
     }),
-    [activeTabId, content, isComparison],
+    [activeTabId, content, fileText, isComparison],
   );
 
   useEffect(() => {

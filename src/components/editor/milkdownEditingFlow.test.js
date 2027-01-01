@@ -2,8 +2,8 @@ import { expect, it, vi } from 'vitest';
 import { Schema } from '@milkdown/kit/prose/model';
 import { EditorState, NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import { GapCursor } from '@milkdown/kit/prose/gapcursor';
-import { history, undo } from '@milkdown/kit/prose/history';
-import { createMilkdownEditingFlowPlugin, persistentMilkdownDocument, handleMilkdownBlankPointerDown, handleMilkdownBlockKeyDown, moveOutsideBlock } from './milkdownEditingFlow';
+import { history, undo, redo, undoDepth } from '@milkdown/kit/prose/history';
+import { createLandingHistory, createMilkdownEditingFlowPlugin, persistentMilkdownDocument, handleMilkdownBlankPointerDown, handleMilkdownBlockKeyDown, moveOutsideBlock } from './milkdownEditingFlow';
 
 const schema = new Schema({
   nodes: {
@@ -66,6 +66,57 @@ it('commits a landing paragraph on real input and preserves authored empty parag
   moveOutsideBlock(existing, { node: code, pos: 0 }, 1);
   existing.dispatch(existing.state.tr.setSelection(NodeSelection.create(existing.state.doc, 0)));
   expect(existing.state.doc.eq(original)).toBe(true);
+});
+
+it.each([-1, 1])('临时段落停留超过分组间隔后，输入与段落仍由一次撤销、重做恢复（方向 %s）', (direction) => {
+  const doc = schema.nodes.doc.create(null, code);
+  const view = viewFor(doc);
+  view.state = EditorState.create({ doc, plugins: [createLandingHistory(), createMilkdownEditingFlowPlugin()] });
+  moveOutsideBlock(view, { node: code, pos: 0 }, direction);
+  expect(undoDepth(view.state)).toBe(0);
+  view.dispatch(view.state.tr.insertText('补充说明').setTime(Date.now() + 5000));
+  const written = view.state.doc;
+  expect(undoDepth(view.state)).toBe(1);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(doc)).toBe(true);
+  expect(redo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(written)).toBe(true);
+  const start = view.state.selection.$from.start();
+  view.dispatch(view.state.tr.delete(start, start + 4));
+  expect(persistentMilkdownDocument(view.state).childCount).toBe(2);
+});
+
+it.each([-1, 1])('在临时段按回车保留一个主动换行，撤销时回到原始文档（方向 %s）', (direction) => {
+  const html = schema.nodes.html_block.create({ value: '<div>保留</div>' });
+  const heading = schema.nodes.heading.create(null, schema.text('标题'));
+  const doc = schema.nodes.doc.create(null, [html, heading]);
+  const view = viewFor(doc);
+  view.state = EditorState.create({ doc, plugins: [createLandingHistory(), createMilkdownEditingFlowPlugin()] });
+  moveOutsideBlock(view, { node: html, pos: 0 }, direction, { proseOnly: true });
+  view.dispatch(view.state.tr.split(view.state.selection.head));
+  const written = view.state.doc;
+  expect(persistentMilkdownDocument(view.state).childCount).toBe(3);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(doc)).toBe(true);
+  expect(redo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(written)).toBe(true);
+});
+
+it('上方落点不改变原块的历史坐标，连续两次撤销再重做不会误写相邻标题', () => {
+  const html = schema.nodes.html_block.create({ value: '<div>甲</div>' });
+  const heading = schema.nodes.heading.create(null, schema.text('核对图片'));
+  const doc = schema.nodes.doc.create(null, [html, heading]);
+  const view = viewFor(doc);
+  view.state = EditorState.create({ doc, plugins: [createLandingHistory(), createMilkdownEditingFlowPlugin()] });
+  view.dispatch(view.state.tr.setNodeMarkup(0, null, { value: '<div>乙</div>' }));
+  const revised = view.state.doc;
+  moveOutsideBlock(view, { node: revised.firstChild, pos: 0 }, -1, { proseOnly: true });
+  view.dispatch(view.state.tr.insertText('说明'));
+  const written = view.state.doc;
+  for (const [command, expected] of [[undo, revised], [undo, doc], [redo, revised], [redo, written]]) {
+    expect(command(view.state, view.dispatch)).toBe(true);
+    expect(view.state.doc.eq(expected)).toBe(true);
+  }
 });
 
 it('reuses adjacent text rather than inserting another empty paragraph', () => {

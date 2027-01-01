@@ -1,6 +1,6 @@
-import { Plugin, PluginKey, NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
+import { EditorState, Plugin, PluginKey, NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import { gapCursor, GapCursor } from '@milkdown/kit/prose/gapcursor';
-import { closeHistory, redo, undo } from '@milkdown/kit/prose/history';
+import { closeHistory, history, isHistoryTransaction, redo, undo } from '@milkdown/kit/prose/history';
 import { Fragment } from '@milkdown/kit/prose/model';
 import { EditorView as CodeMirrorView } from '@codemirror/view';
 import { completionStatus } from '@codemirror/autocomplete';
@@ -10,16 +10,53 @@ import { matchesHotkey } from '@hooks/useHotkeys';
 import { liftInlineMath, inlineMathSlot } from './milkdownMathPreview';
 import { liftMilkdownListItems } from './milkdownListEditing';
 import { milkdownCaretNavigation } from './milkdownEditingScroll';
+import { persistentInputState } from './milkdownComposition';
 
 const enclosedBlocks = new Set(['code_block', 'table', 'math_block', 'table_source_block', 'math_source_block', 'html_block', 'hr']);
 const listTypes = new Set(['bullet_list', 'ordered_list']);
 const temporaryParagraphsKey = new PluginKey('moki-temporary-paragraphs');
 
 /**
+ * 导航不会占用撤销次数。第一次实际编辑落点时，只在历史记录中把空段和输入合并为一步。
+ * 先抵消导航留下的位置映射，保证更早的撤销仍能找到下方的块。视图和输入法只收到原事务。
+ */
+export function createLandingHistory(options) {
+  const { spec } = history(options);
+  const field = spec.state;
+  return new Plugin({
+    ...spec,
+    state: {
+      ...field,
+      /** 仅重建临时段落里的首次编辑，保留原生撤销、重做和组词的分组规则。 */
+      apply(tr, value, previous, next) {
+        const { $from } = previous.selection;
+        if (!tr.docChanged || !$from.depth || !temporaryParagraphsKey.getState(previous)?.includes($from.before())
+          || isHistoryTransaction(tr) || tr.getMeta('addToHistory') === false
+          || tr.getMeta('appendedTransaction')?.getMeta('addToHistory') === false) {
+          return field.apply(tr, value, previous, next);
+        }
+        const pos = $from.before();
+        const mapped = tr.mapping.mapResult(pos);
+        // 回车会把选区送进新段落，即使原落点仍为空，这次主动换行也必须能撤销。
+        if (!mapped.deleted && isBlankParagraph(tr.doc.nodeAt(mapped.pos)) && tr.mapping.map(pos + 1) === mapped.pos + 1)
+          return field.apply(tr, value, previous, next);
+        const remove = previous.tr.delete(pos, $from.after()).setMeta('addToHistory', false);
+        const base = EditorState.create({ doc: remove.doc, selection: remove.selection });
+        const edit = closeHistory(base.tr).insert(pos, $from.parent).setTime(tr.time);
+        if (tr.getMeta('composition') != null) edit.setMeta('composition', tr.getMeta('composition'));
+        for (const step of tr.steps) edit.step(step);
+        return field.apply(edit, field.apply(remove, value, previous, base), base, next);
+      },
+    },
+  });
+}
+
+/**
  * 为保存、复制和跨模式撤销生成文档快照，过滤仅用于安放光标的临时空段落。
  * 不派发事务，不影响当前选区，也保留用户主动输入的空行。
  */
 export function persistentMilkdownDocument(state) {
+  state = persistentInputState(state);
   const positions = temporaryParagraphsKey.getState(state) || [];
   if (!positions.length) return state.doc;
   const tr = state.tr;
@@ -47,22 +84,26 @@ function enclosingBlock($pos) {
 }
 
 /**
- * 把光标移到块前（direction < 0）或块后（direction > 0）。优先复用相邻文本块，
- * 无可用段落时按需插入临时空段落。若当前位置不允许插入则返回 false。
+ * 把光标移到块前（direction < 0）或块后（direction > 0）。方向键可以直接进入标题，
+ * 显式退出块时只复用相邻正文段落，避免续写时修改章节名。缺少落点时尝试插入临时段落。
  */
-export function moveOutsideBlock(view, block, direction) {
+export function moveOutsideBlock(view, block, direction, { proseOnly = false } = {}) {
   if (!view.editable || !block) return false;
   const { state } = view;
   const pos = block.pos + (direction > 0 ? block.node.nodeSize : 0);
   const $pos = state.doc.resolve(pos);
   const sibling = direction > 0 ? $pos.nodeAfter : $pos.nodeBefore;
   const tr = state.tr;
-  if (sibling?.isTextblock && !sibling.type.spec.code) {
+  const canReuse = proseOnly
+    ? sibling?.type === state.schema.nodes.paragraph
+    : sibling?.isTextblock && !sibling.type.spec.code;
+  if (canReuse) {
     tr.setSelection(TextSelection.create(tr.doc, direction > 0 ? pos + 1 : pos - 1));
   } else {
     const paragraph = state.schema.nodes.paragraph;
     if (!$pos.parent.canReplaceWith($pos.index(), $pos.index(), paragraph)) return false;
-    tr.insert(pos, paragraph.create());
+    // 导航本身不应占用撤销栈。首次输入时再将临时段落和内容合为一次实际编辑。
+    closeHistory(tr).insert(pos, paragraph.create()).setMeta('addToHistory', false);
     tr.setMeta(temporaryParagraphsKey, { add: pos });
     tr.setSelection(TextSelection.create(tr.doc, pos + 1));
     tr.setStoredMarks([]);
@@ -439,7 +480,7 @@ export function handleMilkdownBlockKeyDown(view, event) {
       }
     }
   }
-  if (!direction || !moveOutsideBlock(view, block, direction)) return false;
+  if (!direction || !moveOutsideBlock(view, block, direction, { proseOnly: Boolean(exitBlock) })) return false;
   event.preventDefault();
   event.stopPropagation();
   return true;
@@ -457,8 +498,7 @@ export const createMilkdownEditingFlowPlugin = () => new Plugin({
       for (const pos of positions) {
         const mapped = tr.mapping.mapResult(pos, 1);
         const node = tr.doc.nodeAt(mapped.pos);
-        // 输入文字、粘贴图片或改成标题后即停止跟踪，日后再次清空也保留该段。
-        if (!mapped.deleted && node?.type.name === 'paragraph' && !node.content.size) next.push(mapped.pos);
+        if (!mapped.deleted && isBlankParagraph(node)) next.push(mapped.pos);
       }
       const added = tr.getMeta(temporaryParagraphsKey)?.add;
       if (Number.isInteger(added)) next.push(added);
@@ -484,28 +524,50 @@ export const createMilkdownEditingFlowPlugin = () => new Plugin({
   view(view) {
     let disposed = false;
     const document = view.dom.ownerDocument;
+    let pressedControl = null;
+    let cleanupTimer;
+    /** 等浏览器派发完点击再撤掉空段，避免按下与抬起之间按钮向上移动，首次点击落空。 */
+    const finishPress = (event) => {
+      if (pressedControl == null || (event.pointerId != null && event.pointerId !== pressedControl)) return;
+      pressedControl = null;
+      cleanupTimer = setTimeout(() => cancelUnusedParagraphs(view), 0);
+    };
     /** 按指针位置准备空白插入点。 */
     const pointerdown = (event) => {
       if (event.button !== 0 || event.isPrimary === false || view.composing) return;
+      clearTimeout(cleanupTimer);
+      pressedControl = null;
       const positions = temporaryParagraphsKey.getState(view.state) || [];
+      if (!positions.length) return;
+      if (view.dom.contains(event.target) && event.target.closest?.('button, a, [role="button"]')) {
+        pressedControl = event.pointerId;
+        return;
+      }
       const within = positions.some((pos) => view.nodeDOM(pos)?.contains(event.target));
       if (!within) cancelUnusedParagraphs(view);
     };
     /** 移出焦点时清理临时段落。 */
     const focusout = () => queueMicrotask(() => {
-      if (disposed) return;
+      if (disposed || pressedControl != null) return;
       const active = document.activeElement;
       if (active === view.dom) return;
       const positions = temporaryParagraphsKey.getState(view.state) || [];
       if (!positions.some((pos) => view.nodeDOM(pos)?.contains(active))) cancelUnusedParagraphs(view);
     });
     document.addEventListener('pointerdown', pointerdown, true);
+    document.addEventListener('pointerup', finishPress, true);
+    document.addEventListener('pointercancel', finishPress, true);
+    document.defaultView.addEventListener('blur', finishPress);
     view.dom.addEventListener('focusout', focusout);
     return {
       /** 解除编辑流程监听。 */
       destroy() {
         disposed = true;
+        clearTimeout(cleanupTimer);
         document.removeEventListener('pointerdown', pointerdown, true);
+        document.removeEventListener('pointerup', finishPress, true);
+        document.removeEventListener('pointercancel', finishPress, true);
+        document.defaultView.removeEventListener('blur', finishPress);
         view.dom.removeEventListener('focusout', focusout);
       },
     };
