@@ -1,31 +1,7 @@
-// 纯色背景和壁纸背景下的控件共用一套半透明底色。
-:root {
-  --moki-glass-surface: color-mix(in srgb, var(--surface) 38%, transparent);
-  --moki-glass-hover: color-mix(in srgb, var(--accent) 8%, transparent);
-  --moki-glass-selected: color-mix(in srgb, var(--accent) 14%, transparent);
-  --moki-segmented-rail: color-mix(in srgb, var(--text) 7%, transparent);
-  --moki-segmented-thumb: var(--moki-glass-surface);
-  --moki-control-surface: transparent;
-  --moki-control-hover: var(--moki-glass-hover);
-  --moki-control-selected: var(--moki-glass-selected);
-  --moki-control-rail: color-mix(in srgb, var(--accent) 19%, transparent);
-  --moki-control-placeholder: var(--text-sec);
-  --moki-control-primary: color-mix(in srgb, var(--accent) 22%, transparent);
-  --moki-control-danger: color-mix(in srgb, var(--error) 20%, transparent);
-  --moki-control-primary-text: color-mix(in srgb, var(--accent) 50%, var(--text));
-  --moki-control-danger-text: color-mix(in srgb, var(--error) 50%, var(--text));
-}
+@use './control-palette' as controls;
 
-:root[data-theme='dark'] {
-  --moki-glass-hover: color-mix(in srgb, var(--text) 7%, transparent);
-  --moki-control-surface: var(--moki-glass-hover);
-  --moki-control-hover: color-mix(in srgb, var(--text) 10%, transparent);
-  --moki-control-rail: color-mix(in srgb, var(--text) 23%, transparent);
-  --moki-control-primary: color-mix(in srgb, var(--accent) 42%, transparent);
-  --moki-control-danger: color-mix(in srgb, var(--error) 42%, transparent);
-  --moki-control-primary-text: #fff;
-  --moki-control-danger-text: #fff;
-}
+:root { @include controls.light; }
+:root[data-theme='dark'] { @include controls.dark; }
 
 :root {
   // 原生控件和第三方按钮共用主题变量。默认透明的控件保留原样，悬停时使用统一底色。

@@ -1,5 +1,5 @@
 import { CheckOutlined, CloudDownloadOutlined, CodeOutlined, DeleteOutlined, StopOutlined } from '@components/ui/icons';
-import { Button } from '@components/ui';
+import { Button } from '@components/ui/Controls';
 import { useTranslation } from 'react-i18next';
 
 /** 开发会话独占同名插件的启停操作，普通卡片只保留跳转到该会话的入口。 */

@@ -1,5 +1,6 @@
+import ChangeIndicator from './ChangeIndicator';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dropdown, Popover, Tooltip } from '@components/ui';
 import {
@@ -24,7 +25,7 @@ import ChevronIcon from '@components/ui/ChevronIcon';
 import { watchGitReference } from '@/services/resourceWatch';
 import { isImageAddress } from '@utils/imageFileTypes';
 import { fileName, filePath } from '@utils/gitHistory';
-import { textSearchRange } from '@utils/searchMatching';
+import { Highlight, ChangeStatus } from './ChangeDetails';
 import { openEditorLink } from '@utils/editorLinks';
 import { isMarkdownPath, prepareComparisonRenderer } from '@utils/editorRendererBoot';
 import {
@@ -63,56 +64,6 @@ const statusName = {
   '?': 'untracked',
   U: 'conflict',
 };
-
-const statusMark = {
-  A: 'M5 8h6M8 5v6',
-  '?': 'M5 8h6M8 5v6',
-  D: 'M5 8h6',
-  R: 'M5 8h6M9 6l2 2-2 2',
-  C: 'M5 8h6M8 5v6',
-  T: 'M5 8h6M9 6l2 2-2 2',
-  U: 'M8 5v3.5m0 2v.25',
-};
-
-/** 突出显示匹配的文件名片段。 */
-function Highlight({ text, query }) {
-  const value = query.trim();
-  const match = value ? textSearchRange(text, value, false) : null;
-  if (!match) return text;
-  return (
-    <>
-      {text.slice(0, match.start)}
-      <mark>{text.slice(match.start, match.start + match.length)}</mark>
-      {text.slice(match.start + match.length)}
-    </>
-  );
-}
-
-/** 绘制文件变更状态图标。 */
-function ChangeStatus({ code, label }) {
-  return (
-    <Tooltip title={label} placement="top">
-      <span className="workspace-changes__status" data-code={code}>
-        <svg
-          viewBox="0 0 16 16"
-          fill="none"
-          aria-hidden="true"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <rect x="2" y="2" width="12" height="12" rx="2" />
-          {statusMark[code] ? (
-            <path d={statusMark[code]} />
-          ) : (
-            <circle cx="8" cy="8" r="1.7" fill="currentColor" stroke="none" />
-          )}
-        </svg>
-      </span>
-    </Tooltip>
-  );
-}
 
 /** 生成切换变更的工具按钮。 */
 const navButton = (label, icon, onClick, extra = {}) => (
@@ -199,9 +150,6 @@ export default function WorkspaceChanges({ directory }) {
   const [selectedChange, setSelectedChange] = useState('');
   const activeTabId = useEditorStore((state) => state.activeTabId);
   const activeDiff = useHistoryStore((state) => state.diff);
-  const listRef = useRef(null);
-  const indicatorRef = useRef(null);
-  const previousIndicator = useRef(null);
   const [collapsedLayers, setCollapsedLayers] = useState({});
   const [comparing, setComparing] = useState(false);
   // 面板内临时状态：初始跟随设置，按钮只改这一份。
@@ -217,68 +165,6 @@ export default function WorkspaceChanges({ directory }) {
     status?.directory === directory && status?.gitPath === gitPath ? status : null;
   const repository = currentStatus?.result?.repository;
   const root = repository?.root;
-  // 与文件树的 CurrentFileIndicator 同一套动画：
-  // 出现时 scaleY(0)→1 + 淡入，切换行时平移，取消选中时 scaleY→0 淡出。
-  useLayoutEffect(() => {
-    const marker = indicatorRef.current;
-    const list = listRef.current;
-    if (!marker) return;
-    const row = list?.querySelector('.workspace-changes__file[data-selected="true"]');
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const easing = 'cubic-bezier(0.2, 0.75, 0.25, 1)';
-    const animations = marker.getAnimations?.() ?? [];
-    animations.forEach((animation) => animation.cancel());
-    if (!marker.animate) {
-      marker.style.opacity = '0';
-      return;
-    }
-    const old = previousIndicator.current;
-    if (!list || !row) {
-      previousIndicator.current = null;
-      if (!old || reduced) {
-        marker.style.opacity = '0';
-        return;
-      }
-      marker.animate(
-        [
-          { transform: `translateY(${old.top}px) scaleY(1)`, opacity: 1 },
-          { transform: `translateY(${old.top}px) scaleY(0)`, opacity: 0 },
-        ],
-        { duration: 170, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'both' },
-      );
-      return;
-    }
-    const listRect = list.getBoundingClientRect();
-    const rowRect = row.getBoundingClientRect();
-    const top = rowRect.top - listRect.top + list.scrollTop + (rowRect.height - 14) / 2;
-    previousIndicator.current = { top };
-    if (reduced) {
-      marker.style.transform = `translateY(${top}px) scaleY(1)`;
-      marker.style.opacity = '1';
-      return;
-    }
-    if (!old) {
-      marker.animate(
-        [
-          { transform: `translateY(${top}px) scaleY(0)`, opacity: 0 },
-          { transform: `translateY(${top}px) scaleY(1)`, opacity: 1 },
-        ],
-        { duration: 190, easing, fill: 'both' },
-      );
-    } else if (old.top !== top) {
-      marker.animate(
-        [
-          { transform: `translateY(${old.top}px) scaleY(1)`, opacity: 1 },
-          { transform: `translateY(${top}px) scaleY(1)`, opacity: 1 },
-        ],
-        { duration: 210, easing, fill: 'both' },
-      );
-    } else {
-      marker.style.transform = `translateY(${top}px) scaleY(1)`;
-      marker.style.opacity = '1';
-    }
-  }, [selectedChange, repository, collapsedLayers, busy, markdownOnly, query]);
-
   // 选中态由当前激活的对比标签推导：切到普通标签时取消高亮，
   // 切到任意 git 修改的对比标签时自动定位到对应行。
   useEffect(() => {
@@ -689,8 +575,8 @@ export default function WorkspaceChanges({ directory }) {
               </span>
             </Tooltip>
           </div>
-          <div className="workspace-changes__list" ref={listRef} aria-busy={busy || comparing}>
-            <span ref={indicatorRef} className="workspace-changes__indicator" aria-hidden="true" />
+          <div className="workspace-changes__list" aria-busy={busy || comparing}>
+            <ChangeIndicator selectedChange={selectedChange} repository={repository} collapsedLayers={collapsedLayers} busy={busy} markdownOnly={markdownOnly} query={query} />
             {(() => {
               const staged = list.filter((change) => change.layer === 'index');
               const unstaged = list.filter((change) => change.layer === 'worktree');

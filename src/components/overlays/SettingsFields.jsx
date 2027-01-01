@@ -1,7 +1,7 @@
 import { createContext, useContext, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import SettingsArtwork from './SettingsArtwork';
-import { Switch } from '@components/ui';
+import { Switch } from '@components/ui/Controls';
 import SearchHighlight from '@components/ui/SearchHighlight';
 import './settings-fields.scss';
 

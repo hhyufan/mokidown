@@ -1,0 +1,82 @@
+@mixin light {
+  color-scheme: only light;
+  --moki-notification-top: calc(
+    var(--moki-notification-header-bottom, env(safe-area-inset-top, 0px)) + 16px
+  );
+  --moki-background-base: #fff;
+  // 取内置浅色壁纸中央的主色，这一带颜色较均匀。
+  --moki-default-background-tone: #fbf6f8;
+  --moki-workspace-surface: color-mix(
+    in srgb,
+    var(--moki-background-base),
+    var(--moki-default-background-tone) var(--moki-default-background-opacity, 60%)
+  );
+  --moki-background-wash: color-mix(
+    in srgb,
+    var(--moki-background-base) calc((1 - var(--moki-background-opacity, 0.2)) * 100%),
+    transparent
+  );
+  --bg: #f5f5f7;
+  --surface: #fff;
+  --sidebar: #fafafa;
+  --border: #e5e5e7;
+  --border-light: #efefef;
+  --text: #2c2c2e;
+  --text-sec: #6d6d6f;
+  --text-dim: #c4c4c6;
+  --accent: #4091ff;
+  --moki-colored-option-hover: color-mix(in srgb, var(--accent) 12%, transparent);
+  --moki-control-border-opacity: 24%;
+  --moki-control-border: color-mix(
+    in srgb,
+    var(--accent) var(--moki-control-border-opacity),
+    transparent
+  );
+  --code-caret: #526fff;
+  --accent-light: #e8f0ff;
+  --accent-bg: rgba(64, 145, 255, 0.08);
+  /* 在白底上接近 One Light 的选中色，同时保留底层背景。 */
+  --selection-bg: #9090963c;
+  --hover: #f0f0f2;
+  --active: #e8e8ea;
+  --success: #34c759;
+  --warning: #ff9500;
+  --error: #ff3b30;
+  --info: #4091ff;
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow: 0 4px 12px rgba(60, 64, 67, 0.12);
+  --shadow-lg: 0 8px 24px rgba(60, 64, 67, 0.18);
+  --font-app: 'Poppins', 'Source-HanSan', system-ui, -apple-system, sans-serif;
+  --font-editor: 'JetBrains Mono', 'Source-HanSan', monospace;
+  --duration-theme-switch: 300ms;
+}
+
+@mixin dark {
+  color-scheme: dark;
+  --moki-background-base: #181818;
+  --moki-default-background-tone: #162343;
+  --bg: rgba(18, 18, 18, 1);
+  --surface: rgba(30, 30, 30, 1);
+  --sidebar: rgba(24, 24, 24, 1);
+  --border: rgb(58, 58, 60);
+  --border-light: rgb(44, 44, 46);
+  --text: rgb(245, 245, 247);
+  --text-sec: rgb(152, 152, 157);
+  --text-dim: rgb(99, 99, 102);
+  --accent: #5a9fff;
+  --moki-control-border-opacity: 32%;
+  --code-caret: #528bff;
+  --accent-light: rgba(90, 159, 255, 0.15);
+  --accent-bg: rgba(90, 159, 255, 0.08);
+  /* 与 Monaco 的 One Dark Pro 主题一致（editor.selectionBackground，含 60/255 透明度）。 */
+  --selection-bg: #67769660;
+  --hover: rgba(255, 255, 255, 0.06);
+  --active: rgba(255, 255, 255, 0.1);
+  --success: #30d158;
+  --warning: #ffd60a;
+  --error: #ff453a;
+  --info: #5a9fff;
+  --shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
