@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { anchorMarkdownJump } from '@utils/mermaidScroll';
 import '@styles/markdown-jump.scss';
+import { showMarkdownJumpLine } from './markdownJumpLine';
 
 export const markdownJumpDuration = 4000;
+export const markdownLineDuration = 1000;
 
 /** 为大纲和代码块跳转提供临时高亮与滚动锚定。再次跳转、换文档或卸载时取消上一轮定位。 */
 export function useMarkdownJumpFeedback(documentId) {
@@ -14,6 +16,7 @@ export function useMarkdownJumpFeedback(documentId) {
     cancelAnimationFrame(job.frame);
     clearTimeout(job.timer);
     job.release?.();
+    job.removeLine?.();
     job.removeHighlight?.();
     pending.current = null;
   }, []);
@@ -51,13 +54,15 @@ export function useMarkdownJumpFeedback(documentId) {
           if (className) element.classList.remove(className);
         };
       }
+      const code = className === 'knowledge-tree-target';
+      if (!code) job.removeLine = showMarkdownJumpLine(resolve(), markdownLineDuration);
       if (scroll) {
         const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
         const destination = resolve();
         job.release = anchorMarkdownJump(destination);
         destination?.scrollIntoView({ behavior: reduceMotion || job.release ? 'instant' : 'smooth', block: 'center' });
       }
-      job.timer = setTimeout(clear, markdownJumpDuration);
+      job.timer = setTimeout(clear, code ? markdownJumpDuration : markdownLineDuration);
     };
     // 等分栏完成布局并恢复视图状态后再定位。
     job.frame = requestAnimationFrame(() => {
