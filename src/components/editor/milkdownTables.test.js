@@ -106,6 +106,24 @@ it('does not treat an image-only table as empty or erase nonempty cells with Bac
   expect(handleTableKeyDown(empty, key('Backspace'))).toBe(false);
 });
 
+it.each(['Backspace', 'Delete'])('%s on an inline image leaves deletion to the node handler', (command) => {
+  const view = viewFor(createEditingTable(schema, 2, 2), 1, 1);
+  const pos = view.state.selection.from;
+  view.dispatch(view.state.tr.insert(pos, schema.nodes.image.create()));
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
+  expect(editingTableContext(view.state)).toMatchObject({ top: 1, bottom: 2, left: 1, right: 2 });
+  expect(handleTableKeyDown(view, key(command))).toBe(false);
+  expect(view.state.doc.firstChild.type.name).toBe('table');
+});
+
+it.each(['|3x4|', '/table 3x4', '| Name | Value |'])('keeps quick syntax %s literal inside cells', (text) => {
+  const view = viewFor(createEditingTable(schema, 2, 2), 1, 0);
+  view.dispatch(view.state.tr.insertText(text));
+  expect(handleTableKeyDown(view, key('Enter'))).toBe(false);
+  expect(handleTableKeyDown(view, key(' '))).toBe(false);
+  expect(editingTableContext(view.state).table.textContent).toBe(text);
+});
+
 it('deletes a selected table inside a quote without touching surrounding text', () => {
   const view = viewFor(undefined, 0, 0, true);
   view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, 1)));

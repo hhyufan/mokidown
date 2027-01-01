@@ -52,7 +52,7 @@ function renderNode(node) {
   }
   const name = node.type.name;
   if (name === 'table') {
-    const { dom, contentDOM } = createTableFrame();
+    const { dom, contentDOM } = createTableFrame(node);
     node.forEach((row) => contentDOM.append(renderNode(row)));
     return dom;
   }

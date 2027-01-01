@@ -1,5 +1,7 @@
 import { $prose, $view } from '@milkdown/kit/utils';
-import { tableSchema } from '@milkdown/kit/preset/gfm';
+import { tableCellSchema, tableHeaderSchema, tableSchema } from '@milkdown/kit/preset/gfm';
+import { parserCtx } from '@milkdown/kit/core';
+import { Fragment, Slice } from '@milkdown/kit/prose/model';
 import { NodeSelection, Plugin, TextSelection } from '@milkdown/kit/prose/state';
 import { CellSelection, TableMap } from '@milkdown/kit/prose/tables';
 import i18n from '@/i18n';
@@ -9,6 +11,9 @@ import { createRoot } from 'react-dom/client';
 import TablePicker from './TablePicker';
 import { matchesHotkey } from '@hooks/useHotkeys';
 import { markdownPopupScroller } from './editorPopupPlacement';
+import { characterEscapeMarkName, writeInlineContent } from './milkdownRawText';
+import { tsvToMarkdownTable } from './milkdownMarkdownPaste';
+import { mathMarkName } from './milkdownMathMark';
 
 /**
  * 鼠标离开表格后延迟收起工具的时长。
@@ -41,7 +46,7 @@ export function editingTableContext(state) {
   if (!table) return null;
   const map = TableMap.get(table);
   let top = 0, bottom = map.height, left = 0, right = map.width;
-  if (!(selection instanceof NodeSelection)) {
+  if (selection.node !== table) {
     /** 计算单元格在表格内的偏移。 */
     const cellOffset = ($cell) => {
       if (selection instanceof CellSelection) return $cell.pos - pos - 1;
@@ -94,6 +99,19 @@ export function editTable(state, dispatch, action, dimensions) {
     case 'resize':
       grid = Array.from({ length: dimensions.rows }, (_, r) => Array.from({ length: dimensions.columns }, (_, c) => grid[r]?.[c] || null));
       break;
+    case 'pasteCells': {
+      const source = dimensions?.table;
+      if (source?.type.name !== 'table') return false;
+      const height = Math.max(map.height, top + source.childCount);
+      const width = Math.max(map.width, left + source.firstChild.childCount);
+      if (!tableDimensions(height, width)) return false;
+      grid = Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_, c) => {
+        const current = grid[r]?.[c];
+        const pasted = source.maybeChild(r - top)?.maybeChild(c - left);
+        return current && pasted ? current.copy(pasted.content) : pasted || current || null;
+      }));
+      break;
+    }
     case 'deleteTable': grid = []; break;
     default: return false;
   }
@@ -117,22 +135,48 @@ export function editTable(state, dispatch, action, dimensions) {
   return true;
 }
 
+/** 按未转义的竖线拆分简写表头，保留各格中的链接、行内代码和其他富文本。 */
+function splitHeaderCells(paragraph) {
+  const cells = [[]];
+  paragraph.forEach((child) => {
+    if (!child.isText || child.marks.some((mark) => mark.type.name === characterEscapeMarkName)) {
+      cells.at(-1).push(child);
+      return;
+    }
+    const code = child.marks.some((mark) => mark.type.name === 'inlineCode');
+    const parts = code ? [child.text] : child.text.split(/(?<!\\)\|/);
+    parts.forEach((part, index) => {
+      if (index) cells.push([]);
+      if (part) cells.at(-1).push(paragraph.type.schema.text(part.replace(/\\\|/g, '|'), child.marks));
+    });
+  });
+  if (cells.length < 3 || cells[0].length || cells.at(-1).length) return null;
+  return cells.slice(1, -1).map((children) => {
+    const cell = paragraph.type.create(null, children);
+    const text = cell.textBetween(0, cell.content.size, '', '\ufffc');
+    const start = text.length - text.trimStart().length;
+    return cell.cut(start, start + text.trim().length);
+  });
+}
+
 /** 处理建表简写、末格续行和整行整列删除。输入法确认候选或操作工具栏时放行按键。 */
 export function handleTableKeyDown(view, event) {
   if (!view.editable || view.composing || event.isComposing || event.keyCode === 229) return false;
   if (event.target instanceof Element && event.target.closest('.moki-table__tools')) return false;
-  const { $from, empty } = view.state.selection;
+  const { selection } = view.state;
+  const { $from, empty } = selection;
+  const context = editingTableContext(view.state);
   if (['Enter', ' '].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
-    && empty && $from.parent.type.name === 'paragraph' && $from.parentOffset === $from.parent.content.size) {
+    && !context && empty && $from.parent.type.name === 'paragraph' && $from.parentOffset === $from.parent.content.size) {
     const text = $from.parent.textContent;
     const size = text.match(/^(?:\|(\d+)[xX×](\d+)\||\/table\s+(\d+)[xX×](\d+))$/);
-    const headers = event.key === 'Enter' && !size && /^\|.+\|$/.test(text) ? text.slice(1, -1).split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|')) : null;
+    const headers = event.key === 'Enter' && !size && /^\|.+\|$/.test(text) ? splitHeaderCells($from.parent) : null;
     const dimensions = size ? tableDimensions(Number(size[2] || size[4]), Number(size[1] || size[3])) : headers && tableDimensions(2, headers.length);
     if (dimensions) {
       let table = createEditingTable(view.state.schema, dimensions.rows, dimensions.columns);
       if (headers) {
-        const header = view.state.schema.nodes.table_header_row.create(null, headers.map((value) => view.state.schema.nodes.table_header.create(null,
-          view.state.schema.nodes.paragraph.create(null, value ? view.state.schema.text(value) : null))));
+        const header = view.state.schema.nodes.table_header_row.create(null,
+          headers.map((paragraph) => view.state.schema.nodes.table_header.create(null, paragraph)));
         table = table.type.create(null, [header, table.child(1)]);
       }
       const pos = $from.before();
@@ -141,21 +185,27 @@ export function handleTableKeyDown(view, event) {
       event.preventDefault(); return true;
     }
   }
-  const context = editingTableContext(view.state);
   if (!context) return false;
-  const { selection } = view.state;
-  if (matchesHotkey(event, 'markdownNextCellOrIndent')
-    && selection.empty && context.bottom === context.map.height && context.right === context.map.width) {
+  const inCell = selection instanceof TextSelection && $from.sameParent(selection.$to);
+  if (inCell && matchesHotkey(event, 'markdownLineBreak')) {
+    const br = view.state.schema.nodes.hardbreak.create();
+    view.dispatch(view.state.tr.replaceSelectionWith(br, false).scrollIntoView());
+    event.preventDefault(); return true;
+  }
+  // 上一次 Tab 会选中目标格的文字；此时再次 Tab 与光标停在末格时一样续行。
+  if (inCell && matchesHotkey(event, 'markdownNextCellOrIndent')
+    && context.bottom === context.map.height && context.right === context.map.width) {
     if (!editTable(view.state, view.dispatch, 'addRowAfter')) return false;
     const next = editingTableContext(view.state);
-    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, cellPosition(next.table, next.pos, next.map.height - 1, 0) + 2)));
+    const first = cellPosition(next.table, next.pos, next.map.height - 1, 0) + 2;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, first)).scrollIntoView());
     event.preventDefault(); return true;
   }
   if (['Backspace', 'Delete'].includes(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
     let action;
     let hasContent = false;
     context.table.descendants((node) => { if (node.isText ? node.text.trim() : node.isLeaf) hasContent = true; });
-    if (selection instanceof NodeSelection || (!hasContent && selection.empty)) action = 'deleteTable';
+    if (selection.node === context.table || (!hasContent && selection.empty)) action = 'deleteTable';
     else if (selection instanceof CellSelection) {
       if (selection.isRowSelection() && selection.isColSelection()) action = 'deleteTable';
       else if (selection.isRowSelection()) action = 'deleteRow';
@@ -166,18 +216,108 @@ export function handleTableKeyDown(view, event) {
   return false;
 }
 
-export const milkdownTableKeys = $prose(() => new Plugin({
-  props: { handleKeyDown: handleTableKeyDown },
+/** 在单个格内粘贴多行纯文字时保留换行，只有明确的表格数据才能覆盖相邻格。 */
+function pasteIntoCell(view, event, ctx) {
+  const { state } = view;
+  const { selection, schema } = state;
+  if (!view.editable || !(selection instanceof TextSelection)
+    || !selection.$from.sameParent(selection.$to) || !editingTableContext(state)) return false;
+  const data = event.clipboardData;
+  if (!data || data.files?.length || data.getData('text/html')) return false;
+  const text = data.getData('text/plain').replace(/\r\n?/g, '\n');
+  if (!text.includes('\n')) return false;
+  /** 用同一个粘贴事务标记文字和表格，方便整次撤销。 */
+  const paste = (tr) => view.dispatch(tr.setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView());
+  if (text.includes('\t') || text.includes('|')) {
+    const doc = ctx.get(parserCtx)(tsvToMarkdownTable(text) || text);
+    if (doc?.childCount === 1 && doc.firstChild.type.name === 'table'
+      && editTable(state, paste, 'pasteCells', { table: doc.firstChild })) return true;
+  }
+  const children = [];
+  text.split('\n').forEach((line, index) => {
+    if (index) children.push(schema.nodes.hardbreak.create());
+    if (line) children.push(schema.text(line));
+  });
+  paste(state.tr.replaceSelection(new Slice(Fragment.fromArray(children), 0, 0)));
+  return true;
+}
+
+/** 跨格时 ProseMirror 只保证选区末端可见，横向补足被裁掉的格首，同时保持正文滚动位置。 */
+function revealNavigatedCell(view, previous) {
+  if (view.isDestroyed || view.state.selection.eq(previous) || !view.hasFocus()) return;
+  const { selection } = view.state;
+  if (!(selection instanceof TextSelection)) return;
+  const { node } = view.domAtPos(selection.head);
+  const cell = (node instanceof Element ? node : node.parentElement)?.closest('th,td');
+  const scroller = cell?.closest('.moki-table__scroll');
+  if (!scroller || scroller.scrollWidth <= scroller.clientWidth) return;
+  const rect = cell.getBoundingClientRect();
+  const bounds = scroller.getBoundingClientRect();
+  if (rect.width > bounds.width) return;
+  if (rect.left < bounds.left) scroller.scrollLeft += rect.left - bounds.left;
+  else if (rect.right > bounds.right) scroller.scrollLeft += rect.right - bounds.right;
+}
+
+export const milkdownTableKeys = $prose((ctx) => new Plugin({
+  props: {
+    handleDOMEvents: {
+      /** 等各插件完成 Tab、Shift+Tab 或自定义跨格命令后再核对目标格。 */
+      keydown(view, event) {
+        if (!view.editable || view.composing || event.isComposing || event.keyCode === 229) return false;
+        const { selection } = view.state;
+        const role = selection.$from.node(-1)?.type.spec.tableRole;
+        if ((role === 'cell' || role === 'header_cell') && (matchesHotkey(event, 'markdownNextCellOrIndent')
+          || matchesHotkey(event, 'markdownPrevCellOrOutdent'))) {
+          requestAnimationFrame(() => revealNavigatedCell(view, selection));
+        }
+        return false;
+      },
+    },
+    handleKeyDown: handleTableKeyDown,
+    /** 在通用表格插件把每行误当作独立单元格前处理纯文本。 */
+    handlePaste: (view, event) => pasteIntoCell(view, event, ctx),
+  },
 }));
 
-/** 允许 GFM 表格只保留表头，确保最后一行数据也能删除。 */
+/** 在合并转义标记前只处理新输入的普通文字，避免链接和粗体中的竖线反复转义。 */
+function escapeCellText(content) {
+  let parts;
+  content.forEach((child, _, index) => {
+    if (!child.isText || child.marks.some((mark) =>
+      mark.type.name === characterEscapeMarkName || mark.type.name === 'inlineCode')) return;
+    // 公式的 \| 本身是双竖线命令。新输入的单竖线用等价的 \vert 表达，避免改成双竖线。
+    const escaped = child.marks.some((mark) => mark.type.name === mathMarkName)
+      ? child.text.replace(/(?<!\\)((?:\\\\)*)\|/g, '$1\\vert ')
+      : child.text.replace(/(?<!\\)(\\*)\|/g, '$1$1\\|').replace(/\r\n?|\n/g, '<br>');
+    if (escaped === child.text) return;
+    parts ??= [...content.content];
+    parts[index] = child.type.schema.text(escaped, child.marks);
+  });
+  return parts ? Fragment.fromArray(parts) : content;
+}
+
+/** 单元格只有一个段落，直接写入其行内内容，避免段落规则吞掉末尾换行。 */
+function serializeEditingCell(state, node) {
+  state.openNode('tableCell');
+  writeInlineContent(state, escapeCellText(node.firstChild.content), { table: true });
+  state.closeNode();
+}
+
+/** 保留仅有表头的表格，并使编辑产生的换行、竖线按 GFM 单元格规则写回。 */
 export function configureEditingTables(ctx) {
   ctx.update(tableSchema.key, (getSchema) => (editorCtx) => ({ ...getSchema(editorCtx), content: 'table_header_row table_row*' }));
+  for (const cell of [tableHeaderSchema, tableCellSchema]) {
+    ctx.update(cell.key, (getSchema) => (editorCtx) => {
+      const schema = getSchema(editorCtx);
+      return { ...schema, toMarkdown: { ...schema.toMarkdown, runner: serializeEditingCell } };
+    });
+  }
 }
 
 /** 编辑表格与临时预览共享同一滚动容器，行列操作仅在正式的节点视图中注册。 */
-export function createTableFrame() {
+export function createTableFrame(node) {
   const dom = document.createElement('div'); dom.className = 'moki-table tableWrapper';
+  dom.style.setProperty('--moki-table-columns', node.firstChild.childCount);
   const scroll = document.createElement('div'); scroll.className = 'moki-table__scroll';
   const table = document.createElement('table'), contentDOM = document.createElement('tbody'); table.append(contentDOM); scroll.append(table);
   dom.append(scroll);
@@ -186,7 +326,7 @@ export function createTableFrame() {
 
 export const milkdownTableView = $view(tableSchema.node, () => (initialNode, view, getPos) => {
   let node = initialNode, pickerRoot = null, hoverCell = null, disposed = false;
-  const { dom, scroll, contentDOM } = createTableFrame();
+  const { dom, scroll, contentDOM } = createTableFrame(initialNode);
   const controls = document.createElement('div'); controls.className = 'moki-table__tools'; controls.contentEditable = 'false';
   controls.hidden = !view.editable;
   const panel = document.createElement('div'); panel.className = 'moki-table__picker';
@@ -249,6 +389,13 @@ export const milkdownTableView = $view(tableSchema.node, () => (initialNode, vie
   const addRow = button(i18n.t('table.addRowAfter'), 'moki-table__insert moki-table__insert--row', () => insert('row'));
   const addCol = button(i18n.t('table.addColumnAfter'), 'moki-table__insert moki-table__insert--column', () => insert('column'));
   addRow.textContent = '+'; addCol.textContent = '+'; addRow.hidden = true; addCol.hidden = true; controls.append(addRow, addCol);
+  /** 横向滚动或修改表格后丢弃旧单元格坐标，移动到新单元格时再显示对应操作。 */
+  const clearInsertionTarget = () => {
+    hoverCell = null;
+    addRow.hidden = true;
+    addCol.hidden = true;
+  };
+  scroll.addEventListener('scroll', clearInsertionTarget);
   contentDOM.addEventListener('pointermove', (event) => {
     const cell = event.target.closest('th,td');
     if (!cell || !view.editable) return;
@@ -274,7 +421,7 @@ export const milkdownTableView = $view(tableSchema.node, () => (initialNode, vie
       hideTimer = null;
       if (pickerRoot) return;
       dom.classList.remove('moki-table--tools-visible');
-      addRow.hidden = true; addCol.hidden = true;
+      clearInsertionTarget();
     }, TOOL_HIDE_DELAY);
   };
   dom.addEventListener('pointerenter', showTools);
@@ -285,12 +432,13 @@ export const milkdownTableView = $view(tableSchema.node, () => (initialNode, vie
     /** 同步工具位置和选区状态。 */
     update(next) {
       if (next.type !== node.type) return false;
+      if (next.firstChild.childCount !== node.firstChild.childCount) {
+        dom.style.setProperty('--moki-table-columns', next.firstChild.childCount);
+      }
       node = next;
       if (!view.editable) closePicker();
       controls.hidden = !view.editable;
-      addRow.hidden = true;
-      addCol.hidden = true;
-      hoverCell = null;
+      clearInsertionTarget();
       return true;
     },
     /** 隔离表格工具的输入事件。 */

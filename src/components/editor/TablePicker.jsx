@@ -55,6 +55,8 @@ export default function TablePicker({
     /** 适应候选网格的尺寸。 */
     const resizePopup = () => position(true);
     position(true);
+    // 调整已有表格时按钮保留了正文选区，主动把键盘焦点交给对话框，首次 Esc 即可返回。
+    if (resize) panel.focus({ preventScroll: true });
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
     observer?.observe(anchor);
     observer?.observe(panel);
@@ -113,7 +115,14 @@ export default function TablePicker({
   /** 限制行列在允许范围内。 */
   const clamp = (value, max) => Math.min(max, Math.max(1, value ?? 1));
   const panel = <div ref={panelRef} className={anchor ? 'ft__table-panel ft__table-panel--anchored' : 'ft__table-panel'} role="dialog" aria-label={t(resize ? 'table.resize' : 'table.insert')}
-    onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); onClose(); } }}>
+    tabIndex={resize ? -1 : undefined}
+    onKeyDown={(event) => {
+      if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    }}>
     <div className="ft__table-size">{t('table.size', { rows, columns })}</div>
     <div className="ft__table-grid">
       {Array.from({ length: 36 }, (_, index) => {
