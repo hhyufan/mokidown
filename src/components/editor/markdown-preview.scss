@@ -1154,9 +1154,17 @@
       top: 6px;
       left: 6px;
       z-index: 2;
+      max-width: calc(100% - 12px);
       display: flex;
       align-items: center;
       gap: 4px;
+    }
+    // 选择器位于工具栏自身的层叠上下文，提升父层才能越过相邻代码块的语言和运行按钮。
+    .tools:has(> .language-button[data-expanded='true']) {
+      z-index: 10;
+    }
+    &:has(.md-code-execution__toolbar) .tools {
+      max-width: calc(100% - 84px);
     }
 
     .language-button,
@@ -1232,6 +1240,11 @@
     }
 
     .language-button {
+      display: block;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       text-transform: none;
       pointer-events: auto;
       opacity: 0.7;
@@ -1283,12 +1296,14 @@
     .language-picker {
       position: fixed;
       z-index: 1000;
-      min-width: 180px;
+      width: 180px;
       color: var(--text);
       font-size: 12px;
     }
 
     .list-wrapper {
+      display: flex;
+      flex-direction: column;
       overflow: hidden;
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
@@ -1298,6 +1313,7 @@
 
     .search-box {
       display: flex;
+      flex-shrink: 0;
       align-items: center;
       gap: 4px;
       padding: 6px;
@@ -1306,6 +1322,7 @@
 
     .search-input {
       width: 100%;
+      min-width: 0;
       border: none;
       outline: none;
       background: transparent;

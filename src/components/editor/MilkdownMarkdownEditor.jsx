@@ -210,6 +210,7 @@ import { milkdownMathPreview } from './milkdownMathPreview';
 import { isAndroidRuntime } from '@utils/platform';
 import MilkdownMediaTools from './MilkdownMediaTools';
 import MilkdownTooltips from './MilkdownTooltips';
+import { installLanguagePickerPlacement } from './milkdownLanguagePicker';
 import { milkdownMediaEditor, milkdownMediaImageView } from './milkdownMedia';
 import { openEditorLink } from '@utils/editorLinks';
 import './markdown-preview.scss';
@@ -2604,6 +2605,7 @@ function MilkdownInner(
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
 
+    const releaseLanguagePicker = installLanguagePickerPlacement(wrapper);
     let committedLanguage = false;
     /** 处理即时渲染区域按键。 */
     const keydownHandler = (event) => {
@@ -2627,7 +2629,10 @@ function MilkdownInner(
     };
 
     wrapper.addEventListener('keydown', keydownHandler, true);
-    return () => wrapper.removeEventListener('keydown', keydownHandler, true);
+    return () => {
+      releaseLanguagePicker();
+      wrapper.removeEventListener('keydown', keydownHandler, true);
+    };
   }, [readOnly]);
 
   useEffect(() => {
