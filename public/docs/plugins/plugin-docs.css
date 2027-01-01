@@ -79,6 +79,10 @@ html[data-theme=dark] {
   background: transparent;
 }
 
+::-webkit-resizer {
+  background: transparent;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --moki-scrollbar-fade-in: 0ms;
