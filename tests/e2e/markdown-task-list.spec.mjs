@@ -466,3 +466,42 @@ test('completing a task list marker immediately places the writing caret at text
   })).toBe(true);
 });
 
+test('预览先折叠、源码后就绪时，首次展开清除本地折叠，后续两栏同步', async ({ page }) => {
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  await page.route('**/src/components/editor/MonacoEditor.jsx*', async (route) => {
+    await pending;
+    await route.continue();
+  });
+  const preview = page.locator('.md-preview');
+  const boxes = preview.getByRole('checkbox');
+  const fold = preview.locator('li[data-task-state] > .md-preview__fold').first();
+  const source = page.locator('.monaco-editor .view-lines').first();
+  try {
+    await page.goto('/');
+    await expect(page.locator('.editor-content__welcome')).toBeVisible();
+    await page.evaluate(async (content) => {
+      const { default: store } = await import('/src/store/useEditorStore.js');
+      store.getState().openFile({ path: '/local-fold.md', name: 'local-fold.md', content });
+      store.getState().setViewMode('split');
+    }, markdown);
+    await expect(boxes).toHaveCount(5);
+    await fold.click();
+    await expect(boxes).toHaveCount(1);
+    await expect(source).not.toBeAttached();
+  } finally {
+    release();
+  }
+  await expect(source).toContainText('Parent');
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await fold.click();
+  await expect(boxes).toHaveCount(5);
+  await expect(source).toContainText('Middle');
+  await fold.click();
+  await expect(boxes).toHaveCount(1);
+  await expect(source).not.toContainText('Middle');
+  await fold.click();
+  await expect(boxes).toHaveCount(5);
+  await expect(source).toContainText('Middle');
+});
+

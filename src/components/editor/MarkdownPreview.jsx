@@ -535,8 +535,13 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   // 渲染组件，丢失已挂载的任务、图片、选区和正在渲染的图表。
   const toggleFoldRef = useRef(onToggleFold);
   useLayoutEffect(() => {
-    toggleFoldRef.current = onToggleFold;
-  }, [onToggleFold]);
+    /** 展开预览先行折叠的行时必须清除本地记录，仅在源码同样折叠时通知它一起展开。 */
+    toggleFoldRef.current = (line) => {
+      if (!localLines?.has(line)) return onToggleFold?.(line);
+      if (foldedRanges.some(({ start }) => start === line)) onToggleFold?.(line);
+      return false;
+    };
+  }, [onToggleFold, localLines, foldedRanges]);
   /** 生成可交互的折叠控件。 */
   const foldControl = useCallback(
     (sourceLine) => {
