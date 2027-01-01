@@ -1,4 +1,4 @@
-/* 导航和首屏由服务端提供，这里只负责与安装器共用的五个编辑场景。 */
+/* 导航和首屏由服务端提供，这里只负责与安装器共用的功能演示。 */
 .feature-sections {
   max-width: 1280px;
   margin: auto;
@@ -20,6 +20,39 @@
 }
 .feature-block__copy {
   max-width: 370px;
+}
+
+.feature-block__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin: 0 0 26px;
+}
+.feature-block__tabs button {
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  padding: 8px 0;
+  background: linear-gradient(var(--blue), var(--blue)) no-repeat left bottom / 0 2px;
+  border: 0;
+  cursor: pointer;
+  transition:
+    color 0.18s,
+    background-size 0.22s ease;
+}
+.feature-block__tabs button:is([aria-pressed='true'], :focus-visible, :hover) {
+  color: var(--blue);
+  background-size: 100% 2px;
+}
+.feature-block__tabs button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .feature-block__tabs button {
+    transition: none;
+  }
 }
 .feature-block__eyebrow {
   color: var(--blue);
@@ -89,5 +122,67 @@ html[data-theme='dark'] .feature-scene {
   }
   .feature-block__copy em {
     margin-left: 0.15em;
+  }
+}
+
+.poster-player__controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 15px;
+  font-size: 16px;
+  color: var(--muted);
+}
+.poster-player__controls > span {
+  font: 14px var(--font-editor, 'JetBrains Mono', monospace);
+}
+.poster-player__controls strong {
+  min-width: 9em;
+  color: var(--ink);
+  font-weight: 500;
+  margin-inline: 12px;
+}
+.poster-player__controls button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  color: inherit;
+  border-radius: 50%;
+}
+.poster-player__controls button:hover {
+  background: var(--tint);
+  color: var(--blue);
+}
+@media (max-width: 520px) {
+  .poster-player__controls {
+    gap: 2px;
+    font-size: 14px;
+  }
+  .poster-player__controls strong {
+    min-width: 0;
+    flex: 1;
+    margin-inline: 6px;
+  }
+  .poster-player__controls > span {
+    font-size: 12px;
+  }
+  .poster-player__controls button {
+    width: 32px;
+    height: 36px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .feature-block__frame > .feature-scene {
+    animation: posterIn 0.36s ease-out;
+  }
+}
+@keyframes posterIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }

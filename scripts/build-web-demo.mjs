@@ -37,7 +37,6 @@ build('--mode', 'demo', '--base', './', '--outDir', 'dist-app');
 const demo = path.join(root, 'dist-app');
 await access(path.join(demo, 'index.html'));
 await access(path.join(demo, 'docs/plugins/index.html'));
-await cp(path.join(root, 'site/showcase'), path.join(demo, 'showcase'), { recursive: true });
 await import('./sync-site-features.mjs');
 for (const target of targets) {
   const app = path.join(target, 'app');

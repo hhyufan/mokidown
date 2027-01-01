@@ -1,4 +1,4 @@
-// Sync only the five marketing feature scenes, without rebuilding the app demo.
+// Sync only the marketing feature scenes, without rebuilding the app demo.
 import { cp, access } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,4 +13,4 @@ for (const name of ['moki-site.js', 'moki-site.css']) {
   await access(source);
   for (const target of targets) await cp(source, path.join(target, name));
 }
-console.log(`Synced five feature scenes to ${server} (src/site and public).`);
+console.log(`Synced feature scenes to ${server} (src/site and public).`);
