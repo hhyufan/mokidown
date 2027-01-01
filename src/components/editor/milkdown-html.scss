@@ -1,0 +1,18 @@
+.md-preview--milkdown {
+  // 超出正文宽度的 HTML 在自己的预览区横向浏览，不撑开编辑器或裁掉右侧内容。
+  .md-preview__html-block-preview {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  // 粗体或上下标会把一对标签下的文字分成多个 DOM 节点。内部片段连续排列，避免重复留白。
+  :is(mark, .md-preview__kbd)[data-moki-html-fragment] {
+    padding-inline: 0;
+    border-radius: 0;
+  }
+
+  .md-preview__kbd[data-moki-html-fragment] {
+    margin-inline: 0;
+    border-inline-width: 0;
+  }
+}

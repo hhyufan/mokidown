@@ -202,6 +202,7 @@ import {
 import { milkdownCodeEditingScroll, milkdownEditingScroll, milkdownPreserveScroll } from './milkdownEditingScroll';
 import { milkdownMarkdownPaste } from './milkdownMarkdownPaste';
 import { htmlBlockSchema, htmlBlockView, sanitizeMilkdownHtml } from './milkdownHtmlBlock';
+import { inlineHtmlTag, milkdownInlineHtml } from './milkdownInlineHtml';
 import { configureEditingWhitespace, initialEditingSelection } from './milkdownWhitespace';
 import { milkdownLinkView } from './milkdownLinks';
 import { configureEditingReferences, milkdownReferences } from './milkdownReferences';
@@ -1379,7 +1380,8 @@ function renderMilkdownHtml(root) {
     node.classList.add('md-preview__html');
     node.setAttribute('contenteditable', 'false');
     node.tabIndex = -1;
-    node.innerHTML = sanitizeMilkdownHtml(value);
+    // 成对排版标签通过文本装饰显示，单独渲染开始标签会多出空的高亮色块。
+    node.innerHTML = inlineHtmlTag(value) ? '' : sanitizeMilkdownHtml(value);
     node.dataset.renderedValue = value;
   });
 }
@@ -1861,6 +1863,7 @@ function MilkdownInner(
         .use(milkdownTableView)
         .use(htmlBlockSchema)
         .use(htmlBlockView)
+        .use(milkdownInlineHtml)
         .use(taskListSpacingPlugin)
         .use(milkdownRawText)
         .use(milkdownTaskListCheckboxes(taskListMarker, convertTaskListMarker))

@@ -1,5 +1,6 @@
 .milkdown-media-inline {
   display: block;
+  container: milkdown-media / inline-size;
   width: min(460px, 100%);
   max-width: 100%;
   margin: 0 0 8px;
@@ -82,11 +83,80 @@
     border-radius: 4px;
   }
 }
+@container milkdown-media (max-width: 340px) {
+  .md-preview--milkdown .milkdown-media-tools {
+    flex-wrap: wrap;
+    padding: 5px;
+    .milkdown-media-tools__icon {
+      display: none;
+    }
+    #milkdown-media-text,
+    #milkdown-media-address {
+      flex: 1 0 100%;
+      width: 100%;
+      padding: 5px 7px;
+      border-left: 0;
+      border-radius: 4px;
+    }
+    #milkdown-media-address {
+      border-top: 1px solid var(--border-light);
+    }
+    button:not([hidden]) {
+      flex: 1;
+    }
+  }
+}
 .md-preview--milkdown .milkdown-editor img[src] {
   cursor: zoom-in;
 }
+.md-preview--milkdown .milkdown-editor img[data-moki-image-error] {
+  position: relative;
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: min(180px, 100%);
+  max-width: 100%;
+  min-height: 36px;
+  padding: 8px 12px 8px 32px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--text-sec);
+  font: 13px/1.5 var(--font-app);
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  // 保留 img 和 alt，编辑、拖选和辅助技术继续识别原图。支持伪元素的浏览器绘制缺图提示。
+  &::before {
+    position: absolute;
+    content: '';
+    width: 16px;
+    height: 16px;
+    top: 50%;
+    left: 12px;
+    z-index: 1;
+    transform: translateY(-50%);
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l14 14M6 2h6a2 2 0 0 1 2 2v6M2 6v6a2 2 0 0 0 2 2h7M2 12l4-4 4 4'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  &::after {
+    position: absolute;
+    content: attr(alt);
+    inset: 0;
+    padding: 8px 12px 8px 36px;
+    background: color-mix(in srgb, var(--accent) 6%, var(--moki-background-base, var(--surface)));
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  &:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
 .md-preview--milkdown .milkdown-editor .moki-image-empty {
-  min-width: 180px;
+  min-width: min(180px, 100%);
+  max-width: 100%;
   min-height: 52px;
   border: 1px dashed var(--border);
   border-radius: 8px;

@@ -136,33 +136,43 @@ export const milkdownMediaImageView = $view(imageSchema.node, () => (initialNode
     dom.setAttribute('aria-label', i18n.t('media.imageAddress'));
     dom.dataset.mokiTooltip = i18n.t('media.imageAddress');
   }
-  /** 将媒体属性写回当前节点。 */
-  const updateAttrs = () => {
-    if (!empty) {
-      dom.setAttribute('src', node.attrs.src);
-      dom.setAttribute('alt', node.attrs.alt || '');
-      dom.dataset.mokiTooltip = node.attrs.title || '';
-    }
+  /** 失败占位只作用于视图，不能把错误提示写进 Markdown 的图片说明。 */
+  const updateLabel = () => {
+    const failed = dom.hasAttribute('data-moki-image-error');
+    dom.alt = node.attrs.alt || (failed ? i18n.t('media.imageLoadFailed') : '');
+    dom.dataset.mokiTooltip = failed
+      ? i18n.t(view.editable ? 'media.editSource' : 'media.imageLoadFailed')
+      : node.attrs.title || '';
   };
-  updateAttrs();
+  if (!empty) {
+    dom.addEventListener('error', () => {
+      if (!dom.complete || dom.naturalWidth) return;
+      dom.setAttribute('data-moki-image-error', '');
+      updateLabel();
+    });
+    dom.addEventListener('load', () => {
+      if (!dom.hasAttribute('data-moki-image-error')) return;
+      dom.removeAttribute('data-moki-image-error');
+      updateLabel();
+    });
+    updateLabel();
+    dom.setAttribute('src', node.attrs.src);
+  }
   return {
     dom,
     /** 同步视图中的媒体内容。 */
     update(next) {
       if (next.type !== node.type || !next.attrs.src !== empty) return false;
-      if (next.attrs.src !== node.attrs.src) {
-        delete dom.dataset.mokiOriginalSrc;
-        delete dom.dataset.mokiResolvedSrc;
-        dom.removeAttribute('src');
-      }
       const sourceChanged = next.attrs.src !== node.attrs.src;
       node = next;
-      // 只修改替代文本时保留已解析的本地对象 URL。
-      if (sourceChanged) updateAttrs();
-      else if (!empty) {
-        dom.setAttribute('alt', node.attrs.alt || '');
-        dom.dataset.mokiTooltip = node.attrs.title || '';
+      if (sourceChanged) {
+        delete dom.dataset.mokiOriginalSrc;
+        delete dom.dataset.mokiResolvedSrc;
+        dom.removeAttribute('data-moki-image-error');
+        dom.setAttribute('src', node.attrs.src);
       }
+      // 只修改替代文本时保留已解析的本地对象 URL。
+      if (!empty) updateLabel();
       return true;
     },
     /** 忽略媒体元素内部变化。 */

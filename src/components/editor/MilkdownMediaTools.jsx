@@ -300,6 +300,13 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
+      if (!readOnly && image.matches('[data-moki-empty-image], [data-moki-image-error]')) {
+        const target = mediaAt(view, view.posAtDOM(image, 0), 'image');
+        if (target) {
+          show('image', target, true, image);
+          return;
+        }
+      }
       const address = image.dataset.mokiOriginalSrc || image.getAttribute('src');
       if (!address) return;
       if (!commit()) return;

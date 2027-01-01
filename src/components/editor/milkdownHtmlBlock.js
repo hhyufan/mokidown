@@ -1,7 +1,9 @@
 import { $nodeSchema, $view } from '@milkdown/kit/utils';
-import { NodeSelection } from '@milkdown/kit/prose/state';
+import { closeHistory } from '@milkdown/kit/prose/history';
 import i18n from '@/i18n';
 import { matchesHotkey } from '@hooks/useHotkeys';
+import { moveOutsideBlock } from './milkdownEditingFlow';
+import './milkdown-html.scss';
 
 /** 为 HTML 块预览移除脚本、嵌入元素、内联事件和 javascript: 属性值，保留文档中的原始源码。 */
 export function sanitizeMilkdownHtml(value) {
@@ -57,6 +59,7 @@ export const htmlBlockSchema = $nodeSchema('html_block', () => ({
 export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, view, getPos) => {
   let node = initialNode;
   let editing = false;
+  let firstInput = false;
   const dom = document.createElement('div');
   dom.className = 'md-preview__html-block'; dom.dataset.type = 'html_block'; dom.contentEditable = 'false';
   const preview = document.createElement('div'); preview.className = 'md-preview__html md-preview__html-block-preview';
@@ -85,6 +88,7 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
   /** 转入源码编辑态。 */
   const edit = () => {
     if (!view.editable) return;
+    firstInput = true;
     editing = true; preview.hidden = true; panel.hidden = false; input.hidden = false; button.hidden = true;
     input.focus(); resize();
   };
@@ -93,22 +97,32 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
     if (!editing) return;
     editing = false; render(); input.hidden = true; panel.hidden = true; preview.hidden = false; button.hidden = !view.editable;
   };
+  /** 主动结束编辑时移到相邻正文，避免下一次输入替换整块 HTML 或改写标题。 */
+  const exit = (direction) => {
+    finish();
+    const pos = getPos();
+    if (typeof pos === 'number') moveOutsideBlock(view, { node, pos }, direction, { proseOnly: true });
+  };
   button.addEventListener('click', edit);
   input.addEventListener('input', () => {
     const pos = getPos();
     if (typeof pos !== 'number' || input.value === node.attrs.value) return;
-    view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { value: input.value })); resize();
+    const tr = view.state.tr.setNodeMarkup(pos, undefined, { value: input.value });
+    // 即使连续两次编辑间隔很短，也能撤销到上一次完成时的源码。
+    if (firstInput) closeHistory(tr);
+    firstInput = false;
+    view.dispatch(tr); resize();
   });
   input.addEventListener('blur', (event) => { if (!panel.contains(event.relatedTarget)) finish(); });
-  done.addEventListener('click', () => { finish(); view.focus(); });
+  done.addEventListener('click', () => exit(1));
   panel.addEventListener('focusout', (event) => { if (!panel.contains(event.relatedTarget)) finish(); });
   input.addEventListener('keydown', (event) => {
     if (event.isComposing || event.keyCode === 229) return;
-    if (event.key === 'Escape' || matchesHotkey(event, 'markdownExitBlock', 'markdownExitBlockAbove')) {
-      event.preventDefault(); finish();
-      const pos = getPos();
-      if (typeof pos === 'number') view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
-      view.focus();
+    const shortcut = matchesHotkey(event, 'markdownExitBlock', 'markdownExitBlockAbove');
+    if (event.key === 'Escape' || shortcut) {
+      event.preventDefault();
+      event.stopPropagation();
+      exit(shortcut === 'markdownExitBlockAbove' ? -1 : 1);
     }
   });
   render();
