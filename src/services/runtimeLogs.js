@@ -8,6 +8,7 @@ import useNotificationStore from '@store/useNotificationStore';
 
 const limit = 200;
 const repeatWindow = 5000;
+const fetchWarningWindow = 120000;
 let sequence = 0;
 let lastNotification = -Infinity;
 const origin = crypto.randomUUID();
@@ -97,7 +98,8 @@ function isCancellation(value) {
 }
 
 /**
- * 记录运行日志并按需同步到其他窗口。过滤取消消息，五秒内级别和正文相同的记录合并计数并置顶。
+ * 记录运行日志并同步到其他窗口。同一来源的同级同详情记录合并计数并置顶。
+ * WebView 重试网络请求的警告在两分钟内合并，其余沿用五秒窗口。
  * @param {object} entry 包含 message、来源和可选的调用栈及详情。原生日志可附 nativeId。
  * @param {boolean} [entry.announce=true] 是否允许错误提示。关闭仅抑制通知，日志仍可在面板查看。
  */
@@ -123,12 +125,17 @@ export function reportRuntimeLog({
     detail: clean(detail, 1024),
     count: 1,
   };
+  const windowMs = entry.level === 'warning' && entry.source === 'WebView' && entry.message === 'Failed to fetch'
+    ? fetchWarningWindow
+    : repeatWindow;
   useRuntimeLogStore.setState(({ entries }) => {
     const index = entries.findIndex(
       (item) =>
         item.message === entry.message &&
         item.level === entry.level &&
-        Math.abs(entry.timestamp - item.timestamp) <= repeatWindow,
+        item.source === entry.source &&
+        item.detail === entry.detail &&
+        Math.abs(entry.timestamp - item.timestamp) <= windowMs,
     );
     if (index < 0) return { entries: [entry, ...entries].slice(0, limit) };
     const previous = entries[index];
@@ -139,7 +146,6 @@ export function reportRuntimeLog({
           ...entry,
           id: previous.id,
           stack: entry.stack || previous.stack,
-          detail: entry.detail || previous.detail,
           count: previous.count + 1,
         },
         ...entries.filter((_, i) => i !== index),
@@ -196,6 +202,15 @@ export function reportTauriFailure(command, reason, args) {
   });
 }
 
+/** 只识别 Tauri 退回可用 postMessage 通道的告警，原生调用最终失败仍由调用方报告。 */
+function isIpcFallback(method, args) {
+  return method === 'warn'
+    && window.__TAURI_INTERNALS__
+    && typeof window.ipc?.postMessage === 'function'
+    && args[0] === 'IPC custom protocol failed, Tauri will now use the postMessage interface instead'
+    && args[1] instanceof TypeError && args[1].message === 'Failed to fetch';
+}
+
 /**
  * 接收启动阶段积压的日志并包装 console.warn 和 console.error，同时保留原控制台输出。
  * @returns {Function} 解除本次安装的启动回调和控制台包装，不覆盖后续安装的其他处理器。
@@ -217,6 +232,7 @@ export function installRuntimeLogging() {
     /** 转发控制台调用并保存日志。 */
     wrapped[method] = (...args) => {
       original[method].apply(console, args);
+      if (isIpcFallback(method, args)) return;
       const error = args.find((arg) => arg instanceof Error);
       const strings = args.filter((arg) => typeof arg === 'string');
       if (isCancellation(error) || /^The above error occurred in the /.test(strings[0])) return;

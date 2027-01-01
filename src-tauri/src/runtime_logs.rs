@@ -7,6 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
 
 const CAPACITY: usize = 200;
+const REPEAT_WINDOW_MS: u64 = 5_000;
+const FETCH_WARNING_WINDOW_MS: u64 = 120_000;
 static LOGGER: RuntimeLogger = RuntimeLogger(Mutex::new(VecDeque::new()));
 static SHARED_LOGS: Mutex<SharedLogs> = Mutex::new(SharedLogs {
     version: 0,
@@ -77,19 +79,27 @@ impl SharedLogs {
         entry.source = entry.source.chars().take(160).collect();
         entry.id = entry.id.chars().take(160).collect();
         entry.count = 1;
+        // 与 WebView 的 runtimeLogs.js 一致，后台网络重试保留次数，不合并不同操作。
+        let window_ms = if entry.level == "warning"
+            && entry.source == "WebView"
+            && entry.message == "Failed to fetch"
+        {
+            FETCH_WARNING_WINDOW_MS
+        } else {
+            REPEAT_WINDOW_MS
+        };
         if let Some(index) = self.entries.iter().position(|old| {
             old.message == entry.message
                 && old.level == entry.level
-                && old.timestamp.abs_diff(entry.timestamp) <= 5000
+                && old.source == entry.source
+                && old.detail == entry.detail
+                && old.timestamp.abs_diff(entry.timestamp) <= window_ms
         }) {
             let old = self.entries.remove(index);
             entry.id = old.id;
             entry.count = old.count.saturating_add(1);
             if entry.stack.is_empty() {
                 entry.stack = old.stack;
-            }
-            if entry.detail.is_empty() {
-                entry.detail = old.detail;
             }
         }
         self.entries.insert(0, entry);
@@ -104,7 +114,7 @@ pub(crate) fn shared_runtime_logs() -> SharedLogSnapshot {
     SHARED_LOGS.lock().unwrap().snapshot()
 }
 
-/// 去除重复上报，合并时间相差不超过 5 秒的同级同内容日志。向各窗口广播快照并返回给调用方。
+/// 去除重复上报，按来源和详情归并短期重复日志，向各窗口广播快照并返回给调用方。
 #[tauri::command]
 pub(crate) fn record_runtime_log(app: AppHandle, entry: SharedLogEntry) -> SharedLogSnapshot {
     let snapshot = {
@@ -210,6 +220,53 @@ pub(crate) fn read_runtime_logs(after: u64) -> Vec<NativeLogEntry> {
 mod tests {
     use super::*;
     use log::{Level, Log, Record};
+
+    /// 模拟两个窗口重试相同服务，保留每项独立操作及超过两分钟后再次出现的警告。
+    #[test]
+    fn groups_webview_retries_without_hiding_other_operations() {
+        let mut logs = SharedLogs {
+            version: 0,
+            native_cursor: 0,
+            entries: Vec::new(),
+        };
+        let warning = SharedLogEntry {
+            id: "first".into(),
+            timestamp: 0,
+            level: "warning".into(),
+            source: "WebView".into(),
+            message: "Failed to fetch".into(),
+            stack: String::new(),
+            detail: "catalog".into(),
+            count: 1,
+            native_id: None,
+        };
+        logs.record(warning.clone());
+        logs.record(SharedLogEntry {
+            id: "retry".into(),
+            timestamp: 65_000,
+            ..warning.clone()
+        });
+        assert_eq!(logs.entries.len(), 1);
+        assert_eq!(logs.entries[0].count, 2);
+        assert_eq!(logs.entries[0].id, "first");
+        for (id, source, detail, level, timestamp) in [
+            ("other", "WebView", "image", "warning", 65_000),
+            ("native", "Tauri", "catalog", "warning", 65_000),
+            ("error", "WebView", "catalog", "error", 65_000),
+            ("error-2", "WebView", "catalog", "error", 85_000),
+            ("later", "WebView", "catalog", "warning", 185_001),
+        ] {
+            logs.record(SharedLogEntry {
+                id: id.into(),
+                source: source.into(),
+                detail: detail.into(),
+                level: level.into(),
+                timestamp,
+                ..warning.clone()
+            });
+        }
+        assert_eq!(logs.entries.len(), 6);
+    }
 
     /// 验证环形缓冲只保留有限的警告与错误。
     #[test]
