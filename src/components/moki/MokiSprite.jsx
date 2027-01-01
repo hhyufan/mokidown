@@ -12,7 +12,7 @@ import './moki.scss';
  *
  * 素材有两种排布：
  * - 双格图集（`src` 是单张图）：浅色在左、深色在右，靠 background-position 取半格。
- *   用于 bust（欢迎页主视觉）与 themes（主题切换卡片）。
+ *   用于 bust（欢迎页右侧立绘）与 themes（主题切换卡片）。
  * - 独立两张（`single: true`，`src` 是 { light, dark }）：一态一张，直接铺满。
  *   用于 history —— 它的两态构图不同（白天/夜晚两套场景），拼成一张会被中线切断。
  *

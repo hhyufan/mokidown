@@ -1,105 +1,207 @@
-import { preloadMonacoEditor } from '@utils/monacoRuntimeBoot';
-import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from '@components/ui';
-import { FileAddOutlined, FileTextOutlined, ArrowRightOutlined } from '@components/ui/icons';
+import {
+  FileAddOutlined,
+  FileTextOutlined,
+  SearchOutlined,
+  SettingOutlined,
+} from '@components/ui/icons';
+import FileTypeIcon from '@components/ui/FileTypeIcon';
+import FolderOpenIcon from '@components/ui/FolderOpenIcon';
+import { useFileManager } from '@hooks/useFileManager';
+import { useHotkeys } from '@hooks/useHotkeys';
 import useConfigStore from '@store/useConfigStore';
-import useThemeStore from '@store/useThemeStore';
 import useEditorStore from '@store/useEditorStore';
 import useFileStore, { getScopedRecentFiles } from '@store/useFileStore';
-
 import { GUEST_USER_SCOPE } from '@store/userScope';
-import { useFileManager } from '@hooks/useFileManager';
-import MokiSprite from './MokiSprite';
+import { isSafUri, safDisplayName } from '@utils/androidSaf';
+import { parentDirectory } from '@utils/explorerPaths';
+import { dispatchHotkeyCommand } from '@utils/hotkeyCommands';
+import { formatKeybinding } from '@utils/keybinding';
+import { preloadMonacoEditor } from '@utils/monacoRuntimeBoot';
+import { explorerPathKey, getFileName } from '@utils/pathUtils';
 import MokiAmbient from './MokiAmbient';
+import MokiSprite from './MokiSprite';
 
-/** 准备欢迎页中新建的文档。 */
+const RECENT_LIMIT = 5;
+
+/** 只在用户准备新建文档时预载编辑器。 */
 function prepareNewDocument() {
   void preloadMonacoEditor().catch(() => {});
 }
 
-/** 提供新建、打开文件和打开文件夹的入口，并列出当前访客最近使用的四个文件。 */
+/** 工作区内显示相对目录，其他文件保留完整父目录，避免同名条目难以区分。 */
+function recentDirectory(path, workspace) {
+  if (isSafUri(path)) return '';
+  const parent = parentDirectory(path);
+  if (!workspace || !parent) return parent;
+  const root = explorerPathKey(workspace);
+  const key = explorerPathKey(parent);
+  if (key === root) return '.';
+  return key.startsWith(root + '/') ? parent.slice(root.length + 1) : parent;
+}
+
+/** 展开侧栏中已有的完整最近列表。 */
+function showRecentFiles() {
+  const editor = useEditorStore.getState();
+  editor.setSidebarView('recent');
+  editor.setSidebarVisible(true);
+}
+
+/** 焦点在操作行内时用方向键选行、换栏，保留 Tab 顺序和按钮原生的回车行为。 */
+function navigateRows(event) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+  const row = event.target.closest('.moki-welcome__row');
+  if (!row || !event.key.startsWith('Arrow')) return;
+  const groups = Array.from(event.currentTarget.querySelectorAll('.moki-welcome__rows'));
+  const column = groups.indexOf(row.closest('.moki-welcome__rows'));
+  const rows = Array.from(groups[column].querySelectorAll('.moki-welcome__row'));
+  const index = rows.indexOf(row);
+  const vertical = event.key === 'ArrowDown' || event.key === 'ArrowUp';
+  const step = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1;
+  const adjacent = groups[column + step]?.querySelectorAll('.moki-welcome__row');
+  let next = vertical ? rows[index + step] : adjacent?.[Math.min(index, adjacent.length - 1)];
+  if (
+    vertical &&
+    !next &&
+    adjacent &&
+    groups[column].offsetLeft === groups[column + step].offsetLeft
+  ) {
+    next = adjacent[step > 0 ? 0 : adjacent.length - 1];
+  }
+  if (next) {
+    event.preventDefault();
+    next.focus();
+  }
+}
+
+/** 在空编辑区直接提供工作区操作和当前作用域的最近文件。 */
 export default function WelcomeScreen() {
   const { t } = useTranslation();
-  const display = useConfigStore((state) => state.mokiDisplay);
-  // 中文名随主题变（浅色晴笺 / 深色夜读），与 MokiSprite 取同一份主题状态。
-  const theme = useThemeStore((state) => state.theme);
-  const recentEntries = useFileStore((state) => state.recentFiles);
-  const userId = GUEST_USER_SCOPE;
+  const { keybindingOf } = useHotkeys();
+  const showMoki = useConfigStore((state) => state.mokiDisplay !== 'hidden');
+  const createUntitledTab = useEditorStore((state) => state.createUntitledTab);
+  const currentDir = useFileStore((state) => state.currentDir);
+  const entries = useFileStore((state) => state.recentFiles);
+  const recent = useMemo(() => getScopedRecentFiles(entries, GUEST_USER_SCOPE), [entries]);
   const { openFileDialog, openFolderDialog, openFileFromPath } = useFileManager();
-  const recent = useMemo(
-    () => getScopedRecentFiles(recentEntries, userId).slice(0, 4),
-    [recentEntries, userId],
-  );
+  const path = isSafUri(currentDir) ? '' : currentDir;
+  const workspace = path
+    ? getFileName(path.replace(/[\\/]+$/, '')) || path
+    : safDisplayName(currentDir);
+  const mac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+  const actions = [
+    {
+      label: 'moki.newDocument',
+      icon: FileAddOutlined,
+      run: createUntitledTab,
+      prepare: prepareNewDocument,
+    },
+    { label: 'moki.openFile', icon: FileTextOutlined, id: 'openFile', run: openFileDialog },
+    { label: 'moki.openFolder', icon: FolderOpenIcon, run: openFolderDialog },
+    { label: 'settings.shortcuts.action.search', icon: SearchOutlined, id: 'search' },
+    { label: 'settings.shortcuts.action.openSettings', icon: SettingOutlined, id: 'openSettings' },
+  ];
+
   return (
     <section
-      className={`moki-welcome ${display === 'hidden' ? 'moki-welcome--plain' : ''}`}
+      className={showMoki ? 'moki-welcome' : 'moki-welcome moki-welcome--plain'}
       aria-label={t('moki.welcomeLabel')}
+      data-single={!recent.length || undefined}
+      onKeyDown={navigateRows}
     >
-      <div className="moki-welcome__content">
-        <span className="moki-eyebrow">{t('moki.tagline')}</span>
-        <h1>{t('moki.welcomeTitle')}</h1>
-        <h2 className="moki-welcome__task-heading">{t('moki.startTask')}</h2>
-        <div className="moki-welcome__actions">
-          <button
-            type="button"
-            className="moki-action moki-action--primary"
-            onPointerEnter={prepareNewDocument}
-            onFocus={prepareNewDocument}
-            onClick={() => useEditorStore.getState().createUntitledTab()}
-          >
-            <FileAddOutlined />
-            <span className="moki-action__copy">
-              <strong>{t('moki.newDocument')}</strong>
-              <small>{t('moki.newDocumentDesc')}</small>
-            </span>
-            <ArrowRightOutlined />
-          </button>
-          <button type="button" className="moki-action" onClick={openFileDialog}>
-            <FileTextOutlined />
-            <span className="moki-action__copy">
-              <strong>{t('moki.openFile')}</strong>
-              <small>{t('moki.openFileDesc')}</small>
-            </span>
-            <kbd>Ctrl + O</kbd>
-          </button>
-          <button type="button" className="moki-action" onClick={openFolderDialog}>
-            <FolderOpenIcon />
-            <span className="moki-action__copy">
-              <strong>{t('moki.openFolder')}</strong>
-              <small>{t('moki.openFolderDesc')}</small>
-            </span>
-            <ArrowRightOutlined />
-          </button>
-        </div>
-        <div className="moki-recent">
-          <h2>{t('moki.recent')}</h2>
-          {recent.length ? (
-            recent.map((file) => (
-              <Tooltip key={file.path} title={file.path} placement="top" mouseEnterDelay={0.3}>
-                <button type="button" onClick={() => openFileFromPath(file.path, file.name)}>
-                  <FileTextOutlined />
-                  <span>{file.name}</span>
-                  <ArrowRightOutlined />
-                </button>
-              </Tooltip>
-            ))
+      <header className="moki-welcome__header">
+        <div className="moki-welcome__workspace">
+          <h1>
+            {workspace && <span aria-hidden="true">#</span>}
+            {workspace || 'MokiDown'}
+          </h1>
+          {path ? (
+            <Tooltip title={path} mouseEnterDelay={0.4}>
+              <div className="moki-welcome__path">
+                <bdi>{path}</bdi>
+              </div>
+            </Tooltip>
           ) : (
-            <p>{t('moki.noRecent')}</p>
+            !workspace && <span>{t('moki.noFolder')}</span>
           )}
         </div>
-      </div>
-      {display !== 'hidden' && (
-        <div className="moki-welcome__visual">
-          <div className="moki-welcome__orbit" aria-hidden="true" />
-          <MokiAmbient />
-          <MokiSprite />
-          <div className="moki-welcome__caption">
-            <strong>{t(theme === 'dark' ? 'moki.nameDark' : 'moki.nameLight')}</strong>
+        {showMoki && (
+          <div className="moki-welcome__visual" aria-hidden="true">
+            <div className="moki-welcome__orbit" />
+            <MokiAmbient />
+            <MokiSprite />
           </div>
-        </div>
-      )}
+        )}
+      </header>
+      <div className="moki-welcome__columns">
+        <section>
+          <h2>{t('moki.startTask')}</h2>
+          <div className="moki-welcome__rows">
+            {actions.map(({ label, icon: Icon, id, run, prepare }) => {
+              const shortcut = id && formatKeybinding(keybindingOf(id), mac);
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  className={
+                    prepare ? 'moki-welcome__row moki-action--primary' : 'moki-welcome__row'
+                  }
+                  onPointerEnter={prepare}
+                  onFocus={prepare}
+                  onClick={() => (run ? run() : dispatchHotkeyCommand(id))}
+                >
+                  <Icon />
+                  <span className="moki-welcome__label">{t(label)}</span>
+                  {shortcut && <kbd>{shortcut}</kbd>}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+        {recent.length > 0 && (
+          <section className="moki-recent">
+            <div className="moki-welcome__heading">
+              <h2>{t('moki.recent')}</h2>
+              {recent.length > RECENT_LIMIT && (
+                <button type="button" onClick={showRecentFiles}>
+                  {t('moki.allRecent')}
+                </button>
+              )}
+            </div>
+            <div className="moki-welcome__rows">
+              {recent.slice(0, RECENT_LIMIT).map((file) => {
+                const directory = recentDirectory(file.path, path);
+                return (
+                  <Tooltip key={file.path} title={file.path} placement="top" mouseEnterDelay={0.3}>
+                    <button
+                      type="button"
+                      className="moki-welcome__row"
+                      onClick={() => openFileFromPath(file.path, file.name)}
+                    >
+                      <FileTypeIcon
+                        fileName={file.name}
+                        filePath={file.path}
+                        extension={file.ext}
+                        size={16}
+                      />
+                      <span className="moki-welcome__label">
+                        <span>{file.name}</span>
+                      </span>
+                      {directory && (
+                        <span className="moki-welcome__path">
+                          <bdi>{directory}</bdi>
+                        </span>
+                      )}
+                    </button>
+                  </Tooltip>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </div>
     </section>
   );
 }

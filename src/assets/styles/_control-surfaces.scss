@@ -135,23 +135,6 @@
     }
   }
 
-  .moki-action {
-    background: var(--moki-control-surface);
-
-    &:hover {
-      background: var(--moki-control-selected);
-    }
-  }
-
-  .moki-action--primary {
-    background: var(--moki-control-primary);
-
-    &,
-    :where(.moki-ui-icon, strong, small, kbd) {
-      color: var(--moki-control-primary-text);
-    }
-  }
-
   .shortcut-input__field,
   .timeline__count,
   .editor-content__renderer-error button:not(:hover),

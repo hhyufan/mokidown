@@ -7,8 +7,10 @@ import usePluginContributions from '@store/usePluginContributions';
 import { finishPluginCommand, registerPluginSender, unregisterPluginSender } from '@utils/pluginBus';
 import { setBuffer } from '@utils/editorBuffer';
 import { searchFiles, cancelSearch, readFileHead } from '@utils/tauriApi';
+import { isWebDemo } from '@utils/webDemo';
 import useWorkspaceSearch from './useWorkspaceSearch';
-vi.mock('@utils/tauriApi', () => ({ searchFiles: vi.fn(), readFileHead: vi.fn(), cancelSearch: vi.fn(() => Promise.resolve()) }));
+vi.mock('@utils/webDemo', () => ({ isWebDemo: vi.fn(() => false) }));
+vi.mock('@utils/tauriApi', () => ({ searchFiles: vi.fn(), readFileHead: vi.fn(), isWebPath: vi.fn(() => false), cancelSearch: vi.fn(() => Promise.resolve()) }));
 const args = { open: true, query: 'needle', mode: 'files', scope: 'project', caseSensitive: false, includeExcluded: false };
 beforeEach(() => {
   vi.useFakeTimers(); vi.clearAllMocks();
@@ -45,11 +47,35 @@ it('keeps project scope independent of folder navigation and supports current-fo
   await tick(); expect(searchFiles.mock.calls[0][0]).toBe('C:/project');
   rerender({ ...args, scope: 'folder' }); await tick(); expect(searchFiles.mock.calls[1][0]).toBe('C:/project/src');
 });
+it('finishes local matching when a web demo cannot scan a native directory', async () => {
+  isWebDemo.mockReturnValueOnce(true);
+  const { result } = renderHook(() => useWorkspaceSearch(args));
+  await tick();
+  expect(result.current).toMatchObject({ results: [], loading: false, error: '' });
+  expect(searchFiles).not.toHaveBeenCalled();
+});
 it('cancels debounce on clearing or closing and never runs a pending stale search', async () => {
   const { result, rerender } = renderHook((props) => useWorkspaceSearch(props), { initialProps: args });
   rerender({ ...args, query: '' }); await tick(); expect(searchFiles).not.toHaveBeenCalled();
   rerender(args); rerender({ ...args, open: false }); await tick();
   expect(searchFiles).not.toHaveBeenCalled(); expect(result.current.loading).toBe(false);
+});
+it('clears open and recent matches immediately and ignores delayed responses after clearing', async () => {
+  const tab = { id: 'open', name: 'needle.md', path: 'C:/project/needle.md' };
+  useEditorStore.setState({ tabs: [tab], tabRenderList: [tab] });
+  useFileStore.setState({ recentFiles: [{ name: 'needle.txt', path: 'C:/project/needle.txt' }] });
+  let finish;
+  searchFiles.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const { result, rerender } = renderHook((props) => useWorkspaceSearch(props), { initialProps: args });
+  await tick();
+  expect(result.current.results).toHaveLength(2);
+  rerender({ ...args, query: '  ' });
+  expect(result.current).toMatchObject({ results: [], loading: false, error: '' });
+  expect(cancelSearch).toHaveBeenCalledTimes(1);
+  await act(async () => finish({ results: [tab] }));
+  await tick();
+  expect(result.current.results).toEqual([]);
+  expect(searchFiles).toHaveBeenCalledTimes(1);
 });
 it('ignores obsolete errors and results while a newer request is loading', async () => {
   let rejectOld, resolveNew;

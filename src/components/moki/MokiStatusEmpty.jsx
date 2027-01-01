@@ -15,9 +15,11 @@ import './moki-status-empty.scss';
  * @param {string} props.title 主句，建议一句 ACG 风格的口语。
  * @param {string} [props.hint] 底部说明，讲清“怎么做才能不空”。
  * @param {'bust'|'themes'|'status'|'history'|null} [props.art] 使用哪套立绘；传 null 表示这一处不出人物。
+ * @param {string} [props.illustration] 独立插画地址，传入后优先于内置立绘。
+ * @param {import('react').ReactNode} [props.children] 随立绘显示的装饰，与人物一起隐藏。
  * @param {boolean} [props.compact] 紧凑模式：用于搜索下拉这类高度受限的容器。
  */
-export default function MokiStatusEmpty({ title, hint, art = 'status', illustration, compact = false }) {
+export default function MokiStatusEmpty({ title, hint, art = 'status', illustration, compact = false, children }) {
   // 直接订阅布尔值，避免空状态因为无关配置变化而重渲染。
   const showCharacter = useConfigStore((state) => state.mokiDisplay !== 'hidden');
   const withArt = showCharacter && Boolean(illustration || art);
@@ -32,6 +34,7 @@ export default function MokiStatusEmpty({ title, hint, art = 'status', illustrat
           {illustration
             ? <img className="moki-status-empty__image" src={illustration} alt="" draggable={false} />
             : <MokiSprite art={art} />}
+          {children}
         </div>
       )}
       <p className="moki-status-empty__title">{title}</p>

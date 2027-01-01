@@ -133,7 +133,7 @@ for (const theme of ['light', 'dark']) {
     }, theme);
     await page.goto('/');
     const primaryButton = page.locator('.moki-action--primary');
-    await expect(primaryButton).toHaveCSS('background-color', / \/ 0\.(22|42)\)/);
+    await expect(primaryButton).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     const titleSearch = page.locator('.titlebar__search');
     await expect(titleSearch).toHaveCSS('border-top-color', / \/ 0\.(24|32)\)/);
     const fieldBorder = await titleSearch.evaluate(

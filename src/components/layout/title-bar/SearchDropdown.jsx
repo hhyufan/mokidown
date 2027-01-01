@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Select, Tooltip } from '@components/ui';
+import { Segmented, Select, Tooltip } from '@components/ui';
 import {
   SearchOutlined,
   CloseOutlined,
@@ -12,16 +12,52 @@ import FolderOpenIcon from '@components/ui/FolderOpenIcon';
 import FileTypeIcon from '@components/ui/FileTypeIcon';
 import { FileTrailing } from '@components/ui/PluginStrip';
 import MokiStatusEmpty from '@components/moki/MokiStatusEmpty';
+import searchIdleLight from '@/assets/characters/search-idle-light.png';
+import searchIdleDark from '@/assets/characters/search-idle-dark.png';
+import searchLight from '@/assets/characters/search-empty-light.png';
+import searchDark from '@/assets/characters/search-empty-dark.png';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import useWorkspaceSearch from '@hooks/useWorkspaceSearch';
 import { useFileManager } from '@hooks/useFileManager';
 import useEditorStore from '@store/useEditorStore';
+import useThemeStore from '@store/useThemeStore';
 import { jumpToProblem } from '@/services/problemNavigation';
 import { isImeComposing } from '@utils/keyboard';
 import { useHotkeys } from '@hooks/useHotkeys';
 import { formatKeybinding } from '@utils/keybinding';
 import { relativeSearchPath, searchPathKey, textSearchRange } from '@utils/searchMatching';
 import './search-dropdown.scss';
+
+/** 等待输入时只给一条与模式对应的建议，搜索结束后才展示空文件夹。 */
+function SearchEmpty({ idleMode, placeholder, shortcut }) {
+  const { t } = useTranslation();
+  const dark = useThemeStore((state) => state.theme === 'dark');
+  if (idleMode) {
+    const content = idleMode === 'content';
+    return (
+      <MokiStatusEmpty
+        compact
+        illustration={dark ? searchIdleDark : searchIdleLight}
+        title={content ? t('empty.searchIdle.content') : t('empty.searchIdle.files')}
+        hint={content ? t('empty.searchIdle.contentHint') : t('empty.searchIdle.filesHint')}
+      >
+        <span className="search-dropdown__miniature">
+          <SearchOutlined />
+          <span>{placeholder}</span>
+          {shortcut && <kbd className="search-dropdown__shortcut">{shortcut}</kbd>}
+        </span>
+      </MokiStatusEmpty>
+    );
+  }
+  return (
+    <MokiStatusEmpty
+      compact
+      illustration={dark ? searchDark : searchLight}
+      title={t('empty.search.title')}
+      hint={t('empty.search.hint')}
+    />
+  );
+}
 
 /** 标出搜索结果中的命中内容。 */
 function Highlight({ text = '', query, caseSensitive }) {
@@ -57,6 +93,10 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
   const listId = useId();
   const { openFileFromPath } = useFileManager();
   const search = useWorkspaceSearch({ open, query, mode, scope, caseSensitive, includeExcluded });
+  const showResults = open && Boolean(query.trim());
+  const placeholder =
+    mode === 'content' ? t('search.contentPlaceholder') : t('topbar.search.placeholder');
+  const shortcut = keybindingOf('search') && formatKeybinding(keybindingOf('search'));
   const results = search.results;
   const selected = Math.min(selectedIndex, Math.max(0, results.length - 1));
 
@@ -77,7 +117,9 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
       // MokiDown UI 弹层 portal 到 body：点击其中的选项属于面板内交互，不应关闭搜索。
       if (
         event.target instanceof Element &&
-        event.target.closest('.moki-ui-select-dropdown, .moki-ui-dropdown, .moki-ui-picker-dropdown')
+        event.target.closest(
+          '.moki-ui-select-dropdown, .moki-ui-dropdown, .moki-ui-picker-dropdown',
+        )
       )
         return;
       onClose();
@@ -187,13 +229,12 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
         ref={inputRef}
         role="combobox"
         aria-label={t('search.title')}
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
+        aria-expanded={showResults}
+        aria-controls={showResults ? listId : undefined}
+        aria-describedby={open && !showResults ? `${listId}-guide` : undefined}
         aria-autocomplete="list"
         aria-activedescendant={open && results.length ? `${listId}-${selected}` : undefined}
-        placeholder={
-          mode === 'content' ? t('search.contentPlaceholder') : t('topbar.search.placeholder')
-        }
+        placeholder={placeholder}
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
@@ -216,13 +257,9 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
             <CloseOutlined />
           </button>
         </Tooltip>
-      ) : (
-        keybindingOf('search') && (
-          <kbd className="search-dropdown__shortcut">
-            {formatKeybinding(keybindingOf('search'))}
-          </kbd>
-        )
-      )}
+      ) : shortcut ? (
+        <kbd className="search-dropdown__shortcut">{shortcut}</kbd>
+      ) : null}
       {open && (
         <div
           className="search-dropdown__panel"
@@ -234,32 +271,31 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
           }}
         >
           <div className="search-dropdown__toolbar">
-            <div className="search-dropdown__modes" role="tablist" aria-label={t('search.mode')}>
-              {['files', 'content'].map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === value}
-                  onClick={() => {
-                    setMode(value);
-                    inputRef.current?.focus();
-                  }}
-                >
-                  {t(value === 'files' ? 'search.fileTab' : 'search.contentTab')}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              className="search-dropdown__modes"
+              aria-label={t('search.mode')}
+              value={mode}
+              options={[
+                { value: 'files', label: t('search.fileTab') },
+                { value: 'content', label: t('search.contentTab') },
+              ]}
+              onChange={setMode}
+              onClick={() => inputRef.current?.focus()}
+            />
             <Select
               className="search-dropdown__scope"
               popupClassName="search-dropdown__scope-menu"
-              getPopupContainer={(node) => node.parentElement ?? document.body}
               size="small"
               aria-label={t('search.scope')}
               value={search.effectiveScope}
-              onChange={(value) => {
+              onSelect={(value) => {
                 setScope(value);
-                inputRef.current?.focus();
+                // rc-select 会在鼠标按下后异步回焦。等它处理完成，再把焦点交还搜索框。
+                setTimeout(() => {
+                  if (rootRef.current?.querySelector('.search-dropdown__scope:focus-within')) {
+                    inputRef.current?.focus();
+                  }
+                }, 0);
               }}
               popupMatchSelectWidth={false}
               // 与面包屑、历史折叠按钮共用同款箭头（默认朝右，样式里旋转 90° 朝下）。
@@ -300,113 +336,124 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
               </button>
             </Tooltip>
           </div>
-          <div className="search-dropdown__context">
-            <span>
-              {query.trim()
-                ? t('search.resultsCount', { count: results.length })
-                : t('search.suggestions')}
-            </span>
-            <Tooltip title={search.root || t('search.openFiles')}>
-              <span className="search-dropdown__root">{search.root || t('search.openFiles')}</span>
-            </Tooltip>
-            {search.loading && <LoadingOutlined aria-label={t('search.searching')} />}
-          </div>
-          {(search.error || openError) && (
-            <div className="search-dropdown__error" role="alert">
-              {t('search.failed', { error: openError || search.error })}
+          {!showResults ? (
+            <div
+              id={`${listId}-guide`}
+              className="search-dropdown__idle"
+              onClick={() => inputRef.current?.focus()}
+            >
+              <SearchEmpty idleMode={mode} placeholder={placeholder} shortcut={shortcut} />
             </div>
-          )}
-          <div
-            className="search-dropdown__results"
-            role="listbox"
-            aria-label={t('search.results')}
-            id={listId}
-            ref={listRef}
-            aria-busy={search.loading}
-          >
-            {!results.length &&
-              (search.loading ? (
-                <div className="search-dropdown__empty" role="status">
-                  {t('search.searching')}
-                </div>
-              ) : (
-                <MokiStatusEmpty
-                  compact
-                  title={query.trim() ? t('empty.search.title') : t('search.emptySuggestions')}
-                  hint={query.trim() ? t('empty.search.hint') : t('empty.searchIdle.hint')}
-                />
-              ))}
-            {results.map((item, index) => (
-              <div
-                key={`${item.tabId || item.path}:${item.line_number || 0}`}
-                id={`${listId}-${index}`}
-                role="option"
-                aria-selected={selected === index}
-                data-index={index}
-                className="search-dropdown__item"
-                onMouseEnter={() => setSelectedIndex(index)}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => select(item)}
-              >
-                <FileTypeIcon fileName={item.name} extension={item.name.split('.').pop()} />
-                <div className="search-dropdown__info">
-                  <div className="search-dropdown__name">
-                    <span className="search-dropdown__filename">
-                      <Highlight text={item.name} query={query} caseSensitive={caseSensitive} />
-                    </span>
-                    <FileTrailing file={item} variant="tag" />
-                    {item.modified && (
-                      <span className="search-dropdown__dirty" aria-label={t('search.unsaved')} />
-                    )}
-                    {item.line_number != null && (
-                      <span className="search-dropdown__line">
-                        {item.line_number}:{item.column_number || 1}
-                      </span>
-                    )}
-                    {item.source === 'open' && (
-                      <span className="search-dropdown__tag">{t('search.opened')}</span>
-                    )}
-                  </div>
-                  <div className="search-dropdown__path">
-                    {relativeSearchPath(item.path, search.root) || item.name}
-                  </div>
-                  {item.matched_line != null && (
-                    <div className="search-dropdown__preview">
-                      <Highlight
-                        text={item.matched_line}
-                        query={query}
-                        caseSensitive={caseSensitive}
-                      />
-                    </div>
-                  )}
-                </div>
-                <EnterOutlined className="search-dropdown__enter" aria-hidden />
+          ) : (
+            <>
+              <div className="search-dropdown__context">
+                <span>{t('search.resultsCount', { count: results.length })}</span>
+                <Tooltip title={search.root || t('search.openFiles')}>
+                  <span className="search-dropdown__root">
+                    {search.root || t('search.openFiles')}
+                  </span>
+                </Tooltip>
+                {search.loading && <LoadingOutlined aria-label={t('search.searching')} />}
               </div>
-            ))}
-          </div>
-          {search.truncated && (
-            <div className="search-dropdown__notice">{t('search.truncated')}</div>
+              {(search.error || openError) && (
+                <div className="search-dropdown__error" role="alert">
+                  {t('search.failed', { error: openError || search.error })}
+                </div>
+              )}
+              <div
+                className="search-dropdown__results"
+                role="listbox"
+                aria-label={t('search.results')}
+                id={listId}
+                ref={listRef}
+                aria-busy={search.loading}
+              >
+                {!results.length &&
+                  !search.error &&
+                  !openError &&
+                  (search.loading ? (
+                    <div className="search-dropdown__empty" role="status">
+                      {t('search.searching')}
+                    </div>
+                  ) : (
+                    <SearchEmpty />
+                  ))}
+                {results.map((item, index) => (
+                  <div
+                    key={`${item.tabId || item.path}:${item.line_number || 0}`}
+                    id={`${listId}-${index}`}
+                    role="option"
+                    aria-selected={selected === index}
+                    data-index={index}
+                    className="search-dropdown__item"
+                    onMouseEnter={() => setSelectedIndex(index)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => select(item)}
+                  >
+                    <FileTypeIcon fileName={item.name} extension={item.name.split('.').pop()} />
+                    <div className="search-dropdown__info">
+                      <div className="search-dropdown__name">
+                        <span className="search-dropdown__filename">
+                          <Highlight text={item.name} query={query} caseSensitive={caseSensitive} />
+                        </span>
+                        <FileTrailing file={item} variant="tag" />
+                        {item.modified && (
+                          <span
+                            className="search-dropdown__dirty"
+                            aria-label={t('search.unsaved')}
+                          />
+                        )}
+                        {item.line_number != null && (
+                          <span className="search-dropdown__line">
+                            {item.line_number}:{item.column_number || 1}
+                          </span>
+                        )}
+                        {item.source === 'open' && (
+                          <span className="search-dropdown__tag">{t('search.opened')}</span>
+                        )}
+                      </div>
+                      <div className="search-dropdown__path">
+                        {relativeSearchPath(item.path, search.root) || item.name}
+                      </div>
+                      {item.matched_line != null && (
+                        <div className="search-dropdown__preview">
+                          <Highlight
+                            text={item.matched_line}
+                            query={query}
+                            caseSensitive={caseSensitive}
+                          />
+                        </div>
+                      )}
+                    </div>
+                    <EnterOutlined className="search-dropdown__enter" aria-hidden />
+                  </div>
+                ))}
+              </div>
+              {search.truncated && (
+                <div className="search-dropdown__notice">{t('search.truncated')}</div>
+              )}
+              {search.skippedFiles > 0 && (
+                <div className="search-dropdown__notice">
+                  {t('search.skipped', { count: search.skippedFiles })}
+                </div>
+              )}
+              <div className="search-dropdown__footer">
+                <span>
+                  <kbd>↑</kbd>
+                  <kbd>↓</kbd> {t('search.navigate')}
+                </span>
+                <span>
+                  <kbd>Enter</kbd> {opening ? t('search.opening') : t('search.open')}
+                </span>
+                <span>
+                  <kbd>Esc</kbd> {t('search.close')}
+                </span>
+                <span>
+                  <kbd>Alt 1 / 2</kbd> {t('search.mode')}
+                </span>
+              </div>
+            </>
           )}
-          {search.skippedFiles > 0 && (
-            <div className="search-dropdown__notice">
-              {t('search.skipped', { count: search.skippedFiles })}
-            </div>
-          )}
-          <div className="search-dropdown__footer">
-            <span>
-              <kbd>↑</kbd>
-              <kbd>↓</kbd> {t('search.navigate')}
-            </span>
-            <span>
-              <kbd>Enter</kbd> {opening ? t('search.opening') : t('search.open')}
-            </span>
-            <span>
-              <kbd>Esc</kbd> {t('search.close')}
-            </span>
-            <span>
-              <kbd>Alt 1 / 2</kbd> {t('search.mode')}
-            </span>
-          </div>
         </div>
       )}
     </div>

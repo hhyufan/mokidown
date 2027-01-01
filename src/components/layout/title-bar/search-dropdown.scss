@@ -5,15 +5,18 @@
   gap: 8px;
   input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; height: 100%; &::placeholder { color: var(--text-dim); } }
   > .moki-ui-icon { color: var(--text-sec); font-size: 16px; }
-  &--open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+  &--open, .search-dropdown__miniature {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 var(--search-ring, 3px) var(--accent-bg);
+  }
   kbd { font: 10px var(--font-app); border: 1px solid var(--border-light); border-radius: 4px; padding: 1px 4px; color: var(--text-sec); white-space: nowrap; }
 }
 .search-dropdown {
   &__clear { border: 0; background: transparent; color: var(--text-sec); cursor: pointer; width: 24px; height: 24px; border-radius: 5px; &:hover { background: var(--hover); } }
   &__panel { position: absolute; top: calc(100% + 8px); left: 0; width: min(680px, calc(100vw - 320px)); min-width: 380px; z-index: 800; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); overflow: hidden; color: var(--text); cursor: default; font-size: 12px; }
   &__toolbar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--border-light);
-    button { display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--text-sec); cursor: pointer; height: 28px; min-width: 28px; border-radius: 5px;
-      &:hover { background: var(--hover); } &[aria-pressed='true'], &[aria-selected='true'] { color: var(--accent); background: var(--accent-bg); } &:disabled { opacity: .35; cursor: default; } }
+    > button { display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--text-sec); cursor: pointer; height: 28px; min-width: 28px; border-radius: 5px;
+      &:hover { background: var(--hover); } &[aria-pressed='true'] { color: var(--accent); background: var(--accent-bg); } &:disabled { opacity: .35; cursor: default; } }
     // 范围选择用 MokiDown UI Select：原生 <select> 的弹层由系统绘制，无法跟随主题与玻璃背景。
     .search-dropdown__scope { margin-left: auto; min-width: 104px; max-width: 152px;
       .moki-ui-select-selector { border-color: var(--border-light); font: inherit; }
@@ -21,11 +24,56 @@
     // 面包屑同款箭头：字形默认朝右，选择器需要朝下。
     .search-dropdown__scope .moki-ui-select-arrow { color: var(--text-sec); }
     .search-dropdown__scope-arrow { width: 10px; height: 10px; transform: rotate(90deg); }
-    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   }
-  &__modes { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--hover); button { padding: 0 12px; font: inherit; } }
+  &__modes.moki-ui-segmented {
+    color: var(--text-sec);
+    font-weight: 500;
+    .moki-ui-segmented-item-selected { color: var(--accent); }
+  }
   &__context { display: flex; align-items: center; gap: 8px; padding: 8px 12px 5px; font-size: 11px; color: var(--text-dim); }
   &__root { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__idle { max-height: calc(100dvh - 130px); overflow-y: auto; padding: 6px; cursor: text; }
+  &__idle .moki-status-empty__art {
+    position: relative;
+    container-type: inline-size;
+    animation: none;
+    opacity: 1;
+  }
+  // 两张方形立绘的指尖搭在框上。只展示手和上半身，框由主题样式绘制，透出面板底色。
+  &__idle .moki-status-empty__image {
+    position: relative;
+    z-index: 1;
+    clip-path: polygon(
+      0 0, 100% 0, 100% 80.4%, 73.8% 80.4%, 73.3% 81.7%, 72.6% 82.2%,
+      70% 83%, 65.6% 83.1%, 64.1% 82.5%, 63% 82.5%, 62% 80.4%,
+      36.5% 80.4%, 36.9% 84.5%, 36.5% 85.5%, 35.6% 85.7%, 34.1% 84.3%,
+      33% 81.4%, 32% 81.9%, 26% 81.9%, 24.5% 80.4%, 0 80.4%
+    );
+  }
+  &__miniature {
+    --search-ring: 1.1cqi;
+    position: absolute;
+    inset: 80.2% 5% auto;
+    height: 16%;
+    display: flex;
+    align-items: center;
+    gap: .5em;
+    padding: 0 .85em;
+    border: 1px solid;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-dim);
+    font: 4.7cqi var(--font-app);
+    text-align: start;
+    white-space: nowrap;
+    user-select: none;
+    > .moki-ui-icon, .moki-ui-icon svg { flex: none; width: 1.3em; height: 1.3em; color: var(--text-sec); }
+    > span:not(.moki-ui-icon) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  }
+  &__idle, &__results {
+    .moki-status-empty__art { width: clamp(108px, 22dvh, 168px); }
+  }
   &__results { max-height: min(440px, calc(100dvh - 205px)); overflow-y: auto; padding: 4px 6px 6px; }
   &__empty { padding: 28px 12px; text-align: center; color: var(--text-sec); }
   &__item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; cursor: pointer; &[aria-selected='true'] { background: var(--accent-bg); .search-dropdown__enter { opacity: .7; } } > svg { width: 18px; height: 18px; flex-shrink: 0; } }
@@ -45,11 +93,17 @@
 }
 :root {
   .titlebar__search.search-dropdown { background: transparent; }
+  .titlebar__search.search-dropdown .search-dropdown__miniature kbd {
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: .82em;
+    padding: .1em .3em;
+    border-radius: .4em;
+  }
   .search-dropdown__clear:hover,
-  .search-dropdown__toolbar button:hover { background: var(--moki-glass-hover); }
-  .search-dropdown__toolbar button[aria-pressed='true'],
-  .search-dropdown__toolbar button[aria-selected='true'] { background: var(--moki-glass-selected); }
-  .search-dropdown__modes { background: var(--moki-glass-hover); }
+  .search-dropdown__toolbar > button:hover { background: var(--moki-glass-hover); }
+  .search-dropdown__toolbar > button[aria-pressed='true'] { background: var(--moki-glass-selected); }
   .search-dropdown__item:hover { background: var(--moki-glass-hover); }
   .search-dropdown__item[aria-selected='true'] { background: var(--moki-glass-selected); }
   .search-dropdown__scope .moki-ui-select-selector,

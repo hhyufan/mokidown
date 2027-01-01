@@ -239,18 +239,18 @@ it('等待分词器时切换模型并卸载，迟到的结果不能绘制旧视�
   expect(ready).not.toHaveBeenCalled();
 });
 
-it('drifts the welcome ornaments while keeping the character static', () => {
+it('keeps the character in the workspace header above the compact actions', () => {
   useConfigStore.setState({ mokiDisplay: 'welcome' });
   const { container } = render(<EditorContent />);
-  // 飘散动画常驻，是否真正播放由系统 prefers-reduced-motion 决定（CSS 层处理）。
-  expect(container.querySelector('.moki-ambient--animated')).toBeInTheDocument();
-  // 人物保持静止：动画只在周边符号上。
-  expect(container.querySelector('.moki-sprite')).toBeInTheDocument();
+  expect(container.querySelector('.moki-welcome__header .moki-sprite')).toBeInTheDocument();
+  expect(container.querySelectorAll('.moki-welcome__columns > section:first-child button')).toHaveLength(5);
+  expect(container.querySelector('.moki-welcome__visual .moki-ambient--animated')).toBeInTheDocument();
 });
 it('drops the character from the welcome page when the switch is off', () => {
   useConfigStore.setState({ mokiDisplay: 'hidden' });
   const { container } = render(<EditorContent />);
   expect(container.querySelector('.moki-sprite')).not.toBeInTheDocument();
+  expect(container.querySelector('.moki-ambient')).not.toBeInTheDocument();
   expect(container.querySelector('.moki-welcome--plain')).toBeInTheDocument();
 });
 it('opens plugin documentation on demand in the same sandboxed frame', async () => {

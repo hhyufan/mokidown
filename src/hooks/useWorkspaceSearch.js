@@ -9,6 +9,9 @@ import { isWebDemo } from '@utils/webDemo';
 import usePluginPresentedFiles from './usePluginPresentedFiles';
 import { contentSearchResults, fileSearchScore, isInSearchRoot, relativeSearchPath, searchPathKey } from '@utils/searchMatching';
 
+const EMPTY_SEARCH = { results: [], loading: false, error: '', truncated: false, skippedFiles: 0 };
+const PENDING_SEARCH = { ...EMPTY_SEARCH, loading: true };
+
 /** 按当前搜索范围合并已打开文档和磁盘命中，再应用插件展示规则。缓冲区变化时刷新尚未落盘的匹配项。 */
 export default function useWorkspaceSearch({ open, query, mode, scope, caseSensitive, includeExcluded }) {
   const currentDir = useFileStore((s) => s.currentDir);
@@ -23,20 +26,27 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
     [filePresentations],
   );
   const [bufferRevision, setBufferRevision] = useState(0);
-  const [state, setState] = useState({ results: [], loading: false, error: '', truncated: false, skippedFiles: 0 });
+  const [snapshot, setSnapshot] = useState(null);
   const projectRoot = workspace || firstDir || currentDir;
   const root = scope === 'folder' ? currentDir : scope === 'open' ? '' : projectRoot;
   const effectiveScope = root || scope === 'open' ? scope : 'open';
   const trimmed = query.trim();
+  const active = open && Boolean(trimmed);
+  const searchContext = useMemo(
+    () => active ? { query: trimmed, mode, caseSensitive, root, scope: effectiveScope, includeExcluded } : null,
+    [active, trimmed, mode, caseSensitive, root, effectiveScope, includeExcluded],
+  );
   useEffect(() => {
-    if (!open || mode !== 'content') return undefined;
+    if (!active || mode !== 'content') return undefined;
     return subscribe(() => setBufferRevision((version) => version + 1));
-  }, [open, mode]);
+  }, [active, mode]);
   const candidates = useMemo(() => {
+    if (!active) return null;
     const relevantTabs = tabs.filter((tab) => effectiveScope === 'open' || isInSearchRoot(tab.path, root));
-    const known = new Set(relevantTabs.map((tab) => searchPathKey(tab.path) || tab.id));
+    if (mode === 'content') return { relevantTabs };
     const suggestions = relevantTabs.map((tab) => ({ name: tab.name, path: tab.path, tabId: tab.id, source: 'open', modified: tab.modified }));
-    if (effectiveScope !== 'open' || !trimmed) {
+    if (effectiveScope !== 'open') {
+      const known = new Set(relevantTabs.map((tab) => searchPathKey(tab.path) || tab.id));
       for (const file of recentFiles) {
         const key = searchPathKey(file.path);
         if (!key || known.has(key) || (root && !isInSearchRoot(file.path, root))) continue;
@@ -44,15 +54,15 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
       }
     }
     return { relevantTabs, suggestions };
-  }, [tabs, effectiveScope, root, recentFiles, trimmed]);
+  }, [tabs, effectiveScope, root, recentFiles, active, mode]);
 
   useEffect(() => {
-    if (!open) return undefined;
-    let disposed = false, taskId;
-    if (!trimmed) {
-      setState({ results: candidates.suggestions.slice(0, 20), loading: false, error: '', truncated: false, skippedFiles: 0 });
+    if (!searchContext || !candidates) {
+      setSnapshot(null);
       return undefined;
     }
+    const { query: trimmed, mode, caseSensitive, root, scope: effectiveScope, includeExcluded } = searchContext;
+    let disposed = false, taskId;
     const local = mode === 'content'
       ? candidates.relevantTabs.flatMap((tab) => contentSearchResults(tab, getBuffer(tab.id), trimmed, caseSensitive))
       : candidates.suggestions.flatMap((item) => {
@@ -72,10 +82,12 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
       });
     /** 按当前策略对工作区搜索结果排序。 */
     const sort = (items) => mode === 'files' ? items.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name)) : items;
-    setState({ results: sort(local).slice(0, 100), loading: effectiveScope !== 'open', error: '', truncated: local.length > 100, skippedFiles: 0 });
-    if (effectiveScope === 'open') return undefined;
-    // 体验版没有可供原生扫描的工作区，只返回当前打开文档中的命中。
-    if (isWebDemo() && !isWebPath(root)) return undefined;
+    /** 结果与发起检索时的条件一起保存，防止上一轮的空结果在新请求中闪现。 */
+    const publish = (state) => setSnapshot({ context: searchContext, state });
+    const localResult = { ...EMPTY_SEARCH, results: sort(local).slice(0, 100), truncated: local.length > 100 };
+    const scanDirectory = effectiveScope !== 'open' && (!isWebDemo() || isWebPath(root));
+    publish({ ...localResult, loading: scanDirectory });
+    if (!scanDirectory) return undefined;
     const timer = setTimeout(async () => {
       taskId = crypto.randomUUID();
       try {
@@ -88,17 +100,15 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
         // 已打开文件的内容以编辑缓冲为准，移除磁盘旧内容的命中。
         const ownedPaths = new Set((mode === 'content' ? candidates.relevantTabs : local).map((item) => searchPathKey(item.path)));
         const combined = sort([...local, ...disk.filter((item) => !ownedPaths.has(searchPathKey(item.path))).map((item) => ({ ...item, source: 'disk' }))]);
-        setState({ results: combined.slice(0, 100), loading: false, error: '', truncated: Boolean(response.truncated || combined.length > 100), skippedFiles: response.skippedFiles || 0 });
+        publish({ results: combined.slice(0, 100), loading: false, error: '', truncated: Boolean(response.truncated || combined.length > 100), skippedFiles: response.skippedFiles || 0 });
       } catch (error) {
-        if (!disposed) setState({ results: sort(local).slice(0, 100), loading: false, error: String(error), truncated: local.length > 100, skippedFiles: 0 });
+        if (!disposed) publish({ ...localResult, error: String(error) });
       } finally { taskId = null; }
     }, 180);
     return () => { disposed = true; clearTimeout(timer); if (taskId) cancelSearch(taskId).catch(() => {}); };
-  }, [open, trimmed, mode, effectiveScope, root, caseSensitive, includeExcluded, candidates, revision, bufferRevision, presentationExtensions]);
-  const searchContext = useMemo(
-    () => (trimmed ? { query: trimmed, mode, caseSensitive } : null),
-    [trimmed, mode, caseSensitive],
-  );
-  const presentation = usePluginPresentedFiles(state.results, open, searchContext);
-  return { ...state, results: presentation.files, loading: open && (state.loading || presentation.pending), root, projectRoot, currentDir, effectiveScope };
+  }, [searchContext, candidates, revision, bufferRevision, presentationExtensions]);
+  // 清空输入的当帧就移除旧命中，避免回车选中上一轮结果或继续触发插件预览。
+  const current = !active ? EMPTY_SEARCH : snapshot?.context === searchContext ? snapshot.state : PENDING_SEARCH;
+  const presentation = usePluginPresentedFiles(current.results, active, searchContext);
+  return { ...current, results: presentation.files, loading: current.loading || presentation.pending, root, projectRoot, currentDir, effectiveScope };
 }

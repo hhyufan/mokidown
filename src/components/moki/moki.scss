@@ -1,9 +1,5 @@
-.moki-eyebrow {
-  color: var(--accent);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 2.2px;
-}
+@use '../../assets/styles/markdown-block-style' as markdown;
+
 .moki-sprite {
   display: block;
   position: relative;
@@ -67,9 +63,10 @@
     filter: none;
   }
 }
+
 .moki-ambient {
   position: absolute;
-  inset: 0;
+  inset: 0 -10%;
   pointer-events: none;
   user-select: none;
   z-index: -1;
@@ -77,7 +74,7 @@
     position: absolute;
     color: var(--accent);
     font-family: var(--font-editor);
-    font-size: 18px;
+    font-size: clamp(11px, 8cqi, 15px);
     font-weight: 500;
     opacity: 0.35;
   }
@@ -88,7 +85,7 @@
 }
 @keyframes moki-symbol-drift {
   0% {
-    transform: translate(0, 10px) rotate(0deg);
+    transform: translate(0, 3cqi) rotate(0deg);
     opacity: 0;
   }
   16% {
@@ -98,206 +95,232 @@
     opacity: 0.4;
   }
   100% {
-    transform: translate(var(--dx), var(--dy)) rotate(var(--tilt));
+    transform: translate(calc(var(--dx) * 0.55), calc(var(--dy) * 0.55)) rotate(var(--tilt));
     opacity: 0;
   }
 }
-.moki-welcome__visual > .moki-sprite {
-  width: min(100%, 320px);
+@media (prefers-reduced-motion: reduce) {
+  .moki-ambient--animated > .moki-ambient__symbol {
+    animation: none !important;
+    will-change: auto;
+  }
 }
-/* 主题卡片里的插画交给 .moki-theme-card__art 统一排布，这里不再固定 88px。 */
+
 .moki-welcome {
-  display: grid;
-  grid-template-columns: minmax(280px, 1.15fr) minmax(220px, 0.85fr);
-  align-items: center;
-  gap: 48px;
-  max-width: 980px;
-  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: min(100%, 800px);
   min-height: 100%;
-  margin: auto;
-  padding: 44px 56px;
-  &--plain {
-    grid-template-columns: 1fr;
-    max-width: 620px;
-  }
-  h1 {
-    font-size: clamp(28px, 3vw, 42px);
-    font-weight: 600;
-    line-height: 1.35;
-    letter-spacing: -1px;
-    margin: 16px 0;
-    color: var(--text);
-  }
-  &__intro {
-    color: var(--text-sec);
-    line-height: 1.9;
-    font-size: 14px;
-    margin-bottom: 28px;
-    max-width: 360px;
-  }
-  &__actions {
-    display: grid;
-    gap: 9px;
-  }
-  &__task-heading {
-    color: var(--text-sec);
-    font-size: 11px;
-    font-weight: 500;
-    margin: 0 0 12px;
-  }
-  &__footnote {
+  margin-inline: auto;
+  padding: 24px clamp(20px, 5cqi, 48px) 40px;
+  color: var(--text);
+
+  &__header {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 11px;
-    color: var(--text-sec);
-    margin-top: 28px;
-    span {
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: var(--success);
-    }
+    justify-content: space-between;
+    gap: 14px;
+    margin-bottom: 24px;
   }
+
   &__visual {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-width: 0;
+    flex: none;
     isolation: isolate;
-    > .moki-ambient {
-      inset: 0 auto auto 50%;
-      width: min(100%, 360px);
-      height: 320px;
-      transform: translateX(-50%);
-    }
+    container-type: inline-size;
+    width: clamp(128px, 21cqi, 188px);
+    max-width: 36%;
+    margin-inline-end: clamp(14px, 3cqi, 28px);
+    pointer-events: none;
   }
+
   &__orbit {
     position: absolute;
     z-index: -1;
-    width: 115%;
-    aspect-ratio: 1;
+    inset: -10%;
     border-radius: 50%;
     border: 1px solid color-mix(in srgb, var(--accent) 12%, transparent);
     background: radial-gradient(circle, var(--accent-light), transparent 70%);
     &::after {
       content: '';
       position: absolute;
-      inset: 20px;
+      inset: 6%;
       border: 1px dashed color-mix(in srgb, var(--accent) 15%, transparent);
       border-radius: 50%;
     }
   }
-  &__caption {
-    display: grid;
-    text-align: center;
-    gap: 5px;
-    margin-top: 18px;
-    strong {
-      font-size: 12px;
+
+  &__workspace {
+    min-width: 0;
+    color: var(--text-sec);
+    font-size: 14px;
+
+    h1 {
+      @include markdown.heading-marker-tokens;
+      margin: 0 0 6px;
+      overflow: hidden;
       color: var(--text);
-      font-weight: 500;
-      letter-spacing: 1px;
+      font-size: clamp(23px, 3.6cqi, 32px);
+      font-weight: 600;
+      line-height: 1.3;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+
+      > span {
+        @include markdown.heading-hash;
+      }
     }
-    span {
-      font-size: 10px;
-      color: var(--text-sec);
+
+    .moki-welcome__path {
+      font-size: inherit;
+      user-select: all;
     }
   }
-}
-.moki-action {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  width: 100%;
-  padding: 13px 16px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--text);
-  text-align: left;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-  > span:nth-child(2) {
-    flex: 1;
+
+  &__path {
+    overflow: hidden;
+    direction: rtl;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: 13px/1.6 var(--font-editor);
+    color: var(--text-sec);
   }
-  &__copy {
+
+  &__columns {
     display: grid;
-    gap: 4px;
-    strong {
-      font-size: 13px;
-      font-weight: 500;
-    }
-    small {
-      font-size: 11px;
-      opacity: 0.75;
-      line-height: 1.55;
+    grid-template-columns: minmax(226px, 4fr) minmax(0, 6fr);
+    gap: clamp(32px, 6cqi, 60px);
+
+    > section {
+      min-width: 0;
     }
   }
-  > .moki-ui-icon {
-    color: var(--accent);
-  }
-  kbd {
-    font: inherit;
-    font-size: 10px;
-    opacity: 0.6;
-  }
-  &:hover {
-    background: var(--accent-light);
-    border-color: var(--accent);
-  }
-  &--primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: white;
-    > .moki-ui-icon {
-      color: white;
-    }
-    &:hover {
-      background: color-mix(in srgb, var(--accent) 90%, black);
+
+  &[data-single] {
+    max-width: 520px;
+
+    .moki-welcome__columns {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
-}
-.moki-recent {
-  margin-top: 25px;
+
   h2 {
-    font-size: 11px;
-    font-weight: 500;
+    margin: 0;
+    font-size: 14px;
+    line-height: 22px;
+    font-weight: 600;
     color: var(--text-sec);
-    margin-bottom: 10px;
   }
-  > p {
-    font-size: 12px;
-    color: var(--text-sec);
-    line-height: 1.7;
-  }
+
   button {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+  }
+
+  &__heading {
     display: flex;
-    width: 100%;
     align-items: center;
+    justify-content: space-between;
+
+    button {
+      @include markdown.link-line;
+      font-size: 13px;
+      color: var(--accent);
+    }
+  }
+
+  &__rows {
+    border-top: 1px solid var(--border);
+    margin-top: 8px;
+    padding-top: 6px;
+    font-size: 15px;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 42px;
     gap: 10px;
     text-align: left;
-    padding: 7px 0;
-    border: 0;
-    color: var(--text-sec);
-    background: none;
-    cursor: pointer;
-    font: inherit;
-    font-size: 12px;
-    > span:nth-child(2) {
-      flex: 1;
+
+    > :first-child {
+      flex: none;
+      color: var(--accent);
+      font-size: 18px;
+    }
+
+    kbd {
+      margin-left: auto;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 6px;
+      background: var(--moki-glass-surface);
+      color: var(--text-sec);
+      font: 12px/1.5 var(--font-editor);
+    }
+
+    .moki-welcome__path {
+      margin-left: auto;
+      max-width: 45%;
+      flex-shrink: 0;
+      text-align: right;
+    }
+
+    &:is(:hover, :focus-visible) .moki-welcome__label {
+      color: var(--accent);
+
+      &::before {
+        width: 100%;
+      }
+    }
+  }
+
+  &__label {
+    @include markdown.link-line;
+    min-width: 0;
+    line-height: 1.5;
+
+    > span {
+      display: block;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    &:hover {
-      color: var(--accent);
+  }
+}
+
+@container welcome (max-width: 559px) {
+  .moki-welcome {
+    padding-block: 24px;
+
+    &__header {
+      margin-bottom: 24px;
+    }
+
+    &__columns {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+
+    &__row {
+      min-height: 40px;
     }
   }
 }
+
 /* 主题切换：大尺寸预览卡。
    旧版把插画塞进 88px 方框（近 1000px 原图缩 11 倍）必然发糊；
    现在卡片本身就是预览画布，插画区 1:1 铺满、缩幅降到约 3 倍，看起来才像"界面预览"。 */
@@ -527,45 +550,6 @@
 
   .moki-theme-card:hover {
     transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .moki-ambient--animated > .moki-ambient__symbol {
-    animation: none !important;
-    will-change: auto;
-  }
-}
-@media (max-width: 900px) {
-  .moki-welcome {
-    padding: 28px;
-    gap: 20px;
-  }
-}
-@media (max-width: 620px) {
-  .moki-welcome {
-    grid-template-columns: 1fr;
-    align-content: start;
-    padding: 28px 24px;
-  }
-  .moki-welcome__visual {
-    grid-row: 1;
-    > .moki-sprite {
-      width: 200px;
-    }
-    > .moki-ambient {
-      width: 240px;
-      height: 200px;
-    }
-  }
-  .moki-welcome__orbit {
-    width: 220px;
-  }
-  .moki-welcome__caption {
-    display: none;
-  }
-  .moki-welcome h1 {
-    font-size: 26px;
-    margin: 10px 0;
   }
 }
 @container settings-page (max-width: 780px) {
