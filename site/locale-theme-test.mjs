@@ -136,10 +136,29 @@ try {
     await app.locator('html[lang^=zh][data-theme=light]').waitFor();
     await page.waitForTimeout(570);
     assert.equal(await glyph.evaluate((el) => getComputedStyle(el).transform), before);
+
+    // 复现高 DPI 笔记本的可用视口，检查从导航进入后无需再滚动就能看见底栏。
+    await page.setViewportSize({ width, height: width === 1440 ? 771 : 844 });
+    await page
+      .locator('#demo')
+      .evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'start' }));
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    const demo = await page.locator('.demo-app-frame').boundingBox();
+    const heading = await page.locator('.demo-intro h2').boundingBox();
+    assert.ok(heading.y >= (await page.locator('.site-header').boundingBox()).height - 1);
+    assert.ok(demo.y + demo.height <= page.viewportSize().height + 1, JSON.stringify(demo));
+    if (width === 1440) {
+      assert.ok(Math.abs(demo.width / demo.height - 1.5) < 0.002);
+      assert.ok(Math.abs((await app.locator('html').evaluate((el) => el.clientWidth)) - 1200) <= 1);
+    }
+    await app.locator('.moki-welcome__row').filter({ hasText: '示例笔记' }).click();
+    await app.locator('.tabbar__tab-name').filter({ hasText: '示例笔记.md' }).first().waitFor();
     assert.deepEqual(errors, []);
     console.log(
       width,
-      '21 standalone scenes, picker, history and Git comparisons, language animation and embedded editor passed',
+      '21 standalone scenes, picker, history and Git comparisons, language animation and scaled editor passed',
     );
     await page.close();
   }
