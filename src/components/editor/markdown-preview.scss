@@ -76,8 +76,9 @@
   .md-preview__foldable-code {
     position: relative;
   }
+  // 折叠优先于 HTML、公式等块自己的 display，同时允许收起动画暂时保留原布局。
   .md-preview__source-block[hidden],
-  .moki-folded-under-heading,
+  .milkdown-editor .moki-folded-under-heading,
   .moki-code-fold[hidden],
   .moki-folded-block,
   .md-preview__foldable-item[data-md-collapsed='true'] > :is(ol, ul),
@@ -160,6 +161,16 @@
     }
   }
 
+  // 将箭头右侧的半栏留白也纳入悬停区，到正文边缘为止；列表留白需让给序号和任务框。
+  :is(.moki-foldable-heading, .moki-code-fold, .md-preview__foldable-code)
+    > .md-preview__fold::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 100%;
+    inline-size: max(0px, (var(--md-fold-gutter) - 1lh) / 2);
+  }
+
   [data-md-collapsed]:hover > .md-preview__fold,
   .md-preview__foldable-item:hover > p > .md-preview__fold,
   .moki-code-fold:has(+ .milkdown-code-block:hover) > .md-preview__fold,
@@ -172,23 +183,39 @@
     opacity: 1;
   }
 
-  .md-preview__foldable-item > .md-preview__fold,
-  .md-preview__foldable-item > p > .md-preview__fold {
-    inset-inline-start: auto;
-    inset-inline-end: calc(100% + 1.4em);
-  }
-  :is(.task-list-item, [data-item-type='task']) > .md-preview__fold,
-  :is(.task-list-item, [data-item-type='task']) > p > .md-preview__fold {
-    inset-inline-end: calc(100% + var(--task-checkbox-gutter) + 2px);
+  .md-preview__foldable-item {
+    --md-item-fold-gap: 1.4em;
+    &:is(.task-list-item, [data-item-type='task']) {
+      --md-item-fold-gap: calc(var(--task-checkbox-gutter) + 2px);
+    }
+    > .md-preview__fold,
+    > p > .md-preview__fold {
+      inset-inline-start: auto;
+      inset-inline-end: calc(100% + var(--md-item-fold-gap));
+    }
+    // 由首段承接列表标记周围的悬停，点击序号或任务框都不会误触折叠按钮。
+    > p:has(> .md-preview__fold:not([hidden]))::before {
+      content: '';
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline-end: 100%;
+      inline-size: var(--md-item-fold-gap);
+      block-size: 1lh;
+    }
   }
 
   .moki-code-fold {
     position: relative;
     height: 0;
     z-index: 1;
+    // 让折叠入口始终承担代码块上边距，引用内切换摘要时箭头也留在同一行。
+    margin-block-start: 1em;
+    & + .milkdown-code-block {
+      margin-block-start: 0;
+    }
     &[data-md-collapsed='true'] {
       height: auto;
-      margin-block: 1em;
+      margin-block-end: 1em;
     }
   }
 
@@ -411,12 +438,11 @@
   :is(li.task-list-item, li[data-item-type='task'])
     > :is(ul, ol):has(:is(.task-list-item, [data-item-type='task']))
     > li {
+    --md-item-fold-gap: calc(
+      var(--task-branch-indent) + var(--task-checkbox-gutter) - 0.5lh - 0.5px
+    );
     > .md-preview__fold,
     > p > .md-preview__fold {
-      inset-inline-end: auto;
-      inset-inline-start: calc(
-        0.5px - var(--task-branch-indent) - var(--task-checkbox-gutter) - 0.5lh
-      );
       z-index: 2;
     }
   }
