@@ -1,4 +1,6 @@
 import { cleanCommentInsertion, commentContext } from './inlineComment';
+import { listInsertion } from './inlineMarkdown';
+import { trimFollowingLines } from './inlineOverlap';
 
 const fence = /^[ \t]*(\x60{3,}|~{3,})[ \t]*([\w.+#-]*)[^\n]*$/;
 const diagram = /^(?:flowchart(?:-elk)?|graph)\s+(?:TD|TB|BT|LR|RL)\s*;?$/i;
@@ -275,7 +277,12 @@ export function cleanInsertion(value, { language, prefix, suffix }) {
       }
     }
   }
+  text = trimFollowingLines(text, suffix, markdown);
   if (!text.trim()) return '';
-  if (markdown) text = markdownBlocks(text, prefix);
+  if (markdown) {
+    text = listInsertion(text, context);
+    if (!text) return '';
+    text = markdownBlocks(text, prefix);
+  }
   return separateLines(prefix, text, suffix, markdown, mermaid);
 }

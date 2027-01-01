@@ -24,6 +24,26 @@ async function start(page, mode, text, content = 'Hello') {
   );
 }
 
+test('空列表项保留前后结构并拒绝用产品介绍复述下一项', async ({ page }) => {
+  const content = '- [指南](guide.md)\n- [说明](manual.md)\n- \n- 欢迎通过 [Issues](issues) 反馈问题。';
+  await start(page, 'preview', '这是一个桌面编辑器。欢迎通过 Issues 反馈问题。', content);
+  const editor = richEditor(page);
+  await expect(editor.locator('li')).toHaveCount(4);
+  await editor.locator('li').nth(2).locator('p').click();
+  const response = page.waitForResponse('https://completion.invalid/**');
+  await page.keyboard.press('Alt+Backslash');
+  const reply = await response;
+  const messages = reply.request().postDataJSON().messages;
+  const { prefix, suffix } = JSON.parse(messages[1].content);
+  expect(prefix).toBe('- [指南]\n- [说明]\n- ');
+  expect(suffix).toContain('\n- 欢迎通过 [Issues] 反馈问题。');
+  expect(messages[0].content).toContain('link index');
+  await reply.finished();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(editor.locator('.moki-ai-ghost')).toHaveCount(0);
+  await expect(page.locator('.moki-completion-toolbar')).toHaveCount(0);
+});
+
 test('内联建议工具栏随编辑器壁纸定位，切换背景后仍可接受建议', async ({ page }, testInfo) => {
   await start(page, 'preview', '参与本项目。', '# 参与指南\n\n欢迎阅读与');
   await page.evaluate(async () => {

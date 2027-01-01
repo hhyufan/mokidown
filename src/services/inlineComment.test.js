@@ -8,6 +8,21 @@ function insertion(language, prefix, text, suffix = '') {
 }
 
 describe('在光标所在源码语境识别注释', () => {
+  it('前后注释已经说明环境限制时，拒绝复述但接受独立的清理约束', () => {
+    const written = '// jsdom 没有 ResizeObserver，组件尺寸监听需要它。';
+    const echo =
+      'jsdom 没有 ResizeObserver，这里提供一个空实现，让组件挂载时的尺寸监听和清理路径都能正常执行。';
+    expect(insertion('js', '// ', echo, '\n' + written)).toBe('');
+    expect(insertion('js', written + '\n//', echo)).toBe('');
+    expect(
+      insertion('js', '// ', '卸载时必须断开 ResizeObserver，避免重复通知。', '\n' + written),
+    ).toBe('卸载时必须断开 ResizeObserver，避免重复通知。');
+    expect(insertion('js', written + '\ninitialize();\n// ', echo)).toBe(echo);
+    expect(
+      insertion('ts', '/**\n * Reset the test environment.\n * ', 'Reset the test environment'),
+    ).toBe('');
+  });
+
   it.each([
     ['javascript', 'const url = "https://test"; //', '//'],
     ['TSX', 'const r = /[//]/; // 参与测试', '//'],

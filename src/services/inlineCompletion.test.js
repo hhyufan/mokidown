@@ -87,6 +87,16 @@ it('区分长度耗尽、过滤和只返回推理的响应，推理内容不会�
   );
 });
 
+it('空链接目录项自动触发时等待线索，手动请求只让模型提供该项缺失部分', async () => {
+  const data = { ...context, prefix: '- [示例]\n- [指南]\n- ', suffix: '\n- 后续' };
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const queue = completionQueue();
+  expect(await queue.suggest({ ...example, delay: 0 }, () => data)).toBe('');
+  expect(fetch).not.toHaveBeenCalled();
+  expect(JSON.parse(completionBody(example, data)).messages[0].content).toContain('link index');
+});
+
 it('按预算截取光标两侧，去除长编码并保留 Markdown 围栏', () => {
   const result = JSON.parse(
     completionBody(

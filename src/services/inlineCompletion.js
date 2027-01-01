@@ -2,6 +2,7 @@ import { invoke as nativeInvoke } from '@tauri-apps/api/core';
 import { executePluginCommand } from '@utils/pluginBus';
 import { cleanInsertion } from './inlineSuggestion';
 import { commentContext } from './inlineComment';
+import { listContext } from './inlineMarkdown';
 import { create } from 'zustand';
 
 const storageKey = 'mokidown-inline-completion';
@@ -218,11 +219,20 @@ function completionInstruction(context, comment) {
     return (
       'The cursor is INSIDE a comment. Continue ONLY the comment prose on this line. No code, comment delimiters, fences, or line breaks. ' +
       target +
-      ' Follow the natural language and terminology of nearby comments and tests. If the purpose is unclear, return nothing.'
+      ' Read comments on both sides first. Add only an unmentioned constraint, intent or reason supported by the code. Never restate the same reason in different words. If already explained or unclear, return nothing. Match the language of nearby comments and tests.'
     );
   }
-  if (/^(?:markdown|md)$/i.test(language))
+  if (/^(?:markdown|md)$/i.test(language)) {
+    const list = listContext(context);
+    if (list)
+      return (
+        'The cursor is inside a Markdown list item. Return only the missing part of this one item on one line, without the bullet, number or checkbox. ' +
+        'Match the topic, syntax, language and length of its siblings on BOTH sides. Do not paraphrase another item, introduce the project or invent facts, paths or URLs. ' +
+        (list.directory ? 'This is a link index. Preserve the link style. ' : '') +
+        'If there is no clear missing content, return nothing.'
+      );
     return 'Use Markdown. Never restate an existing heading, list item or paragraph. After a complete heading start the body on a new line. Only use a fence for a new code block within Markdown.';
+  }
   if (/^(?:mermaid|mmd)$/i.test(language))
     return 'The cursor is INSIDE a Mermaid diagram. Return raw Mermaid only, without fences. Reuse existing node IDs. Never repeat the diagram declaration or edges already present. After a complete diagram header start the first new edge on a new line.';
   if (
@@ -379,6 +389,11 @@ export function completionQueue() {
       if (signal.aborted) return '';
       const context = getContext();
       if (!context || (!manual && !context.prefix.trim())) return '';
+      // 空链接目录项没有目标依据。等用户输入线索或手动触发，避免后台凭空编造目录。
+      if (!manual && /^(?:markdown|md)$/i.test(context.language)) {
+        const list = listContext(context);
+        if (list?.empty && list.directory) return '';
+      }
       let text;
       if (config.provider === 'builtin') text = await requestInsertion(config, context, signal);
       else {

@@ -8,6 +8,43 @@ function insert(language, prefix, text, suffix = '') {
 }
 
 describe('只保留光标处新增的内容', () => {
+  it('识别链接目录，剔除复述相邻说明、重复项目符号和后续项目', () => {
+    const prefix = '## 文档\n- [指南](guide.md)\n- [说明](readme.md)\n- ';
+    const suffix = '\n- 欢迎通过 [Issues](issues) 反馈问题或提交 Pull Request。';
+    expect(
+      insert('markdown', prefix, '产品介绍。欢迎通过 Issues 反馈问题或提交 Pull Request。', suffix),
+    ).toBe('');
+    expect(insert('markdown', prefix, '这是一个很好的项目。', suffix)).toBe('');
+    expect(insert('markdown', prefix, '- [说明](other.md)', suffix)).toBe('');
+    expect(insert('markdown', prefix, '- [测试](test.md)\n- 另一条', suffix)).toBe(
+      '[测试](test.md)',
+    );
+    expect(insert('markdown', '- 检查接口\n- ', '检查接口', '\n- 发布')).toBe('');
+    expect(insert('markdown', '- [x] 完成\n- [ ] ', '- [ ] 复查')).toBe('复查');
+    expect(insert('markdown', '1. 初始化\n2. 处', '理输入')).toBe('理输入');
+    expect(insert('markdown', '- Hello', ' world')).toBe(' world');
+  });
+
+  it('去掉后文中已有的整段或语句，保留前面的新增语句', () => {
+    expect(
+      insert(
+        'markdown',
+        '开头\n',
+        '欢迎通过 Issues 反馈问题。',
+        '\n欢迎通过 [Issues](issues) 反馈问题。\n结束',
+      ),
+    ).toBe('');
+    expect(
+      insert(
+        'js',
+        'start();\n',
+        'update();\nrender(view);\nfinish();',
+        '\nrender(view);\nclose();',
+      ),
+    ).toBe('update();');
+    expect(insert('js', 'start();\n', 'render(view);', '\nrender(view);\nclose();')).toBe('');
+  });
+
   it('去掉重复标题，不合并后续章节，也不误删未写完标题的后半句', () => {
     expect(insert('markdown', '# Mermaid演示', '\n\n# Mermaid 演示\n\n## 概述\n\n简介')).toBe(
       '\n\n## 概述\n\n简介',

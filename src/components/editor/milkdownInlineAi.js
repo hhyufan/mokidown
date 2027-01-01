@@ -187,28 +187,50 @@ export function markdownSuggestion(state, text, parse, context = insertionContex
   return { text, inline, blocks, replaceEmpty };
 }
 
-/** 只序列化光标附近的文本块，保留标题层级和已完成的代码围栏，避免把前一幅图当成正在编辑的源码。 */
-function completionPrefix(doc, selection, context, limit) {
+/** 保留列表项可见的链接名，不把链接目标、查询参数或本地路径补进请求。 */
+function listLabel(node, from, to) {
+  let text = '';
+  node.nodesBetween(from, to, (child, pos) => {
+    if (!child.isText) return;
+    const label = child.text.slice(Math.max(0, from - pos), to - pos);
+    text += child.marks.some((mark) => mark.type.name === 'link') ? '[' + label + ']' : label;
+  });
+  return text;
+}
+
+/** 按光标两侧分别截取，保留列表、任务、标题和围栏。下一段与当前行之间必须有换行。 */
+function completionExcerpt(doc, selection, context, limit, before) {
   const { $from, from } = selection;
-  const start = Math.max(context.from, from - limit);
-  if (context.literal) return doc.textBetween(start, from, '\n');
+  const start = before ? Math.max(context.from, from - limit) : from;
+  const end = before ? from : Math.min(context.to, from + limit);
+  if (context.literal) return doc.textBetween(start, end, '\n');
   const lines = [];
-  doc.nodesBetween(start, from, (node, pos) => {
+  doc.nodesBetween(start, end, (node, pos, parent, index) => {
     if (!node.isTextblock) return;
     const offset = pos + 1;
-    const text = node.textBetween(
-      Math.max(0, start - offset),
-      Math.min(node.content.size, from - offset),
-      '\n',
-    );
-    if (node.type.name === 'heading' && start <= offset)
+    const a = Math.max(0, start - offset);
+    const b = Math.min(node.content.size, end - offset);
+    const current = offset === $from.start();
+    const includeMarker = start <= offset && (before || !current);
+    const text = node.textBetween(a, b, '\n');
+    if (includeMarker && parent.type.name === 'list_item' && index === 0) {
+      const point = doc.resolve(pos);
+      const list = point.node(-1);
+      const marker =
+        list.type.name === 'ordered_list' ? list.attrs.order + point.index(-1) + '. ' : '- ';
+      const task =
+        typeof parent.attrs.checked === 'boolean' ? (parent.attrs.checked ? '[x] ' : '[ ] ') : '';
+      const indent = '  '.repeat(Math.max(0, Math.floor(point.depth / 2) - 1));
+      lines.push(indent + marker + task + (current ? text : listLabel(node, a, b)));
+    } else if (node.type.name === 'heading' && includeMarker)
       lines.push('#'.repeat(node.attrs.level) + ' ' + text);
     else if (node.type.name === 'code_block' && node !== $from.parent)
       lines.push('\x60\x60\x60' + (node.attrs.language || ''), text, '\x60\x60\x60');
     else lines.push(text);
     return false;
   });
-  return lines.join('\n').slice(-limit);
+  const excerpt = lines.join('\n');
+  return before ? excerpt.slice(-limit) : excerpt.slice(0, limit);
 }
 
 /** 由同一次事务续写当前行并插入后续块，保证撤销一次即可还原。 */
@@ -341,7 +363,6 @@ export function createMilkdownInlineAi(parse, active) {
         const { config } = useInlineAi.getState();
         if (!config.enabled || !config.markdown || !ready()) return;
         const { doc, selection } = view.state;
-        const pos = selection.from;
         const context = insertionContext(view.state);
         const result = await queue.suggest(
           config,
@@ -349,8 +370,8 @@ export function createMilkdownInlineAi(parse, active) {
             ready() && {
               editor: 'milkdown',
               language: context.language,
-              prefix: completionPrefix(doc, selection, context, config.context),
-              suffix: doc.textBetween(pos, Math.min(context.to, pos + config.context), '\n'),
+              prefix: completionExcerpt(doc, selection, context, config.context, true),
+              suffix: completionExcerpt(doc, selection, context, config.context, false),
             },
           manual,
         );

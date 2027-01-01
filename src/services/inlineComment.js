@@ -1,3 +1,5 @@
+import { repeatsProse } from './inlineOverlap';
+
 // 仅在明确的源码语言中识别。Markdown 围栏由 sourceContext 先切出，正文中的 # 和 // 没有注释含义。
 const dialects = [
   {
@@ -161,5 +163,21 @@ export function cleanCommentInsertion(text, { prefix = '', suffix = '' }, commen
   // 光标两侧的半个结束符也不能与新文本拼成完整结束符。
   if (end && (prefix.slice(1 - end.length) + value + suffix.slice(0, end.length - 1)).includes(end))
     return '';
+  // 当前注释可能夹在两行说明之间。遇到实际代码即停止，不能跨函数拿旧注释作比较。
+  const above = prefix.split('\n').slice(0, -1).reverse();
+  const below = suffix.split('\n').slice(1);
+  for (const rows of [above, below]) {
+    for (const row of rows.slice(0, 4)) {
+      const line = row.trim();
+      const lead = line.startsWith(marker)
+        ? marker
+        : marker === '/*' && line.startsWith('*')
+          ? '*'
+          : '';
+      if (!lead || line === '*/') break;
+      const body = line.slice(lead.length).trim();
+      if (body && repeatsProse(left + value + right, body)) return '';
+    }
+  }
   return value;
 }
