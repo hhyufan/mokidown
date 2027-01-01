@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import PosterPlayer from './PosterPlayer';
+import WorkspaceIntro from './PosterPlayer';
 import FeatureSections from './FeatureSections';
 import './site.css';
 import '../../installer/src/scrollbar.css';
@@ -14,7 +14,7 @@ function updateLocale(language) {
 updateLocale(localStorage.getItem('mokidown-home-locale'));
 window.addEventListener('moki:locale', (event) => updateLocale(event.detail));
 for (const host of document.querySelectorAll('[data-moki-posters]')) {
-  createRoot(host).render(<PosterPlayer />);
+  createRoot(host).render(<WorkspaceIntro />);
 }
 for (const host of document.querySelectorAll('[data-moki-features]')) {
   createRoot(host).render(<FeatureSections />);

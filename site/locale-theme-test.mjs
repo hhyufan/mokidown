@@ -15,20 +15,26 @@ try {
     page.on('pageerror', (error) => errors.push(error.message));
     page.setDefaultTimeout(60000);
     await page.goto(process.argv[2] || 'http://127.0.0.1:3300/', { waitUntil: 'domcontentloaded' });
-    const player = page.locator('.poster-player');
-    await player.locator('.wf-graph').waitFor();
-    assert.equal(await page.locator('[data-image],.gallery-image').count(), 0);
+    await page.locator('.scene-welcome .moki-welcome').waitFor();
     assert.equal(
-      await player.locator('.wf-flow-code code').evaluate((el) => getComputedStyle(el).textAlign),
+      await page
+        .locator('[data-image],.gallery-image,.poster-player__controls,.feature-block__tabs')
+        .count(),
+      0,
+    );
+    const articles = page.locator('article[data-demo]');
+    const ids = await articles.evaluateAll((els) => els.map((el) => el.dataset.demo));
+    assert.equal(ids.length, 20);
+    assert.equal(new Set(ids).size, 20);
+    const diagram = page.locator('#feature-diagram');
+    await diagram.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await diagram.locator('.wf-nodes strong').nth(2).waitFor();
+    assert.equal(
+      await diagram.locator('.wf-flow-code code').evaluate((el) => getComputedStyle(el).textAlign),
       'left',
     );
-    await player.locator('.wf-nodes strong').nth(2).waitFor();
-    await player.locator('.wf-suggest').waitFor();
-    await player.getByLabel('上一幕', { exact: true }).click();
-    assert.equal(await player.getAttribute('data-scene'), 'diagram');
-    await player.getByLabel('下一幕', { exact: true }).click();
-    await player.locator('.wf-ghost').first().waitFor();
-    await player.locator('.wf-hint .moki-ui-icon-check-circle').waitFor();
+    await diagram.locator('.wf-nodes').getByText('归档').waitFor();
+    assert.equal(await page.locator('.scene-welcome').count(), 0);
 
     const language = page.locator('#language-toggle');
     const glyph = language.locator('.language-icon__glyph--zh');
@@ -53,21 +59,38 @@ try {
       JSON.stringify(pulse),
     );
     assert.notEqual(await glyph.evaluate((el) => getComputedStyle(el).transform), before);
-    assert.equal(await player.locator('strong').last().textContent(), 'AI completion');
+    assert.match(await diagram.locator('h2').innerText(), /Edit a chart/i);
     await page.locator('#theme-toggle').click();
     await page.locator('html[data-theme=dark]').waitFor();
 
-    const tabs = page.locator('button[data-demo]');
-    const ids = await tabs.evaluateAll((els) => els.map((el) => el.dataset.demo));
-    assert.equal(new Set(ids).size, 20);
-    for (const tab of await tabs.all()) {
-      const group = tab.locator('xpath=ancestor::article');
-      await group.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await tab.click();
-      await group.locator('.scene-surface').first().waitFor();
-      assert.equal(await tab.getAttribute('aria-pressed'), 'true');
+    for (const article of await articles.all()) {
+      await article.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await article.locator('.scene-surface').first().waitFor();
+      const id = await article.getAttribute('data-demo');
+      assert.equal(await article.getAttribute('id'), 'feature-' + id);
+      assert.equal(await article.locator('.feature-scene').count(), 1);
+      assert.ok(await article.locator('h2').first().innerText());
+      const navHeight = (await page.locator('.site-header').boundingBox()).height;
+      assert.ok((await article.boundingBox()).height >= page.viewportSize().height - navHeight);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-      assert.ok(await group.locator('h2').innerText());
+      if (id === 'picker') {
+        await article.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+        assert.ok(Math.abs((await article.boundingBox()).y - navHeight) < 1);
+        await article.locator('.wp-rows [aria-selected=true]').getByText('guide.md').waitFor();
+        assert.equal(await article.locator('.wp-combo input').inputValue(), 'guide.md');
+      }
+      if (id === 'diff') {
+        await article.locator('.wf-revert').waitFor();
+        assert.equal(await article.locator('.added').count(), 2);
+        await article.locator('.wf-compare-title .wf-edited').first().waitFor();
+        assert.equal(await article.locator('.added').count(), 1);
+      }
+      if (id === 'git') {
+        await article.getByText('HEAD', { exact: true }).waitFor();
+        await article.locator('.wf-query').waitFor();
+        await article.getByText('HEAD', { exact: true }).waitFor({ state: 'hidden' });
+        assert.equal(await article.locator('.wf-file').count(), 2);
+      }
     }
     await page.locator('#demo').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
     const app = page.frameLocator('.demo-app-frame');
@@ -80,7 +103,7 @@ try {
     assert.deepEqual(errors, []);
     console.log(
       width,
-      '20 scenes, auto/manual navigation, language animation and embedded editor passed',
+      '20 standalone scenes, picker, history and Git comparisons, language animation and embedded editor passed',
     );
     await page.close();
   }

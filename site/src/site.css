@@ -4,12 +4,17 @@
   margin: auto;
   padding: 0 5%;
 }
+:root {
+  --feature-header-height: 70px;
+  scroll-padding-top: var(--feature-header-height);
+}
 .feature-block__inner {
+  min-height: calc(100svh - var(--feature-header-height));
   display: grid;
   grid-template-columns: 32fr 60fr;
   gap: 8%;
   align-items: center;
-  padding-block: clamp(68px, 8vw, 120px);
+  padding-block: clamp(40px, 5vh, 72px);
   border-top: 1px solid var(--line);
 }
 .feature-block--flip .feature-block__inner {
@@ -19,41 +24,10 @@
   order: 2;
 }
 .feature-block__copy {
+  min-width: 0;
   max-width: 370px;
 }
 
-.feature-block__tabs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 18px;
-  margin: 0 0 26px;
-}
-.feature-block__tabs button {
-  color: var(--muted);
-  font: inherit;
-  font-size: 15px;
-  padding: 8px 0;
-  background: linear-gradient(var(--blue), var(--blue)) no-repeat left bottom / 0 2px;
-  border: 0;
-  cursor: pointer;
-  transition:
-    color 0.18s,
-    background-size 0.22s ease;
-}
-.feature-block__tabs button:is([aria-pressed='true'], :focus-visible, :hover) {
-  color: var(--blue);
-  background-size: 100% 2px;
-}
-.feature-block__tabs button:focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 4px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .feature-block__tabs button {
-    transition: none;
-  }
-}
 .feature-block__eyebrow {
   color: var(--blue);
   font:
@@ -78,10 +52,8 @@
   line-height: 1.8;
   margin: 0;
 }
-.feature-block__stage {
-  min-width: 0;
-}
 .feature-block__frame {
+  min-width: 0;
   /* 窄屏首屏的居中文案不能改变代码缩进和行号的位置。 */
   text-align: left;
   position: relative;
@@ -93,7 +65,9 @@
   inset: 0;
   transform: scale(var(--scene-scale, 0));
 }
-html[data-theme='dark'] .feature-scene {
+html[data-theme='dark'] .feature-scene:not(.scene-themes) {
+  --accent: #8eb7ff;
+  --accent-light: #263650;
   --surface: #1d2331;
   --sidebar: #202737;
   --border: #3a4152;
@@ -107,6 +81,7 @@ html[data-theme='dark'] .feature-scene {
   .feature-block__inner,
   .feature-block--flip .feature-block__inner {
     grid-template-columns: minmax(0, 1fr);
+    align-content: center;
     gap: 32px;
     padding: 56px 0;
   }
@@ -127,54 +102,6 @@ html[data-theme='dark'] .feature-scene {
   }
 }
 
-.poster-player__controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin-top: 15px;
-  font-size: 16px;
-  color: var(--muted);
-}
-.poster-player__controls > span {
-  font: 14px var(--font-editor, 'JetBrains Mono', monospace);
-}
-.poster-player__controls strong {
-  min-width: 9em;
-  color: var(--ink);
-  font-weight: 500;
-  margin-inline: 12px;
-}
-.poster-player__controls button {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  color: inherit;
-  border-radius: 50%;
-}
-.poster-player__controls button:hover {
-  background: var(--tint);
-  color: var(--blue);
-}
-@media (max-width: 520px) {
-  .poster-player__controls {
-    gap: 2px;
-    font-size: 14px;
-  }
-  .poster-player__controls strong {
-    min-width: 0;
-    flex: 1;
-    margin-inline: 6px;
-  }
-  .poster-player__controls > span {
-    font-size: 12px;
-  }
-  .poster-player__controls button {
-    width: 32px;
-    height: 36px;
-  }
-}
 @media (prefers-reduced-motion: no-preference) {
   .feature-block__frame > .feature-scene {
     animation: posterIn 0.36s ease-out;
@@ -186,5 +113,43 @@ html[data-theme='dark'] .feature-scene {
   }
   to {
     opacity: 1;
+  }
+}
+
+.intro [data-moki-posters] {
+  aspect-ratio: 746/408;
+}
+.scene-welcome .scene-editor-card {
+  container-type: inline-size;
+  height: 388px;
+}
+.scene-welcome .moki-welcome {
+  padding: 18px 44px;
+}
+.scene-welcome .moki-welcome__visual {
+  width: 136px;
+}
+.scene-welcome .moki-sprite {
+  background: url('../../installer/src/assets/moki-thumbnails.webp') left center / 300% 100%
+    no-repeat;
+}
+.scene-welcome .moki-welcome__workspace h1 {
+  font-size: 32px;
+}
+.scene-welcome .moki-welcome__columns {
+  grid-template-columns: 1fr 1fr;
+}
+.scene-welcome .moki-welcome__header {
+  margin-bottom: 16px;
+}
+.scene-welcome .moki-welcome__row {
+  min-height: 38px;
+}
+.scene-welcome .moki-welcome__rows {
+  font-size: 17px;
+}
+@media (max-width: 700px) {
+  :root {
+    --feature-header-height: 58px;
   }
 }
