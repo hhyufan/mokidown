@@ -70,7 +70,10 @@ test('Mermaid preview uses one copy action for PNG, SVG and the embedded link', 
   const checkSvgIcon = async (button) => {
     const icon = button.locator('[aria-hidden][style*="mask"]');
     await expect(icon).toHaveCSS('mask-image', /\/svg\.svg/);
-    await expect(icon).toHaveCSS('background-color', await button.evaluate((node) => getComputedStyle(node).color));
+    // 动画中的前景色会逐帧变化，按钮和图标需在同一帧取样。
+    await expect.poll(() => icon.evaluate((node) =>
+      getComputedStyle(node).backgroundColor === getComputedStyle(node.closest('button, [role="menuitemradio"]')).color,
+    )).toBe(true);
   };
   await checkSvgIcon(primary);
   expect(await copies()).toEqual(['image/png']);

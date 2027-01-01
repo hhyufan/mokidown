@@ -33,10 +33,21 @@ function Excerpt({ diagnostic }) {
     const viewport = frame.current;
     const mark = viewport.querySelector('.mermaid-diagnostic__mark');
     if (!mark) return;
-    const region = viewport.getBoundingClientRect();
-    const box = mark.getBoundingClientRect();
-    viewport.scrollLeft = box.right > region.right - 12
-      ? Math.max(0, box.left - region.left - region.width / 3) : 0;
+    /** 字体就绪或分栏宽度改变后，只有错误标记超出当前摘录时才调整横向位置。 */
+    function revealMark() {
+      const region = viewport.getBoundingClientRect();
+      if (!region.width) return;
+      const box = mark.getBoundingClientRect();
+      if (box.left < region.left || box.right > region.right - 12) {
+        viewport.scrollLeft += box.left - region.left - region.width / 3;
+      }
+    }
+    viewport.scrollLeft = 0;
+    revealMark();
+    const observer = new ResizeObserver(revealMark);
+    observer.observe(viewport);
+    observer.observe(viewport.firstElementChild);
+    return () => observer.disconnect();
   }, [diagnostic]);
   return (
     <div ref={frame} className="mermaid-diagnostic__excerpt" dir="ltr">

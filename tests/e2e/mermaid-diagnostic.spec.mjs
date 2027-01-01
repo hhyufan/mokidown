@@ -146,6 +146,23 @@ test('standalone previews retain the configured pattern when the first render fa
   await expect(preview).toHaveCSS('background-image', /^radial-gradient/);
 });
 
+test('从宽窗缩到窄栏后，摘录跟随错误列，外层文档不横滚', async ({ page }) => {
+  await page.setViewportSize({ width: 1140, height: 425 });
+  const panel = await failure(page, 'flowchart LR\n  ' + 'LongName'.repeat(10) + '[打开文档');
+  const excerpt = panel.locator('.mermaid-diagnostic__excerpt');
+  await expect(excerpt.locator('.mermaid-diagnostic__mark')).toHaveText('[');
+  await expect.poll(() => excerpt.evaluate(el => el.scrollLeft)).toBe(0);
+  await page.setViewportSize({ width: 470, height: 356 });
+  await expect.poll(() => excerpt.evaluate(el => {
+    const region = el.getBoundingClientRect();
+    const mark = el.querySelector('.mermaid-diagnostic__mark').getBoundingClientRect();
+    return el.scrollLeft > 0 && region.left <= mark.left && mark.right <= region.right
+      && el.closest('.md-preview').scrollLeft === 0;
+  })).toBe(true);
+  await page.setViewportSize({ width: 1140, height: 425 });
+  await expect.poll(() => excerpt.evaluate(el => el.scrollLeft)).toBe(0);
+});
+
 test('the column stays visible inside a long line without scrolling the page', async ({ page }) => {
   await page.setViewportSize({ width: 420, height: 560 });
   const panel = await failure(page, 'flowchart LR\n  ' + 'LongName'.repeat(24) + '[打开文档');
