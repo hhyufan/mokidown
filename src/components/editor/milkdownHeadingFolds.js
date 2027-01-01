@@ -3,18 +3,21 @@ import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
 import i18n from '@/i18n';
 import useConfigStore from '@store/useConfigStore';
+import { isImeComposing } from '@utils/keyboard';
 import { headingSections } from './markdownSections';
 import { clearFoldAnimations, updateFoldControl } from './markdownFoldControl';
 import { observeFoldDrawers } from './markdownFoldDrawer';
 
 const key = new PluginKey('moki-markdown-folds');
+const codeAnchors = new WeakMap();
 /** 判断能否按列表折叠。 */
 const isList = (node) => node.type.name === 'ordered_list' || node.type.name === 'bullet_list';
 
-/** 按文档位置集合恢复折叠，不写入撤销历史。集合未变化时跳过派发。 */
+/** 按文档位置恢复折叠且不写入历史。首次挂载若光标已被遮住，仍须调整选区。 */
 export function restoreMilkdownFolds(view, positions) {
-  const folded = key.getState(view.state)?.folded;
-  if (folded?.size === positions.size && [...positions].every((position) => folded.has(position)))
+  const { folded, ranges } = key.getState(view.state) || {};
+  if (folded?.size === positions.size && [...positions].every((position) => folded.has(position))
+    && !hiddenRange(ranges, view.state.selection))
     return;
   view.dispatch(view.state.tr.setMeta(key, { restore: positions }).setMeta('addToHistory', false));
 }
@@ -28,6 +31,63 @@ export function revealMilkdownOutlineTarget(view, position) {
   const remaining = new Set(state.folded);
   for (const range of hiding) remaining.delete(range.owner);
   restoreMilkdownFolds(view, remaining);
+}
+
+/** 按半开区间判断光标或选区是否会读写已隐藏内容。 */
+function intersects({ from, to }, selection) {
+  return selection.empty ? selection.head >= from && selection.head < to : selection.from < to && selection.to > from;
+}
+
+/** 文档顺序中外层范围先于子层，折叠重叠时优先找到最外层可见的开关。 */
+function hiddenRange(ranges, selection) {
+  return ranges.find((range) => intersects(range, selection));
+}
+
+/** 从隐藏区域边缘寻找可见落点，连续的代码块或嵌套折叠不能把光标困在另一段隐藏内容里。 */
+function visibleSelection(doc, ranges, range, direction) {
+  while (range) {
+    const edge = direction > 0 ? range.to : range.from;
+    const next = Selection.findFrom(doc.resolve(edge), direction);
+    if (!next) return null;
+    const hidden = hiddenRange(ranges, next);
+    if (!hidden) return next;
+    if (direction > 0 ? hidden.to <= edge : hidden.from >= edge) return null;
+    range = hidden;
+  }
+  return null;
+}
+
+/** 在普通块级快捷键之前处理隐藏边界。首次向隐藏内容删除只展开，方向键直接跳至可见正文。 */
+export function handleMilkdownFoldKeyDown(view, event) {
+  if (event.defaultPrevented || view.composing || isImeComposing(event)
+    || event.target !== view.dom || event.altKey) return false;
+  // 修饰方向键保留选区或按词移动语义，按词删除在行首行尾仍会合并隐藏段落。
+  if (event.key.startsWith('Arrow') && (event.shiftKey || event.metaKey || event.ctrlKey)) return false;
+  const { state } = view;
+  const folds = key.getState(state);
+  if (!folds?.ranges.length || !state.selection.empty) return false;
+  const { $head } = state.selection;
+  if (!$head.parent.isTextblock) return false;
+  const forward = event.key === 'Delete' || event.key === 'ArrowRight' || event.key === 'ArrowDown';
+  const backward = event.key === 'Backspace' || event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+  const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+  if ((!forward && !backward) || (!vertical && $head.parentOffset !== (forward ? $head.parent.content.size : 0))) return false;
+  const direction = forward ? 1 : -1;
+  const next = Selection.findFrom(state.doc.resolve(forward ? $head.after() : $head.before()), direction);
+  const range = next && hiddenRange(folds.ranges, next);
+  if (!range || (vertical && !view.endOfTextblock(forward ? 'down' : 'up'))) return false;
+  if (event.key.startsWith('Arrow')) {
+    const target = visibleSelection(state.doc, folds.ranges, range, direction);
+    if (target) view.dispatch(state.tr.setSelection(target).setMeta('addToHistory', false).scrollIntoView());
+  } else {
+    if (!view.editable) return false;
+    const remaining = new Set(folds.folded);
+    remaining.delete(range.owner);
+    restoreMilkdownFolds(view, remaining);
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
 }
 
 /** 构造隐藏内容的省略提示。 */
@@ -50,13 +110,20 @@ function foldWidget(position, kind, offset) {
       button.addEventListener('mousedown', (event) => event.preventDefault());
       button.addEventListener('click', () => {
         const pos = getPos();
-        if (pos != null)
-          view.dispatch(view.state.tr.setMeta(key, pos - offset).setMeta('addToHistory', false));
+        if (pos == null) return;
+        const active = doc.activeElement;
+        view.dispatch(view.state.tr.setMeta(key, pos - offset).setMeta('addToHistory', false));
+        // 代码编辑器折起时不能让焦点落回页面。没有其他正文时停在开关上，允许键盘重新展开。
+        if (view.dom.contains(active) && active?.closest('.moki-folded-block, .moki-folded-under-heading')) {
+          if (view.state.selection.$head.parent.type.name === 'code_block') button.focus({ preventScroll: true });
+          else view.focus();
+        }
       });
       if (kind !== 'code') return button;
 
       const wrapper = doc.createElement('div');
       wrapper.className = 'moki-code-fold';
+      codeAnchors.set(wrapper, getPos);
       const summary = doc.createElement('span');
       summary.className = 'md-preview__folded-code-summary';
       summary.append(doc.createTextNode(''), ellipsis(doc));
@@ -65,6 +132,7 @@ function foldWidget(position, kind, offset) {
     },
     {
       side: -10,
+      marks: [],
       key: `fold-control:${kind}`,
       ignoreSelection: true,
       /** 避免按钮事件影响编辑选区。 */
@@ -107,9 +175,15 @@ function build(doc, candidates) {
           { side: 1, marks: [], key: 'fold-ellipsis', ignoreForCoords: true, ignoreSelection: true }),
       );
       if (collapsed && isHeading) ranges.push({ from: end, to: sectionEnd, owner: start });
-      if (collapsed && isItem) node.forEach((child, offset) => {
-        if (isList(child)) ranges.push({ from: start + 1 + offset, to: start + 1 + offset + child.nodeSize, owner: start });
-      });
+      if (collapsed && isItem) {
+        // 源码折叠覆盖完整列表项，首段后的说明、引用、围栏和多组子列表都属于同一分支。
+        ranges.push({ from: start + 1 + node.firstChild.nodeSize, to: end - 1, owner: start });
+        node.forEach((child, offset, index) => {
+          if (index === 0) return;
+          const from = start + 1 + offset;
+          decorations.push(Decoration.node(from, from + child.nodeSize, { class: 'moki-folded-under-heading' }));
+        });
+      }
     } else {
       decorations.push(foldWidget(start, 'code', 0), Decoration.node(start, end, {
         class: collapsed ? 'moki-folded-block' : '',
@@ -132,13 +206,17 @@ function updateControls(view, pending) {
   }
   for (const button of view.dom.querySelectorAll('button.md-preview__fold')) {
     const codeWidget = button.parentElement.closest('.moki-code-fold');
-    const fold = codeWidget ? codeWidget.nextElementSibling : button.closest('[data-md-collapsed]');
-    if (!fold?.hasAttribute('data-md-collapsed')) continue;
+    // 建议、选区等挂件也可能出现在围栏前，按模型位置查找实际代码块。
+    const pos = codeWidget && codeAnchors.get(codeWidget)?.();
+    const fold = codeWidget ? pos != null && view.nodeDOM(pos) : button.closest('[data-md-collapsed]');
+    if (!fold || !fold.hasAttribute('data-md-collapsed')) continue;
     const collapsed = fold.dataset.mdCollapsed === 'true';
     if (codeWidget) {
       codeWidget.hidden = Boolean(fold.closest('.moki-folded-under-heading'));
       codeWidget.dataset.mdCollapsed = String(collapsed);
-      codeWidget.querySelector('.md-preview__folded-code-summary').firstChild.nodeValue = `\`\`\`${fold.dataset.foldLanguage || ''}`;
+      const summary = codeWidget.querySelector('.md-preview__folded-code-summary').firstChild;
+      const title = `\`\`\`${fold.dataset.foldLanguage || ''}`;
+      if (summary.nodeValue !== title) summary.nodeValue = title;
     }
     const label = i18n.t(collapsed ? 'editor.expandSection' : 'editor.collapseSection');
     updateFoldControl(button, collapsed, enabled, label, pending);
@@ -159,7 +237,16 @@ export const createMilkdownHeadingFoldsPlugin = (options = {}) => new Plugin({
       const folded = new Set();
       for (const position of previous.folded) {
         const mapped = tr.mapping.mapResult(position, 1);
-        if (!mapped.deleted) folded.add(mapped.pos);
+        if (!mapped.deleted) {
+          folded.add(mapped.pos);
+          continue;
+        }
+        // setNodeMarkup 会替换节点边框但保留内部。只有正文锚点仍存活且类型一致时才继承折叠。
+        const inside = tr.mapping.mapResult(position + 1, 1);
+        if (!inside.deleted && inside.pos > 0
+          && tr.doc.nodeAt(inside.pos - 1)?.type === tr.before.nodeAt(position)?.type) {
+          folded.add(inside.pos - 1);
+        }
       }
       if (typeof toggle === 'number') {
         if (folded.has(toggle)) folded.delete(toggle);
@@ -213,17 +300,24 @@ export const createMilkdownHeadingFoldsPlugin = (options = {}) => new Plugin({
   },
   /** 调整落入隐藏内容的选区。 */
   appendTransaction(transactions, previous, state) {
-    if (!state.selection.empty || !transactions.some((tr) => tr.selectionSet || tr.getMeta(key) != null)) return null;
-    const pos = state.selection.head;
-    const { ranges } = key.getState(state);
-    const range = ranges.find(({ from, to }) => pos >= from && pos < to);
+    const folding = transactions.some((tr) => tr.getMeta(key) != null);
+    const editing = transactions.some((tr) => tr.docChanged);
+    if (!folding && !editing && !transactions.some((tr) => tr.selectionSet)) return null;
+    const { ranges, folded } = key.getState(state);
+    const range = hiddenRange(ranges, state.selection);
     if (!range) return null;
-    const forward = (range.code || !transactions.some((tr) => tr.getMeta(key) != null) && pos > previous.selection.head) &&
-      range.to < state.doc.content.size;
-    const target = forward ? range.to : Math.max(0, range.from - 1);
-    const selection = Selection.near(state.doc.resolve(target), forward ? 1 : -1);
-    if (ranges.some(({ from, to }) => selection.head >= from && selection.head < to)) return null;
-    return state.tr.setSelection(selection).setMeta('addToHistory', false);
+    if (!folding) {
+      // 回车新段、查找跳转和显式选区应展开命中的分支，避免后续输入或删除作用于隐藏正文。
+      const remaining = new Set(folded);
+      for (const hidden of ranges) {
+        if (intersects(hidden, state.selection)) remaining.delete(hidden.owner);
+      }
+      return state.tr.setMeta(key, { restore: remaining }).setMeta('addToHistory', false);
+    }
+    const direction = range.code ? 1 : -1;
+    const selection = visibleSelection(state.doc, ranges, range, direction)
+      || visibleSelection(state.doc, ranges, range, -direction);
+    return selection ? state.tr.setSelection(selection).setMeta('addToHistory', false) : null;
   },
   props: {
     /** 返回当前可见的折叠装饰。 */

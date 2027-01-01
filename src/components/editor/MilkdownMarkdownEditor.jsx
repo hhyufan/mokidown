@@ -28,6 +28,7 @@ import { useMarkdownJumpFeedback } from '@hooks/useMarkdownJumpFeedback';
 import { normalizeCodeLanguage } from '@utils/knowledgeTree';
 import {
   createMilkdownHeadingFoldsPlugin,
+  handleMilkdownFoldKeyDown,
   restoreMilkdownFolds,
   revealMilkdownOutlineTarget,
 } from './milkdownHeadingFolds';
@@ -2183,7 +2184,11 @@ function MilkdownInner(
           normalizeCodeLanguage(node.attrs.language || '') !== normalizeCodeLanguage(language)
         )
           return;
-        if (++count === index) target = view.nodeDOM(pos);
+        if (++count === index) {
+          // 知识树可以指向折叠的代码本身，也可能隔着多层标题和列表。
+          revealMilkdownOutlineTarget(view, pos);
+          target = view.nodeDOM(pos);
+        }
         return false;
       });
       return target instanceof HTMLElement ? target : null;
@@ -2640,6 +2645,7 @@ function MilkdownInner(
           committedLanguage = true;
           return;
         }
+        if (handleMilkdownFoldKeyDown(view, event)) return;
         handleMilkdownBlockKeyDown(view, event);
       });
     };

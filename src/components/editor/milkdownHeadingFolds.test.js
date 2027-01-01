@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { history, redo, undo, undoDepth } from '@milkdown/kit/prose/history';
 import { Schema } from '@milkdown/kit/prose/model';
-import { EditorState } from '@milkdown/kit/prose/state';
+import { EditorState, NodeSelection, TextSelection } from '@milkdown/kit/prose/state';
 import { EditorView } from '@milkdown/kit/prose/view';
-import { createMilkdownHeadingFoldsPlugin, restoreMilkdownFolds } from './milkdownHeadingFolds';
+import {
+  createMilkdownHeadingFoldsPlugin, handleMilkdownFoldKeyDown, restoreMilkdownFolds, revealMilkdownOutlineTarget,
+} from './milkdownHeadingFolds';
 import { createMilkdownFoldBridge } from './milkdownFoldBridge';
 import {
   captureDocumentViewState, getDocumentViewState, renameDocumentViewState,
@@ -58,7 +60,11 @@ function fixture(kind = 'heading', options, plugins = []) {
         : schema.nodes.bullet_list.create(null, schema.nodes.list_item.create(null, [
         p('parent'), schema.nodes.bullet_list.create(null, schema.nodes.list_item.create(null, p('child'))),
       ]));
-  const doc = schema.nodes.doc.create(null, [block, p()]);
+  return mountBlocks([block, p()], options, plugins);
+}
+/** 让结构回归用例覆盖真实 ProseMirror 选区、节点映射和控件复用。 */
+function mountBlocks(blocks, options, plugins = []) {
+  const doc = schema.nodes.doc.create(null, blocks);
   const mount = document.createElement('div');
   document.body.append(mount);
   const view = new EditorView(mount, {
@@ -141,6 +147,81 @@ it('does not offer a fold control on a list item without child structure', () =>
   const { view, button } = fixture('leaf', createMilkdownFoldBridge('leaf', '- leaf\n\nbody', () => 'unused'));
   expect(button).toBeNull();
   expect(view.dom.querySelector('.md-preview__foldable-item')).toBeNull();
+});
+
+it('修改标题级别时保留原章节折叠，替换整个标题时不把旧折叠嫁接给新节点', () => {
+  const { view, button } = fixture('heading');
+  button.click();
+  view.dispatch(view.state.tr.setNodeMarkup(0, undefined, { level: 2 }));
+  expect(view.dom.querySelector('.md-preview__fold')).toHaveAttribute('aria-expanded', 'false');
+  view.dispatch(view.state.tr.replaceWith(0, view.state.doc.firstChild.nodeSize,
+    schema.nodes.heading.create({ level: 2 }, schema.text('Other'))));
+  expect(view.dom.querySelector('.md-preview__fold')).toHaveAttribute('aria-expanded', 'true');
+  expect(view.dom.querySelector('p')).not.toHaveClass('moki-folded-under-heading');
+});
+
+it('连续代码块恢复折叠时跳到首个可见段落，修改语言后摘要和按钮仍对应原代码块', () => {
+  const code = schema.nodes.code_block.create(null, schema.text('x'));
+  const { view } = mountBlocks([code, code, p('After')], {
+    /** 模拟两个紧挨着的源码折叠范围。 */
+    initialFolds: () => new Set([0, code.nodeSize]),
+  });
+  restoreMilkdownFolds(view, new Set([0, code.nodeSize]));
+  expect(view.state.selection.$head.parent.textContent).toBe('After');
+  view.dispatch(view.state.tr.setNodeMarkup(code.nodeSize, undefined, { language: 'ts' }));
+  const widgets = view.dom.querySelectorAll('.moki-code-fold');
+  expect(widgets[0]).toHaveTextContent('js');
+  expect(widgets[1]).toHaveTextContent('ts');
+  expect(widgets[1].querySelector('button')).toHaveAttribute('aria-expanded', 'false');
+  widgets[1].querySelector('button').click();
+  expect(widgets[0].querySelector('button')).toHaveAttribute('aria-expanded', 'false');
+  expect(widgets[1].querySelector('button')).toHaveAttribute('aria-expanded', 'true');
+});
+
+it('大纲跳转只展开路径上的祖先，节点选区触及隐藏块时再单独展开', () => {
+  const heading = schema.nodes.heading.create(null, schema.text('A'));
+  const subheading = schema.nodes.heading.create({ level: 2 }, schema.text('B'));
+  const code = schema.nodes.code_block.create(null, schema.text('x'));
+  const { view } = mountBlocks([heading, subheading, code, heading, p()]);
+  const codePos = heading.nodeSize + subheading.nodeSize;
+  restoreMilkdownFolds(view, new Set([0, heading.nodeSize, codePos, codePos + code.nodeSize]));
+  revealMilkdownOutlineTarget(view, heading.nodeSize);
+  /** 按文档顺序检查每个开关对应的隐藏状态。 */
+  const expanded = () => [...view.dom.querySelectorAll('.md-preview__fold')].map((b) => b.getAttribute('aria-expanded'));
+  expect(expanded()).toEqual(['true', 'false', 'false', 'false']);
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, codePos)));
+  expect(expanded()).toEqual(['true', 'true', 'true', 'false']);
+  expect(view.state.selection.node).toBe(code);
+});
+
+it('跨越隐藏区域的部分选区会展开，再收起时将选区缩回可见的标题末尾', () => {
+  const { view, button } = fixture('heading');
+  const doc = view.state.doc;
+  button.click();
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, 3, doc.firstChild.nodeSize + 2)));
+  expect(button).toHaveAttribute('aria-expanded', 'true');
+  expect(view.state.selection.empty).toBe(false);
+  button.click();
+  expect(view.state.selection.empty).toBe(true);
+  expect(view.state.selection.head).toBe(doc.firstChild.nodeSize - 1);
+  expect(view.state.doc).toBe(doc);
+});
+
+it('输入法、快捷键和其他控件的按键不触发边界保护，删除先展开且不写入历史', () => {
+  const { view, button } = fixture('heading', undefined, [history()]);
+  const doc = view.state.doc;
+  button.click();
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, doc.firstChild.nodeSize - 1)));
+  const event = { target: view.dom, key: 'Delete', preventDefault: vi.fn(), stopPropagation: vi.fn() };
+  for (const override of [{ isComposing: true }, { keyCode: 229 }, { ctrlKey: true, key: 'ArrowRight' }, { target: button }]) {
+    expect(handleMilkdownFoldKeyDown(view, { ...event, ...override })).toBe(false);
+  }
+  expect(button).toHaveAttribute('aria-expanded', 'false');
+  expect(handleMilkdownFoldKeyDown(view, event)).toBe(true);
+  expect(button).toHaveAttribute('aria-expanded', 'true');
+  expect(event.preventDefault).toHaveBeenCalledTimes(1);
+  expect(undoDepth(view.state)).toBe(0);
+  expect(view.state.doc).toBe(doc);
 });
 
 it.each([

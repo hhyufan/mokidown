@@ -18,7 +18,7 @@ export function useCodeBlockNavigation(documentId, resolveTarget, ready = true, 
       return;
     }
     beforeJump?.(target);
-    showFeedback(target, { className: 'knowledge-tree-target' });
+    showFeedback(target, { className: 'knowledge-tree-target', waitForLayout: true });
   }, [resolveTarget, beforeJump, showFeedback]);
   useEffect(() => {
     if (!ready || !request || request.tabId !== documentId) return;

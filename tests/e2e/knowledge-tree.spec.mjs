@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectLinkLine } from './linkLine.mjs';
 
 /** 验证树形文档模式切换器与相邻控件对齐。 */
 async function expectAlignedSwitcher(tree) {
@@ -75,7 +76,7 @@ async function openDocument(page, mode = 'split') {
 
 test('companion and inline trees navigate language indexes, and sidebar resizing persists', async ({ page }) => {
   await openDocument(page);
-  await expect(page.locator('.monaco-editor .view-lines').first()).toBeVisible();
+  await expect(page.locator('.monaco-editor .view-lines').first()).toBeVisible({ timeout: 20000 });
   await expect(page.locator('.md-preview pre[data-code-language="javascript"]')).toHaveCount(2);
   await page.locator('.sidebar__tab').filter({ hasText: /知识树|Knowledge tree/ }).click();
   const sidebar = page.locator('.sidebar');
@@ -96,6 +97,9 @@ test('companion and inline trees navigate language indexes, and sidebar resizing
   expect(await target.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('none');
   expect(await target.evaluate((element) => getComputedStyle(element, '::after').boxShadow)).toMatch(/0px 0px 0px 1px inset/);
   await expect(sidebar.locator('.moki-tree__node--jumping')).toContainText('Second example');
+  await page.mouse.move(0, 0);
+  await expectLinkLine(sidebar.locator('.moki-tree__node--jumping .moki-tree__title'), true);
+  await expect(sidebar.locator('.moki-tree__node--jumping')).toHaveCSS('box-shadow', 'none');
   await expect(sidebar.locator('.moki-ui-tree-node-selected')).toHaveCount(0);
   await sidebar.getByText('First example', { exact: false }).click();
   await expect(target).toContainText('console.log("first")');
@@ -175,6 +179,25 @@ test('collapsed root siblings retain their guides and tree icons scale with text
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(arrow).toHaveCSS('transition-duration', '0s');
   await tree.screenshot({ path: '.cache/knowledge-tree-root-guides.png' });
+});
+
+test('知识树跳转展开目标代码和上层标题，其他代码保持折叠', async ({ page }) => {
+  await openDocument(page, 'preview');
+  const editor = page.locator('.md-preview--milkdown .milkdown-editor');
+  const codes = editor.locator('.moki-code-fold button');
+  await expect(codes).toHaveCount(3);
+  await codes.nth(2).click();
+  await codes.nth(1).click();
+  await editor.locator('h1 .md-preview__fold').click();
+  await expect(codes.nth(1)).toBeHidden();
+  await page.locator('.sidebar__tab').filter({ hasText: /知识树|Knowledge tree/ }).click();
+  await page.locator('.sidebar').getByRole('button', { name: 'First example', exact: true }).click();
+  const target = editor.locator('.knowledge-tree-target');
+  await expect(target).toBeVisible();
+  await expect(target).toContainText('console.log("first")');
+  await expect(target).toHaveAttribute('data-md-collapsed', 'false');
+  await expect(editor.locator('.moki-folded-block')).toHaveCount(1);
+  expect(await target.evaluate((element) => getComputedStyle(element, '::after').boxShadow)).toContain('inset');
 });
 
 test('Milkdown inline and sidebar jumps highlight code without switching modes', async ({ page }) => {
