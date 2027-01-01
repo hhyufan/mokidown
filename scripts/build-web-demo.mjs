@@ -1,42 +1,48 @@
-/**
- * Build the marketing site bundle for mde-server.
- *
- * Two outputs end up in `mde-server/src/site`:
- *   - moki-site.js / moki-site.css  — the five feature sections (installer components)
- *   - app/                          — the real app built with `--mode demo`, embedded
- *                                     by the homepage in an iframe
- *
- * Set MDE_SERVER_DIR when the server checkout is not a sibling of this repo.
- */
+/** 同一次构建供官网、Nest 静态站和 GitHub Pages 使用，避免站点与独立体验版漂移。 */
 import { spawnSync } from 'node:child_process';
-import { cp, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { access, cp, lstat, readFile, realpath, rm } from 'node:fs/promises';
 import path from 'node:path';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const serverRoot = process.env.MDE_SERVER_DIR || path.join(root, '..', 'mde-server');
-const siteDir = path.join(serverRoot, 'src', 'site');
-const vite = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
-
-if (!existsSync(path.join(serverRoot, 'package.json'))) {
-  throw new Error(`mde-server not found at ${serverRoot}; set MDE_SERVER_DIR.`);
+const root = path.resolve(import.meta.dirname, '..');
+const server = await realpath(process.env.MDE_SERVER_DIR || path.join(root, '../mde-server'));
+if (JSON.parse(await readFile(path.join(server, 'package.json'), 'utf8')).name !== 'mde-server')
+  throw new Error('Expected the mde-server project directory. Set MDE_SERVER_DIR.');
+const targets = ['public', 'src/site'].map((name) => path.join(server, name));
+for (const target of targets) {
+  if ((await realpath(target)) !== target) throw new Error('Unexpected site location: ' + target);
+  const app = path.join(target, 'app');
+  const current = await lstat(app).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (current && (!current.isDirectory() || current.isSymbolicLink()))
+    throw new Error('Unexpected demo location: ' + app);
 }
 
-/** 启动演示站构建子进程。 */
-function run(args) {
-  const result = spawnSync(process.execPath, [vite, ...args], { cwd: root, stdio: 'inherit' });
+/** 当前构建失败时保留原有站点资源。 */
+function build(...args) {
+  const result = spawnSync(
+    process.execPath,
+    [path.join(root, 'node_modules/vite/bin/vite.js'), 'build', ...args],
+    {
+      cwd: root,
+      stdio: 'inherit',
+    },
+  );
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-// 1. Feature sections (React components reused from the installer).
-run(['build', '--config', 'site/vite.config.mjs']);
-await cp(path.join(root, 'site', 'dist', 'moki-site.js'), path.join(siteDir, 'moki-site.js'));
-await cp(path.join(root, 'site', 'dist', 'moki-site.css'), path.join(siteDir, 'moki-site.css'));
-
-// 2. The real application, built for the browser demo (/app).
-run(['build', '--mode', 'demo', '--base', '/app/', '--outDir', 'dist-app']);
-await rm(path.join(siteDir, 'app'), { recursive: true, force: true });
-await cp(path.join(root, 'dist-app'), path.join(siteDir, 'app'), { recursive: true });
-
-console.log(`Web demo bundle written to ${siteDir}`);
+await import('./build-plugin-docs.mjs');
+build('--config', 'site/vite.config.mjs');
+build('--mode', 'demo', '--base', './', '--outDir', 'dist-app');
+const demo = path.join(root, 'dist-app');
+await access(path.join(demo, 'index.html'));
+await access(path.join(demo, 'docs/plugins/index.html'));
+await cp(path.join(root, 'site/showcase'), path.join(demo, 'showcase'), { recursive: true });
+await import('./sync-site-features.mjs');
+for (const target of targets) {
+  const app = path.join(target, 'app');
+  await rm(app, { recursive: true, force: true });
+  await cp(demo, app, { recursive: true });
+  await cp(path.join(demo, 'docs/plugins'), path.join(target, 'docs/plugins'), { recursive: true });
+}
+console.log('Web demo and SDK docs synced to ' + server);

@@ -1,66 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import FeatureScenes from '../../installer/src/FeatureScenes';
 
-const scenes = [
-  {
-    label: 'WYSIWYG',
-    title: (
-      <>
-        写下这一刻，
-        <br />
-        <em>即刻成为好文章。</em>
-      </>
-    ),
-    description: '输入 Markdown，文字自然成形。标题、强调与引用，就在笔下呈现。',
-  },
-  {
-    label: 'WRITE',
-    title: (
-      <>
-        落笔即所见，
-        <br />
-        <em>专注每个想法。</em>
-      </>
-    ),
-    description: 'Markdown 源码与实时预览并肩呈现，从第一行文字到完整的创作。',
-  },
-  {
-    label: 'LANGUAGE',
-    title: (
-      <>
-        写作的细节，
-        <br />
-        <em>也有贴心的帮手。</em>
-      </>
-    ),
-    description: 'Markdown 语言服务辅助链接补全与检查，让文档之间的连接更顺畅。',
-  },
-  {
-    label: 'PERSONALIZE',
-    title: (
-      <>
-        白昼或深夜，
-        <br />
-        <em>都恰好合心意。</em>
-      </>
-    ),
-    description: '浅深主题、背景与编辑布局，让写作空间成为你喜欢的模样。',
-  },
-  {
-    label: 'ORGANIZE',
-    title: (
-      <>
-        让零散灵感，
-        <br />
-        <em>慢慢连成体系。</em>
-      </>
-    ),
-    description: '用文档树与知识树整理笔记，让每个想法都有迹可循。',
-  },
-];
+import { useTranslation } from 'react-i18next';
+import { getScenes } from '../../installer/src/featureCopy';
 
 /** 绘制单个功能介绍区。 */
 function FeatureBlock({ index, scene, active }) {
+  const stage = useRef(null);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      stage.current?.style.setProperty('--scene-scale', String(entry.contentRect.width / 746));
+    });
+    observer.observe(stage.current);
+    return () => observer.disconnect();
+  }, []);
   return (
     <article
       className={`feature-block${index % 2 === 1 ? ' feature-block--flip' : ''}${active ? ' is-inview' : ''}`}
@@ -75,7 +28,7 @@ function FeatureBlock({ index, scene, active }) {
           <p>{scene.description}</p>
         </div>
         <div className="feature-block__stage">
-          <div className="feature-block__frame">
+          <div className="feature-block__frame" ref={stage}>
             <FeatureScenes slide={index} active={active} loop />
           </div>
         </div>
@@ -86,21 +39,10 @@ function FeatureBlock({ index, scene, active }) {
 
 /** 组合站点各功能章节。 */
 export default function FeatureSections() {
+  const { i18n } = useTranslation();
+  const scenes = getScenes();
   const [active, setActive] = useState(() => new Set());
   const blocks = useRef([]);
-  const [atDemo, setAtDemo] = useState(false);
-
-  useEffect(() => {
-    /** 根据滚动位置同步展示状态。 */
-    const onScroll = () => {
-      const demo = document.getElementById('demo');
-      setAtDemo(Boolean(demo && demo.getBoundingClientRect().top < window.innerHeight * 0.4));
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -123,14 +65,13 @@ export default function FeatureSections() {
       if (block) observer.observe(block);
     }
     return () => observer.disconnect();
-  }, []);
+  }, [i18n.language]);
 
   return (
-    <>
     <div className="feature-sections">
       {scenes.map((scene, index) => (
         <div
-          key={scene.label}
+          key={i18n.language + scene.label}
           ref={(node) => {
             blocks.current[index] = node;
           }}
@@ -141,21 +82,5 @@ export default function FeatureSections() {
         </div>
       ))}
     </div>
-    {!atDemo ? (
-      <button
-        className="pager-next"
-        type="button"
-        onClick={() => {
-          const hosts = [...document.querySelectorAll('.feature-block-host')];
-          const current = hosts.findIndex((host) => host.getBoundingClientRect().top > -window.innerHeight * 0.25);
-          const next = hosts[Math.max(0, current) + 1] ?? document.getElementById('demo');
-          next?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }}
-      >
-        <span>继续了解 MokiDown</span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
-      </button>
-    ) : null}
-    </>
   );
 }

@@ -1,49 +1,35 @@
-/**
- * One-command publish for the marketing demo.
- *
- * Builds the browser demo, copies it into mde-server/public/app, then commits
- * and pushes that repository. GitHub Actions publishes public/app to the
- * gh-pages branch (demo app), and Vercel redeploys the site on push.
- *
- * Usage: npm run web:deploy
- * Set MDE_SERVER_DIR if the server checkout is not a sibling directory.
- */
-import { spawnSync } from 'node:child_process';
-import { cp, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+/** 发布两个站点目录中的演示、功能区与插件文档。只提交本次构建生成的文件。 */
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-const serverRoot = process.env.MDE_SERVER_DIR || path.join(root, '..', 'mde-server');
-const vite = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
-const target = path.join(serverRoot, 'public', 'app');
-const git = 'git';
+const server = path.resolve(
+  process.env.MDE_SERVER_DIR || path.join(import.meta.dirname, '../../mde-server'),
+);
+const outputs = ['public', 'src/site'].flatMap((base) =>
+  ['app', 'docs/plugins', 'moki-site.js', 'moki-site.css'].map((name) => base + '/' + name),
+);
 
-if (!existsSync(path.join(serverRoot, 'package.json'))) {
-  throw new Error(`mde-server not found at ${serverRoot}; set MDE_SERVER_DIR.`);
+/** 在指定官网仓库执行 Git 命令，失败时保留真实错误。 */
+function git(...args) {
+  return execFileSync('git', args, { cwd: server, encoding: 'utf8' }).trim();
 }
 
-/** 执行演示站发布命令并检查退出状态。 */
-function run(command, args, cwd = root) {
-  const result = spawnSync(command, args, { cwd, stdio: 'inherit', shell: false });
-  if (result.status !== 0) process.exit(result.status ?? 1);
-}
-
-// 1. Build the demo with a relative base (works under /app/ and /mde-server/app/).
-run(process.execPath, [vite, 'build', '--mode', 'demo', '--base', './', '--outDir', 'dist-app']);
-
-// 2. Replace public/app in the server repo.
-await rm(target, { recursive: true, force: true });
-await cp(path.join(root, 'dist-app'), target, { recursive: true });
-
-// 3. Commit and push; Actions + Vercel take it from there.
-run(git, ['add', 'public/app'], serverRoot);
-const message = `chore(site): rebuild demo app (${new Date().toISOString().slice(0, 10)})`;
-const commit = spawnSync(git, ['commit', '-m', message], { cwd: serverRoot, stdio: 'inherit' });
-if (commit.status !== 0) {
-  console.log('Nothing to commit — demo app is already up to date.');
-  process.exit(0);
-}
-run(git, ['push', 'origin', 'main'], serverRoot);
-console.log('Pushed. GitHub Actions will publish gh-pages; Vercel will redeploy the site.');
+if (git('branch', '--show-current') !== 'main' || git('status', '--porcelain', '--', ...outputs))
+  throw new Error('Run on main with a clean generated site directory.');
+await import('./build-web-demo.mjs');
+git('add', '--', ...outputs);
+if (git('diff', '--cached', '--name-only', '--', ...outputs)) {
+  console.log(
+    git(
+      'commit',
+      '--only',
+      '-m',
+      'chore(site): 更新在线编辑器与功能演示',
+      '-m',
+      '* 同步官网和独立预览入口的应用资源\n* 同步插件文档及功能演示组件',
+      '--',
+      ...outputs,
+    ),
+  );
+} else console.log('Web demo is up to date.');
+git('push', 'origin', 'main');
