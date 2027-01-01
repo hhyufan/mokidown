@@ -7,6 +7,7 @@ export function showCompletionToolbar(root, { accept, retry, dismiss }) {
   const win = doc.defaultView;
   const bar = doc.createElement('div');
   bar.className = 'moki-completion-toolbar';
+  bar.setAttribute('data-moki-surface', '');
   bar.setAttribute('role', 'toolbar');
   bar.setAttribute('aria-label', i18n.t('ai.toolbar'));
   bar.addEventListener('pointerdown', (event) => event.preventDefault());

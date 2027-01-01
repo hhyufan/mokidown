@@ -1,5 +1,43 @@
 import { test, expect } from '@playwright/test';
 
+test('浮动工具栏和插件抽屉共享壁纸，普通工具栏与内层选项不重复铺图', async ({ page }) => {
+  await page.goto('/tests/background-harness.html');
+  await page.waitForFunction(() => window.trial);
+  await page.evaluate(() => {
+    window.trial.apply({ theme: 'dark', background: true });
+    const bar = document.createElement('div');
+    bar.role = 'toolbar';
+    bar.id = 'floating-tools';
+    bar.style.cssText = 'position:fixed;left:48px;top:96px;width:150px;height:50px';
+    const panel = document.createElement('div');
+    panel.role = 'listbox';
+    panel.style.cssText = 'position:absolute;background:var(--surface)';
+    bar.append(panel);
+    const inline = document.createElement('div');
+    inline.id = 'inline-tools';
+    inline.role = 'toolbar';
+    const drawerHost = document.createElement('div');
+    drawerHost.className = 'plugin-drawers';
+    drawerHost.appendChild(document.createElement('section')).className = 'agent-drawer';
+    document.body.append(bar, inline, drawerHost);
+  });
+  const bar = page.locator('#floating-tools');
+  const panel = bar.locator('[role="listbox"]');
+  await expect(bar).toHaveAttribute('data-moki-popup-surface', 'auto');
+  await expect(bar).toHaveCSS('--moki-popup-x', '48px');
+  await expect(bar).toHaveCSS('background-image', /data:image/);
+  await expect(page.locator('.plugin-drawers > .agent-drawer')).toHaveCSS('background-image', /data:image/);
+  await expect(page.locator('#inline-tools')).not.toHaveAttribute('data-moki-popup-surface');
+  await expect(panel).not.toHaveAttribute('data-moki-popup-surface');
+  await expect(panel).toHaveCSS('background-image', 'none');
+  await expect(panel).toHaveCSS('background-color', /0\.38\)/);
+  await bar.evaluate((el) => { el.style.left = '105px'; });
+  await expect(bar).toHaveCSS('--moki-popup-x', '105px');
+  await page.evaluate(() => window.trial.apply({ theme: 'light', background: false }));
+  await expect(bar).toHaveCSS('background-image', 'none');
+  await expect(panel).toHaveCSS('background-color', /0\.38\)/);
+});
+
 test('new floating surfaces inherit the workspace through a portal or a standard role', async ({ page }) => {
   await page.goto('/tests/background-harness.html');
   await page.waitForFunction(() => window.trial);

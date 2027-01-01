@@ -145,16 +145,17 @@ body.moki-has-background [data-moki-popup-surface] {
 }
 
 :root body {
-  // 内部组件一律半透明：设置面板的底色都出自 --surface / --bg / --hover 三个令牌，
-  // 在这里把它们重绑一次，所有控件（卡片、输入框、下拉、分段、开关、按钮）一起跟随，
-  // 不必逐个补规则。用 --moki-background-base 而非自身，避免自定义属性自引用成环。
+  // 浮层本身对齐壁纸，内部卡片和列表只叠半透明底色。令牌从根主题取值，
+  // 嵌套控件不会反复稀释文字、边框或图标，也不会透出浮层下面的正文。
+  :is([data-moki-popup-surface], [data-moki-surface]),
   .moki-settings-modal-root .settings-modal,
   .moki-dialog-root .moki-ui-modal-header,
   .moki-dialog-root .moki-ui-modal-body,
   .moki-dialog-root .moki-ui-modal-footer {
-    --bg: color-mix(in srgb, var(--moki-background-base) 38%, transparent);
-    --surface: color-mix(in srgb, var(--moki-background-base) 38%, transparent);
+    --bg: var(--moki-glass-surface);
+    --surface: var(--moki-glass-surface);
     --hover: var(--moki-glass-hover);
+    --accent-light: var(--moki-glass-selected);
   }
   .ft {
     transition: none;

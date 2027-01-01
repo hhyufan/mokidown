@@ -34,9 +34,9 @@ const PANELS = [
   '.monaco-color-popover', '.moki-color-picker__popover', '.moki-color-picker__hud',
   '.editor-content__run', '.monaco-context-menu', '.task-panel', '.milkdown-media-tools',
   '.milkdown-media-preview-editor', '.md-preview__task-checkbox',
-  '.language-picker .list-wrapper', '.snapshot-modal', MONACO_SURFACES,
+  '.language-picker .list-wrapper', '.snapshot-modal', '.plugin-drawers > .agent-drawer', MONACO_SURFACES,
 ].join(', ');
-const ROLES = ['menu', 'listbox', 'dialog', 'alertdialog', 'tooltip']
+const ROLES = ['menu', 'listbox', 'dialog', 'alertdialog', 'tooltip', 'toolbar']
   .map(role => '[role="' + role + '"]').join(', ');
 const CONTROLS = PANELS + ', ' + ROLES;
 // 箭头、缩放预览和遮罩由伪元素或单独的缩放层绘制背景。
@@ -52,7 +52,8 @@ const POSITIONERS =
 function findSurfaces(node, selector) {
   if (!(node instanceof Element)) return [];
   const matches = node.firstElementChild ? [...node.querySelectorAll(selector)] : [];
-  if (node.matches(selector)) matches.push(node);
+  // 先标记根浮层，再判断同批插入的内层菜单是否已经有背景。
+  if (node.matches(selector)) matches.unshift(node);
   return matches;
 }
 

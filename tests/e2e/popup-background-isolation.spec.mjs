@@ -50,7 +50,7 @@ async function verifyImageOnly(page, selector) {
   expect((await pixelDifference(page, covered, card)).max).toBeLessThanOrEqual(2);
   await page.evaluate(() => document.getElementById('occlusion-probe').remove());
 
-  const hideUi = await page.addStyleTag({ content: '.app > *, .moki-ui-dropdown, .moki-ui-select-dropdown { visibility: hidden !important; }' });
+  const hideUi = await page.addStyleTag({ content: `.app > *, .moki-ui-dropdown, .moki-ui-select-dropdown, ${selector} { visibility: hidden !important; }` });
   const wallpaper = await capture();
   await hideUi.evaluate((el) => el.remove());
   await hideContent.evaluate((el) => el.remove());
@@ -62,6 +62,31 @@ async function verifyImageOnly(page, selector) {
 }
 
 for (const theme of ['light', 'dark']) {
+  test(`补全工具栏移动前后只透出同一位置的壁纸（${theme}）`, async ({ page }) => {
+    await page.goto('/tests/background-harness.html');
+    await page.waitForFunction(() => window.trial);
+    await page.evaluate(async (theme) => {
+      window.trial.apply({ theme, background: true });
+      const { showCompletionToolbar } = await import('/src/components/editor/inlineCompletionToolbar.js');
+      const root = document.querySelector('.app');
+      const anchor = document.createElement('span');
+      anchor.className = 'moki-ai-ghost';
+      anchor.style.cssText = 'position:fixed;left:140px;top:160px';
+      anchor.textContent = 'suggestion';
+      root.append(anchor);
+      showCompletionToolbar(root, {});
+    }, theme);
+    const bar = page.locator('.moki-completion-toolbar');
+    await expect(bar).toHaveCSS('--moki-popup-x', '140px');
+    await verifyImageOnly(page, '.moki-completion-toolbar');
+    await page.locator('.moki-ai-ghost').evaluate((el) => {
+      el.style.left = '338px';
+      el.textContent += ' moved';
+    });
+    await expect(bar).toHaveCSS('--moki-popup-x', '338px');
+    await verifyImageOnly(page, '.moki-completion-toolbar');
+  });
+
   test(`popups contain only aligned wallpaper (${theme})`, async ({ page }, testInfo) => {
     test.setTimeout(60000);
     await page.goto('/tests/background-harness.html');

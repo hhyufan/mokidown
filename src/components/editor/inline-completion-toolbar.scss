@@ -7,7 +7,6 @@
   padding: 3px;
   border-radius: var(--radius);
   border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
-  background: var(--surface);
   box-shadow: var(--shadow);
   user-select: none;
   color: var(--text-sec);
@@ -29,7 +28,7 @@
     &[data-action='accept'] {
       color: var(--accent);
       background: var(--accent-bg);
-      &:hover { color: #fff; background: var(--accent); }
+      &:hover { color: var(--moki-control-primary-text); background: var(--moki-control-primary); }
     }
   }
 

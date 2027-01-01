@@ -24,6 +24,35 @@ async function start(page, mode, text, content = 'Hello') {
   );
 }
 
+test('内联建议工具栏随编辑器壁纸定位，切换背景后仍可接受建议', async ({ page }, testInfo) => {
+  await start(page, 'preview', '参与本项目。', '# 参与指南\n\n欢迎阅读与');
+  await page.evaluate(async () => {
+    const { default: config } = await import('/src/store/useConfigStore.js');
+    config.getState().loadConfig({ backgroundEnabled: true, defaultBackgroundEnabled: true });
+  });
+  const editor = richEditor(page);
+  await editor.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Alt+Backslash');
+  const toolbar = page.locator('body > .moki-completion-toolbar');
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar).toHaveCSS('background-image', /mokidown-.*\.webp/);
+  await expect.poll(() => toolbar.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return ['x', 'y'].every(axis =>
+      Math.abs(parseFloat(el.style.getPropertyValue('--moki-popup-' + axis)) - rect[axis]) < 1);
+  })).toBe(true);
+  await toolbar.screenshot({ path: testInfo.outputPath('suggestion-toolbar.png') });
+  await page.evaluate(async () => {
+    const { default: config } = await import('/src/store/useConfigStore.js');
+    config.getState().loadConfig({ backgroundEnabled: false, defaultBackgroundEnabled: false });
+  });
+  await expect(toolbar).toHaveCSS('background-image', 'none');
+  await toolbar.locator('[data-action="accept"]').click();
+  await expect(toolbar).toHaveCount(0);
+  await expect(editor).toContainText('欢迎阅读与参与本项目。');
+});
+
 test('Markdown 表格仅在接受时写入，取消保留原文', async ({ page }) => {
   await start(page, 'preview', '| A | B |\n| --- | --- |\n| 1 | 2 |');
   const editor = page

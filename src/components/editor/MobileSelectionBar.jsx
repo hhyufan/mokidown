@@ -337,6 +337,8 @@ export default function MobileSelectionBar({ editor, enabled = true, containerRe
     <Positioned
       ref={barRef}
       className="mobile-selection-bar"
+      data-moki-surface=""
+      role="toolbar"
       x={state.x} y={state.y}
       // 阻止按下阶段导致编辑器失焦或选区提前折叠，确保后续点击动作能正常执行。
       onPointerDown={(e) => e.preventDefault()}
