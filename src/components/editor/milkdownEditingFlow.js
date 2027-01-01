@@ -11,6 +11,7 @@ import { liftInlineMath, inlineMathSlot } from './milkdownMathPreview';
 import { liftMilkdownListItems } from './milkdownListEditing';
 import { milkdownCaretNavigation } from './milkdownEditingScroll';
 import { persistentInputState } from './milkdownComposition';
+import { deferMilkdownLayout, watchMilkdownPointer } from './milkdownPointer';
 
 const enclosedBlocks = new Set(['code_block', 'table', 'math_block', 'table_source_block', 'math_source_block', 'html_block', 'hr']);
 const listTypes = new Set(['bullet_list', 'ordered_list']);
@@ -531,50 +532,37 @@ export const createMilkdownEditingFlowPlugin = () => new Plugin({
   view(view) {
     let disposed = false;
     const document = view.dom.ownerDocument;
-    let pressedControl = null;
-    let cleanupTimer;
-    /** 等浏览器派发完点击再撤掉空段，避免按下与抬起之间按钮向上移动，首次点击落空。 */
-    const finishPress = (event) => {
-      if (pressedControl == null || (event.pointerId != null && event.pointerId !== pressedControl)) return;
-      pressedControl = null;
-      cleanupTimer = setTimeout(() => cancelUnusedParagraphs(view), 0);
+    const stopTracking = watchMilkdownPointer(view);
+    /** 手势中创建的新落点仍要保留，只在焦点离开后清理旧落点。 */
+    const cleanup = () => {
+      if (disposed || view.isDestroyed || view.hasFocus()) return;
+      cancelUnusedParagraphs(view);
     };
     /** 按指针位置准备空白插入点。 */
     const pointerdown = (event) => {
       if (event.button !== 0 || event.isPrimary === false || view.composing) return;
-      clearTimeout(cleanupTimer);
-      pressedControl = null;
       const positions = temporaryParagraphsKey.getState(view.state) || [];
       if (!positions.length) return;
-      if (view.dom.contains(event.target) && event.target.closest?.('button, a, [role="button"]')) {
-        pressedControl = event.pointerId;
-        return;
-      }
       const within = positions.some((pos) => view.nodeDOM(pos)?.contains(event.target));
-      if (!within) cancelUnusedParagraphs(view);
+      if (!within && !deferMilkdownLayout(view.dom, cleanup)) cancelUnusedParagraphs(view);
     };
     /** 移出焦点时清理临时段落。 */
     const focusout = () => queueMicrotask(() => {
-      if (disposed || pressedControl != null) return;
+      if (disposed) return;
       const active = document.activeElement;
       if (active === view.dom) return;
       const positions = temporaryParagraphsKey.getState(view.state) || [];
-      if (!positions.some((pos) => view.nodeDOM(pos)?.contains(active))) cancelUnusedParagraphs(view);
+      if (positions.length && !positions.some((pos) => view.nodeDOM(pos)?.contains(active))
+          && !deferMilkdownLayout(view.dom, cleanup)) cancelUnusedParagraphs(view);
     });
     document.addEventListener('pointerdown', pointerdown, true);
-    document.addEventListener('pointerup', finishPress, true);
-    document.addEventListener('pointercancel', finishPress, true);
-    document.defaultView.addEventListener('blur', finishPress);
     view.dom.addEventListener('focusout', focusout);
     return {
       /** 解除编辑流程监听。 */
       destroy() {
         disposed = true;
-        clearTimeout(cleanupTimer);
+        stopTracking();
         document.removeEventListener('pointerdown', pointerdown, true);
-        document.removeEventListener('pointerup', finishPress, true);
-        document.removeEventListener('pointercancel', finishPress, true);
-        document.defaultView.removeEventListener('blur', finishPress);
         view.dom.removeEventListener('focusout', focusout);
       },
     };

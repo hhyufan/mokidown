@@ -4,6 +4,7 @@ import i18n from '@/i18n';
 import { matchesHotkey } from '@hooks/useHotkeys';
 import { moveOutsideBlock } from './milkdownEditingFlow';
 import { highlightSuggestion } from './inlineCodeHighlight';
+import { deferMilkdownLayout } from './milkdownPointer';
 import './milkdown-html.scss';
 
 /** 为 HTML 块预览移除脚本、嵌入元素、内联事件和 javascript: 属性值，保留文档中的原始源码。 */
@@ -145,9 +146,15 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
     firstInput = false;
     view.dispatch(tr);
   });
-  input.addEventListener('blur', (event) => { if (!panel.contains(event.relatedTarget)) finish(); });
   done.addEventListener('click', () => exit(1));
-  panel.addEventListener('focusout', (event) => { if (!panel.contains(event.relatedTarget)) finish(); });
+  /** 原生点击发生之前不要恢复图片预览，切回原面板时撤销此次收起。 */
+  const finishOutside = () => {
+    if (dom.isConnected && !panel.contains(dom.ownerDocument.activeElement)) finish();
+  };
+  panel.addEventListener('focusout', (event) => {
+    if (editing && !panel.contains(event.relatedTarget) &&
+        !deferMilkdownLayout(view.dom, finishOutside)) finish();
+  });
   input.addEventListener('keydown', (event) => {
     if (event.isComposing || event.keyCode === 229) return;
     const shortcut = matchesHotkey(event, 'markdownExitBlock', 'markdownExitBlockAbove');
