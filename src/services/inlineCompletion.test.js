@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { sourceContext } from './inlineSuggestion';
 import {
   completionQueue,
   completionUrl,
@@ -100,6 +101,51 @@ it('按预算截取光标两侧，去除长编码并保留 Markdown 围栏', () 
   const reply = { choices: [{ message: { content: source } }] };
   expect(insertion(reply, context)).toBe('\n\n' + source);
   expect(insertion(reply, { ...context, language: 'javascript' })).toBe('const n=1');
+});
+
+it('独立注释侧重下方实现，行尾注释侧重已有语句，额外信息仍留在编辑器内', () => {
+  const data = {
+    language: 'javascript',
+    prefix: 'const n = 0;\n'.repeat(32) + '//',
+    suffix: '\nconst tokens = parse(source);\n' + 'render(tokens);\n'.repeat(32),
+    path: 'private-dir/example.js',
+  };
+  const { messages } = JSON.parse(completionBody({ ...example, context: 256 }, data));
+  const payload = JSON.parse(messages[1].content);
+  expect(messages[0].content).toContain('INSIDE a comment');
+  expect(messages[0].content).toContain('next declaration');
+  expect(messages[0].content).not.toContain('parse(source)');
+  expect(JSON.stringify(messages)).not.toContain('private-dir');
+  expect(payload.suffix.length).toBeGreaterThan(payload.prefix.length);
+  expect(payload.suffix.length + payload.prefix.length).toBe(256);
+  const end = { ...data, prefix: data.prefix.slice(0, -2) + 'flush(); // ' };
+  const trailing = JSON.parse(completionBody({ ...example, context: 256 }, end)).messages;
+  expect(trailing[0].content).toContain('preceding statement');
+  expect(JSON.parse(trailing[1].content).prefix.length).toBeGreaterThan(payload.prefix.length);
+});
+
+it('把 Markdown 围栏内的注释和测试代码分开处理，拒绝把多行语句插进注释', () => {
+  const js = sourceContext({
+    ...context,
+    prefix: '示例\n~~~js\n//',
+    suffix: '\nit.each(inputs)(run)\n~~~\n正文',
+  });
+  /** 使用与服务响应一致的 JSON 结构验证最终插入值。 */
+  const reply = (content) => insertion({ choices: [{ message: { content } }] }, js);
+  expect(
+    reply(
+      'const { tokens } = highlighter.codeToTokens(source, { lang });\nconst html = render(tokens);',
+    ),
+  ).toBe('');
+  expect(reply('// 核对每个输入的输出。')).toBe(' 核对每个输入的输出。');
+  const testContext = { ...js, prefix: 'it.each(inputs)(run)\n' };
+  const system = JSON.parse(completionBody(example, testContext)).messages[0].content;
+  expect(system).toContain('current test');
+  expect(system).not.toContain('INSIDE a comment');
+  const normal = { ...js, prefix: 'if (name.test(value)) ', suffix: '' };
+  expect(JSON.parse(completionBody(example, normal)).messages[0].content).toContain(
+    'in-scope names',
+  );
 });
 
 it('停用或仅手动时不读取文档，快速输入只取最后一份上下文', async () => {

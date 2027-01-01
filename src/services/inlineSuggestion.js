@@ -1,3 +1,5 @@
+import { cleanCommentInsertion, commentContext } from './inlineComment';
+
 const fence = /^[ \t]*(\x60{3,}|~{3,})[ \t]*([\w.+#-]*)[^\n]*$/;
 const diagram = /^(?:flowchart(?:-elk)?|graph)\s+(?:TD|TB|BT|LR|RL)\s*;?$/i;
 const declaration =
@@ -246,6 +248,10 @@ export function cleanInsertion(value, { language, prefix, suffix }) {
   if (!text.trim()) return '';
   prefix = prefix.replace(/\r\n?/g, '\n');
   suffix = suffix.replace(/\r\n?/g, '\n');
+  // 注释不能走源码的补换行逻辑，否则模型追加的代码会逃到注释外部。
+  const context = { language, prefix, suffix };
+  const comment = commentContext(context);
+  if (comment) return cleanCommentInsertion(text, context, comment);
   const markdown = /^(markdown|md)$/i.test(language);
   const mermaid = /^(mermaid|mmd)$/i.test(language);
   if (markdown || mermaid) text = restoreLines(text, mermaid);
