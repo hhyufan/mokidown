@@ -6,6 +6,28 @@ import {
   parseMarkdownBlocks,
 } from './markdownSections';
 
+it.each(['\n', '\r\n'])('文档属性不产生虚假标题、任务或引用，保留原始行号和偏移 (%j)', eol => {
+  const source = [
+    '---', '# 注释', 'title: 周记', 'items:', '  - [ ] 计划', '[doc]: hidden.md', '---',
+    '# 正文', '[doc]', '',
+  ].join(eol);
+  const { blocks, folds } = parseMarkdownAnalysis(source);
+  expect(blocks.map((item) => item.type)).toEqual(['code', 'heading', 'paragraph']);
+  expect(blocks[1].position.start).toMatchObject({ line: 8, column: 1, offset: source.indexOf('# 正文') });
+  expect(blocks[2].children[0].type).toBe('text');
+  expect(folds).toContainEqual({ kind: 'code_block', start: 1, end: 7 });
+});
+
+it.each([
+  '---\n标题\n---',
+  '---\n正文\n\n---',
+  '---\ntitle: 未结束',
+  '前言\n\n---\ntitle: 普通正文\n---',
+  '+++\n普通文本\n+++',
+])('只有文首闭合且带键值的分隔区才作为文档属性 %j', (markdown) => {
+  expect(parseMarkdownBlocks(markdown).some((item) => item.data?.mokiFrontmatter)).toBe(false);
+});
+
 it.each(['\n', '\r\n'])('后台共用语法树时保留源码折叠位置和预览的 HTML 拆分规则 (%j)', eol => {
   const source = [
     '# 章节', '', '<div>标题</div>', '## 段落', '', '- 项目', '  - 子项', '',

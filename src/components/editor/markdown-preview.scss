@@ -590,6 +590,17 @@
     cursor: default;
   }
 
+  .milkdown-editor [data-moki-definition] {
+    margin: 0.3em 0;
+    font: 0.93em/1.65 var(--font-editor, 'JetBrains Mono', monospace);
+    color: var(--text-sec);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .milkdown-editor [data-moki-definition] + [data-moki-definition] {
+    margin-top: 0;
+  }
+
   .milkdown-editor .ProseMirror-selectednode {
     outline: none;
   }

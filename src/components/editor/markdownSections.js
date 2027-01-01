@@ -2,12 +2,13 @@ import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
+import remarkDocumentMetadata from '@utils/remarkDocumentMetadata';
 import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
 import remarkTaskListSpacing from '@utils/remarkTaskListSpacing';
 import { isImageAddress } from '@utils/imageFileTypes';
 import { restoreBase64ModelText } from './monacoBase64Projection';
 
-const syntax = [remarkGfm, remarkTaskListSpacing, remarkMath];
+const syntax = [remarkDocumentMetadata, remarkGfm, remarkTaskListSpacing, remarkMath];
 export const remarkPlugins = [...syntax, remarkMarkdownHtml];
 const parser = unified().use(remarkParse).use(syntax);
 const previewParser = unified().use(remarkParse).use(remarkPlugins);

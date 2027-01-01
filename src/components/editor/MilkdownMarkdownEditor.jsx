@@ -45,6 +45,7 @@ import {
 import { reportReactError } from '@/services/runtimeLogs';
 import { registerPluginEditor, mergeEdits } from '@/services/pluginEditor';
 import { codeBlockInlineAi } from './codeBlockInlineAi';
+import { configureCodeBlockMetadata } from './milkdownCodeBlockSchema';
 import { createMilkdownInlineAi, ghostDiagramPreview } from './milkdownInlineAi';
 import { Milkdown, MilkdownProvider, useEditor } from '@milkdown/react';
 import {
@@ -68,6 +69,7 @@ import {
   insertHrCommand,
   listItemSchema,
   paragraphSchema,
+  remarkInlineLinkPlugin,
   toggleStrongCommand,
   wrapInBlockquoteCommand,
   wrapInHeadingCommand,
@@ -119,6 +121,7 @@ import { mermaidCodeLanguage } from './mermaidCodeMirror';
 import { tags } from '@lezer/highlight';
 import katex from 'katex';
 import remarkMath from 'remark-math';
+import remarkDocumentMetadata from '@utils/remarkDocumentMetadata';
 import remarkMarkdownHtml from '@utils/remarkMarkdownHtml';
 import remarkMarkdownTextColor from '@utils/remarkMarkdownTextColor';
 import remarkTaskListSpacing from '@utils/remarkTaskListSpacing';
@@ -201,6 +204,8 @@ import { milkdownCodeEditingScroll, milkdownEditingScroll, milkdownPreserveScrol
 import { milkdownMarkdownPaste } from './milkdownMarkdownPaste';
 import { htmlBlockSchema, htmlBlockView, sanitizeMilkdownHtml } from './milkdownHtmlBlock';
 import { configureEditingWhitespace, initialEditingSelection } from './milkdownWhitespace';
+import { milkdownLinkView } from './milkdownLinks';
+import { configureEditingReferences, milkdownReferences } from './milkdownReferences';
 import { configureEditingTables, milkdownTableKeys, milkdownTableView } from './milkdownTables';
 import { milkdownMathPreview } from './milkdownMathPreview';
 import { isAndroidRuntime } from '@utils/platform';
@@ -318,6 +323,7 @@ const mathSourceEditMeta = 'mokidownMathSourceEdit';
 const mathBlockSelectMeta = 'mokidownMathBlockSelect';
 const markdownSourceEditMeta = 'mokidownMarkdownSourceEdit';
 const remarkMathPlugin = $remark('remarkMath', () => remarkMath);
+const documentMetadataPlugin = $remark('mokiDocumentMetadata', () => remarkDocumentMetadata);
 const taskListSpacingPlugin = $remark('mokiTaskListSpacing', () => remarkTaskListSpacing);
 const markdownTextColorPlugin = $remark('mokiMarkdownTextColor', () => remarkMarkdownTextColor);
 const markdownHtmlPlugin = $remark('mokiMarkdownHtml', () => remarkMarkdownHtml, { editing: true });
@@ -1712,6 +1718,8 @@ function MilkdownInner(
         .config((ctx) => {
           configureEditingWhitespace(ctx, { readOnly: readOnly && !isComparison });
           configureEditingTables(ctx);
+          configureEditingReferences(ctx);
+          configureCodeBlockMetadata(ctx);
           if (!readOnly) disablePresetMarkdownShortcuts(ctx);
           ctx.set(rootCtx, root);
           ctx.set(defaultValueCtx, content || '');
@@ -1786,6 +1794,7 @@ function MilkdownInner(
             publishedMarkdownRef.current = content || '';
           }
         })
+        .use(documentMetadataPlugin)
         .use(markdownTextColorPlugin)
         .use(markdownHtmlPlugin)
         .use(milkdownTextColorMark)
@@ -1824,7 +1833,10 @@ function MilkdownInner(
           ),
         )
         .use(milkdownTableKeys)
-        .use(commonmark.filter((plugin) => plugin !== createCodeBlockInputRule))
+        .use(commonmark.filter((plugin) =>
+          plugin !== createCodeBlockInputRule && !remarkInlineLinkPlugin.includes(plugin)))
+        .use(milkdownReferences)
+        .use(milkdownLinkView)
         .use(orderInlineCodeBeforeTextColor)
         .use(milkdownInlineCodeTextColorBridge)
         .use(
