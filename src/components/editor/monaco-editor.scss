@@ -20,10 +20,10 @@
   &:not(.rename-box) { background: transparent !important; }
 
   // 仅绘制在文字下方，不改变 Monaco 的点击检测、行宽、语法颜色和修饰键行为。
-  .view-line :is(.detected-link, .detected-link-active),
-  .monaco-hover a[href] {
+  .view-line :is(.detected-link, .detected-link-active) {
     @include markdown.link-line;
   }
+  .monaco-hover a[href] { @include markdown.inline-link-line; }
   .view-line .detected-link-active::before { width: 100%; }
 
   .mtkoverflow,

@@ -323,7 +323,8 @@
 
   // 链接：常态无下划线，hover 时从中线向两侧展开 1px 下划线。
   a {
-    @include markdown.link;
+    @include markdown.inline-link-line;
+    color: var(--accent);
 
     // 脚注引用与回引是点击驱动的装饰链接，不需要浏览器默认 focus 蓝框。
     &:focus-visible {
@@ -773,8 +774,8 @@
     text-decoration: none;
     vertical-align: super;
 
-    &[data-footnote-jump='reference'] > a::before {
-      width: 100%;
+    &[data-footnote-jump='reference'] > a {
+      background-size: 100% 1px;
     }
   }
 
@@ -840,6 +841,14 @@
       display: block;
       max-width: 100%;
       outline: none;
+      // 只给首段文字链接让出编辑按钮的位置，常态就参与排版，悬停时不会再次换行。
+      > p:first-child:not([align]):has(a[href]):not(:has(img, svg))::before {
+        content: '';
+        float: right;
+        width: 38px;
+        height: 36px;
+        pointer-events: none;
+      }
       > :first-child {
         margin-top: 0;
       }
@@ -1714,8 +1723,8 @@
       animation: footnote-indicator 0.2s var(--md-ease);
     }
   }
-  a:hover::before {
-    opacity: 0;
+  a:hover {
+    background-size: 0% 1px;
   }
   &[data-footnote-leaving]::before {
     animation: footnote-indicator-out var(--md-duration) var(--md-ease) both;

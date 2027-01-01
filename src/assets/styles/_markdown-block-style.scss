@@ -27,6 +27,24 @@
   color: var(--accent);
 }
 
+// 换行后的行内盒没有共同的左右边界。每个片段独立绘制，沿用单行链接的时长和间距。
+@mixin inline-link-line {
+  text-decoration: none;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  padding-bottom: 2px;
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  background-size: 0% 1px;
+  transition: background-size var(--md-duration, .2s) var(--md-ease, cubic-bezier(.65, .05, .36, 1));
+
+  &:is(:hover, :focus-visible, [data-footnote-jump='reference']) {
+    background-size: 100% 1px;
+  }
+  @media (prefers-reduced-motion: reduce) { transition: none; }
+}
+
 @mixin table-colors {
   // 表格线一律从 --text 推导：--border 在深色主题里是 #3a3a3c 的深灰，
   // 压在深底上几乎看不见，单元格会完全没有分隔感。

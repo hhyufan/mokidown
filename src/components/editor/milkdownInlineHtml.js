@@ -1,12 +1,36 @@
 import { Plugin, PluginKey } from '@milkdown/kit/prose/state';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { $prose } from '@milkdown/kit/utils';
+import { markdownUrlTransform } from '@utils/markdownAssets';
+import { sanitizeMilkdownHtml } from './milkdownHtmlBlock';
 
 const inlineHtmlKey = new PluginKey('moki-inline-html');
 
-/** 只识别无属性的排版标签，用户提供的 HTML 属性不能传给编辑器的装饰节点。 */
+/** 识别需由文字装饰呈现的单个标签，保留没有 href 的命名锚点交给原 HTML 预览。 */
 export function inlineHtmlTag(value) {
-  return /^<(\/?)(kbd|mark|sub|sup|small|u|s|b|i|strong|em|ins|del|code)\s*>$/i.exec(value);
+  const format = /^<(\/?)(kbd|mark|sub|sup|small|u|s|b|i|strong|em|ins|del|code)\s*>$/i.exec(value);
+  if (format) return format;
+  const anchor = /^<(\/?)(a)(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?>$/i.exec(value);
+  return anchor && (anchor[1] || /\shref\s*=/i.test(value)) ? anchor : null;
+}
+
+/** 仅复制净化并通过 Markdown 地址校验的 href，跳过 HTML 原子与已有链接，避免嵌套点击目标。 */
+function decorateAnchor(block, open, end, decorations) {
+  const template = document.createElement('template');
+  template.innerHTML = sanitizeMilkdownHtml(block.child(open.index).attrs.value);
+  const raw = template.content.firstElementChild?.getAttribute('href');
+  const href = markdownUrlTransform(raw?.trim(), 'href');
+  if (!href) return;
+
+  let from = open.from;
+  for (let index = open.index + 1; index < end; index++) {
+    const child = block.child(index);
+    const to = from + child.nodeSize;
+    if (child.isText && !child.marks.some((mark) => mark.type.name === 'link')) {
+      decorations.push(Decoration.inline(from, to, { nodeName: 'a', href }));
+    }
+    from = to;
+  }
 }
 
 /** 在同一段内配对 HTML 原子，把样式施加在中间的可编辑文字上，原始标记留在文档中。 */
@@ -22,12 +46,18 @@ function collectInlineHtml(block, start, decorations) {
       stack.push({ name, index, from: start + offset + node.nodeSize });
       return;
     }
+    if (name === 'a' && !stack.some((entry) => entry.name === 'a')) return;
     const open = stack.pop();
     if (open?.name !== name) {
       stack.length = 0;
       return;
     }
     if (open.from >= start + offset) return;
+    if (name === 'a') {
+      if (!stack.some((entry) => entry.name === 'a'))
+        decorateAnchor(block, open, index, decorations);
+      return;
+    }
     const attrs = { nodeName: name };
     if (name === 'kbd') attrs.class = 'md-preview__kbd';
     if (index - open.index > 2) attrs['data-moki-html-fragment'] = '';
