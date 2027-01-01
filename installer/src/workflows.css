@@ -447,16 +447,31 @@ html[data-theme='dark'] .wf-card {
 .wf-preferences {
   overflow: hidden;
 }
+.wf-card--ecosystem .wf-preferences {
+  padding-block: 8px;
+}
 .wf-preferences [data-ecosystem='true'] {
-  display: grid;
-  grid-template-rows: 107px auto auto;
-  transition: grid-template-rows 440ms ease;
+  zoom: 0.78;
 }
-.wf-preferences [data-ecosystem='true'] > .settings-feature {
-  align-self: end;
+.wf-preferences [data-ecosystem='true'] .settings-feature {
+  padding-block: 6px;
+  grid-template-columns: minmax(0, 1fr) 155px;
+  margin-bottom: 8px;
 }
-.wf-preferences [data-ecosystem='true']:has(.is-open) {
-  grid-template-rows: 0px auto auto;
+.wf-preferences [data-ecosystem='true'] .settings-feature__content {
+  padding-block: 6px;
+}
+.wf-preferences [data-ecosystem='true'] :is(.settings-feature__toggle, .language-services__search) {
+  margin-top: 8px;
+}
+.wf-preferences .service-extensions__developer {
+  margin: 8px 0;
+}
+.wf-preferences [data-ecosystem='true'] .language-services__card {
+  padding-block: 6px;
+}
+.wf-preferences .service-extensions__developer-toggle {
+  padding-block: 8px;
 }
 .wf-preferences .plugin-dev__hint code {
   display: inline;

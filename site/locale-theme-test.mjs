@@ -91,6 +91,12 @@ try {
         await article
           .locator('.service-extensions__developer.is-open .plugin-dev__connect')
           .waitFor();
+        assert.ok(
+          await article
+            .locator('.wf-preferences')
+            .evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+          'Expanded plugin settings overflow',
+        );
       }
       if (id === 'picker') {
         await article.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
