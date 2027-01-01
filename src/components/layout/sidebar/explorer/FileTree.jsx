@@ -25,7 +25,7 @@ import usePluginContributions from '@store/usePluginContributions';
 import ChevronIcon from '@components/ui/ChevronIcon';
 import { isSafUri, safDisplayName } from '@utils/tauriApi';
 import FileNameField from './FileNameField';
-import { splitFileName } from '@utils/pathUtils';
+import useExplorerRename from '@hooks/useExplorerRename';
 import { DEFAULT_FILE_EXTENSION } from '@utils/newFileDefaults';
 import VirtualFileList from './VirtualFileList';
 import { sortDirectoryContents } from '@utils/directoryContents';
@@ -106,12 +106,9 @@ function FileTree({ active = true, onReady }) {
   const creationLookup = useRef(0);
   const creationSuggestion = useRef(null);
   const creationActivation = useRef(null);
-  // 行内重命名：记录正在改的那一项，以及拆开的主名与后缀
-  // （拆开是为了复用与新建完全相同的输入行——那里主名与后缀是两个控件）。
-  const [renamingPath, setRenamingPath] = useState(null);
-  const [renamingEntry, setRenamingEntry] = useState(null);
-  const [renamingStem, setRenamingStem] = useState('');
-  const [renamingExt, setRenamingExt] = useState('');
+  const rename = useExplorerRename(currentDir, renameEntry);
+  const renamingEntry = rename.entry;
+  const renamingPath = renamingEntry?.file.path;
   const [breadcrumbExpanded, setBreadcrumbExpanded] = useState(false);
   const pathMenu = usePathContextMenu(currentDir);
   const deletion = useExplorerDeletion(() => {
@@ -269,48 +266,6 @@ function FileTree({ active = true, onReady }) {
     setIsCreatingFile(true);
   }, [commitCreatingFile, currentDir, isCreatingFile]);
 
-  /**
-   * 进入行内重命名态。
-   *
-   * @param {object} file 目标文件或目录。
-   * @param {Event} [event] 触发事件，用于拦住冒泡（否则会顺带打开文件）。
-   * @returns {void}
-   */
-  const startRenaming = useCallback((file, event, index) => {
-    event?.stopPropagation();
-    // 双击会先触发两次单击，其中一次可能已经把文件打开了；这里只关心进入编辑态。
-    const { stem, extension } = splitFileName(file.name);
-    setRenamingPath(file.path);
-    setRenamingEntry({ file, index });
-    setRenamingStem(stem);
-    setRenamingExt(extension);
-  }, []);
-
-  /**
-   * 退出重命名态并丢弃草稿。
-   *
-   * @returns {void}
-   */
-  const cancelRenaming = useCallback(() => {
-    setRenamingPath(null);
-    setRenamingEntry(null);
-    setRenamingStem('');
-    setRenamingExt('');
-  }, []);
-
-  /**
-   * 提交重命名。
-   *
-   * @returns {Promise<void>}
-   */
-  const commitRenaming = useCallback(async () => {
-    if (!renamingPath) return;
-    const nextName = `${renamingStem}${renamingExt}`.trim();
-    if (!nextName) { cancelRenaming(); return; }
-    const result = await renameEntry(renamingPath, nextName);
-    if (result?.ok) cancelRenaming();
-  }, [cancelRenaming, renameEntry, renamingExt, renamingPath, renamingStem]);
-
   useEffect(() => {
     if (!active) return undefined;
     window.addEventListener('explorer:newFileRequest', startCreatingFile);
@@ -320,7 +275,6 @@ function FileTree({ active = true, onReady }) {
   // 切换目录时重置新建文件状态，并恢复面包屑折叠态。
   useEffect(() => {
     cancelCreatingFile();
-    cancelRenaming();
     setBreadcrumbExpanded(false);
   }, [currentDir]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -559,10 +513,11 @@ function FileTree({ active = true, onReady }) {
               aria-posinset={index + 1}
               data-fit-viewport={file.pluginBadge || file.pluginTrailing ? 'true' : undefined}
               className={cn('file-tree__item', isActive && 'file-tree__item--active', isCurrent && 'file-tree__item--current')}
-              onClick={() => handleFileClick(file)}
-              onContextMenu={(event) => { if (renamingPath !== file.path) pathMenu.onPathMenu(event, file.path); }}
+              onClick={() => { if (renamingPath !== file.path) handleFileClick(file); }}
+              onContextMenu={(event) => { if (renamingPath !== file.path) pathMenu.onPathMenu(event, file.path, rename.menuItems(file, index)); }}
               onKeyDown={(event) => {
                 if (event.target !== event.currentTarget || renamingPath === file.path) return;
+                if (event.key === 'F2' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); rename.start(file, index); }
                 if (event.key === 'Delete') { event.preventDefault(); deletion.request(file, event); }
                 if (event.key === 'Enter') { event.preventDefault(); handleFileClick(file); }
               }}
@@ -571,20 +526,12 @@ function FileTree({ active = true, onReady }) {
                 <ExplorerEntryIcon file={file} defer={deferDetails} />
               </span>
               {renamingPath === file.path ? (
-                <FileNameField
-                  stem={renamingStem}
-                  extension={renamingExt}
-                  onStemChange={setRenamingStem}
-                  onExtensionChange={setRenamingExt}
-                  onCommit={commitRenaming}
-                  onCancel={cancelRenaming}
-                  autoFocus
-                />
+                <FileNameField {...rename.field} />
               ) : (
                 <span
                   className="file-tree__item-name"
                   // 双击名字进入重命名，与资源管理器一致；不用额外按钮占位。
-                  onDoubleClick={(e) => { startRenaming(file, e, index); }}
+                  onDoubleClick={(e) => { e.stopPropagation(); rename.start(file, index); }}
                 >
                   <ExplorerMatchName name={file.name} search={search} />
                   {(() => {

@@ -7,6 +7,9 @@ import useEditorStore from '@store/useEditorStore';
 import { getNextNewFileName, useFileManager } from '@hooks/useFileManager';
 import EditorContextMenu from '@components/editor/EditorContextMenu';
 import usePathContextMenu from '@hooks/usePathContextMenu';
+import useExplorerRename from '@hooks/useExplorerRename';
+import { parentDirectory } from '@utils/explorerPaths';
+import { onWorkspaceMove } from '@/services/workspaceMoves';
 import useExplorerDeletion from '@hooks/useExplorerDeletion';
 import DeleteFileModal from '@components/overlays/DeleteFileModal';
 import ExplorerDeleteButton from './ExplorerDeleteButton';
@@ -45,7 +48,8 @@ export default function ProjectExplorer({ active = true, onReady }) {
   const creationFolder = useFileStore((state) => state.projectCreationFolder);
   const setCreationFolder = useFileStore((state) => state.setProjectCreationFolder);
   const activeTabId = useEditorStore((state) => state.activeTabId);
-  const { openFileFromPath, loadFilesOnly, loadDirectory, createFileInCurrentDir, createNextFileInDirectory } = useFileManager();
+  const { openFileFromPath, loadFilesOnly, loadDirectory, createFileInCurrentDir, createNextFileInDirectory, renameEntry } = useFileManager();
+  const rename = useExplorerRename(currentDir, renameEntry);
   const [model, setModel] = useState(null);
   const previousMoves = useRef(null);
   const movedPaths = snapshot?.movedPaths || (previousMoves.current?.model === model ? previousMoves.current.paths : null);
@@ -78,6 +82,12 @@ export default function ProjectExplorer({ active = true, onReady }) {
   const canvas = useRef(null);
   const overlay = useRef(null);
   const activeController = useRef(null);
+  // 快照重建前保留展开节点的新路径，避免在已改名的旧目录上查找子项。
+  const moves = useRef([]);
+  useEffect(() => onWorkspaceMove((remap) => {
+    moves.current.push(remap);
+    setSelected((file) => file && remap.entry(file));
+  }), []);
   const visibleStart = useRef(0);
   const animations = useRef([]);
   const rootTransition = useRef(false);
@@ -138,7 +148,10 @@ export default function ProjectExplorer({ active = true, onReady }) {
     // 新目录快照和首屏尚未加载完成时保留当前视口，防止目录树闪空。
     if (loading || presentationPending) return undefined;
     const previousRoot = activeController.current?.root;
-    const sameRoot = previousRoot?.file.path === currentDir;
+    const pendingMoves = moves.current.slice();
+    /** 将旧快照中的路径依次换算到新目录。 */
+    const resolvePath = (path) => pendingMoves.reduce((value, move) => move.path(value), path);
+    const sameRoot = previousRoot && resolvePath(previousRoot.file.path) === currentDir;
     let cancelled = false;
     const name = isSafUri(currentDir) ? safDisplayName(currentDir)
       : currentDir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || currentDir;
@@ -170,11 +183,12 @@ export default function ProjectExplorer({ active = true, onReady }) {
         const restoreExpanded = async (branches, ancestors = []) => {
           for (const branch of branches) {
             if (cancelled) return;
-            const position = await controller.reveal({ ...branch.file, ancestors }, () => !cancelled);
+            const path = resolvePath(branch.file.path);
+            const position = await controller.reveal({ path, ancestors }, () => !cancelled);
             if (position == null || cancelled) continue;
             const expanded = controller.toggle(controller.get(position));
             if (expanded?.loading) await expanded.ready;
-            if (expanded && !expanded.error) await restoreExpanded(branch.branches, [...ancestors, branch.file.path]);
+            if (expanded && !expanded.error) await restoreExpanded(branch.branches, [...ancestors, path]);
           }
         };
         await restoreExpanded(previousRoot.branches);
@@ -184,7 +198,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
       await controller.preload(start, start + visibleRows + 1);
       if (cancelled || controller.disposed) return;
       const previous = activeController.current;
-      if (previous && previous.root.file.path !== currentDir && canvas.current && overlay.current) {
+      if (previous && !sameRoot && canvas.current && overlay.current) {
         animations.current.forEach((animation) => animation.finish());
         animations.current = [];
         const clone = canvas.current.cloneNode(true);
@@ -195,9 +209,10 @@ export default function ProjectExplorer({ active = true, onReady }) {
         rootTransition.current = true;
       }
       parentNavigation.current = null;
+      moves.current.splice(0, pendingMoves.length);
       activeController.current = controller;
       setModel(controller);
-      if (previous?.root.file.path !== currentDir) {
+      if (!sameRoot) {
         setSelected(nextSelected);
         setScrollTarget({ index: 0 });
       }
@@ -416,7 +431,7 @@ export default function ProjectExplorer({ active = true, onReady }) {
       role="tree"
       ariaLabel={t('sidebar.project.title')}
       count={model.count}
-      pinnedIndex={model.draftPosition}
+      pinnedIndex={rename.entry?.index ?? model.draftPosition}
       dataVersion={`${snapshotId || 'legacy'}:${revision}`}
       onRangeChange={ensureRange}
       isRowReady={(position) => { const row = model.get(position); return Boolean(row?.file || row?.draft || row?.status === 'error'); }}
@@ -437,6 +452,8 @@ export default function ProjectExplorer({ active = true, onReady }) {
         if (!row.file) return null;
         const { file, node } = row;
         if (isMovedExplorerEntry(movedPaths, file.path)) return null;
+        const renaming = rename.entry?.file.path === file.path;
+        const canRename = !creating && (row.parent || parentDirectory(file.path));
         /** 请求删除所选条目。 */
         const requestDeletion = (event) => {
           if (!row.parent) return;
@@ -451,8 +468,19 @@ export default function ProjectExplorer({ active = true, onReady }) {
         // 读取失败时总数也会是初始值零。必须保留错误箭头，让用户折叠后仍能识别并重试。
         const empty = file.is_dir && !failed && row.depth > 0 && model.draft?.node !== node
           && (node ? !node.loading && node.error === '' && !node.total && !node.addedFiles.length : state === 'empty');
-        const name = <span className="project-tree__name"><ExplorerMatchName name={file.name} search={search} /></span>;
-        return <div key={file.path} data-fit-viewport={file.pluginBadge || file.pluginTrailing ? 'true' : undefined}
+        const name = <span className="project-tree__name"
+          onDoubleClick={(event) => {
+            if (!canRename) return;
+            event.stopPropagation();
+            rename.start(file, position);
+          }}>
+          <span onClick={(event) => {
+            if (!canRename || !isSelected || event.detail !== 1) return;
+            event.stopPropagation();
+            rename.start(file, position);
+          }}><ExplorerMatchName name={file.name} search={search} /></span>
+        </span>;
+        return <div key={file.path} data-fit-viewport={renaming || file.pluginBadge || file.pluginTrailing ? 'true' : undefined}
           className="moki-ui-row-group" {...layout.rowGroup(style.top)}>
           <div
           role="treeitem"
@@ -464,8 +492,8 @@ export default function ProjectExplorer({ active = true, onReady }) {
           aria-expanded={file.is_dir ? expanded : undefined}
           aria-busy={node?.loading || undefined}
           data-path={file.path}
-          data-moki-tooltip={deferDetails ? undefined : file.path}
-          data-reader-path={row.parent ? file.path : undefined}
+          data-moki-tooltip={deferDetails || renaming ? undefined : file.path}
+          data-reader-path={row.parent && !renaming ? file.path : undefined}
           data-reader-directory={file.is_dir ? 'true' : undefined}
           data-drop-directory={file.is_dir ? file.path : undefined}
           data-reader-name={file.name}
@@ -474,17 +502,20 @@ export default function ProjectExplorer({ active = true, onReady }) {
           aria-current={isCurrent ? 'true' : undefined}
           className={`project-tree__row${row.depth === 0 ? ' project-tree__row--root' : ''}${isSelected ? ' project-tree__row--active' : ''}${isCurrent ? ' project-tree__row--current' : ''} moki-ui-row`}
           {...layout.indented(indent, FILE_ROW_HEIGHT)}
-          onClick={(event) => { if (event.detail < 2) activate(row); }}
-          onContextMenu={(event) => pathMenu.onPathMenu(event, file.path)}
+          onClick={(event) => { if (!renaming && event.detail < 2) activate(row); }}
+          onContextMenu={(event) => {
+            if (!renaming) pathMenu.onPathMenu(event, file.path, canRename ? rename.menuItems(file, position) : []);
+          }}
           onKeyDown={(event) => {
-            if (event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+            if (renaming || event.target !== event.currentTarget || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+            if (event.key === 'F2' && canRename) { event.preventDefault(); rename.start(file, position); }
             if (['Enter', ' '].includes(event.key)) { event.preventDefault(); activate(row); }
             if (event.key === 'Delete' && row.parent) { event.preventDefault(); requestDeletion(event); }
             if (event.key === 'ArrowRight' && file.is_dir && !expanded) { event.preventDefault(); activate(row); }
             if (event.key === 'ArrowLeft' && file.is_dir && expanded) { event.preventDefault(); activate(row); }
           }}
         >
-          {file.is_dir && !empty ? <button
+          {file.is_dir && !empty && !renaming ? <button
             type="button" tabIndex={-1}
             className={`project-tree__toggle${expanded ? ' project-tree__toggle--expanded' : ''}${failed ? ' project-tree__toggle--error' : ''}`}
             aria-label={t(expanded ? 'sidebar.project.collapseFolder' : 'sidebar.project.expandFolder', { name: file.name })}
@@ -492,9 +523,11 @@ export default function ProjectExplorer({ active = true, onReady }) {
           ><ChevronIcon expanded={expanded} /></button>
             : <span className="project-tree__toggle-space" />}
           <span className="project-tree__icon"><ExplorerEntryIcon file={file} expanded={expanded && !empty} defer={deferDetails} /></span>
-          {name}
-          <FileTrailing file={file} />
-          {row.parent && <ExplorerDeleteButton file={file} defer={deferDetails} onClick={requestDeletion} />}
+          {renaming ? <FileNameField {...rename.field} /> : <>
+            {name}
+            <FileTrailing file={file} />
+            {row.parent && <ExplorerDeleteButton file={file} defer={deferDetails} onClick={requestDeletion} />}
+          </>}
         </div></div>;
       }}
     />}

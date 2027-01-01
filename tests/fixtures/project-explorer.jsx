@@ -15,12 +15,23 @@ const entry = (parent, name, is_dir = false) => ({ name, path: `${parent}/${name
 const folders = features ? ['src', 'csharp', 'docs', 'empty', 'denied'] : ['src', 'csharp', 'docs'];
 const longName = `${'long-filename-'.repeat(18)}NeedleTail.md`;
 const createdFiles = new Map(), writes = [];
+const moves = [];
+/** 用原目录生成测试数据，返回时只替换改过名的路径段。 */
+function original(path) {
+  return moves.reduceRight((value, [from, to]) => value === to || value.startsWith(to + '/') ? from + value.slice(to.length) : value, path);
+}
 /** 按目录和测试开关计算基础文件数量。 */
 function baseCount(path) { return path.endsWith('/empty') ? 0 : features && path === `${base}/src` ? 5 : path === base ? 9000 : path === '/workspace' ? far ? 5001 : 2 : path === '/' ? 1 : 3; }
 /** 统计应用增删操作后目录中的条目数量。 */
-function count(path) { return baseCount(path) + (createdFiles.get(path)?.length || 0); }
+function count(path) { return baseCount(original(path)) + (createdFiles.get(path)?.length || 0); }
 /** 按索引取得资源管理器的测试行。 */
 function row(path, index) {
+  const file = originalRow(original(path), index);
+  const next = moves.reduce((value, [from, to]) => value === from || value.startsWith(from + '/') ? to + value.slice(from.length) : value, file.path);
+  return next === file.path ? file : { ...file, path: next, name: next.split('/').at(-1) };
+}
+/** 生成未改名前的文件和目录条目。 */
+function originalRow(path, index) {
   if (index >= baseCount(path)) return entry(path, createdFiles.get(path)[index - baseCount(path)]);
   if (path === base) return index < folders.length ? entry(path, folders[index], true) : entry(path, features && index === folders.length ? `${'wide-root-'.repeat(18)}.md` : `note${index}.md`);
   if (path === '/workspace') return entry(path, index === (far ? 4999 : 0) ? 'demo' : `other${index}`, true);
@@ -64,7 +75,11 @@ window.__TAURI_INTERNALS__ = {
       return { results: results.slice(0, 1000), truncated: results.length > 1000, skippedFiles: 0 };
     }
     if (command === 'close_directory_index') snapshots.delete(args.id);
-    if (command === 'check_file_exists') return writes.includes(args.path);
+    if (command === 'check_file_exists') return writes.includes(args.path) || args.path === base + '/docs';
+    if (command === 'rename_file') {
+      moves.push([args.oldPath, args.newPath]);
+      return { success: true, file_path: args.newPath };
+    }
     if (command === 'write_file_content') {
       if (window.projectFixture?.denyWrites) throw new Error('Access denied');
       writes.push(args.path);
@@ -86,7 +101,7 @@ function activateFile(path) {
   if (editor.tabs.some((tab) => tab.id === path)) editor.setActiveTab(path);
   else editor.openFile({ path, name: path.split('/').at(-1), content: '' });
 }
-window.projectFixture = { useFileStore, useEditorStore, writes, longName, activateFile };
+window.projectFixture = { useFileStore, useEditorStore, writes, moves, longName, activateFile };
 
 /** 挂载带控制接口的资源管理器测试场景。 */
 function Fixture() {

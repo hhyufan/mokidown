@@ -24,6 +24,7 @@ import '@/assets/styles/rename-input.scss';
  * @param {() => void} props.onCancel 取消（Esc）。
  * @param {string} [props.placeholder] 占位文案。
  * @param {boolean} [props.autoFocus] 挂载时是否聚焦并全选输入框。
+ * @param {boolean} [props.directory] 目录名完整编辑，不显示文件后缀选择器。
  * @param {React.RefObject<HTMLInputElement>} [props.inputRef] 外部持有的输入框引用。
  * @returns {JSX.Element} 输入行。
  */
@@ -36,6 +37,7 @@ export default function FileNameField({
   onCancel,
   placeholder,
   autoFocus = false,
+  directory = false,
   inputRef: externalRef,
 }) {
   const fieldRef = useRef(null);
@@ -43,6 +45,7 @@ export default function FileNameField({
   const extMeasureRef = useRef(null);
   const blurTimer = useRef(null);
   useLayoutEffect(() => {
+    if (directory) return;
     const field = fieldRef.current, name = nameMeasureRef.current, ext = extMeasureRef.current;
     let scheduled = null;
     /** 测量名称输入区宽度。 */
@@ -63,7 +66,7 @@ export default function FileNameField({
     const observer = new ResizeObserver(() => { if (scheduled == null) scheduled = requestAnimationFrame(measure); });
     observer.observe(field); observer.observe(name); observer.observe(ext);
     return () => { observer.disconnect(); if (scheduled != null) cancelAnimationFrame(scheduled); };
-  }, [stem, extension, placeholder]);
+  }, [stem, extension, placeholder, directory]);
   const innerInputRef = useRef(null);
   const inputRef = externalRef || innerInputRef;
   // 后缀下拉的展开态：输入框的 onBlur 会先于下拉点击触发，靠它区分
@@ -108,8 +111,10 @@ export default function FileNameField({
 
   return (
     <div className="file-tree__name-field" ref={fieldRef}>
-      <span className="file-tree__name-measure" ref={nameMeasureRef} aria-hidden="true">{stem || placeholder}</span>
-      <span className="file-tree__name-measure file-tree__extension-measure" ref={extMeasureRef} aria-hidden="true">{extension}</span>
+      {!directory && <>
+        <span className="file-tree__name-measure" ref={nameMeasureRef} aria-hidden="true">{stem || placeholder}</span>
+        <span className="file-tree__name-measure file-tree__extension-measure" ref={extMeasureRef} aria-hidden="true">{extension}</span>
+      </>}
       <input
         ref={inputRef}
         className="moki-rename-input file-tree__item-input file-tree__name-input"
@@ -126,7 +131,7 @@ export default function FileNameField({
         }}
         placeholder={placeholder}
       />
-      <div className="file-tree__ext-picker">
+      {!directory && <div className="file-tree__ext-picker">
         <AutoComplete
           className="file-tree__ext-select"
           variant="borderless"
@@ -153,7 +158,7 @@ export default function FileNameField({
             nameInput.setSelectionRange(end, end);
           }}
         />
-      </div>
+      </div>}
     </div>
   );
 }

@@ -11,6 +11,62 @@ import { startFileWatching, stopFileWatching } from '@utils/tauriApi';
 import { moveDiskBaseline } from './localFileGuard';
 
 const moveListeners = new Set();
+const workspaceListeners = new Set();
+
+/** 供项目树在目录快照替换前迁移选择与展开路径。 */
+export function onWorkspaceMove(listener) {
+  workspaceListeners.add(listener);
+  return () => workspaceListeners.delete(listener);
+}
+
+/** 同时迁移目录本身和子项路径，不把同前缀的相邻目录算入其中。 */
+function moveExplorerPaths(from, destination, name) {
+  const root = explorerPathKey(from);
+  const target = explorerPathKey(destination);
+  /** 只替换匹配的路径段，子目录保留原始大小写。 */
+  function path(value) {
+    if (!value) return value;
+    const key = explorerPathKey(value);
+    if (key === root) return destination;
+    return key.startsWith(root + '/') ? destination + value.slice(from.length) : value;
+  }
+  /** 目录名和展开链使用同一次改名后的真实路径。 */
+  function entry(file) {
+    const next = path(file.path);
+    return next === file.path
+      ? file
+      : {
+          ...file,
+          path: next,
+          name: next === destination ? name : file.name,
+          ancestors: file.ancestors?.map(path),
+        };
+  }
+  useFileStore.setState((state) => {
+    const currentDir = path(state.currentDir);
+    const folder = state.projectCreationFolder;
+    const projectCreationFolder = folder && entry(folder);
+    const dirHistory = state.dirHistory.map(path);
+    const keys = Object.keys(state.folderFileDefaults).filter(
+      (key) => key === root || key.startsWith(root + '/'),
+    );
+    if (
+      currentDir === state.currentDir &&
+      folder === projectCreationFolder &&
+      !keys.length &&
+      dirHistory.every((value, index) => value === state.dirHistory[index])
+    )
+      return state;
+    const folderFileDefaults = { ...state.folderFileDefaults };
+    for (const key of keys) {
+      delete folderFileDefaults[key];
+      folderFileDefaults[target + key.slice(root.length)] = state.folderFileDefaults[key];
+    }
+    return { currentDir, dirHistory, projectCreationFolder, folderFileDefaults };
+  });
+  for (const listener of workspaceListeners) listener({ path, entry });
+  return path;
+}
 
 /**
  * 磁盘文件被外部删除后，原路径仍可能绑定着用户尚未保存的标签。
@@ -44,6 +100,7 @@ export function onTabMoved(listener) {
 export function applyWorkspaceMove(source, destination, name = getFileName(destination)) {
   const from = source.replace(/[\\/]+$/, '');
   const root = explorerPathKey(from);
+  const movePath = moveExplorerPaths(from, destination, name);
   const files = useFileStore.getState();
   const editor = useEditorStore.getState();
   const tabs = new Map(editor.tabs.filter((tab) => tab.path).map((tab) => [tab.path, tab]));
@@ -57,7 +114,7 @@ export function applyWorkspaceMove(source, destination, name = getFileName(desti
     const key = explorerPathKey(path);
     const exact = key === root;
     if (!exact && !key.startsWith(root + '/')) continue;
-    const target = exact ? destination : destination + path.slice(from.length);
+    const target = movePath(path);
     const fileName = exact ? name : getFileName(target);
     const tab = tabs.get(path);
     if (tab) {
