@@ -91,6 +91,11 @@ export default function WelcomeScreen() {
     ? getFileName(path.replace(/[\\/]+$/, '')) || path
     : safDisplayName(currentDir);
   const mac = /Mac|iPod|iPhone|iPad/.test(navigator.platform);
+  /** 网页示例只创建未命名缓冲区，避免修改已授权的本地文件。 */
+  function openSample() {
+    useEditorStore.getState().setViewMode(window.innerWidth < 820 ? 'preview' : 'split');
+    createUntitledTab({ name: t('webDemo.sampleName'), content: t('webDemo.sampleText') });
+  }
   const actions = [
     {
       label: 'moki.newDocument',
@@ -98,6 +103,9 @@ export default function WelcomeScreen() {
       run: createUntitledTab,
       prepare: prepareNewDocument,
     },
+    ...(typeof __MOKI_WEB_DEMO__ !== 'undefined' && __MOKI_WEB_DEMO__
+      ? [{ label: 'webDemo.openSample', icon: FileTextOutlined, run: openSample }]
+      : []),
     { label: 'moki.openFile', icon: FileTextOutlined, id: 'openFile', run: openFileDialog },
     { label: 'moki.openFolder', icon: FolderOpenIcon, run: openFolderDialog },
     { label: 'settings.shortcuts.action.search', icon: SearchOutlined, id: 'search' },
