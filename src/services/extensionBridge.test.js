@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createExtensionBridge } from './extensionBridge';
+import { useRuntimeLogStore } from './runtimeLogs';
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), get: vi.fn(), set: vi.fn(), save: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.invoke }));
 vi.mock('@tauri-apps/plugin-store', () => ({
@@ -113,6 +114,40 @@ it.each([
     ),
   );
   stop();
+});
+
+it('连续离线时通知插件但不生成宿主错误，下一次轮询即可恢复，注册损坏仍记入日志', async () => {
+  const { port, stop } = bridge({
+    ...entry,
+    package: { ...entry.package, configuration: { localAccess: 'auto' } },
+    settings: { endpoint: '4320' },
+  });
+  const offline = '本机服务 4320 未启动';
+  const invalid = 'Invalid local service registration';
+  useRuntimeLogStore.setState({ entries: [] });
+  try {
+    mocks.invoke
+      .mockResolvedValueOnce({ offline })
+      .mockResolvedValueOnce({ offline })
+      .mockResolvedValueOnce({ status: 200, body: '{"service":"ok"}' })
+      .mockRejectedValueOnce(invalid);
+    for (const id of [1, 2, 3, 4]) {
+      port.onmessage({ data: { id, method: 'net.request', args: { path: '/capabilities' } } });
+    }
+    await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledTimes(4));
+    expect(port.postMessage.mock.calls.map(([message]) => message)).toMatchObject([
+      { id: 1, error: offline },
+      { id: 2, error: offline },
+      { id: 3, value: { status: 200, data: { service: 'ok' } } },
+      { id: 4, error: invalid },
+    ]);
+    expect(useRuntimeLogStore.getState().entries).toMatchObject([
+      { source: 'Tauri', level: 'error', message: invalid },
+    ]);
+  } finally {
+    stop();
+    useRuntimeLogStore.setState({ entries: [] });
+  }
 });
 
 it('改名记录仅包含两端都属于授权类型的可见文件，读权限不能移动文件', async () => {

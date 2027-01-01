@@ -1,5 +1,5 @@
 import { Fragment, useId, useState } from 'react';
-import { normalizeServiceEndpoint, serviceAuth, supportsLocalAccess } from '@/services/extension/serviceEndpoint';
+import { normalizeServiceEndpoint, requestService, serviceAuth, supportsLocalAccess } from '@/services/extension/serviceEndpoint';
 import { ApiOutlined, FolderOpenOutlined, SaveOutlined } from '@components/ui/icons';
 import { Tooltip, Button, Input, InputNumber, Select, Space, Switch } from '@components/ui';
 import FolderOpenIcon from '@components/ui/FolderOpenIcon';
@@ -7,7 +7,6 @@ import { normalizeTextColor } from '@utils/color';
 import ColoredOptionDropdown from '@components/ui/ColoredOptionDropdown';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useTranslation } from 'react-i18next';
-import { invoke } from '@utils/tauriInvoke';
 import useExtensionStore from '@store/useExtensionStore';
 import { SettingGroup, SettingRow } from './SettingsFields';
 import './service-extensions.scss';
@@ -250,11 +249,10 @@ export default function ExtensionSettings({ entry, act }) {
                   const settings = await save();
                   const base = settings.endpoint;
                   if (!base) throw new Error(t('extensions.checkProxy'));
-                  const result = await invoke('extension_http_request', {
+                  const result = await requestService(entry.package, settings, {
                     url: `${base}${config.test.path}`,
                     method: 'GET',
                     body: null,
-                    ...serviceAuth(entry.package, settings),
                   });
                   if (result.status === 401 || result.status === 403)
                     throw new Error(t('extensions.keyRejected'));

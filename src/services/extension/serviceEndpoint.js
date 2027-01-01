@@ -1,3 +1,5 @@
+import { invoke } from '@utils/tauriInvoke';
+
 /** 把本机端口或回环地址展开成服务根地址，保留显式协议和反向代理路径。 */
 export function normalizeServiceEndpoint(input) {
   let value = String(input ?? '').trim();
@@ -37,4 +39,20 @@ export function supportsLocalAccess(pkg, endpoint) {
 export function serviceAuth(pkg, settings) {
   const local = supportsLocalAccess(pkg, settings.endpoint) && !settings.manualLocalAccess;
   return { credentialId: pkg.id, ...(local ? { localAccess: true } : {}) };
+}
+
+/**
+ * 将本机离线状态交给插件或设置页显示，避免定时探测把正常离线当成原生命令故障。
+ * @param {object} pkg 已校验的插件清单。
+ * @param {object} settings 当前服务地址及认证设置。
+ * @param {object} request 限定在配置地址下的请求，含方法、正文和可选的取消编号。
+ * @returns {Promise<{status:number,body:string}>} 服务的真实响应。离线和请求失败均拒绝调用。
+ */
+export async function requestService(pkg, settings, request) {
+  const result = await invoke('extension_http_request', {
+    ...request,
+    ...serviceAuth(pkg, settings),
+  });
+  if (result.offline) throw new Error(result.offline);
+  return result;
 }

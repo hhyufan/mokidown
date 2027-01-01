@@ -12,12 +12,27 @@ use tauri::AppHandle;
 static REQUESTS: once_cell::sync::Lazy<Mutex<HashMap<String, Arc<AtomicBool>>>> =
     once_cell::sync::Lazy::new(|| Mutex::new(HashMap::new()));
 
-/// 将连接失败转成扩展可读的错误。
-fn connection_failure(error: &reqwest::Error, target: &str) -> String {
+/// 本机自动连接的进程可能已退出但留下注册文件。只把明确的 TCP 拒连交给插件处理为离线。
+fn connection_failure(
+    error: &reqwest::Error,
+    target: &str,
+    local_access: bool,
+) -> Result<HttpResponse, String> {
     use std::error::Error;
     let mut details = String::new();
     let mut source: Option<&(dyn Error + 'static)> = Some(error);
     while let Some(current) = source {
+        if local_access
+            && error.is_connect()
+            && !error.is_timeout()
+            && current
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|cause| cause.kind() == std::io::ErrorKind::ConnectionRefused)
+        {
+            return Ok(HttpResponse::Offline {
+                offline: format!("本机服务 {target} 未接受连接，请确认服务已经启动。"),
+            });
+        }
         details.push_str(&current.to_string().to_lowercase());
         source = current.source();
     }
@@ -52,7 +67,7 @@ fn connection_failure(error: &reqwest::Error, target: &str) -> String {
     } else {
         ("SERVICE_NETWORK", "网络请求失败，请检查反向代理和服务状态")
     };
-    format!("{code} [{target}]: {message}")
+    Err(format!("{code} [{target}]: {message}"))
 }
 
 /// 识别本机服务地址。
@@ -70,8 +85,8 @@ fn is_local_service(url: &reqwest::Url) -> bool {
         }
 }
 
-/// 按插件和监听端口读取当前用户的临时连接凭据。局域网和任意域名均不能使用本机凭据。
-fn local_service_key(home: &Path, id: &str, url: &reqwest::Url) -> Result<String, String> {
+/// 仅回环地址可读取当前用户、插件和端口对应的凭据。未注册返回空值，拒绝读取或内容损坏仍报错。
+fn local_service_key(home: &Path, id: &str, url: &reqwest::Url) -> Result<Option<String>, String> {
     let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']);
     if !(host.eq_ignore_ascii_case("localhost")
         || host
@@ -95,16 +110,23 @@ fn local_service_key(home: &Path, id: &str, url: &reqwest::Url) -> Result<String
         .join("services")
         .join(id)
         .join(format!("{port}.key"));
+    let file = match fs::File::open(file) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => {
+            return Err(format!(
+                "无法打开端口 {port} 的本机服务注册文件，请检查访问权限。"
+            ))
+        }
+    };
     let mut token = String::new();
-    fs::File::open(file)
-        .and_then(|file| file.take(65).read_to_string(&mut token))
-        .map_err(|_| {
-            format!("未找到端口 {port} 的本机服务，请启动支持自动连接的服务或切换到手动密钥。")
-        })?;
+    file.take(65)
+        .read_to_string(&mut token)
+        .map_err(|_| "Invalid local service registration")?;
     if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("Invalid local service registration".into());
     }
-    Ok(token)
+    Ok(Some(token))
 }
 
 /// 查找请求使用的凭证。
@@ -137,11 +159,12 @@ pub async fn extension_delete_credential(id: String) -> Result<(), String> {
     }
 }
 
-/// 插件 HTTP 请求的返回值，保留服务端状态码和字符串正文，交由插件判断业务结果。
+/// 真实 HTTP 响应与本机离线互斥。离线没有 HTTP 状态码，宿主无需为每次后台轮询记录命令错误。
 #[derive(Serialize)]
-pub struct HttpResponse {
-    status: u16,
-    body: String,
+#[serde(untagged)]
+pub enum HttpResponse {
+    Received { status: u16, body: String },
+    Offline { offline: String },
 }
 
 /// 标记指定请求已取消，找不到请求时直接成功。正在进行的网络读写可能继续，读取完成后再检查标记。
@@ -155,7 +178,7 @@ pub async fn extension_cancel_request(request_id: String) -> Result<(), String> 
 
 /// 为插件发送 GET、PUT、POST 或 DELETE 请求，返回 HTTP 状态码和 UTF-8 正文。
 /// 只接受不含用户凭据的 HTTP(S) 地址，请求和响应正文各限 4 MiB。指定凭据时由宿主附加令牌并禁止重定向。
-/// 请求标识供取消使用。连接失败、取消、超限或响应编码无效时返回错误，非成功状态码仍作为响应返回。
+/// 本机自动连接未注册或拒连时返回离线状态。其他连接失败、取消、超限或响应编码无效时返回错误。
 #[tauri::command]
 pub async fn extension_http_request(
     url: String,
@@ -189,21 +212,23 @@ pub async fn extension_http_request(
             return Err("Plugin stopped".into());
         }
         let local_access = local_access.unwrap_or(false);
+        let port = parsed.port_or_known_default().unwrap_or_default();
         let local_token = if local_access {
             let home = std::env::home_dir().ok_or("Home directory unavailable")?;
-            Some(local_service_key(
-                &home,
-                credential_id.as_deref().unwrap_or_default(),
-                &parsed,
-            )?)
+            let Some(token) =
+                local_service_key(&home, credential_id.as_deref().unwrap_or_default(), &parsed)?
+            else {
+                return Ok(HttpResponse::Offline {
+                    offline: format!(
+                        "未找到端口 {port} 的本机服务，请启动支持自动连接的服务或切换到手动密钥。"
+                    ),
+                });
+            };
+            Some(token)
         } else {
             None
         };
-        let target = format!(
-            "{}:{}",
-            parsed.host_str().unwrap_or_default(),
-            parsed.port_or_known_default().unwrap_or(0)
-        );
+        let target = format!("{}:{port}", parsed.host_str().unwrap_or_default());
         let mut builder = reqwest::blocking::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(30))
@@ -243,9 +268,10 @@ pub async fn extension_http_request(
                 .header("Content-Type", "application/json")
                 .body(body);
         }
-        let response = request
-            .send()
-            .map_err(|error| connection_failure(&error, &target))?;
+        let response = match request.send() {
+            Ok(response) => response,
+            Err(error) => return connection_failure(&error, &target, local_access),
+        };
         let status = response.status().as_u16();
         let mut bytes = Vec::new();
         response
@@ -258,7 +284,7 @@ pub async fn extension_http_request(
         if cancelled.load(Ordering::SeqCst) {
             return Err("Plugin stopped".into());
         }
-        Ok(HttpResponse {
+        Ok(HttpResponse::Received {
             status,
             body: String::from_utf8(bytes).map_err(|_| "Service response is not UTF-8")?,
         })
@@ -420,13 +446,20 @@ mod tests {
             let url = reqwest::Url::parse(&format!("http://{host}:4320/api")).unwrap();
             assert_eq!(
                 local_service_key(dir.path(), "example.sync", &url).unwrap(),
-                token
+                Some(token.clone())
             );
-            assert!(local_service_key(dir.path(), "example.other", &url).is_err());
+            assert_eq!(
+                local_service_key(dir.path(), "example.other", &url).unwrap(),
+                None
+            );
             assert!(local_service_key(dir.path(), "../example.sync", &url).is_err());
         }
+        let missing = reqwest::Url::parse("http://localhost:4319").unwrap();
+        assert_eq!(
+            local_service_key(dir.path(), "example.sync", &missing).unwrap(),
+            None
+        );
         for address in [
-            "http://localhost:4319",
             "http://localhost.example:4320",
             "http://192.168.1.2:4320",
             "http://0.0.0.0:4320",
@@ -446,6 +479,31 @@ mod tests {
             &reqwest::Url::parse("http://localhost:4320").unwrap()
         )
         .is_err());
+    }
+
+    /// 本机拒连只在自动连接时返回离线，手动请求仍保留原有的原生连接错误。
+    #[test]
+    fn only_automatic_local_access_treats_refusal_as_offline() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        drop(listener);
+        let error = reqwest::blocking::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(6))
+            .build()
+            .unwrap()
+            .get(format!("http://{address}"))
+            .send()
+            .unwrap_err();
+        let target = address.to_string();
+        let result = connection_failure(&error, &target, true).unwrap();
+        let response = serde_json::to_value(result).unwrap();
+        assert!(response["offline"].as_str().unwrap().contains(&target));
+        assert!(response.get("status").is_none());
+        assert!(matches!(
+            connection_failure(&error, &target, false),
+            Err(message) if message.starts_with("SERVICE_CONNECT")
+        ));
     }
 
     /// 验证本地服务请求绕开外部代理。

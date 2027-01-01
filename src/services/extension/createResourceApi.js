@@ -1,5 +1,5 @@
 import i18n from '@/i18n';
-import { normalizeServiceEndpoint, serviceAuth } from './serviceEndpoint';
+import { normalizeServiceEndpoint, requestService } from './serviceEndpoint';
 import { invoke } from '@utils/tauriInvoke';
 import { getBuffer } from '@utils/editorBuffer';
 import useEditorStore from '@store/useEditorStore';
@@ -90,11 +90,10 @@ export function createResourceApi({ pkg, settings, check, permit, pending }) {
       const requestId = crypto.randomUUID();
       pending.add(requestId);
       try {
-        const response = invoke('extension_http_request', {
+        const response = requestService(pkg, settings, {
           url: url.href,
           method: args.method || 'GET',
           body: args.body === undefined ? null : JSON.stringify(args.body),
-          ...serviceAuth(pkg, settings),
           requestId,
         });
         const result =

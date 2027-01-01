@@ -91,6 +91,10 @@ it('输入本机端口后保存和测试都使用自动连接，切换到远程�
     url: 'http://127.0.0.1:4320/capabilities', method:'GET', body:null, credentialId:pkg.id, localAccess:true,
   });
   expect(useExtensionStore.getState().installed[0]).toMatchObject({enabled:true, settings:{endpoint:'http://127.0.0.1:4320'}});
+  vi.mocked(invoke).mockResolvedValueOnce({offline:'本机服务 4320 未启动'});
+  fireEvent.click(screen.getByRole('button', {name:'测试连接'}));
+  expect(await screen.findByText('本机服务 4320 未启动')).toBeInTheDocument();
+  expect(screen.queryByText('已连通')).toBeNull();
   fireEvent.click(screen.getByRole('switch'));
   expect(screen.getByLabelText('手动密钥')).toHaveValue('');
   fireEvent.click(screen.getByRole('switch'));
