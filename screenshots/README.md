@@ -6,9 +6,8 @@
 | --- | --- |
 | 欢迎页、搜索初始状态、分栏、所见即所得、知识树、Markdown 历史对比、代码运行和外观 | `node scripts/capture-moki.mjs` |
 | 项目重命名、Windows 文件对话框与缩略图、内容搜索、HTML 编辑、大纲、图表、悬停、补全、终端与源码对比 | `node scripts/capture-workflows.mjs` |
-| 双主题安装器和安装完成状态检查 | `npm run installer:build` 后执行 `node scripts/capture-installer.mjs` |
+| 20 幕动态海报、双主题安装器和安装完成状态检查 | `npm run installer:build` 后执行 `node scripts/capture-installer.mjs` |
 | 从空白页开始的完整录屏和 Mermaid 片段 | `npm run capture:hero` |
-| 官网首页的 WebP 截图 | 完成上述截图后执行 `node scripts/capture-gallery.mjs` |
 
 ## 重拍步骤
 

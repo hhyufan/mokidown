@@ -193,6 +193,8 @@ npx --yes github:hhyufan/create-mokidown-plugin
 | Android | Install the APK and grant file or folder access through the system picker. Desktop terminal and local execution have platform restrictions. |
 | Browser | [Open the editor](https://www.miaogu.xyz/app/) or [GitHub Pages preview](https://hhyufan.github.io/mde-server/app/). Edit the sample and switch views or themes. File access depends on browser support and permissions. Use desktop for Git, local execution and language services. |
 
+The installer and [website](https://www.miaogu.xyz/) share 20 animated demos. Use the dots in the installer or choose a topic on the website. The demos use local examples and never execute code or read your projects.
+
 | Installer preview in light mode | Installer preview in dark mode |
 | --- | --- |
 | ![Installer preview in light mode](screenshots/installer-light.png) | ![Installer preview in dark mode](screenshots/installer-dark.png) |
