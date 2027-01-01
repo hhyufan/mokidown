@@ -53,6 +53,101 @@ test('内联建议工具栏随编辑器壁纸定位，切换背景后仍可接�
   await expect(editor).toContainText('欢迎阅读与参与本项目。');
 });
 
+for (const kind of ['Markdown', 'CodeMirror', 'Monaco']) {
+  test(kind + ' 建议栏左右切换不改光标，回车执行选中操作，快捷键可直接重新生成', async ({ page }) => {
+    const block = kind === 'CodeMirror';
+    const source = kind === 'Monaco';
+    await start(page, source ? 'edit' : 'preview', ' world', block ? '```js\nHello\n```' : 'Hello');
+    const editor = source ? page.locator('.monaco-editor .view-lines').first()
+      : block ? richEditor(page).locator('.cm-content') : richEditor(page);
+    await editor.click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Alt+Backslash');
+    const bar = page.locator('.moki-completion-toolbar');
+    const current = bar.locator('[aria-current="true"]');
+    await expect(bar).toBeVisible();
+    await expect(bar.locator('[data-action="retry"] kbd')).toHaveText('Alt+\\');
+    await expect(current).toHaveAttribute('data-action', 'accept');
+    await page.keyboard.press('ArrowLeft');
+    await expect(current).toHaveAttribute('data-action', 'dismiss');
+    await page.keyboard.press('ArrowLeft');
+    await expect(current).toHaveAttribute('data-action', 'retry');
+    await expect.poll(() => bar.evaluate((el) => {
+      const thumb = el.querySelector('.moki-completion-toolbar__thumb').getBoundingClientRect();
+      const active = el.querySelector('[aria-current="true"]').getBoundingClientRect();
+      return Math.max(Math.abs(thumb.x - active.x), Math.abs(thumb.width - active.width));
+    })).toBeLessThan(1);
+    for (const key of ['Enter', 'Alt+Backslash']) {
+      const sent = page.waitForRequest('https://completion.invalid/**', { timeout: 5000 });
+      await page.keyboard.press(key);
+      const body = (await sent).postDataJSON();
+      expect(JSON.parse(body.messages[1].content)).toMatchObject({ prefix: 'Hello', suffix: '' });
+      await expect(bar).toBeVisible();
+      await expect(current).toHaveAttribute('data-action', 'accept');
+    }
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(current).toHaveAttribute('data-action', 'dismiss');
+    await page.keyboard.press('Enter');
+    await expect(bar).toHaveCount(0);
+    await expect(editor).not.toContainText('world');
+    await page.keyboard.press('Alt+Backslash');
+    await expect(bar).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await expect(editor).toContainText(/Hello\s+world/);
+    await expect(bar).toHaveCount(0);
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.type('!');
+    await expect(editor).toContainText(/Hello\s+worl!d/);
+  });
+}
+
+test('建议栏让出组词和普通回车，减少动态效果时滑块直接定位且 Tab 始终接受', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await start(page, 'preview', ' world');
+  const editor = richEditor(page);
+  await editor.click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Alt+Backslash');
+  const bar = page.locator('.moki-completion-toolbar');
+  await expect(bar).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(bar).toHaveCount(0);
+  await expect(editor.locator('p')).toHaveCount(2);
+  await expect(editor).not.toContainText('world');
+
+  await editor.locator('p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Alt+Backslash');
+  await expect(bar).toBeVisible();
+  await expect(bar.locator('.moki-completion-toolbar__thumb')).toHaveCSS('transition-duration', '0s');
+  await page.keyboard.press('ArrowRight');
+  const forwarded = await editor.evaluate((el) => {
+    let count = 0;
+    /** 在编辑器收到组合键前记录放行次数，避免模拟选区变更主动关闭候选。 */
+    function observe(event) {
+      if (!event.defaultPrevented) count++;
+      event.stopPropagation();
+    }
+    document.body.addEventListener('keydown', observe, true);
+    try {
+      for (const init of [{ isComposing: true }, { keyCode: 229 }, { shiftKey: true }]) {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, ...init }));
+      }
+    } finally {
+      document.body.removeEventListener('keydown', observe, true);
+    }
+    return count;
+  });
+  expect(forwarded).toBe(3);
+  await expect(bar.locator('[aria-current="true"]')).toHaveAttribute('data-action', 'retry');
+  await page.keyboard.press('Tab');
+  await expect(bar).toHaveCount(0);
+  await expect(editor).toContainText('Hello world');
+});
+
 test('Markdown 表格仅在接受时写入，取消保留原文', async ({ page }) => {
   await start(page, 'preview', '| A | B |\n| --- | --- |\n| 1 | 2 |');
   const editor = page
