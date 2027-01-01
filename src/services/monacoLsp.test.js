@@ -14,7 +14,7 @@ vi.mock('./lspConnection', () => ({ LspConnection: class {
     this.start = vi.fn(async () => mock.startPromise || mock.document || ({ uri: 'file:///test.py', rootUri: 'file:///', filePath: '/test.py' }));
     this.notify = vi.fn(async () => {});
     this.request = vi.fn(async (method) => method === 'initialize' ? { capabilities: {
-      textDocumentSync: 2, completionProvider: {}, hoverProvider: true, definitionProvider: true,
+      textDocumentSync: 2, completionProvider: { triggerCharacters: ['<'] }, hoverProvider: true, definitionProvider: true,
       diagnosticProvider: mock.diagnostics ? {} : undefined,
     } } : method === 'textDocument/diagnostic' ? { kind: 'full', items: [
       { message: 'syntax error', range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } },
@@ -130,6 +130,126 @@ it('completes the current directory and makes the accepted Markdown link clickab
   /** 提供用例指定的模型正文读取行为。 */
   model.getValue = () => '[Read](./notes.md)';
   expect(await providers.Link.provideLinks(model)).toMatchObject({ links: [{ url: 'file:///C:/notes/sub/notes.md' }] });
+});
+
+const htmlPlugin = { enabled: true, manifest: { id: 'mde.html', languages: ['html'] } };
+const markdownPlugin = { enabled: true, manifest: { id: 'mde.marksman', languages: ['markdown'] } };
+const htmlUri = 'file:///C:/notes/README.md.mokidown.html';
+
+/** 构造包含中文和代理对的 Markdown 源码，按光标前缀模拟 Monaco 词边界。 */
+function openMarkdown(source, installed = [htmlPlugin]) {
+  /** 使用与源码编辑器一致的语言标识。 */
+  model.getLanguageId = () => 'markdown';
+  /** 返回包含未保存内容的文档。 */
+  model.getValue = () => source;
+  /** 读取输入词的起点，供没有显式替换范围的候选使用。 */
+  model.getWordUntilPosition = ({ lineNumber, column }) => {
+    const prefix = model.getValue().split('\n')[lineNumber - 1].slice(0, column - 1);
+    return { startColumn: column - prefix.match(/[\w-]*$/)[0].length, endColumn: column };
+  };
+  useLspStore.setState({ installed });
+  mock.document = { uri: 'file:///C:/notes/README.md', rootUri: 'file:///C:/notes' };
+  binding = attachMonacoLsp(monaco, model, { id: 'readme', name: 'README.md', path: 'C:/notes/README.md' });
+  mock.document = { uri: htmlUri, rootUri: 'file:///C:/notes' };
+}
+
+it('只在 Markdown 标签内按需启动 HTML 服务并按原始 UTF-16 行列自动补全', async () => {
+  openMarkdown('正文\n`<code>`\n~~~html\n<br>\n~~~\n🌟 <');
+  expect(providers.CompletionItem.triggerCharacters).toEqual(expect.arrayContaining(['<', ' ', '=', '/', '"']));
+  expect(monaco.languages.registerCompletionItemProvider).toHaveBeenCalledWith('markdown', providers.CompletionItem);
+  expect(providers.DocumentFormattingEdit).toBeUndefined();
+  const { provideCompletionItems } = providers.CompletionItem;
+  for (const lineNumber of [1, 2, 4]) {
+    expect(await provideCompletionItems(model, { lineNumber, column: 3 }, {}, {})).toEqual({ suggestions: [] });
+  }
+  const cursor = { lineNumber: 6, column: 5 };
+  await providers.Hover.provideHover(model, cursor, { isCancellationRequested: true });
+  expect(mock.connections).toHaveLength(0);
+  const result = await provideCompletionItems(model, cursor, { triggerKind: 1, triggerCharacter: '<' }, {});
+  expect(result.suggestions).toHaveLength(1);
+  const connection = mock.connections[0];
+  const source = '  \n        \n       \n    \n   \n   <';
+  expect(connection.start).toHaveBeenCalledWith({ language: 'html', pluginId: 'mde.html',
+    filePath: 'C:/notes/README.md.mokidown.html', fileName: 'README.md.mokidown.html', source });
+  expect(connection.notify).toHaveBeenCalledWith('textDocument/didOpen', {
+    textDocument: { uri: htmlUri, languageId: 'html', version: 1, text: source },
+  });
+  expect(connection.request).toHaveBeenLastCalledWith('textDocument/completion', {
+    textDocument: { uri: htmlUri }, position: { line: 5, character: 4 }, context: { triggerKind: 2, triggerCharacter: '<' },
+  }, {});
+  await binding.save();
+  expect(connection.notify).not.toHaveBeenCalledWith('textDocument/didSave', expect.anything());
+  expect(useProblemsStore.getState().documents).toEqual({});
+});
+
+it('只同步新的 HTML 投影，过滤跨入正文的补全、附加编辑和悬停范围', async () => {
+  openMarkdown('前言 <x-note ta>');
+  const position = { lineNumber: 1, column: 8 };
+  await providers.CompletionItem.provideCompletionItems(model, position, {}, {});
+  const connection = mock.connections[0];
+  /** 模拟标签前插入普通文字，标签本身也发生偏移。 */
+  model.getValue = () => '新前言 <x-note ta>';
+  typeAt(1, '新');
+  const range = { start: { line: 0, character: 12 }, end: { line: 0, character: 14 } };
+  const outside = { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } };
+  connection.request.mockResolvedValueOnce({ items: [
+    { label: 'tabindex', textEdit: { range, newText: 'tabindex="$1"' }, insertTextFormat: 2 },
+    { label: 'invalid', textEdit: { range: outside, newText: '<p>' } },
+    { label: 'unsafe', additionalTextEdits: [{ range: outside, newText: '<body>' }] },
+  ] });
+  const result = await providers.CompletionItem.provideCompletionItems(model, { lineNumber: 1, column: 15 }, {}, {});
+  expect(result.suggestions).toMatchObject([{ label: 'tabindex', insertTextRules: 4, range: toRange(range) }]);
+  expect(connection.notify).toHaveBeenCalledWith('textDocument/didChange', {
+    textDocument: { uri: htmlUri, version: 2 }, contentChanges: [{ text: '    <x-note ta>' }],
+  });
+  expect(connection.request).toHaveBeenLastCalledWith('textDocument/completion',
+    expect.objectContaining({ context: { triggerKind: 1 } }), {});
+  connection.request.mockResolvedValueOnce({ contents: '说明', range: outside });
+  expect(await providers.Hover.provideHover(model, position, {})).toBeNull();
+  expect(connection.notify.mock.calls.filter(([method]) => method === 'textDocument/didChange')).toHaveLength(1);
+  expect(monaco.editor.setModelMarkers).not.toHaveBeenCalled();
+});
+
+it('切换及重启 HTML 插件不打断 Marksman，也不会清除主文档的诊断', async () => {
+  openMarkdown('ABC <strong>正文</strong>', [markdownPlugin]);
+  const markdown = mock.connections[0];
+  const original = providers.CompletionItem;
+  const cursor = { lineNumber: 1, column: 8 };
+  let previous = useLspStore.getState();
+  useLspStore.setState({ installed: [markdownPlugin, htmlPlugin] });
+  expect(binding.refresh(useLspStore.getState(), previous)).toBe(true);
+  expect(await original.provideCompletionItems(model, cursor, {}, {})).toEqual({ suggestions: [] });
+  expect((await original.provideCompletionItems(model, { lineNumber: 1, column: 2 }, {}, {})).suggestions).toHaveLength(1);
+  await providers.CompletionItem.provideCompletionItems(model, cursor, {}, {});
+  expect(monaco.languages.registerDocumentFormattingEditProvider).toHaveBeenCalledTimes(1);
+  const html = mock.connections[1];
+  const range = { start: { line: 0, character: 5 }, end: { line: 0, character: 11 } };
+  html.request.mockResolvedValueOnce({ contents: { kind: 'markdown', value: 'strong' }, range });
+  expect(await providers.Hover.provideHover(model, cursor, {})).toEqual({
+    contents: [{ value: 'strong', isTrusted: false }], range: toRange(range),
+  });
+  markdown.onNotification('textDocument/publishDiagnostics', { uri: 'file:///C:/notes/README.md', diagnostics: [{ range, message: 'Markdown' }] });
+  html.onNotification('textDocument/publishDiagnostics', { uri: htmlUri, diagnostics: [{ range, message: 'HTML' }] });
+  previous = useLspStore.getState();
+  useLspStore.getState().restart('mde.html');
+  expect(binding.refresh(useLspStore.getState(), previous)).toBe(true);
+  expect(html.closed).toBe(true);
+  await providers.CompletionItem.provideCompletionItems(model, cursor, {}, {});
+  const restarted = mock.connections[2];
+  let finish;
+  restarted.request.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  const pending = providers.Hover.provideHover(model, cursor, {});
+  await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+  previous = useLspStore.getState();
+  useLspStore.setState({ installed: [markdownPlugin] });
+  expect(restarted.closed).toBe(true);
+  binding.refresh(useLspStore.getState(), previous);
+  finish({ contents: '迟到的文档' });
+  expect(await pending).toBeNull();
+  expect(markdown.closed).toBe(false);
+  expect((await original.provideCompletionItems(model, cursor, {}, {})).suggestions).toHaveLength(1);
+  expect(monaco.editor.setModelMarkers).toHaveBeenCalledTimes(1);
+  expect(collectProblems(useProblemsStore.getState())).toMatchObject([{ message: 'Markdown' }]);
 });
 
 it('converts UTF-16 ranges and LSP completion snippets and import edits', () => {

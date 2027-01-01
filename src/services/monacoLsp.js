@@ -5,6 +5,7 @@ import useProblemsStore, { problemDocumentKey, problemPathKey } from '@store/use
 import { disableBundledLanguageServices } from './monacoLanguageServices';
 import { invoke } from '@utils/tauriInvoke';
 import { markdownLinkContext, normalizeMarkdownPathItems, markdownDirectoryItems, markdownDocumentLinks } from './markdownLspPaths';
+import { markdownHtml, mayContainMarkdownHtml } from './markdownHtml';
 
 /** 将 Monaco 的行列位置换算成从 0 起算的 LSP 位置，列仍按 UTF-16 计数。 */
 export const toPosition = ({ lineNumber, column }) => ({ line: lineNumber - 1, character: column - 1 });
@@ -59,25 +60,63 @@ export function completionItem(monaco, model, position, item, defaults = {}) {
   };
 }
 
+/** 为普通键入和 Markdown 自动配对共用相同的插件开关与标签边界判断。 */
+export function usesMarkdownHtmlService(model, position) {
+  return Boolean(window.__TAURI_INTERNALS__ && selectLanguagePlugin(useLspStore.getState(), 'html')
+    && mayContainMarkdownHtml(model, position) && markdownHtml(model).contains(position));
+}
+
 /**
- * 为当前模型绑定选中的本地语言服务，异步启动连接并注册对应的编辑器能力。
- * 切换插件时立即撤销提供器并清理诊断。常规解绑只释放监听器、提供器和连接。
- * @returns {{dispose: Function, save?: Function}} 切换模型时调用 dispose，文件保存后可调用 save 通知服务端。
- * 没有原生环境或匹配插件时只提供空的 dispose。
+ * 绑定文档语言服务，Markdown 可额外启用独立的 HTML 服务，两者分别响应插件切换和重启。
+ * @returns {{refresh: Function, dispose: Function, save: Function}} 保存只通知真实文档，解绑释放全部会话。
  */
 export function attachMonacoLsp(monaco, model, tab) {
   disableBundledLanguageServices(monaco);
-  const store = useLspStore.getState();
-  const language = model.getLanguageId();
-  const plugin = selectLanguagePlugin(store, language);
-  if (!window.__TAURI_INTERNALS__ || !plugin) {
-    return {
-      /** 释放当前模型关联的资源。 */
-      dispose() {},
-    };
+  const primary = model.getLanguageId();
+  const languages = primary === 'markdown' ? [primary, 'html'] : [primary];
+  const sessions = new Map();
+  /** 只重建配置变化的服务，避免切换 HTML 时打断 Markdown 的诊断和导航请求。 */
+  function refresh(state, previous) {
+    if (!window.__TAURI_INTERNALS__) return false;
+    let changed = false;
+    for (const language of languages) {
+      const plugin = selectLanguagePlugin(state, language);
+      const before = previous && selectLanguagePlugin(previous, language);
+      const restart = plugin && state.restartRequest !== previous?.restartRequest
+        && (!state.restartRequest?.pluginId || state.restartRequest.pluginId === plugin.manifest.id);
+      if (before === plugin && !restart) continue;
+      sessions.get(language)?.dispose(before?.manifest.id !== plugin?.manifest.id);
+      sessions.delete(language);
+      if (plugin) sessions.set(language, attachService(monaco, model, tab, language, plugin));
+      changed = true;
+    }
+    return changed;
+  }
+  refresh(useLspStore.getState());
+  return {
+    refresh,
+    /** 虚拟 HTML 文档不会写入工作区，保存只通知主语言服务。 */
+    save: () => sessions.get(primary)?.save(),
+    /** 模型切换或关闭时同时释放主文档及其内嵌服务。 */
+    dispose() {
+      for (const session of sessions.values()) session.dispose();
+      sessions.clear();
+    },
+  };
+}
+
+/** 为主语言或 Markdown 中的 HTML 投影绑定一组独立的 LSP 提供器。 */
+function attachService(monaco, model, tab, language, plugin) {
+  const modelLanguage = model.getLanguageId();
+  const embedded = language !== modelLanguage;
+  /** HTML 只接收保留原始 UTF-16 行列的标签文本，隐藏 Markdown 正文和代码示例。 */
+  const source = () => embedded ? markdownHtml(model).text : model.getValue();
+  /** 在启用 HTML 插件时，只有光标所在语言可以响应补全和悬停。 */
+  function accepts(position) {
+    return modelLanguage !== 'markdown' || usesMarkdownHtmlService(model, position) === embedded;
   }
   const settings = plugin.manifest;
-  const key = plugin.manifest.id;
+  const key = settings.id;
   /** 更新语言连接状态。 */
   const setStatus = (status, message) => useLspStore.getState().setStatus(key, status, message);
   const providers = [];
@@ -88,13 +127,17 @@ export function attachMonacoLsp(monaco, model, tab) {
   let document;
   let capabilities = {};
   let version = 1;
+  let syncedVersion;
   let diagnosticTimer;
   let changes = [];
   let pendingCompletion;
   let flushTimer;
   let changeQueue = Promise.resolve();
+  let connection;
+  let ready;
   const configuration = { ...(language === 'rust' && { checkOnSave: false }), ...settings.configuration };
-  const connection = new LspConnection((method, params) => {
+  /** 响应服务端动态能力注册，只有主文档可以更新问题面板和编辑器标记。 */
+  function onNotification(method, params) {
     if (disposed) return;
     if (method === 'workspace/diagnostic/refresh' && opened) pullDiagnostics();
     if (method === 'window/showMessage' && params?.type === 1) setStatus('error', params.message);
@@ -105,7 +148,7 @@ export function attachMonacoLsp(monaco, model, tab) {
         if (opened && capability === 'completionProvider') syncCompletionTriggers();
       }
     }
-    if (method === 'textDocument/publishDiagnostics' && document
+    if (!embedded && method === 'textDocument/publishDiagnostics' && document
       && problemPathKey(params?.uri) === problemPathKey(document.uri)) {
       if (params.version != null && params.version !== version) return;
       const metadata = { uri: model.uri.toString(), filePath: tab.path || '', tabId: tab.id, modelUri: model.uri.toString(),
@@ -120,12 +163,14 @@ export function attachMonacoLsp(monaco, model, tab) {
         tags: diagnostic.tags,
       })));
     }
-  }, (error) => {
+  }
+  /** 记录意外退出，隔离内嵌服务的故障以保留主文档诊断。 */
+  function onExit(error) {
     if (!disposed) {
       setStatus('error', error);
-      monaco.editor.setModelMarkers(model, 'lsp', []);
+      if (!embedded) monaco.editor.setModelMarkers(model, 'lsp', []);
     }
-  }, configuration);
+  }
 
   /** 释放语言服务会话绑定。 */
   function dispose(clearProblems = false) {
@@ -135,10 +180,12 @@ export function attachMonacoLsp(monaco, model, tab) {
     clearTimeout(flushTimer); clearTimeout(diagnosticTimer);
     completionProvider?.dispose();
     changed.dispose(); providers.forEach((provider) => provider.dispose());
-    if (!model.isDisposed()) monaco.editor.setModelMarkers(model, 'lsp', []);
-    if (clearProblems) useProblemsStore.getState().clearOwner(`lsp:${key}`);
-    connection.dispose();
-    setStatus('idle');
+    if (!embedded && !model.isDisposed()) monaco.editor.setModelMarkers(model, 'lsp', []);
+    if (!embedded && clearProblems) useProblemsStore.getState().clearOwner(`lsp:${key}`);
+    if (connection) {
+      connection.dispose();
+      setStatus('idle');
+    }
   }
 
   /** 读取服务端声明的同步方式。 */
@@ -149,8 +196,10 @@ export function attachMonacoLsp(monaco, model, tab) {
   /** 发送尚未同步的文档变更。 */
   function flush() {
     clearTimeout(flushTimer);
-    if (!opened || disposed || !changes.length) return changeQueue;
-    const contentChanges = syncKind() === 2 ? changes : [{ text: model.getValue() }];
+    if (!opened || disposed || syncedVersion === version) return changeQueue;
+    // 增删围栏可能改变整段投影，不能把 Markdown 的原始编辑直接发送给 HTML 服务。
+    const contentChanges = !embedded && syncKind() === 2 ? changes : [{ text: source() }];
+    syncedVersion = version;
     changes = [];
     if (!syncKind()) return changeQueue;
     const params = { textDocument: { uri: document.uri, version }, contentChanges };
@@ -161,7 +210,7 @@ export function attachMonacoLsp(monaco, model, tab) {
   }
   /** 请求当前模型的诊断信息。 */
   function pullDiagnostics() {
-    if (!capabilities.diagnosticProvider || disposed) return;
+    if (embedded || !capabilities.diagnosticProvider || disposed) return;
     clearTimeout(diagnosticTimer);
     diagnosticTimer = setTimeout(async () => {
       const currentVersion = version;
@@ -188,6 +237,8 @@ export function attachMonacoLsp(monaco, model, tab) {
       } else pendingCompletion = null;
     }
     version += 1;
+    // 内嵌服务没有后台诊断，直到下一次有效请求前才重新投影并同步最新版本。
+    if (embedded) return;
     monaco.editor.setModelMarkers(model, 'lsp', []);
     useProblemsStore.getState().clearDocument(problemDocumentKey({ filePath: tab.path, tabId: tab.id }));
     // 同批 Monaco 编辑的偏移都以修改前的原文为准，因此从末尾开始应用。
@@ -204,12 +255,15 @@ export function attachMonacoLsp(monaco, model, tab) {
     if (selectLanguagePlugin(state, language)?.manifest.id !== key) dispose(true);
   });
 
-  const ready = (async () => {
+  /** 首次命中标签时才启动 HTML 服务，使用同目录下的虚拟 URI 解析相对路径。 */
+  async function initialize() {
+    connection = new LspConnection(onNotification, onExit, configuration);
     setStatus('starting');
-    document = await connection.start({ language, pluginId: key, filePath: tab.path || null, fileName: tab.name,
-      source: model.getValue() });
+    const suffix = embedded ? '.mokidown.html' : '';
+    document = await connection.start({ language, pluginId: key, filePath: tab.path ? tab.path + suffix : null,
+      fileName: tab.name + suffix, source: source() });
     if (disposed) return;
-    useProblemsStore.getState().registerDocument({ uri: model.uri.toString(), modelUri: model.uri.toString(),
+    if (!embedded) useProblemsStore.getState().registerDocument({ uri: model.uri.toString(), modelUri: model.uri.toString(),
       filePath: tab.path || '', tabId: tab.id, fileName: tab.name, rootUri: document.rootUri });
     Object.assign(configuration, document.initializationOptions || {});
     const result = await connection.request('initialize', {
@@ -222,7 +276,7 @@ export function attachMonacoLsp(monaco, model, tab) {
         workspace: { configuration: true, workspaceFolders: true, applyEdit: false,
           diagnostics: { refreshSupport: true } },
         textDocument: {
-          synchronization: { dynamicRegistration: false, didSave: true },
+          synchronization: { dynamicRegistration: false, didSave: !embedded },
           completion: { dynamicRegistration: true, completionItem: { snippetSupport: true,
             documentationFormat: ['markdown', 'plaintext'], insertReplaceSupport: false },
           },
@@ -243,28 +297,36 @@ export function attachMonacoLsp(monaco, model, tab) {
     if (capabilities.positionEncoding && capabilities.positionEncoding !== 'utf-16') throw new Error('Language server must support UTF-16 positions');
     await connection.notify('initialized', {});
     await connection.notify('workspace/didChangeConfiguration', { settings: language === 'rust' ? { 'rust-analyzer': configuration } : configuration });
+    if (disposed) return;
+    syncedVersion = version;
     const opening = connection.notify('textDocument/didOpen', { textDocument: { uri: document.uri, languageId: language, version,
-      text: model.getValue() } });
+      text: source() } });
     opened = true;
     await opening;
     if (disposed) return;
     syncCompletionTriggers();
     setStatus('ready');
     pullDiagnostics();
-  })().catch((error) => {
-    if (!disposed) {
-      if (useLspStore.getState().statuses[key]?.status !== 'error') setStatus('error', String(error?.message || error));
-      connection.dispose();
-    }
-  });
+  }
+  /** 补全与悬停共用启动任务，初始化失败后由插件重启操作恢复。 */
+  function start() {
+    ready ??= initialize().catch((error) => {
+      if (!disposed) {
+        if (useLspStore.getState().statuses[key]?.status !== 'error') setStatus('error', String(error?.message || error));
+        connection.dispose();
+      }
+    });
+    return ready;
+  }
+  if (!embedded) start();
 
   /** 向语言服务提交编辑请求。 */
   async function request(capability, method, position, extra, token) {
-    await ready;
-    if (disposed || !opened || connection.closed || !capabilities[capability] || token?.isCancellationRequested) return null;
-    await flush();
-    if (disposed || connection.closed || token?.isCancellationRequested) return null;
     const requestedVersion = version;
+    await start();
+    if (disposed || requestedVersion !== version || !opened || connection.closed || !capabilities[capability] || token?.isCancellationRequested) return null;
+    await flush();
+    if (disposed || requestedVersion !== version || connection.closed || token?.isCancellationRequested) return null;
     const result = await connection.request(method, { textDocument: { uri: document.uri },
       ...(position ? { position: toPosition(position) } : {}), ...extra }, token);
     return disposed || requestedVersion !== version || token?.isCancellationRequested ? null : result;
@@ -276,12 +338,14 @@ export function attachMonacoLsp(monaco, model, tab) {
   };
   /** 在同一个标识符上追赶最新输入，返回给 Monaco 的替换范围仍相对于它最初发起请求的位置。 */
   async function provideCompletions(model, position, context, token) {
+    if (token?.isCancellationRequested || !accepts(position)) return { suggestions: [] };
     const cursor = { lineNumber: position.lineNumber, column: position.column };
     pendingCompletion = cursor;
     try {
-      await ready;
+      await start();
       while (!disposed && pendingCompletion === cursor && !token?.isCancellationRequested) {
         const current = { ...cursor };
+        if (current.column !== position.column && !accepts(current)) break;
         const pathContext = key === 'mde.marksman' ? markdownLinkContext(model, current) : null;
         const trigger = current.column === position.column && context?.triggerCharacter
           && capabilities.completionProvider?.triggerCharacters?.includes(context.triggerCharacter)
@@ -306,15 +370,18 @@ export function attachMonacoLsp(monaco, model, tab) {
         const normalized = document && pathContext ? normalizeMarkdownPathItems(items, document, pathContext) : items;
         const unique = new Map([...local, ...normalized].map((item) => [item.textEdit?.newText ?? item.label, item]));
         const delta = current.column - position.column;
+        const html = embedded && markdownHtml(model);
         const suggestions = [...unique.values()].map((item) => {
           const suggestion = completionItem(monaco, model, current, item, result?.itemDefaults);
+          if (html && (suggestion.command || !html.containsRange(suggestion.range)
+            || suggestion.additionalTextEdits?.some((edit) => !html.containsRange(edit.range)))) return null;
           // 编辑器接纳候选时会自动补上输入增量，避免重复替换光标右侧的正文。
           if (delta) {
             suggestion.range.startColumn = Math.min(position.column, suggestion.range.startColumn);
             suggestion.range.endColumn = Math.max(position.column, suggestion.range.endColumn - delta);
           }
           return suggestion;
-        });
+        }).filter(Boolean);
         return { suggestions, incomplete: Boolean(result?.isIncomplete) };
       }
       return { suggestions: [] };
@@ -323,6 +390,7 @@ export function attachMonacoLsp(monaco, model, tab) {
     }
   }
   const triggers = new Set(['.', ':', '<', '"', "'", '/', '@', ...(language === 'markdown' ? ['[', '(', '#'] : [])]);
+  if (embedded) for (const trigger of [' ', '=']) triggers.add(trigger);
   let completionProvider;
   /** 初始化之前也接收手动补全。服务声明了额外触发字符时更新 Monaco 缓存的触发列表。 */
   function syncCompletionTriggers() {
@@ -330,24 +398,30 @@ export function attachMonacoLsp(monaco, model, tab) {
     for (const character of capabilities.completionProvider?.triggerCharacters || []) triggers.add(character);
     if (completionProvider && size === triggers.size) return;
     completionProvider?.dispose();
-    completionProvider = monaco.languages.registerCompletionItemProvider(language, {
+    completionProvider = monaco.languages.registerCompletionItemProvider(modelLanguage, {
       triggerCharacters: [...triggers],
       provideCompletionItems: guard({ suggestions: [] }, provideCompletions),
     });
   }
   syncCompletionTriggers();
-  if (key === 'mde.marksman' && monaco.languages.registerLinkProvider) providers.push(monaco.languages.registerLinkProvider(language, {
+  if (!embedded && key === 'mde.marksman' && monaco.languages.registerLinkProvider) providers.push(monaco.languages.registerLinkProvider(language, {
     provideLinks: guard({ links: [] }, async (model) => {
       await ready;
       return { links: disposed ? [] : markdownDocumentLinks(model.getValue(), document.uri) };
     }),
   }));
-  providers.push(monaco.languages.registerHoverProvider(language, {
+  providers.push(monaco.languages.registerHoverProvider(modelLanguage, {
     provideHover: guard(null, async (_model, position, token) => {
+      if (token?.isCancellationRequested || !accepts(position)) return null;
       const result = await request('hoverProvider', 'textDocument/hover', position, {}, token);
-      return result ? { contents: contents(result.contents), ...(result.range ? { range: toRange(result.range) } : {}) } : null;
+      if (!result) return null;
+      const range = result.range && toRange(result.range);
+      if (embedded && range && !markdownHtml(model).containsRange(range)) return null;
+      return { contents: contents(result.contents), ...(range ? { range } : {}) };
     }),
   }));
+  // 内嵌片段没有单独的磁盘文件，禁止虚拟文档的格式化、跨文件跳转等操作波及宿主。
+  if (embedded) return { dispose };
   /** 将定义位置转换为编辑器坐标。 */
   function locations(result) {
     return (Array.isArray(result) ? result : result ? [result] : []).map((location) => ({
@@ -401,6 +475,6 @@ export function attachMonacoLsp(monaco, model, tab) {
       catch (_) { /* 保存已完成，语言服务器停止不影响保存结果。 */ }
     },
     /** 清理模型监听和连接。 */
-    dispose: () => dispose(),
+    dispose,
   };
 }

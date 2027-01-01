@@ -1,4 +1,5 @@
 import useConfigStore from '@store/useConfigStore';
+import { usesMarkdownHtmlService } from '@/services/monacoLsp';
 import { isImeComposing } from '@utils/keyboard';
 import { activeMarkdownPairs, inMarkdownCodeSpan, markdownAsteriskEdit, markdownBacktickEdit, markdownPairDeletion, markdownPairEnabled, matchingMarkdownBracket } from '@utils/markdownPairs';
 import { completedFenceLanguage, readMarkdownFence } from '@utils/markdownCodeFence';
@@ -214,8 +215,14 @@ export function bindMonacoMarkdownPairs(monaco, editor, showCodeLanguageMenu) {
       if (!markdownPairEnabled(preference, key.key)) return;
       const bracket = matchingMarkdownBracket(line, offset, key.key);
       if (!bracket) return;
-      if (bracket.text) edit([{ range: range(offset, offset), text: bracket.text }], column + bracket.advance);
-      else { stop(); editor.setPosition({ lineNumber, column: column + bracket.advance }); }
+      if (bracket.text) {
+        edit([{ range: range(offset, offset), text: bracket.text }], column + bracket.advance);
+        // executeEdits 不发出 Monaco 的 onDidType，补齐尖括号后需主动唤起标签候选。
+        if (key.key === '<' && editor.getOption(monaco.editor.EditorOption.suggestOnTriggerCharacters)
+          && usesMarkdownHtmlService(model, editor.getPosition())) {
+          editor.trigger('markdown-smart-pairs', 'editor.action.triggerSuggest', { auto: true });
+        }
+      } else { stop(); editor.setPosition({ lineNumber, column: column + bracket.advance }); }
     }),
   ];
   return () => {
