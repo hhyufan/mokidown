@@ -1,4 +1,5 @@
 import { LspConnection } from './lspConnection';
+import { bareAny, createHoverStartup, hasHover, lastWordPosition } from './lspHover';
 import i18n from '@/i18n';
 import useLspStore, { selectLanguagePlugin } from '@store/useLspStore';
 import useProblemsStore, { problemDocumentKey, problemPathKey } from '@store/useProblemsStore';
@@ -135,6 +136,9 @@ function attachService(monaco, model, tab, language, plugin) {
   let changeQueue = Promise.resolve();
   let connection;
   let ready;
+  const hoverStartup = createHoverStartup();
+  const hoverRegistrations = new Set();
+  let staticHover;
   const checkedLinks = new Set();
   /** 让 Marksman 自行建立遗漏的索引并重新发布诊断，同一版文档的回报不能触发反复检查。 */
   async function indexMissingLinks(diagnostics) {
@@ -156,12 +160,23 @@ function attachService(monaco, model, tab, language, plugin) {
       for (const registration of params?.registrations || []) {
         const capability = dynamicCapabilities[registration.method];
         if (capability) capabilities[capability] = registration.registerOptions || true;
+        if (capability === 'hoverProvider') {
+          hoverRegistrations.add(registration.id);
+          hoverStartup.registered();
+        }
         if (opened && capability === 'completionProvider') syncCompletionTriggers();
       }
+    }
+    if (method === 'client/unregisterCapability') {
+      for (const registration of params?.unregisterations || params?.unregistrations || []) {
+        if (registration.method === 'textDocument/hover') hoverRegistrations.delete(registration.id);
+      }
+      capabilities.hoverProvider = staticHover || hoverRegistrations.size > 0;
     }
     if (!embedded && method === 'textDocument/publishDiagnostics' && document
       && problemPathKey(params?.uri) === problemPathKey(document.uri)) {
       if (params.version != null && params.version !== version) return;
+      hoverStartup.ready();
       if (key === 'mde.marksman' && capabilities.workspace?.fileOperations?.didCreate && syncedVersion === version) {
         // 原始错误照常展示，补索引失败时也不吞掉断链或标题错误。
         indexMissingLinks(params.diagnostics || []).catch(() => {});
@@ -182,6 +197,7 @@ function attachService(monaco, model, tab, language, plugin) {
   /** 记录意外退出，隔离内嵌服务的故障以保留主文档诊断。 */
   function onExit(error) {
     if (!disposed) {
+      hoverStartup.cancel();
       setStatus('error', error);
       if (!embedded) monaco.editor.setModelMarkers(model, 'lsp', []);
     }
@@ -191,6 +207,7 @@ function attachService(monaco, model, tab, language, plugin) {
   function dispose(clearProblems = false) {
     if (disposed) return;
     disposed = true;
+    hoverStartup.cancel();
     unwatch();
     clearTimeout(flushTimer); clearTimeout(diagnosticTimer);
     completionProvider?.dispose();
@@ -252,6 +269,7 @@ function attachService(monaco, model, tab, language, plugin) {
       } else pendingCompletion = null;
     }
     version += 1;
+    hoverStartup.cancel();
     checkedLinks.clear();
     // 内嵌服务没有后台诊断，直到下一次有效请求前才重新投影并同步最新版本。
     if (embedded) return;
@@ -311,11 +329,14 @@ function attachService(monaco, model, tab, language, plugin) {
     }, null, 60000);
     if (disposed) return;
     capabilities = { ...capabilities, ...result.capabilities };
+    staticHover = result.capabilities.hoverProvider;
+    if (hoverRegistrations.size) capabilities.hoverProvider = true;
     if (capabilities.positionEncoding && capabilities.positionEncoding !== 'utf-16') throw new Error('Language server must support UTF-16 positions');
     await connection.notify('initialized', {});
     await connection.notify('workspace/didChangeConfiguration', { settings: language === 'rust' ? { 'rust-analyzer': configuration } : configuration });
     if (disposed) return;
     syncedVersion = version;
+    hoverStartup.opened();
     const opening = connection.notify('textDocument/didOpen', { textDocument: { uri: document.uri, languageId: language, version,
       text: source() } });
     opened = true;
@@ -430,8 +451,34 @@ function attachService(monaco, model, tab, language, plugin) {
   providers.push(monaco.languages.registerHoverProvider(modelLanguage, {
     provideHover: guard(null, async (_model, position, token) => {
       if (token?.isCancellationRequested || !accepts(position)) return null;
-      const result = await request('hoverProvider', 'textDocument/hover', position, {}, token);
-      if (!result) return null;
+      const current = version;
+      /** 位置属于发起请求的模型版本，不能在索引等待结束后套用到下一版正文。 */
+      const stale = () => disposed || !opened || connection.closed || current !== version || token?.isCancellationRequested;
+      await start();
+      if (stale()) return null;
+      if (!capabilities.hoverProvider) await hoverStartup.capability(token);
+      if (stale() || !capabilities.hoverProvider) return null;
+      const word = model.getWordAtPosition?.(position);
+      const cold = hoverStartup.cold();
+      /** 始终先问实际命中列；只有服务没有回答词尾位置时才做边界校正。 */
+      const query = (at) => request('hoverProvider', 'textDocument/hover', at, {}, token);
+      let target = position;
+      let result = await query(target);
+      if (stale()) return null;
+      if (!hasHover(result)) {
+        const last = lastWordPosition(position, word);
+        if (last && accepts(last)) {
+          target = last;
+          result = await query(target);
+        }
+      }
+      if (cold && word && !stale() && (!hasHover(result) || (key === 'mde.typescript' && bareAny(result)))) {
+        await hoverStartup.index(token);
+        if (stale()) return null;
+        const retry = await query(target);
+        if (hasHover(retry)) result = retry;
+      }
+      if (stale() || !capabilities.hoverProvider || !hasHover(result)) return null;
       const range = result.range && toRange(result.range);
       if (embedded && range && !markdownHtml(model).containsRange(range)) return null;
       return { contents: contents(result.contents), ...(range ? { range } : {}) };
