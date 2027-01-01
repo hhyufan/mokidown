@@ -88,8 +88,12 @@ fn thumbnail(path: &Path, edge: i32) -> Option<Vec<u8>> {
         if count != height {
             return None;
         }
-        let opaque = bytes[8..].chunks_exact(4).all(|pixel| pixel[3] == 0);
-        for pixel in bytes[8..].chunks_exact_mut(4) {
+        let opaque = bytes[8..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| pixel[3] == 0);
+        for pixel in bytes[8..].as_chunks_mut::<4>().0 {
             pixel.swap(0, 2);
             let alpha = pixel[3];
             if opaque {
@@ -165,6 +169,10 @@ mod tests {
         let h = u32::from_le_bytes(bytes[4..8].try_into().unwrap());
         assert!(w <= 128 && h <= 128);
         assert_eq!(bytes.len(), (8 + w * h * 4) as usize);
-        assert!(bytes[8..].chunks_exact(4).any(|pixel| pixel[3] > 0));
+        assert!(bytes[8..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|pixel| pixel[3] > 0));
     }
 }
