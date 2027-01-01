@@ -7,13 +7,13 @@ import '../../src/components/layout/sidebar/explorer/project-explorer.scss';
 import '../../src/assets/styles/rename-input.scss';
 import ConsoleIcon from '../../src/components/editor/ConsoleIcon';
 import '../../src/components/editor/output-console.scss';
+import MermaidDemo from './MermaidDemo';
 import SnapshotDemo from './SnapshotDemo';
 import useDemoClock from './useDemoClock';
 import useDemoComplete from './useDemoComplete';
 import { RunBlock, Outline, Tasks, HtmlBlock, TaskList } from './EditingDemos';
 import { label } from './posterLabels';
 import {
-  ArrowRightOutlined,
   FolderOpenOutlined,
   EnterOutlined,
   FontSizeOutlined,
@@ -28,49 +28,6 @@ import i18n from '../../src/i18n';
 import '../../src/components/ui/segmented-switch.scss';
 import '../../src/components/editor/inline-completion-toolbar.scss';
 import './workflows.css';
-
-/** 演示使用固定的本地数据，避免安装时访问工作区、终端和网络。 */
-function Flow({ step, elapsed }) {
-  const end = label(step === 2 ? 'archive' : 'publish');
-  const names = [label('draft'), label('review'), end];
-  const edge = 'B --> C[' + end + ']';
-  const typed = edge.slice(0, Math.max(0, Math.floor((elapsed - 400) / 105)));
-  return (
-    <div className="wf-flow">
-      <div className="wf-flow-code">
-        <span>{label('code')} · Markdown</span>
-        <code>
-          <b>{'```mermaid'}</b>
-          <br />
-          flowchart LR
-          <br />
-          A[<i>{names[0]}</i>] --&gt; B[<i>{names[1]}</i>]<br />
-          {step === 0 ? (
-            typed
-          ) : (
-            <>
-              B --&gt; C[<i className="wf-highlight">{end}</i>]
-            </>
-          )}
-          <u />
-          <br />
-          {'```'}
-        </code>
-      </div>
-      <div className="wf-graph">
-        <span>{label('live')}</span>
-        <div className="wf-nodes">
-          {names.slice(0, step === 0 ? 2 : 3).map((name, index) => (
-            <div key={name}>
-              {index > 0 && <ArrowRightOutlined />}
-              <strong>{name}</strong>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /** 用同一个函数展示建议、采纳后排版及可导出的代码卡片。 */
 function Snippet({ step, caret = false }) {
@@ -368,7 +325,7 @@ const samples = {
   html: HtmlBlock,
   git: GitChanges,
   keys: Shortcut,
-  diagram: Flow,
+  diagram: MermaidDemo,
   suggest: Suggest,
   find: Find,
   diff: LocalHistory,

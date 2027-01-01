@@ -33,6 +33,21 @@ try {
       if (step) await animated.clock.runFor(2150);
       assert.equal(await body.getAttribute('data-step'), String(step));
       frames.add(await body.innerHTML());
+      if (await body.locator('.wf-flow').count()) {
+        const svg = body.locator('.md-preview__mermaid[data-mermaid-engine="agentic"] svg');
+        assert.equal(await svg.locator('.node').count(), step ? 3 : 2);
+        assert.equal(await body.locator('.mermaid-token-keyword').textContent(), 'flowchart');
+        const last = ['校对', '发布', '归档'][step];
+        assert.ok((await svg.textContent()).includes(last));
+        assert.ok((await body.locator('.wf-flow-code').textContent()).includes(last));
+      }
+      if (await body.locator('[data-ecosystem="true"]').count()) {
+        const fits = await body.locator('.wf-preferences').evaluate((el) => {
+          const hero = el.querySelector('.settings-feature');
+          return hero.offsetHeight > 100 && el.scrollHeight <= el.clientHeight + 1;
+        });
+        assert.ok(fits, 'Plugin settings should fit inside the card');
+      }
       if (await body.locator('.wf-history').count()) {
         assert.equal(
           await body.locator('.history-markdown-word--removed').count(),
@@ -157,12 +172,40 @@ try {
             foreground,
           );
         }
-        const overlap = await page.evaluate(() => {
-          const copy = document.querySelector('.copy.is-visible').getBoundingClientRect();
-          const mascot = document.querySelector('.mascot.is-visible').getBoundingClientRect();
-          return Math.round(copy.bottom - mascot.top);
+        const preferences = page.locator(
+          '.card-motion.is-visible .wf-preferences:has([data-ecosystem="true"])',
+        );
+        if (await preferences.count()) {
+          assert.ok(
+            await preferences.evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+            'Plugin panel overflow',
+          );
+        }
+        const placement = await page.evaluate(() => {
+          /** 读取当前海报元素的可见边界。 */
+          const bounds = (selector) => document.querySelector(selector).getBoundingClientRect();
+          const mascot = bounds('.mascot.is-visible');
+          const card = bounds('.card-motion.is-visible .scene-surface');
+          const dots = bounds('.dots');
+          const stage = bounds('.feature');
+          return {
+            size: mascot.width,
+            inset: stage.right - mascot.right,
+            bottom: stage.bottom - mascot.bottom,
+            overlap: card.right - mascot.left,
+            dotGap: mascot.left - dots.right,
+          };
         });
-        console.log(locale, colorScheme, i, overlap);
+        console.log(locale, colorScheme, i, placement.overlap);
+        assert.ok(
+          placement.size >= 154 &&
+            placement.inset >= 0 &&
+            placement.inset < 35 &&
+            placement.bottom >= 0 &&
+            placement.bottom < 35,
+          JSON.stringify(placement),
+        );
+        assert.ok(placement.overlap < 25 && placement.dotGap >= 0, JSON.stringify(placement));
         assert.equal(await dots.nth(i).getAttribute('aria-pressed'), 'true');
         if (locale === 'zh-CN' && colorScheme === 'light')
           await card.screenshot({ path: '.cache/poster-' + i + '.png' });
@@ -171,7 +214,6 @@ try {
         }
         if (locale === 'en-US' && i === 2)
           await card.screenshot({ path: '.cache/installer-' + colorScheme + '.png' });
-        assert.ok(overlap <= 0);
       }
       await page.locator('.primary').click();
       await page.locator('.is-installing').waitFor({ timeout: 3000 });

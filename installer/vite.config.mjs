@@ -1,10 +1,11 @@
+import { mermaidPoster } from '../scripts/mermaid-poster-plugin.mjs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   cacheDir: fileURLToPath(new URL('../node_modules/.vite-installer', import.meta.url)),
-  plugins: [react()],
+  plugins: [react(), mermaidPoster()],
   resolve: {
     alias: {
       '@components': fileURLToPath(new URL('../src/components', import.meta.url)),

@@ -69,8 +69,7 @@ html[data-theme='dark'] .wf-card {
 .wf-code > span {
   display: block;
 }
-.wf-body .on,
-.wf-highlight {
+.wf-body .on {
   color: var(--ink-blue);
   background: var(--wash);
   border-radius: 7px;
@@ -96,51 +95,53 @@ html[data-theme='dark'] .wf-card {
   margin-left: auto;
 }
 
-/* Mermaid 输入与预览的相同节点保持同色。 */
+/* 与 Markdown 分栏共用配色、围栏语义标记和图表底色。 */
 .wf-flow {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 52% 48%;
 }
-.wf-flow > div {
-  padding: 22px 18px;
+.wf-flow-code {
+  padding: 26px 0;
+  text-align: left;
 }
-.wf-flow > div > span {
-  font: 16px var(--font-app);
+.wf-flow-code .wf-source {
+  display: block;
+  font: 16px/1.9 var(--font-editor);
+  font-variant-ligatures: none;
+  white-space: pre;
+  color: var(--flow-ink);
+}
+.wf-source-line {
+  display: block;
+}
+.wf-source-line:first-child,
+.wf-source-line:last-child {
+  color: var(--flow-fence);
+}
+.wf-source-line::before {
+  display: inline-block;
+  width: 34px;
+  margin-right: 18px;
+  font-size: 14px;
+  text-align: right;
   color: var(--text-sec);
+  content: attr(data-line);
 }
-.wf-flow-code code {
-  margin-top: 30px;
-  line-height: 2.15;
+.wf-source-line:has(u) {
+  background: var(--hover);
 }
-.wf-graph {
+.wf-flow .wf-graph {
+  min-width: 0;
   border-left: 1px solid var(--border);
-  background:
-    radial-gradient(var(--border) 1px, transparent 1px) 0 0 / 15px 15px,
-    linear-gradient(145deg, var(--sidebar), var(--accent-bg));
-}
-.wf-nodes,
-.wf-nodes > div {
-  display: flex;
+  padding: 16px 18px;
+  display: grid;
   align-items: center;
-  justify-content: center;
 }
-.wf-nodes {
-  height: 82%;
-  color: var(--text-sec);
+.wf-graph .md-preview__mermaid {
+  margin: 0;
+  padding: 12px;
 }
-.wf-nodes strong {
-  font: 500 18px var(--font-app);
-  color: var(--ink-blue);
-  background: var(--wash);
-  border: 1.5px solid var(--accent);
-  border-radius: 10px;
-  min-width: 82px;
-  padding: 13px 7px;
-  text-align: center;
-}
-.wf-nodes svg {
-  margin: 0 4px;
-}
+
 .wf-suggest {
   padding: 28px 32px;
   position: relative;
@@ -269,11 +270,6 @@ html[data-theme='dark'] .wf-card {
 .wf-article .scene-editor-footer svg {
   width: 12px;
   height: 12px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .wf-nodes > div {
-    animation: wf-show 0.32s ease-out;
-  }
 }
 @keyframes wf-show {
   from {

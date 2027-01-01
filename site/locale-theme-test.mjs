@@ -35,12 +35,14 @@ try {
     assert.ok(ids.includes('ecosystem'));
     const diagram = page.locator('#feature-diagram');
     await diagram.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await diagram.locator('.wf-nodes strong').nth(2).waitFor();
+    await diagram.locator('.wf-graph svg .node').nth(2).waitFor();
     assert.equal(
-      await diagram.locator('.wf-flow-code code').evaluate((el) => getComputedStyle(el).textAlign),
+      await diagram
+        .locator('.wf-flow-code .wf-source')
+        .evaluate((el) => getComputedStyle(el).textAlign),
       'left',
     );
-    await diagram.locator('.wf-nodes').getByText('归档').waitFor();
+    await diagram.locator('.wf-graph svg').getByText('归档', { exact: true }).first().waitFor();
     assert.equal(await page.locator('.scene-welcome').count(), 0);
 
     const language = page.locator('#language-toggle');
