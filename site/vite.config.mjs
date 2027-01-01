@@ -1,4 +1,4 @@
-import { mermaidPoster } from '../scripts/mermaid-poster-plugin.mjs';
+import { codePosters } from '../scripts/code-posters-plugin.mjs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   cacheDir: fileURLToPath(new URL('../node_modules/.vite-site', import.meta.url)),
-  plugins: [react(), mermaidPoster()],
+  plugins: [react(), codePosters()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('../src', import.meta.url)),

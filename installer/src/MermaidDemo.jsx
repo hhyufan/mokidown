@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import diagrams from 'virtual:moki-mermaid-poster';
+import { diagrams } from 'virtual:moki-code-posters';
 import { layout } from '../../src/components/ui/layout';
 import '../../src/services/mermaidLanguage/tokens.scss';
 import '../../src/components/editor/mermaid-renderer.scss';

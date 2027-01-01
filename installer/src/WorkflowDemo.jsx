@@ -1,3 +1,6 @@
+import { completion } from 'virtual:moki-code-posters';
+import { layout } from '../../src/components/ui/layout';
+import usePosterTheme from './usePosterTheme';
 import ChevronIcon from '../../src/components/ui/ChevronIcon';
 import { Segmented } from '../../src/components/ui/Controls';
 import { Select } from '../../src/components/ui/Fields';
@@ -29,40 +32,42 @@ import '../../src/components/ui/segmented-switch.scss';
 import '../../src/components/editor/inline-completion-toolbar.scss';
 import './workflows.css';
 
-/** 用同一个函数展示建议、采纳后排版及可导出的代码卡片。 */
-function Snippet({ step, caret = false }) {
+/** 正文、幽灵与采纳后的代码共用编辑器生成的 TypeScript 语法色。 */
+function Snippet({ step, caret = false, theme }) {
+  const mode = usePosterTheme();
+  const { before, suggestion, after } = completion;
+  /** 只淡化候选文字，行号与光标保持正文亮度。 */
+  function line(tokens, index, group) {
+    const pending = group === suggestion && step === 1;
+    return (
+      <span key={index}>
+        <span className={pending ? 'wf-ghost' : undefined}>
+          {tokens.map((token, i) => (
+            <span
+              key={i}
+              className="wf-token"
+              {...layout.variable('--token-color', token[theme ?? mode])}
+            >
+              {token.text}
+            </span>
+          ))}
+        </span>
+        {caret && step === 2 && group === suggestion && index === group.length - 1 && <u />}
+      </span>
+    );
+  }
   return (
     <code className="wf-code">
-      <span>
-        <b>export function</b> <i>total</i>(items: <em>number[]</em>) {'{'}
-      </span>
-      <span>
-        {'  '}
-        <b>let</b> sum = <em>0</em>;
-      </span>
+      {before.map(line)}
       {step === 0 ? (
         <span>
           {'  '}
           <u />
         </span>
       ) : (
-        <>
-          <span className={step === 1 ? 'wf-ghost' : ''}>
-            {'  '}
-            <b>for</b> (<b>const</b> item <b>of</b> items) {'{'}
-          </span>
-          <span className={step === 1 ? 'wf-ghost' : ''}>{'    '}sum += item;</span>
-          <span className={step === 1 ? 'wf-ghost' : ''}>
-            {'  }'}
-            {caret && step === 2 && <u />}
-          </span>
-        </>
+        suggestion.map(line)
       )}
-      <span>
-        {'  '}
-        <b>return</b> sum;
-      </span>
-      <span>{'}'}</span>
+      {after.map(line)}
     </code>
   );
 }

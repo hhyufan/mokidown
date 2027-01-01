@@ -26,6 +26,32 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
 });
 
+/** 编辑器按光标前后的完整源码为建议着色。提前编译同一组词法区间，采纳时只需移除幽灵样式。 */
+async function completionExample(vite) {
+  const { suggestionTokens } = await vite.ssrLoadModule(
+    '/src/components/editor/inlineCodeHighlight.js',
+  );
+  const before = ['export function total(items: number[]) {', '  let sum = 0;'];
+  const suggestion = ['  for (const item of items) {', '    sum += item;', '  }'];
+  const after = ['  return sum;', '}'];
+  const source = [...before, ...suggestion, ...after].join('\n');
+  const tokens = await suggestionTokens(source, { language: 'typescript' });
+  if (!tokens.length) throw new Error('Missing TypeScript grammar for the completion poster');
+  let start = 0;
+  /** 按行保存文本和主题色，让缩进、运算符与正文使用同一套高亮。 */
+  function line(text) {
+    const end = start + text.length;
+    const spans = tokens
+      .filter((t) => t.from >= start && t.from < end)
+      .map(({ from, to, light, dark }) => ({ text: source.slice(from, to), light, dark }));
+    if (spans.map((span) => span.text).join('') !== text)
+      throw new Error('Incomplete highlight for ' + text);
+    start = end + 1;
+    return spans;
+  }
+  return { before: before.map(line), suggestion: suggestion.map(line), after: after.map(line) };
+}
+
 try {
   const { prepareMermaid, highlightMermaid } = await vite.ssrLoadModule(
     '/src/services/mermaidLanguage/index.js',
@@ -62,7 +88,8 @@ try {
       frames[locale].push({ source, tokens: highlightMermaid(source), theme });
     }
   }
-  process.stdout.write(JSON.stringify(frames));
+  const completion = await completionExample(vite);
+  process.stdout.write(JSON.stringify({ diagrams: frames, completion }));
 } finally {
   await vite.close();
   window.close();

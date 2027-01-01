@@ -66,7 +66,7 @@ export default function SnapshotDemo({ step, elapsed, Snippet }) {
                     <span className="snapshot-card__lang">TypeScript</span>
                   </div>
                   <div className="snapshot-card__body snapshot-card__body--code">
-                    <Snippet step={2} />
+                    <Snippet step={2} theme="dark" />
                   </div>
                 </div>
               </div>

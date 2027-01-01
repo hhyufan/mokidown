@@ -150,7 +150,7 @@ html[data-theme='dark'] .wf-card {
   counter-reset: line;
   font-size: 21px;
 }
-.wf-suggest .wf-code span::before {
+.wf-suggest .wf-code > span::before {
   counter-increment: line;
   content: counter(line);
   display: inline-block;
@@ -158,9 +158,14 @@ html[data-theme='dark'] .wf-card {
   font-size: 16px;
   width: 38px;
 }
-.wf-ghost,
-.wf-ghost * {
-  color: var(--text-sec) !important;
+.wf-code .wf-token {
+  color: var(--token-color);
+}
+/* 与 monaco-editor.scss 的 ghost-text-decoration 一致，保留每个词的语法色。 */
+.wf-code .wf-ghost {
+  display: inline-block;
+  opacity: 0.68;
+  filter: saturate(0.86);
 }
 .wf-search {
   padding: 14px 40px;
@@ -184,7 +189,7 @@ html[data-theme='dark'] .wf-card {
 .wf-match small {
   padding: 0 22px;
 }
-.wf-selection .wf-code span {
+.wf-selection .wf-code > span {
   background: var(--wash);
 }
 .wf-match mark {
@@ -223,9 +228,6 @@ html[data-theme='dark'] .wf-card {
   padding: 12px 22px;
   font: 15px/1.55 var(--font-editor);
   color: var(--snap-text);
-  --ink-blue: #61afef;
-  --ink-purple: #c678dd;
-  --ink-green: #98c379;
 }
 .wf-snap .snapshot-modal__canvas-scroll {
   display: grid;
