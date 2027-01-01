@@ -2,7 +2,7 @@ import { commandsCtx } from '@milkdown/kit/core';
 import {
   blockquoteKeymap, bulletListKeymap, codeBlockKeymap, emphasisKeymap, headingKeymap,
   hardbreakKeymap, inlineCodeKeymap, listItemKeymap, orderedListKeymap, paragraphKeymap, strongKeymap,
-  createCodeBlockCommand, insertHardbreakCommand, liftListItemCommand, sinkListItemCommand,
+  createCodeBlockCommand, insertHardbreakCommand, sinkListItemCommand,
   toggleEmphasisCommand, toggleInlineCodeCommand, toggleStrongCommand,
   turnIntoTextCommand, wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInHeadingCommand,
   wrapInOrderedListCommand,
@@ -27,6 +27,7 @@ import {
   milkdownTextColorMark,
 } from './milkdownTextColorMark';
 import { editingTableContext, handleTableKeyDown } from './milkdownTables';
+import { liftMilkdownListItems } from './milkdownListEditing';
 
 const commands = {
   markdownBold: [toggleStrongCommand],
@@ -117,10 +118,8 @@ export const milkdownHotkeys = $prose((ctx) => new Plugin({
         const forward = id === navigation[0];
         const inTable = editingTableContext(view.state);
         if (inTable && forward && handleTableKeyDown(view, event)) return true;
-        const command = inTable
-          ? forward ? goToNextTableCellCommand : goToPrevTableCellCommand
-          : forward ? sinkListItemCommand : liftListItemCommand;
-        return execute.call(command.key);
+        if (!inTable) return forward ? execute.call(sinkListItemCommand.key) : liftMilkdownListItems(view);
+        return execute.call(forward ? goToNextTableCellCommand.key : goToPrevTableCellCommand.key);
       }
       const [command, payload] = commands[id];
       return execute.call(command.key, payload);

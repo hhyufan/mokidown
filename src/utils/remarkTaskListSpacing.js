@@ -1,10 +1,16 @@
 const taskPrefix = /^([ \t]*(?:>[ \t]*)*)(?:[-+*]|\d{1,9}[.)])[ \t\u00a0]+\[[ xX\u00a0]\](?:[ \t\u00a0]+|(?=\r?$))/gm;
 const opaqueTypes = new Set(['code', 'inlineCode', 'html', 'yaml', 'toml', 'math', 'inlineMath', 'link', 'image', 'definition']);
 
-/** 从原始列表行补认没有正文的任务项。 */
-function recognizeEmptyTasks(tree, source) {
+/** 从原始列表行补认没有正文的任务项，区分列表内部的空行与下一个引用块前的分隔。 */
+function restoreListSpacing(tree, source) {
   /** 核对尚未识别为任务的列表节点。 */
   function visit(node) {
+    // 引用中的无序列表紧接另一种列表时，解析器可能把两组之间的空行算在第一组内部。
+    if (node.type === 'list' && node.spread && node.children.length > 1
+      && node.children.every((item, index, items) => !index
+        || item.position.start.line === items[index - 1].position.end.line + 1)) {
+      node.spread = false;
+    }
     if (node.type === 'listItem' && node.checked == null) {
       const paragraph = node.children[0];
       const first = paragraph?.children?.[0];
@@ -20,7 +26,7 @@ function recognizeEmptyTasks(tree, source) {
     }
     node.children?.forEach(visit);
   }
-  if (source.includes('[')) visit(tree);
+  if (source.includes('[') || source.includes('>')) visit(tree);
   return tree;
 }
 
@@ -33,7 +39,7 @@ export default function remarkTaskListSpacing() {
   /** 包装 Markdown 解析器以补偿任务标记空格差异。 */
   this.parser = function parseWithTaskSpacing(source, file) {
     const tree = parse.call(this, source, file);
-    if (!source.includes('\u00a0')) return recognizeEmptyTasks(tree, source);
+    if (!source.includes('\u00a0')) return restoreListSpacing(tree, source);
 
     const opaque = [];
     /** 收集代码等不应改写任务空格的源文区间。 */
@@ -54,6 +60,6 @@ export default function remarkTaskListSpacing() {
       return prefix.replaceAll('\u00a0', ' ');
     });
     // 仅在前缀确有变化时重新解析，等长替换能保留下游使用的源码偏移。
-    return recognizeEmptyTasks(normalized === source ? tree : parse.call(this, normalized, file), normalized);
+    return restoreListSpacing(normalized === source ? tree : parse.call(this, normalized, file), normalized);
   };
 }

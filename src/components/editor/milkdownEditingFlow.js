@@ -2,13 +2,13 @@ import { Plugin, PluginKey, NodeSelection, TextSelection } from '@milkdown/kit/p
 import { gapCursor, GapCursor } from '@milkdown/kit/prose/gapcursor';
 import { closeHistory, redo, undo } from '@milkdown/kit/prose/history';
 import { Fragment } from '@milkdown/kit/prose/model';
-import { liftListItem } from '@milkdown/kit/prose/schema-list';
 import { EditorView as CodeMirrorView } from '@codemirror/view';
 import { completionStatus } from '@codemirror/autocomplete';
 import { $prose } from '@milkdown/kit/utils';
 import { isImeComposing } from '@utils/keyboard';
 import { matchesHotkey } from '@hooks/useHotkeys';
 import { liftInlineMath, inlineMathSlot } from './milkdownMathPreview';
+import { liftMilkdownListItems } from './milkdownListEditing';
 import { milkdownCaretNavigation } from './milkdownEditingScroll';
 
 const enclosedBlocks = new Set(['code_block', 'table', 'math_block', 'table_source_block', 'math_source_block', 'html_block', 'hr']);
@@ -212,9 +212,12 @@ function outdentListLine(view) {
   if (item.type.name !== 'list_item' || !listTypes.has(list.type.name)) return false;
   const paragraphIndex = $from.index(-1);
   if (!paragraphIndex) {
-    if ($from.depth < 4 || $from.node(-3).type.name !== 'list_item' ||
-        (!$from.parent.content.size && typeof item.attrs.checked !== 'boolean')) return false;
-    return liftListItem(item.type)(state, (tr) => view.dispatch(closeHistory(tr)));
+    if ($from.node(-3).type.name !== 'list_item') {
+      // 空项结束有序列表时保留后半段的原编号，其余外层首段沿用原生换行。
+      if (list.type.name !== 'ordered_list' || $from.index(-2) + 1 === list.childCount
+        || $from.parent.content.size || item.childCount > 1) return false;
+    } else if (!$from.parent.content.size && typeof item.attrs.checked !== 'boolean') return false;
+    return liftMilkdownListItems(view);
   }
 
   // 从当前列表项的续行处分开，前面的块仍留在列表内，续行和后续块按原顺序移出。
@@ -335,12 +338,19 @@ export function handleMilkdownBlockKeyDown(view, event) {
       const pos = $from.before();
       const paragraph = $from.parent;
       const parent = $from.node($from.depth - 1);
-      // 列表项的首段落是必需节点；直接删它会被补回，必须提升整个列表项。
-      if (paragraph.type.name === 'paragraph' && !paragraph.content.size
-        && parent.type.name === 'list_item' && $from.index(-1) === 0 && parent.childCount > 1) {
-        if (!liftListItem(parent.type)(view.state, (tr) => view.dispatch(closeHistory(tr)))) return false;
-        view.focus();
-        event.preventDefault(); event.stopPropagation(); return true;
+      if (paragraph.type.name === 'paragraph' && !$from.parentOffset
+        && parent.type.name === 'list_item' && $from.index(-1) === 0) {
+        // 列表项的首段落是必需节点。提升整个项，保留后续子项和有序列表的编号。
+        const emptyHead = !paragraph.content.size && parent.childCount > 1;
+        const list = $from.node(-2);
+        const firstItem = event.key === 'Backspace' && $from.index(-2) === 0
+          && $from.node(-3).type.name !== 'list_item'
+          && (parent.childCount > 1 || (list.type.name === 'ordered_list' && list.childCount > 1));
+        if (emptyHead || firstItem) {
+          if (!liftMilkdownListItems(view)) return false;
+          view.focus();
+          event.preventDefault(); event.stopPropagation(); return true;
+        }
       }
       const previous = view.state.doc.resolve(pos).nodeBefore;
       let from;
