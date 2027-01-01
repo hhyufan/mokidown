@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { webcrypto } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
+import { useRuntimeLogStore } from '@/services/runtimeLogs';
 import useExtensionStore, { OFFICIAL_EXTENSIONS } from './useExtensionStore';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 afterEach(() => { useExtensionStore.setState({ installed: [], pendingUpdates: [], updateState: null }); vi.unstubAllGlobals(); vi.mocked(invoke).mockReset(); });
@@ -78,6 +79,26 @@ it('旧包的连接字段即使声明成文本也只能由宿主管理，正常�
     workspaceLabel: 'Inbox',
   });
 });
+it('未安装官方插件时不查询远程目录，启动断网时仍使用内置目录，手动检查留下失败原因', async () => {
+  const store = useExtensionStore.getState();
+  expect(await store.checkUpdates({ backgroundRead: true })).toEqual([]);
+  expect(invoke).not.toHaveBeenCalled();
+  const descriptor = OFFICIAL_EXTENSIONS[0];
+  store.install({ format: 'mokidown-extension-v1', id: descriptor.id, name: 'Existing', version: '0.1.0',
+    permissions: [], fileExtensions: [], script: '' });
+  const failure = 'SERVICE_DNS [example.com:443]: offline';
+  vi.mocked(invoke).mockRejectedValue(failure);
+  try {
+    const updates = await store.checkUpdates({ backgroundRead: true });
+    expect(updates[0].entry.version).toBe(descriptor.version);
+    expect(useRuntimeLogStore.getState().entries).toEqual([]);
+    await store.checkUpdates();
+    expect(useRuntimeLogStore.getState().entries).toMatchObject([{ message: failure }]);
+  } finally {
+    useRuntimeLogStore.getState().clear();
+  }
+});
+
 it('offers a newer GitHub release without requiring the bundled URL', async () => {
   const descriptor = OFFICIAL_EXTENSIONS[0];
   useExtensionStore.getState().install({format:'mokidown-extension-v1',id:descriptor.id,name:'Existing',version:descriptor.version,permissions:[],fileExtensions:[],script:''});

@@ -9,9 +9,9 @@ let startupChecked = false;
 let updateResource = null;
 
 /** 同步检查应用和服务插件的更新，插件更新需用户确认后执行。 */
-async function checkPluginUpdates() {
+async function checkPluginUpdates(startup) {
   try {
-    const updates = await useExtensionStore.getState().checkUpdates();
+    const updates = await useExtensionStore.getState().checkUpdates({ backgroundRead: startup });
     if (!updates.length) return;
     // 此处只检查版本，更新操作加入待处理任务，供用户手动执行。
     if (updates.length) useUpdateStore.getState().showTasks();
@@ -43,13 +43,13 @@ const useUpdateStore = create((set, get) => ({
       if (!startup) notifyWebDemo(i18n.t('webDemo.checkUpdates'));
       return;
     }
-    void checkPluginUpdates();
-    if (!canCheckUpdates()) return;
-    const manual = !startup;
     if (startup) {
       if (startupChecked) return;
       startupChecked = true;
     }
+    void checkPluginUpdates(startup);
+    if (!canCheckUpdates()) return;
+    const manual = !startup;
     if (busy(get().stage)) {
       // 已经在跑了：只把面板打开让用户看到进度，不重复发起检查。
       if (manual) set({ open: true });

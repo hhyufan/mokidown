@@ -201,7 +201,7 @@ const useExtensionStore = create(persist((set, get) => ({
       get().developmentSources.some(item => item.token === source.token) &&
       get().installed.find(item => item.package.id === id) === previous;
     try {
-      const { pkg, digest } = await readDevelopmentPackage(source.url, previous.package);
+      const { pkg, digest } = await readDevelopmentPackage(source.url, previous.package, { backgroundRead: true });
       if (!isCurrent()) return;
       if (digest !== previous.packageDigest) {
         set(state => replacePackage(state, pkg, digest, { ...source, error: '' }));
@@ -211,7 +211,9 @@ const useExtensionStore = create(persist((set, get) => ({
       }
     } catch (error) {
       if (!isCurrent()) return;
-      set((state) => ({ developmentSources: state.developmentSources.map((item) => item.token === source.token ? { ...item, error: String(error?.message || error) } : item) }));
+      const message = String(error?.message || error);
+      if (source.error === message) return;
+      set((state) => ({ developmentSources: state.developmentSources.map((item) => item.token === source.token ? { ...item, error: message } : item) }));
     }
   },
   /** 开启时重新接管当前本地版，关闭时立即恢复它。没有安装版的插件只保留在开发面板。 */
@@ -242,17 +244,24 @@ const useExtensionStore = create(persist((set, get) => ({
    * 对照检查开始时的已安装版本，写入并返回可更新的官方插件列表。
    * 远程目录不可用时沿用内置版本，同版本仅在已记录的包摘要不符时提示更新。
    */
-  checkUpdates: async () => {
+  checkUpdates: async ({ backgroundRead = false } = {}) => {
     const startedAt = Date.now();
-    set({ updateState: { id: 'catalog', name: '', stage: 'checking' } });
     const installed = new Map(get().installed.map(item => [item.package.id, item]));
     for (const source of get().developmentSources) {
       if (!source.pausedEntry) installed.delete(source.id);
     }
-    const candidates = await Promise.all(OFFICIAL_EXTENSIONS.map(async (builtin) => {
+    const releases = OFFICIAL_EXTENSIONS.filter(item => installed.has(item.id));
+    if (!releases.length) {
+      set({ pendingUpdates: [] });
+      return [];
+    }
+    set({ updateState: { id: 'catalog', name: '', stage: 'checking' } });
+    const candidates = await Promise.all(releases.map(async (builtin) => {
       if (!builtin.updateCatalog) return builtin;
       try {
-        const response = await invoke('extension_http_request', { url: builtin.updateCatalog, method: 'GET', body: null, credentialId: null });
+        const response = await invoke('extension_http_request', {
+          url: builtin.updateCatalog, method: 'GET', body: null, credentialId: null,
+        }, { backgroundRead });
         if (response.status !== 200) return builtin;
         const catalog = JSON.parse(response.body);
         const remote = Array.isArray(catalog) && catalog.find((item) => item.id === builtin.id);

@@ -3,6 +3,7 @@ import { webcrypto, createHash } from 'node:crypto';
 import { canonicalPackage } from '../../shared/plugin-package.mjs';
 import useExtensionStore, { pluginManagementEntries } from './useExtensionStore';
 import { developmentPackageUrl } from '@/services/pluginDevelopment';
+import { useRuntimeLogStore } from '@/services/runtimeLogs';
 import { invoke } from '@tauri-apps/api/core';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 /** 构造开发服务返回的可热更新插件包。 */
@@ -97,6 +98,27 @@ it('never applies a late development reply after the plugin was stopped', async 
 const get = useExtensionStore.getState;
 const url = 'http://localhost:3141/package';
 const id = 'example.development';
+
+it('开发服务临时离线只更新一次会话提示，恢复后清除，主动连接失败仍记日志', async () => {
+  const offline = 'SERVICE_CONNECT [localhost:3141]: offline';
+  try {
+    await get().connectDevelopment(url);
+    invoke.mockRejectedValueOnce(offline).mockRejectedValueOnce(offline);
+    await get().refreshDevelopment(id);
+    const state = get().developmentSources;
+    expect(state[0].error).toBe(offline);
+    await get().refreshDevelopment(id);
+    expect(get().developmentSources).toBe(state);
+    expect(useRuntimeLogStore.getState().entries).toEqual([]);
+    await get().refreshDevelopment(id);
+    expect(get().developmentSources[0].error).toBe('');
+    invoke.mockRejectedValueOnce(offline);
+    await expect(get().connectDevelopment(url)).rejects.toBe(offline);
+    expect(useRuntimeLogStore.getState().entries).toMatchObject([{ message: offline }]);
+  } finally {
+    useRuntimeLogStore.getState().clear();
+  }
+});
 
 it('正式安装成功会移除同名开发源，重启插件后旧轮询和断开操作都不能影响正式包', async () => {
   await get().connectDevelopment(url);
