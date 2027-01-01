@@ -195,7 +195,7 @@ const MilkdownMediaTools = forwardRef(function MilkdownMediaTools(
       update(value);
       setError('');
     },
-    [readOnly, getView, commit, update],
+    [readOnly, getView, commit, update, t],
   );
   useImperativeHandle(
     ref,
