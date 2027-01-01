@@ -1,5 +1,6 @@
 /** 从构建产物验证安装向导。只运行浏览器预览，不写注册表或安装文件。 */
 import assert from 'node:assert/strict';
+import { checkGhost, checkWorkspaceSurface } from './check-poster-appearance.mjs';
 import { preview } from 'vite';
 import { chromium } from 'playwright';
 
@@ -73,6 +74,8 @@ try {
       if (await body.locator('.wf-suggest:not(.wf-selection)').count()) {
         assert.equal(await body.locator('.moki-completion-toolbar').count(), Number(step === 1));
         assert.equal(await body.locator('.wf-hint').count(), 0);
+        if (step === 1) await checkGhost(body);
+        else assert.equal(await body.locator('.wf-ghost').count(), 0);
       }
       if (await body.locator('.wf-run').count()) {
         assert.equal(await body.locator('.md-code-execution__toolbar').count(), 1);
@@ -140,15 +143,18 @@ try {
       await dots.first().hover();
       const tooltip = page.locator('.moki-ui-tooltip-inner:visible').first();
       await tooltip.waitFor();
-      assert.equal(
-        await tooltip.evaluate((el) => getComputedStyle(el).backgroundColor),
-        colorScheme === 'dark' ? 'rgb(30, 30, 30)' : 'rgb(255, 255, 255)',
-      );
+      await checkWorkspaceSurface(tooltip, colorScheme);
       await page.mouse.move(0, 0);
       for (let i = 0; i < count; i++) {
         await dots.nth(i).click();
         await page.mouse.move(0, 0);
         await page.waitForTimeout(350);
+        const surface = page.locator('.card-motion.is-visible .scene-surface').first();
+        await checkWorkspaceSurface(
+          surface,
+          (await surface.getAttribute('data-theme')) || colorScheme,
+        );
+        if (await surface.locator('.wf-ghost').count()) await checkGhost(surface);
         if (i === count - 1) {
           const railAlpha = await page
             .locator('.card-motion.is-visible .scene-knowledge-nav .sidebar__tabs')

@@ -1,5 +1,6 @@
 /** 使用真实站点检查海报、语言图标及嵌入编辑器。可传入本地或已部署的首页地址。 */
 import assert from 'node:assert/strict';
+import { checkGhost, checkWorkspaceSurface } from '../scripts/check-poster-appearance.mjs';
 import { chromium } from '@playwright/test';
 
 const browser = await chromium.launch({ channel: process.env.MDE_BROWSER_CHANNEL || 'msedge' });
@@ -19,6 +20,7 @@ try {
       '.scene-welcome .moki-sprite--light.moki-sprite--bust .moki-sprite__art--light',
     );
     await mascot.waitFor();
+    await checkWorkspaceSurface(page.locator('.scene-welcome .scene-surface'), 'light');
     const artwork = await mascot.evaluate((el) => getComputedStyle(el).backgroundImage);
     assert.ok(artwork.includes('/assets/moki-day-night-bust.png'), artwork);
     assert.equal(
@@ -76,6 +78,7 @@ try {
       .evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await page.locator('.scene-welcome .moki-sprite--dark.moki-sprite--bust').waitFor();
 
+    await checkWorkspaceSurface(page.locator('.scene-welcome .scene-surface'), 'dark');
     for (const article of await articles.all()) {
       await article.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await article.locator('.scene-surface').first().waitFor();
@@ -86,6 +89,12 @@ try {
       const navHeight = (await page.locator('.site-header').boundingBox()).height;
       assert.ok((await article.boundingBox()).height >= page.viewportSize().height - navHeight);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      if (id === 'suggest') {
+        await article.locator('.wf-ghost').first().waitFor();
+        await checkGhost(article);
+        await article.locator('.wf-body[data-step="2"]').waitFor();
+        assert.equal(await article.locator('.wf-ghost').count(), 0);
+      }
       if (id === 'plugins') {
         await article.locator('.language-services__status.is-enabled').waitFor();
       }
