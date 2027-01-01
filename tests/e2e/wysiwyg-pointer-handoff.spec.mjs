@@ -4,7 +4,7 @@ const pixel = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
 
 /** 使用本地图片固定预览高度，使收起源码后的上下位移都明显超过一个按钮。 */
 async function editCover(page, height, next, withScrollRoom = false) {
-  const cover = `<p align="center"><img src="${pixel}" style="width:96px;height:${height}px" alt="封面"></p>`;
+  const cover = `<p align="center">\n  <img src="${pixel}" style="width:96px;height:${height}px" alt="封面">\n</p>`;
   const paragraphs = withScrollRoom ? Array(22).fill('普通段落') : [];
   const source = [...paragraphs, cover, next, ...paragraphs, '文末'].join('\n\n');
   await page.goto('/tests/milkdown-flow-harness.html?content=' + encodeURIComponent(source));

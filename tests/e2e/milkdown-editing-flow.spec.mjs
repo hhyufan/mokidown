@@ -41,6 +41,18 @@ test('bottom typing follows wrapping and late layout changes until a manual scro
   expect(await pane.evaluate((element) => element.scrollTop)).toBe(top);
 });
 
+test('切回标签时等待真实视图再绑定光标，初始化占位对象不触发错误边界', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await open(page, 'README_EN\n');
+  await page.evaluate(() => window.trial.activateWhileViewPending());
+  await expect(page.locator('.md-preview--error')).toHaveCount(0);
+  await page.evaluate(() => window.trial.selectTextblock(0, 'end'));
+  await page.keyboard.insertText(' OK');
+  await expect(page.locator('.milkdown-editor > p')).toHaveText('README_EN OK');
+  expect(errors).toEqual([]);
+});
+
 test('reading and flushing while the view is pending preserves the latest Markdown buffer', async ({
   page,
 }) => {

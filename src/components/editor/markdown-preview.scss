@@ -1,7 +1,7 @@
 /**
  * Markdown 预览区样式，覆盖正文排版、块级内容与延迟渲染提示状态。
  */
-@use '../../assets/styles/inline-code' as inline;
+@use '../../assets/styles/markdown-prose' as prose;
 @use '../../assets/styles/fold-control' as fold;
 @use '../../assets/styles/markdown-block-style' as markdown;
 @use '../../assets/styles/tooltip-arrow';
@@ -249,44 +249,7 @@
   // 为长文档的滚动和绘制启用 GPU 加速。
   contain: content;
 
-  /**
-   * vitality 主题令牌。
-   *
-   * 圆角、蓝调透明层与缓动集中在这里，元素样式只表达语义；透明层一律用
-   * color-mix 从当前主题的 --accent / --text 推导，深色模式自动成立。
-   */
-  // 圆角贴合编辑器既有尺度：小 chip 4px，块级一律沿用按钮/输入框的 --radius-sm（6px）。
-  // 比 vitality 原始的 8px 更克制，markdown 区块不会比 UI 面板还圆。
-  --md-radius-sm: 4px;
-  --md-radius: var(--radius-sm);
-  --md-duration: 0.2s;
-  --md-ease: cubic-bezier(0.65, 0.05, 0.36, 1);
-  // markdown 底色基调：取 UI 主蓝，也就是侧栏 GitHub 按钮那支淡蓝
-  // （按钮就是 --accent 文字 + --accent-bg 底，透明度 8%）。
-  // 所有带底色的元素都由它推导，深浅只靠透明度区分，不用另一种色相；
-  // 浓度都压在 8% 上下，大面积元素（引用块）才不会显得深。
-  --md-tint: color-mix(in srgb, var(--accent) 45%, #ffffff);
-  // 需要浓蓝的地方（表头文字等）单独走这个，别用提亮后的基调。
-  --md-tint-ink: var(--accent);
-
-  // 底色基调说明：浅色模式把主蓝往白里提亮（#4091ff → ≈#a8c9ff）再算透明度。
-  // 关键是"淡"来自基调本身偏白，而不是靠把透明度压到看不见——
-  // 这样即使很淡，色相也仍然是明确的蓝。（直接用主蓝会在浅底上发深发闷。）
-  --md-tint-soft: color-mix(in srgb, var(--md-tint) 16%, transparent);
-  --md-quote-bg: color-mix(in srgb, var(--md-tint) 16%, transparent);
-  --md-code-bg: color-mix(
-    in srgb,
-    var(--md-tint) 8%,
-    color-mix(in srgb, var(--text) 3%, transparent)
-  );
-  --md-rule: color-mix(in srgb, var(--text) 12%, transparent);
-  @include markdown.table-colors;
-  --md-mark-bg: #ffd416;
-  --md-mark-fg: #2f363d;
-  --md-kbd-bg: #333;
-  --md-kbd-fg: #eee;
-  --md-kbd-border: #444;
-  --md-kbd-shadow: #222;
+  @include prose.colors;
 
   &--stale {
     // 当延迟渲染尚未完成时，给出一个非常轻微的提示，表示预览
@@ -294,11 +257,7 @@
     opacity: 0.985;
   }
 
-  @include markdown.headings;
-
-  p {
-    margin-bottom: 1em;
-  }
+  @include prose.paragraphs;
 
   // 用浏览器的可见性窗口保留原生选区与查找。只隔离正文叶子，标题、折叠锚点和
   // 媒体仍参与正常布局。浏览器记住实测高度后才跳过离屏正文。
@@ -315,11 +274,7 @@
     }
   }
 
-  em,
-  i {
-    font-style: italic;
-    font-synthesis: style;
-  }
+  @include prose.emphasis;
 
   // 链接：常态无下划线，hover 时从中线向两侧展开 1px 下划线。
   a {
@@ -342,21 +297,7 @@
     user-select: none;
   }
 
-  // 引用块：淡蓝圆角块，不再使用左侧竖线。
-  // 不覆盖文字颜色：原先用 --text-sec，深色下（#98989d）会让整块引用泛灰、像被禁用了。
-  // 区分层次交给底色，文字沿用正文色。
-  blockquote {
-    margin: 1em 0;
-    padding: 8px 12px;
-    border: none;
-    border-radius: var(--md-radius);
-    background: var(--md-quote-bg);
-    color: var(--text);
-
-    p:last-child {
-      margin-bottom: 0;
-    }
-  }
+  @include prose.quotes;
 
   .moki-block-selected {
     box-shadow: inset 0 0 0 100vmax var(--selection-bg);
@@ -366,22 +307,7 @@
     }
   }
 
-  ul,
-  ol {
-    --task-checkbox-gutter: 1.7em;
-    --task-branch-indent: 1.45em;
-    margin: 0.5em 0;
-    padding-inline-start: 2.9em;
-    li {
-      margin-bottom: 0.25em;
-    }
-  }
-
-  :is(ul, ol) :is(ul, ol) {
-    padding-inline-start: calc(7px + var(--task-branch-indent));
-  }
-
-  @include markdown.list-markers;
+  @include prose.lists;
 
   :is(li.task-list-item, li[data-item-type='task']) {
     position: relative;
@@ -448,58 +374,9 @@
     }
   }
 
-  hr {
-    height: 2px;
-    margin: 16px 0;
-    padding: 0;
-    border: 0 none;
-    border-radius: 1px;
-    background-color: var(--md-rule);
-    overflow: hidden;
-    box-sizing: content-box;
-  }
+  @include prose.elements;
 
-  img {
-    max-width: 100%;
-    border-radius: var(--md-radius);
-    margin: 0.5em 0;
-  }
-
-  // 行内代码：蓝调透明底 + 4px 圆角，文字沿用正文颜色。
-  // 左右留 4px 外边距，chip 不会和相邻文字贴在一起。
-  code {
-    @include inline.inline-code;
-  }
-
-  pre {
-    position: relative;
-    margin: 1em 0;
-    padding: 16px;
-    overflow-x: auto;
-    // 只想横向滚（宽表格）：CSS 里一侧 auto、另一侧 visible 时，visible 会被算成 auto，
-    // 于是纵向也长出滚动条，表格再矮都出。这里显式关掉纵向。
-    overflow-y: hidden;
-    font-family: var(--font-editor);
-    font-size: 0.9em;
-    line-height: 1.6;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    background: var(--md-code-bg);
-    border: none;
-    border-radius: var(--md-radius);
-
-    code,
-    code[class*='language-'] {
-      background: none;
-      margin: 0;
-      padding: 0;
-      border-radius: 0;
-      font-size: inherit;
-      color: inherit;
-      white-space: inherit;
-      overflow-wrap: inherit;
-    }
-  }
+  pre { @include prose.code-block; }
 }
 
 @keyframes md-fold-expand {
@@ -939,13 +816,13 @@
     .md-preview__html-source {
       position: relative;
     }
-    // 两层共用所有影响换行的属性，包括滚动条预留宽度，避免缩放后选区与源码错位。
+    // 输入框、高亮和旧版 WebView 的测量文本必须在相同的位置折行。
+    .md-preview__html-source[data-measure]::before,
     .md-preview__html-highlight,
     .md-preview__html-input {
       box-sizing: border-box;
       display: block;
       width: 100%;
-      min-height: 120px;
       padding: 14px 16px;
       margin: 0;
       font: 400 0.9em/1.6 var(--font-editor);
@@ -956,13 +833,24 @@
       overflow-wrap: break-word;
       word-break: normal;
       tab-size: 2;
-      scrollbar-gutter: stable;
+      overflow: hidden;
       color: var(--md-code-text, var(--text));
+    }
+    // 旧引擎由纯文本撑开高度，宽度或字号变化时跟随重排，末尾空行也占一行。
+    .md-preview__html-source[data-measure] {
+      &::before {
+        content: attr(data-measure) '\200b';
+        visibility: hidden;
+      }
+      .md-preview__html-input {
+        position: absolute;
+        inset: 0;
+        height: 100%;
+      }
     }
     .md-preview__html-highlight {
       position: absolute;
       inset: 0;
-      overflow: hidden;
       user-select: none;
       pointer-events: none;
 
@@ -980,7 +868,7 @@
     .md-preview__html-input {
       position: relative;
       field-sizing: content;
-      resize: vertical;
+      resize: none;
       caret-color: var(--accent);
       background: transparent;
       border: 0;
@@ -1838,25 +1726,7 @@
  * 所以深色不是小幅加档，而是整体放大到浅色的 2～2.5 倍，蓝色才立得住。
  */
 html[data-theme='dark'] .md-preview {
-  // 深色模式把基调还原成主蓝本身：深底上不需要提亮，反而要够饱和才不发灰。
-  --md-tint: var(--accent);
-  --md-tint-soft: color-mix(in srgb, var(--md-tint) 32%, transparent);
-  --md-quote-bg: color-mix(in srgb, var(--md-tint) 30%, transparent);
-  --md-code-bg: color-mix(
-    in srgb,
-    var(--md-tint) 18%,
-    color-mix(in srgb, var(--text) 5%, transparent)
-  );
-  --md-rule: color-mix(in srgb, var(--text) 20%, transparent);
-  // 表格线在深色下要更亮一档，否则相邻单元格分不开。
-  --md-row-line: color-mix(in srgb, var(--text) 24%, transparent);
-  --md-cell-line: color-mix(in srgb, var(--text) 20%, transparent);
-  // 斑马纹与 hover 用主蓝（深色下掺白只会变成灰），浓度同步压淡。
-  --md-row-alt: color-mix(in srgb, var(--md-tint) 10%, transparent);
-  --md-row-hover: color-mix(in srgb, var(--md-tint) 16%, transparent);
-  // 表头回到"淡蓝底 + 亮蓝字"：白字只配实心底，这里不用。
-  --md-table-head-bg: color-mix(in srgb, var(--md-tint) 34%, transparent);
-  --md-table-head-fg: color-mix(in srgb, var(--md-tint) 35%, var(--text));
+  @include prose.dark-colors;
   @include markdown.text-color-brush-dark;
 }
 

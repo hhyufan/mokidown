@@ -10,9 +10,12 @@ import { isImeComposing } from '@utils/keyboard';
 import { parsePreviewAddress } from '@utils/previewAddress';
 import usePreviewFrame, { previewFrameBridgeScript, previewFrameBridgeUrl } from '@hooks/usePreviewFrame';
 import liveReloadClient from 'livereload-js/dist/livereload.min.js?raw';
-import { htmlPreviewSizingScript } from './htmlPreviewSizing';
+import htmlPreviewSizingScript from './htmlPreviewSizing.js?raw';
+import sizingUrl from './htmlPreviewSizing.js?url&no-inline';
 import PreviewAddressButton from './PreviewAddressButton';
 import './html-preview.scss';
+
+const sizingScriptUrl = new URL(sizingUrl, document.baseURI).href;
 
 /**
  * 管理单个 HTML 预览会话。桌面端通过本地服务加载资源，浏览器环境或服务异常时用内嵌源码预览。
@@ -60,26 +63,9 @@ export default function HtmlPreview({
       setError('');
     },
   });
-  /** 注入内容尺寸上报逻辑。 */
-  const injectSizing = (frame) => {
-    try {
-      const doc = frame?.contentDocument;
-      if (!doc || doc.__mokiSizingInjected) return;
-      doc.__mokiSizingInjected = true;
-      const url = URL.createObjectURL(
-        new Blob([htmlPreviewSizingScript], { type: 'text/javascript' }),
-      );
-      const script = doc.createElement('script');
-      script.src = url;
-      /** 脚本加载完成后测量页面。 */
-      script.onload = () => URL.revokeObjectURL(url);
-      doc.head.append(script);
-    } catch {
-      // 跨域文档已由后端注入尺寸测量脚本。
-    }
-  };
   const scaleRef = useRef(1);
   const [contentWidth, setContentWidth] = useState(1280);
+  const [snippetHeight, setSnippetHeight] = useState(0);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const latestSource = useRef(source);
   latestSource.current = source;
@@ -88,10 +74,13 @@ export default function HtmlPreview({
     /** 处理预览框架的通信消息。 */
     const receive = (event) => {
       const frame = iframeRef.current;
-      if (event.source !== frame?.contentWindow) return;
+      if (!frame || event.source !== frame.contentWindow) return;
       if (event.data?.type === 'mokidown:html-preview-size') {
         const width = Number(event.data.width);
         if (Number.isFinite(width)) setContentWidth(Math.max(1280, Math.min(8192, width)));
+        if (compact && Number.isFinite(event.data.height)) {
+          setSnippetHeight(Math.max(0, Math.min(8192, event.data.height)));
+        }
         return;
       }
       if (event.data?.type === 'mokidown:preview-contextmenu') {
@@ -105,14 +94,14 @@ export default function HtmlPreview({
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, []);
+  }, [compact]);
 
   useLayoutEffect(() => {
     const element = viewportRef.current;
     /** 读取预览内容尺寸。 */
     const measure = () => {
       const { clientWidth: width, clientHeight: height } = element;
-      if (width && height)
+      if (width && (compact || height))
         setDimensions((previous) =>
           previous.width === width && previous.height === height ? previous : { width, height },
         );
@@ -121,7 +110,7 @@ export default function HtmlPreview({
     observer.observe(element);
     measure();
     return () => observer.disconnect();
-  }, []);
+  }, [compact]);
 
   useEffect(() => {
     setError('');
@@ -246,21 +235,31 @@ export default function HtmlPreview({
   const width = Math.max(contentWidth, dimensions.width);
   const scale = dimensions.width ? Math.min(1, dimensions.width / width) : 1;
   scaleRef.current = scale;
+  // 跳转到独立网页后无法测量跨域正文，仍提供可滚动视口。
+  const previewHeight = navigationUrl ? 280 : Math.ceil(snippetHeight * scale);
   let url = navigationUrl ?? undefined;
   if (!url && frame?.url) {
     const location = new URL(frame.url);
     location.searchParams.set('__moki_preview', frame.sessionId);
+    if (compact) location.searchParams.set('__moki_snippet', '1');
     location.searchParams.set('revision', frame.revision);
     url = location.href;
   }
   // 不放宽隔离预览的沙箱权限。在宿主无法直接访问的 srcdoc 内加载同一份主题桥。
   const isolated = !url && (native || isAndroidRuntime());
-  const srcDoc = isolated && frame
-    ? `${frame.html}\n<script data-moki-bridge src="${previewFrameBridgeUrl}"></script>`
-    : frame?.html;
+  const bridge = isolated ? `<script data-moki-bridge src="${previewFrameBridgeUrl}"></script>` : '';
+  const srcDoc = !url && frame
+    ? `${frame.html}\n${bridge}<script ${compact ? 'data-moki-snippet' : ''} src="${sizingScriptUrl}"></script>`
+    : undefined;
+  // 用基准宽度测量新文档，否则上一个宽页面的视口会成为下一页 scrollWidth 的下限。
+  useLayoutEffect(() => {
+    setContentWidth(1280);
+  }, [url, srcDoc, refresh]);
   return (
     <section
       className={`html-preview${compact ? ' html-preview--compact' : ''} ${className}`}
+      {...(compact && layout.variable('--moki-snippet-height', previewHeight + 'px'))}
+      data-empty={compact && !previewHeight && !error ? 'true' : undefined}
       aria-label={label}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -341,13 +340,12 @@ export default function HtmlPreview({
             className="html-preview__frame"
             src={url}
             srcDoc={!url ? srcDoc : undefined}
+            tabIndex={compact && !previewHeight ? -1 : undefined}
             onLoad={() => {
-              setContentWidth(1280);
               syncFrameTheme();
-              injectSizing(iframeRef.current);
               onReady?.();
             }}
-            {...layout.scaledFrame(width, dimensions.height, scale)}
+            {...layout.scaledFrame(width, dimensions.height || (compact ? 280 : 1), scale)}
             sandbox={
               url
                 ? 'allow-scripts allow-forms allow-same-origin allow-downloads'

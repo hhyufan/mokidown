@@ -1,4 +1,5 @@
 @use './background-popup';
+@use './markdown-prose' as prose;
 
 body.moki-has-background,
 .app--background {
@@ -55,28 +56,21 @@ body.moki-has-background,
   // 玻璃模式仍要保留 markdown 主题的淡蓝基调：原先这里把彩色层统一压成
   // --moki-glass-hover / --moki-glass-code 的中性灰，结果整个 markdown 区域灰成一团。
   // 现在改为在玻璃底里掺 --md-tint（.md-preview 定义、可继承），既透出底图又不丢色相。
-  :is(.md-preview, .mermaid-settings) {
-    --md-code-bg: color-mix(
-      in srgb,
-      var(--md-tint, color-mix(in srgb, var(--accent) 45%, #fff)) 6%,
-      var(--moki-glass-code)
-    );
-  }
-
   .md-preview {
     code,
-    code[class*='language-'],
+    code[class*='language-'] {
+      background: var(--md-tint-soft);
+    }
+
     .md-preview__math-source,
     .md-preview__raw-source,
     .milkdown-code-block .md-preview__math-source,
     .milkdown-code-block .md-preview__raw-source {
-      // 行内 chip：底图上要比常规主题实一点（基调已提亮，这里把透明度加上去）。
       background: color-mix(in srgb, var(--md-tint) 18%, transparent);
     }
 
     blockquote {
-      // 引用块面积大，比 chip 再收一点。
-      background: color-mix(in srgb, var(--md-tint) 16%, transparent);
+      background: var(--md-quote-bg);
     }
 
     pre,
@@ -108,18 +102,13 @@ body.moki-has-background,
  * 深色 + 背景图：同一浓度在暗色底图上几乎看不出蓝，需要再单独加一档。
  * 选择器写在顶层——html 不能作为 body 的后代，无法在上面那个块里嵌套。
  */
-html[data-theme='dark'] body .md-preview :not(pre) > code,
 html[data-theme='dark'] body .moki-tree__title code {
   background: color-mix(in srgb, var(--md-tint) 32%, transparent);
 }
 
-html[data-theme='dark'] body .md-preview blockquote {
-  background: color-mix(in srgb, var(--md-tint) 30%, transparent);
-}
-
-html[data-theme='dark'] body :is(.md-preview, .mermaid-settings) {
+body :is(.md-preview, .mermaid-settings) {
   // 只调整共用的底色变量，嵌套的 pre/code 保持透明。
-  --md-code-bg: color-mix(in srgb, var(--md-tint, var(--accent)) 16%, var(--moki-glass-code));
+  @include prose.glass-colors;
 }
 
 // useBackgroundSurfaces 识别浮层并同步坐标。挂到 body 的浮窗和编辑器内的

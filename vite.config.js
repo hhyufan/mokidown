@@ -89,6 +89,8 @@ export default defineConfig(async ({ mode }) => ({
   resolve: {
     dedupe: [
       '@milkdown/core',
+      '@milkdown/ctx',
+      '@milkdown/utils',
       '@milkdown/prose',
       '@milkdown/preset-gfm',
       'prosemirror-model',
@@ -212,10 +214,27 @@ export default defineConfig(async ({ mode }) => ({
     include: [
       'shiki',
       '@shikijs/monaco',
+      // Milkdown 的计时器按 Symbol 识别，核心和按需插件需要共用同一次预构建。
+      '@milkdown/kit/core',
+      '@milkdown/kit/utils',
+      '@milkdown/kit/preset/commonmark',
+      '@milkdown/kit/component/code-block',
+      '@milkdown/kit/plugin/clipboard',
+      '@milkdown/kit/plugin/history',
+      '@milkdown/react',
       // 一起预处理 GFM 与独立表格入口，保证 CellSelection 只在同一个 ProseMirror 状态实例中注册一次。
       '@milkdown/kit/preset/gfm',
+      '@milkdown/kit/prose',
+      '@milkdown/kit/prose/commands',
+      '@milkdown/kit/prose/gapcursor',
+      '@milkdown/kit/prose/history',
+      '@milkdown/kit/prose/inputrules',
+      '@milkdown/kit/prose/keymap',
+      '@milkdown/kit/prose/model',
+      '@milkdown/kit/prose/schema-list',
       '@milkdown/kit/prose/state',
       '@milkdown/kit/prose/tables',
+      '@milkdown/kit/prose/view',
       'prosemirror-state',
       'prosemirror-tables',
       // 图表引擎及其语法解析器在首次绘图时才会加载。

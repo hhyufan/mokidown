@@ -47,6 +47,37 @@ test('HTML 源码按主题高亮，实时编辑只绘制文本，退出后不保
   expect(await page.evaluate(() => window.trial.markdown())).toContain(source + '\n\n正文');
 });
 
+for (const fallback of [false, true]) {
+  test('HTML 源码跟随内容、末尾空行和折行改变高度，禁止拖动' + (fallback ? '（兼容模式）' : ''), async ({ page }) => {
+    if (fallback) {
+      await page.addInitScript(() => {
+        const supports = CSS.supports.bind(CSS);
+        /** 仅模拟缺少自动尺寸支持的旧浏览器。 */
+        CSS.supports = (...args) => args[0] !== 'field-sizing' && supports(...args);
+      });
+    }
+    const { input, mirror } = await editHtml(page, '<div>短文本</div>');
+    if (fallback) await page.addStyleTag({ content: 'textarea { field-sizing: fixed !important; }' });
+    await page.evaluate(() => document.fonts.ready);
+    await expect(input).toHaveCSS('resize', 'none');
+    /** 读取输入框当前的实际占用高度。 */
+    const height = async () => (await input.boundingBox()).height;
+    const line = await input.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    const initial = await height();
+    expect(initial).toBeLessThan(2 * line + 28);
+    await input.fill('<div>短文本</div>\n\n');
+    expect(Math.abs((await height()) - initial - 2 * line)).toBeLessThan(2);
+    await input.fill('<div>' + '随宽度换行'.repeat(32) + '</div>');
+    const wide = await height();
+    await page.setViewportSize({ width: 440, height: 720 });
+    await expect.poll(height).toBeGreaterThan(wide);
+    expect(await input.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    expect((await mirror.boundingBox()).height).toBeCloseTo(await height());
+    await input.fill('<b>短</b>');
+    await expect.poll(height).toBe(initial);
+  });
+}
+
 test('HTML 软换行、缩放和滚动后仍可按高亮位置拖选，替换后可撤销再提交', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 720 });
   const html = '<div title="' + '文档'.repeat(28) + '" id="example">标签</div>';

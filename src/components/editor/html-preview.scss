@@ -30,6 +30,13 @@
   &__viewport { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
   &__frame { display: block; position: absolute; inset: 0 auto auto 0; transform-origin: top left; border: 0; background: transparent; color-scheme: light dark; }
   &__error { padding: 8px; color: var(--error); overflow-wrap: anywhere; }
-  &--compact { min-height: 220px; height: 280px; resize: vertical; border-top: 1px solid var(--border); }
+  &--compact {
+    flex: none;
+    &:not([data-empty]) { border-top: 1px solid var(--border); }
+    .html-preview__viewport {
+      flex: none;
+      height: min(var(--moki-snippet-height), 60vh);
+    }
+  }
 }
 

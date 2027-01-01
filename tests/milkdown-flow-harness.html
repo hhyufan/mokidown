@@ -3,6 +3,7 @@
 <body><div id="root"></div><script type="module">
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import Editor from '/src/components/editor/MilkdownMarkdownEditor.jsx';
 import FloatingToolbar from '/src/components/editor/FloatingToolbar.jsx';
 import editorStore from '/src/store/useEditorStore.js';
@@ -25,11 +26,11 @@ const root = createRoot(document.getElementById('root'));
 let saves = 0;
 const wallpaper = params.has('wallpaper');
 if (wallpaper) document.body.classList.add('moki-has-background');
-function App() {
+function App({ active = true }) {
   useBackgroundSurfaces({ enabled: wallpaper, opacity: 0.4,
     imageUrl: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="steelblue"/></svg>') });
   return React.createElement('div', { className: wallpaper ? 'app app--background' : 'app', style: { height: '100vh', display: 'flex' } },
-    React.createElement(Editor, { ref, readOnly: params.has('readonly'), onAutoSave: () => saves++ }),
+    React.createElement(Editor, { ref, active, readOnly: params.has('readonly'), onAutoSave: () => saves++ }),
     params.has('toolbar') && React.createElement(FloatingToolbar, { onInsert: (action) => ref.current.handleToolbarAction(action) }));
 }
 root.render(React.createElement(App));
@@ -37,6 +38,21 @@ const view = () => ref.current.getEditor().action((ctx) => ctx.get(editorViewCtx
 window.trial = {
   toolbar: (command) => ref.current.handleToolbarAction({ command }),
   markdown: () => ref.current.getCurrentValue(),
+  /** 在占位视图期间恢复活动标签，然后让原视图完成挂载。 */
+  activateWhileViewPending() {
+    const activate = (active) => flushSync(() => root.render(React.createElement(App, { active })));
+    activate(false);
+    ref.current.getEditor().action((ctx) => {
+      const mounted = ctx.get(editorViewCtx);
+      ctx.set(editorViewCtx, {});
+      try {
+        activate(true);
+      } finally {
+        ctx.set(editorViewCtx, mounted);
+      }
+    });
+    activate(true);
+  },
   readWhileViewPending() {
     flushEditorBuffer('flow.md');
     return ref.current.getEditor().action((ctx) => {

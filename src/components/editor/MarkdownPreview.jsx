@@ -39,6 +39,7 @@ import { useOpenImageTab } from '@hooks/useOpenImageTab';
 import { isImageAddress } from '@utils/imageFileTypes';
 import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
+import { usePreviewTypography } from '@hooks/usePreviewTypography';
 import useNotificationStore from '@store/useNotificationStore';
 import { useEditorContextMenu } from '@hooks/useEditorContextMenu';
 import EditorContextMenu from './EditorContextMenu';
@@ -195,11 +196,7 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
   const { t } = useTranslation();
   const footnoteOrigins = useRef(new WeakMap());
   const activeTabId = useEditorStore((s) => s.activeTabId);
-  const editorFontSize = useConfigStore((s) => s.fontSize);
-  const editorLineHeight = useConfigStore((s) => s.lineHeight);
-  const previewFontSize = useConfigStore((s) => s.previewFontSize);
-  const previewLineHeight = useConfigStore((s) => s.previewLineHeight);
-  const previewZoomSync = useConfigStore((s) => s.previewZoomSync);
+  const { fontSize, lineHeight } = usePreviewTypography();
   const { openFileFromPath } = useFileManager();
   const openImageTab = useOpenImageTab();
   const [imagePreview, setImagePreview] = useState(null);
@@ -665,8 +662,6 @@ const MarkdownPreview = forwardRef(function MarkdownPreview(
     // 调整分栏宽度等操作可能在源码不变时重建 React Markdown 树，需取消旧节点的高亮任务。
     return cancelHighlightJob;
   }, [cancelHighlightJob, components, content, foldedRanges, isStale, onReady, scheduleHighlight, visible]);
-  const fontSize = previewZoomSync ? editorFontSize : previewFontSize || editorFontSize;
-  const lineHeight = previewZoomSync ? editorLineHeight : previewLineHeight || editorLineHeight;
   const windowParagraphs = content.length >= 100_000 || preview?.length >= 1024;
   useParagraphWindow(containerRef, windowParagraphs, foldLayout, fontSize, lineHeight);
 

@@ -172,7 +172,7 @@ import { copyMarkdownImage, selectedImageSource } from './milkdownImageClipboard
 import { disablePresetMarkdownShortcuts, milkdownHotkeys } from './milkdownHotkeys';
 import { handleEditingShortcut, runTextFieldShortcut } from '@utils/basicEditingShortcuts';
 import useEditorStore from '@store/useEditorStore';
-import useConfigStore from '@store/useConfigStore';
+import { usePreviewTypography } from '@hooks/usePreviewTypography';
 import useNotificationStore from '@store/useNotificationStore';
 import { useEditorBufferContent } from '@hooks/useEditorBufferContent';
 import { useDocumentScrollState } from '@hooks/useDocumentScrollState';
@@ -1355,7 +1355,8 @@ function createNonEditablePreviewSelectionHandler(getEditor, readOnly) {
       return;
 
     getEditor()?.action((ctx) => {
-      const view = ctx.get(editorViewCtx);
+      const view = getLiveMilkdownView(ctx);
+      if (!view) return;
       const target = event.target.closest(
         [
           '.md-preview__milkdown-mermaid-inline',
@@ -1496,7 +1497,7 @@ const milkdownFirstLinePlaceholder = $prose(() => new Plugin({
 function getLiveMilkdownView(ctx) {
   // Milkdown 在创建 ProseMirror 视图前会先注入占位对象。
   const view = ctx.isInjected(editorViewCtx) ? ctx.get(editorViewCtx) : undefined;
-  return view?.state && !view.isDestroyed ? view : undefined;
+  return view?.state?.doc && !view.isDestroyed ? view : undefined;
 }
 
 /**
@@ -1642,11 +1643,8 @@ function MilkdownInner(
   const mediaToolsRef = useRef(null);
   /** 定位正在操作的媒体视图。 */
   const getMediaView = useCallback(() => {
-    try {
-      return editorRef.current?.action((ctx) => ctx.get(editorViewCtx));
-    } catch {
-      return null;
-    }
+    const editor = editorRef.current;
+    return editor?.status === 'Created' ? editor.action(getLiveMilkdownView) : undefined;
   }, []);
   const contextMenuSelection = useRef(null);
   const { menu, openMenu, closeMenu } = useEditorContextMenu(`${activeTabId}:${contentRevision}`);
@@ -1863,7 +1861,8 @@ function MilkdownInner(
         })
         .use((ctx) => async () => {
           await ctx.wait(EditorViewReady);
-          const view = ctx.get(editorViewCtx);
+          const view = getLiveMilkdownView(ctx);
+          if (editor !== editorRef.current || !view) return;
           // Milkdown 会先移除 serializerCtx 再销毁视图，保留序列化器以便最后一次采集折叠行号。
           if (foldBridge) foldSerializer = ctx.get(serializerCtx);
           const selection = !readOnly && initialEditingSelection(view.state);
@@ -2051,7 +2050,11 @@ function MilkdownInner(
     [activeTabId, content, isComparison, readOnly, publishEditorContent],
   );
 
-  const viewportReady = !editorInfo.loading && readyEditor === editorRef.current;
+  // React 端 loading 可能属于刚卸载的实例。只有本次创建完成且视图就绪才绑定光标和对比布局。
+  const mountedEditor = editorInfo.get();
+  const editorLoading = editorInfo.loading || !mountedEditor || mountedEditor !== editorRef.current ||
+    mountedEditor.status !== 'Created' || !getMediaView();
+  const viewportReady = !editorLoading && readyEditor === mountedEditor;
   useLayoutEffect(() => {
     if (!active || !viewportReady || isComparison || readOnly || !activeTabId) return undefined;
     const view = getMediaView();
@@ -2066,7 +2069,7 @@ function MilkdownInner(
   const windowParagraphs = !isComparison && content?.length >= 100_000;
   useParagraphWindow(wrapperRef, windowParagraphs && viewportReady, activeTabId, fontSize, lineHeight);
   useLayoutEffect(() => {
-    if (editorInfo.loading || (!isComparison && !active) || viewportReady) return undefined;
+    if (editorLoading || (!isComparison && !active) || viewportReady) return undefined;
     const root = wrapperRef.current;
     const editor = editorRef.current;
     // 代码视图加载较慢或失败时，仍需及时显示正文。
@@ -2083,7 +2086,7 @@ function MilkdownInner(
     };
     prepareViewport();
     return () => cancelAnimationFrame(frame);
-  }, [active, editorInfo.loading, isComparison, viewportReady]);
+  }, [active, editorLoading, isComparison, viewportReady]);
   useLayoutEffect(() => {
     if (!active) {
       if (lastReportedTextColorRef.current !== null) {
@@ -2092,7 +2095,7 @@ function MilkdownInner(
       }
       return;
     }
-    if (editorInfo.loading) return;
+    if (editorLoading) return;
     try {
       editorRef.current?.action((ctx) => {
         const next = getActiveMilkdownTextColor(
@@ -2107,14 +2110,14 @@ function MilkdownInner(
     } catch {
       // 视图挂载后再读取文字颜色。
     }
-  }, [active, editorInfo.loading]);
+  }, [active, editorLoading]);
 
   useLayoutEffect(() => {
     if (viewportReady) onReady?.();
   }, [onReady, viewportReady]);
 
   useEffect(() => {
-    if (!active || isComparison || readOnly || editorInfo.loading) return;
+    if (!active || isComparison || readOnly || editorLoading) return;
     return registerPluginEditor(
       () => (activeRef.current ? activeTabId : null),
       (edits) => {
@@ -2139,7 +2142,7 @@ function MilkdownInner(
     active,
     activeTabId,
     contentRevision,
-    editorInfo.loading,
+    editorLoading,
     fileText,
     isComparison,
     readOnly,
@@ -2147,29 +2150,31 @@ function MilkdownInner(
   ]);
 
   useLayoutEffect(() => {
-    if (!isComparison || editorInfo.loading || syncedComparisonRef.current === comparisonSource)
+    if (!isComparison || editorLoading || syncedComparisonRef.current === comparisonSource)
       return;
-    syncedComparisonRef.current = comparisonSource;
-    if (comparisonSource === publishedMarkdownRef.current) return;
     editorRef.current?.action((ctx) => {
+      const view = getLiveMilkdownView(ctx);
+      if (!view) return;
+      syncedComparisonRef.current = comparisonSource;
+      if (comparisonSource === publishedMarkdownRef.current) return;
       const next = ctx.get(parserCtx)(comparisonSource);
       if (!next) return;
-      const view = ctx.get(editorViewCtx);
       applyParsedMarkdown(view, next);
       publishedDocumentRef.current = persistentMilkdownDocument(view.state);
       publishedMarkdownRef.current = comparisonSource;
     });
-  }, [comparisonSource, editorInfo.loading, isComparison]);
+  }, [comparisonSource, editorLoading, isComparison]);
 
   useLayoutEffect(() => {
-    if (!isComparison || editorInfo.loading || !comparisonLayout) return;
+    if (!isComparison || editorLoading || !comparisonLayout) return;
     editorRef.current?.action((ctx) => {
-      const view = ctx.get(editorViewCtx);
+      const view = getLiveMilkdownView(ctx);
+      if (!view) return;
       view.dispatch(
         view.state.tr.setMeta(comparisonLayoutKey, comparisonLayout).setMeta('addToHistory', false),
       );
     });
-  }, [comparisonLayout, editorInfo.loading, isComparison]);
+  }, [comparisonLayout, editorLoading, isComparison]);
 
   /** 解析源代码对应的渲染位置。 */
   const resolveCodeTarget = useCallback(
@@ -2198,13 +2203,13 @@ function MilkdownInner(
   const jumpToCode = useCodeBlockNavigation(
     activeTabId,
     resolveCodeTarget,
-    active && !isComparison && !editorInfo.loading,
+    active && !isComparison && !editorLoading,
   );
   const showOutlineJump = useMarkdownJumpFeedback(active && !isComparison ? activeTabId : null);
   const outlineMap = useRef(null);
 
   useEffect(() => {
-    if (editorInfo.loading || readOnly) return undefined;
+    if (editorLoading || readOnly) return undefined;
     const editor = editorRef.current;
     if (isComparison) {
       const wrapper = wrapperRef.current;
@@ -2226,16 +2231,16 @@ function MilkdownInner(
       stopFlusher();
       stopSnapshot();
     };
-  }, [activeTabId, documentPath, editorInfo.loading, isComparison, readOnly, publishEditorContent]);
+  }, [activeTabId, documentPath, editorLoading, isComparison, readOnly, publishEditorContent]);
 
   useDocumentScrollState(
     wrapperRef,
     activeTabId,
     'milkdownScroll',
-    !isComparison && !editorInfo.loading,
+    !isComparison && !editorLoading,
   );
   useEffect(() => {
-    if (isComparison || editorInfo.loading || readOnly) return undefined;
+    if (isComparison || editorLoading || readOnly) return undefined;
     const editor = editorRef.current;
     if (!editor) return undefined;
     let stopView;
@@ -2269,7 +2274,7 @@ function MilkdownInner(
       stopView?.();
       document.removeEventListener('selectionchange', saveSelection);
     };
-  }, [activeTabId, editorInfo.loading, isComparison, readOnly]);
+  }, [activeTabId, editorLoading, isComparison, readOnly]);
 
   useImperativeHandle(
     ref,
@@ -2304,8 +2309,9 @@ function MilkdownInner(
       handleToolbarAction(action) {
         let handled = false;
         editorRef.current?.action((ctx) => {
+          const view = getLiveMilkdownView(ctx);
+          if (!view) return;
           const commands = ctx.get(commandsCtx);
-          const view = ctx.get(editorViewCtx);
           /** 调用命令并记录是否已处理。 */
           const run = (command, payload) => {
             handled = Boolean(commands.call(command.key, payload));
@@ -2372,12 +2378,13 @@ function MilkdownInner(
       },
       /** 在选区插入文本。 */
       insertText(text) {
-        editorRef.current?.action(insert(text, true));
+        if (getMediaView()) editorRef.current?.action(insert(text, true));
       },
       /** 使用指定标记包围选区。 */
       wrapSelection(before, after) {
         editorRef.current?.action((ctx) => {
-          const view = ctx.get(editorViewCtx);
+          const view = getLiveMilkdownView(ctx);
+          if (!view) return;
           const { from, to, empty } = view.state.selection;
           if (empty) {
             insert(`${before}${after}`, true)(ctx);
@@ -2388,11 +2395,11 @@ function MilkdownInner(
         });
       },
     }),
-    [activeTabId, content, fileText, isComparison],
+    [activeTabId, content, fileText, getMediaView, isComparison],
   );
 
   useEffect(() => {
-    if (isComparison || editorInfo.loading || !wrapperRef.current || isAndroidRuntime())
+    if (isComparison || editorLoading || !wrapperRef.current || isAndroidRuntime())
       return undefined;
     return attachCodeBlockExecutions({
       root: wrapperRef.current,
@@ -2400,16 +2407,9 @@ function MilkdownInner(
       filePath: documentPath,
       fileName:
         useEditorStore.getState().tabs.find((tab) => tab.id === activeTabId)?.name || 'Markdown',
-      /** 读取当前有效视图。 */
-      getView: () => {
-        try {
-          return editorRef.current?.action((ctx) => ctx.get(editorViewCtx));
-        } catch {
-          return null;
-        }
-      },
+      getView: getMediaView,
     });
-  }, [activeTabId, documentPath, editorInfo.loading, isComparison]);
+  }, [activeTabId, documentPath, editorLoading, getMediaView, isComparison]);
 
   useEffect(() => {
     const wrapper = wrapperRef.current;
@@ -2589,20 +2589,19 @@ function MilkdownInner(
   }, [active, activeTabId, content, getMediaView, isComparison, showOutlineJump]);
 
   useEffect(() => {
-    if (readOnly || editorInfo.loading) return undefined;
+    if (readOnly || editorLoading) return undefined;
     const wrapper = wrapperRef.current;
     if (!wrapper) return undefined;
 
     /** 在空白处建立输入焦点。 */
     const focusBlank = (event) => {
       if (event.target.closest?.('.knowledge-tree')) return;
-      editorRef.current?.action((ctx) =>
-        handleMilkdownBlankPointerDown(ctx.get(editorViewCtx), event),
-      );
+      const view = getMediaView();
+      if (view) handleMilkdownBlankPointerDown(view, event);
     };
     wrapper.addEventListener('pointerdown', focusBlank, true);
     return () => wrapper.removeEventListener('pointerdown', focusBlank, true);
-  }, [readOnly, editorInfo.loading]);
+  }, [readOnly, editorLoading, getMediaView]);
 
   useEffect(() => {
     const wrapper = wrapperRef.current;
@@ -2640,7 +2639,8 @@ function MilkdownInner(
         committedLanguage = false;
       }
       editorRef.current?.action((ctx) => {
-        const view = ctx.get(editorViewCtx);
+        const view = getLiveMilkdownView(ctx);
+        if (!view) return;
         if (commitTypedCodeBlockLanguage(view, event)) {
           committedLanguage = true;
           return;
@@ -2785,13 +2785,13 @@ function MilkdownInner(
         });
         if (handled) event.stopPropagation();
       }}
-      className={`md-preview md-preview--milkdown ${!readOnly && !isComparison ? 'md-preview--milkdown-stable-scroll' : ''} ${editorInfo.loading ? 'md-preview--stale' : ''} ${className || ''}`}
+      className={`md-preview md-preview--milkdown ${!readOnly && !isComparison ? 'md-preview--milkdown-stable-scroll' : ''} ${editorLoading ? 'md-preview--stale' : ''} ${className || ''}`}
       data-window-paragraphs={windowParagraphs || undefined}
       data-milkdown-starting={!isComparison && !viewportReady ? '' : undefined}
       fontSize={fontSize} lineHeight={lineHeight} firstLinePlaceholder={t('editor.firstLinePlaceholder')}
     >
       <Milkdown />
-      {isComparison && !editorInfo.loading && editorRef.current?.status !== 'Created' && (
+      {isComparison && !editorInfo.loading && !mountedEditor && (
         <p role="alert">{i18n.t('editor.loadFailed')}</p>
       )}
       {inlinePreviews.map((entry) =>
@@ -2810,7 +2810,7 @@ function MilkdownInner(
         ),
       )}
       <MilkdownTooltips rootRef={wrapperRef} readOnly={readOnly} />
-      {active && !editorInfo.loading && (
+      {active && !editorLoading && (
         <MermaidImagePreview
           key={'mermaid-' + activeTabId}
           rootRef={wrapperRef}
@@ -2825,7 +2825,7 @@ function MilkdownInner(
         previewBoundsRef={previewBoundsRef}
         documentPath={documentPath}
         getView={getMediaView}
-        ready={active && !editorInfo.loading}
+        ready={active && !editorLoading}
         readOnly={readOnly}
       />
       <EditorContextMenu menu={active ? menu : null} onClose={closeMenu} />
@@ -2923,15 +2923,7 @@ const MilkdownMarkdownEditor = forwardRef(function MilkdownMarkdownEditor(
   );
   const activeTabId = comparison?.tabId ?? documentVersion.id;
   const contentRevision = comparison ? 0 : documentVersion.revision;
-  const { fontSize, lineHeight } = useConfigStore(
-    useShallow(
-      (s) =>
-        comparison?.typography ?? {
-          fontSize: s.previewZoomSync ? s.fontSize : s.previewFontSize || s.fontSize,
-          lineHeight: s.previewZoomSync ? s.lineHeight : s.previewLineHeight || s.lineHeight,
-        },
-    ),
-  );
+  const { fontSize, lineHeight } = usePreviewTypography(comparison?.typography);
   // 外部替换正文时重建编辑器，普通输入和保存保留原实例及撤销历史。
   const fallback = useMemo(() => {
     const tab = useEditorStore.getState().tabs.find((t) => t.id === documentVersion.id);
@@ -2956,9 +2948,9 @@ const MilkdownMarkdownEditor = forwardRef(function MilkdownMarkdownEditor(
       className={className}
       onReady={notifyReady}
     >
-      <MilkdownProvider>
+      {/* 只读内容重建时一并重置工厂与加载状态，避免新视图复用上一代实例。 */}
+      <MilkdownProvider key={readOnly && !comparison ? `read:${content}` : `${!!comparison}:${readOnly}`}>
         <ForwardedMilkdownInner
-          key={readOnly && !comparison ? `${activeTabId}:${content}` : activeTabId}
           ref={ref}
           activeTabId={activeTabId}
           className={className}

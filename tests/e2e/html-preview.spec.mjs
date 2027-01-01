@@ -50,12 +50,47 @@ test('HTML files use edit, split and preview modes and refresh unsaved edits', a
     setBuffer('/site/index.html', '<h1>unsaved update</h1>');
   });
   await expect(preview.locator('h1')).toHaveText('unsaved update');
+  await expect.poll(() => page.locator('.html-preview__frame').evaluate((node) =>
+    parseFloat(node.style.width) === Math.max(1280, node.parentElement.clientWidth),
+  )).toBe(true);
   await page.evaluate(async () => (await import('/src/store/useEditorStore.js')).default.getState().setViewMode('preview'));
   await expect(page.locator('.monaco-editor')).toHaveCount(0);
   await expect(preview.locator('h1')).toHaveText('unsaved update');
 });
 
 for (const renderer of ['preview', 'milkdown']) {
+  test(`${renderer} 空 HTML 列表不占预览高度，动态内容随缩放展开和收起`, async ({ page }) => {
+    const markdown = '```html\n<ul class="menu">\n    <!-- code -->\n</ul>\n```\n\n下一段';
+    await page.goto(`/tests/preview-harness.html?renderer=${renderer}&content=${encodeURIComponent(markdown)}`);
+    const panel = page.locator('.html-preview--compact');
+    const iframe = panel.locator('iframe');
+    const menu = page.frameLocator('.html-preview__frame').locator('ul.menu');
+    await expect(menu).toHaveCount(1);
+    await expect.poll(() => iframe.evaluate((node) => node.contentDocument.__mokiSizingInjected)).toBe(true);
+    await expect(panel).toHaveCSS('height', '0px');
+    await expect(panel).toHaveCSS('resize', 'none');
+    await expect(page.getByText('下一段', { exact: true })).toBeVisible();
+    await menu.evaluate((list) => {
+      list.style.margin = '0';
+      list.innerHTML = '<li style="height:80px">menu item</li>';
+    });
+    /** 验证片段高度已按代码块的实际缩放比例换算。 */
+    const matchesContent = () => iframe.evaluate((node) => {
+      const scale = node.getBoundingClientRect().width / node.offsetWidth;
+      const expected = (node.contentDocument.querySelector('li').offsetHeight + 16) * scale;
+      return Math.abs(node.parentElement.clientHeight - expected) <= 1;
+    });
+    await expect.poll(matchesContent).toBe(true);
+    await page.setViewportSize({ width: 780, height: 780 });
+    await expect.poll(matchesContent).toBe(true);
+    await menu.locator('li').evaluate((item) => { item.style.height = '2400px'; });
+    await expect(panel.locator('.html-preview__viewport')).toHaveCSS('height', '468px');
+    await menu.locator('li').evaluate((item) => { item.style.height = '32px'; });
+    await expect.poll(matchesContent).toBe(true);
+    await menu.evaluate((list) => list.replaceChildren());
+    await expect(panel).toHaveCSS('height', '0px');
+  });
+
   test(`${renderer} HTML fenced code has an isolated live preview`, async ({ page }) => {
     const markdown = `\`\`\`html\n${html}\n\`\`\``;
     await page.goto(`/tests/preview-harness.html?renderer=${renderer}&content=${encodeURIComponent(markdown)}`);

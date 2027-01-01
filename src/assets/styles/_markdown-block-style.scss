@@ -115,9 +115,20 @@
   }
 }
 
-@mixin headings {
+@mixin heading-marker-tokens {
   --md-heading-marker-gap: 6px;
   --md-hash: #f56c6c;
+}
+
+// 标记沿用所在标题的字体与字重，保证正文、大纲和欢迎页的井号字形一致。
+@mixin heading-hash {
+  display: inline-block;
+  margin-inline-end: var(--md-heading-marker-gap);
+  color: var(--md-hash);
+}
+
+@mixin headings {
+  @include heading-marker-tokens;
   --md-notebook: url("data:image/svg+xml,%3Csvg width='48' height='48' viewBox='0 0 48 48' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M10 6C10 4.89543 10.8954 4 12 4H40C41.1046 4 42 4.89543 42 6V42C42 43.1046 41.1046 44 40 44H12C10.8954 44 10 43.1046 10 42V6Z' stroke='%23000' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M34 6V42' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M6 14H14' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M6 24H14' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M6 34H14' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M27 4H39' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M27 44H39' stroke='%23000' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E");
 
   h1,
@@ -156,9 +167,7 @@
 
     &::before {
       content: '#';
-      display: inline-block;
-      margin-inline-end: var(--md-heading-marker-gap);
-      color: var(--md-hash);
+      @include heading-hash;
     }
   }
 

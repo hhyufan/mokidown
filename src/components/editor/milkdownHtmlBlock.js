@@ -70,6 +70,7 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
   button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 5 5-13 13H3v-5Z"/><path d="m14 5 5 5"/></svg>';
   button.setAttribute('aria-label', i18n.t('editor.editHtml')); button.dataset.mokiTooltip = i18n.t('editor.editHtml'); button.hidden = !view.editable;
   const input = document.createElement('textarea'); input.className = 'md-preview__html-input'; input.setAttribute('aria-label', i18n.t('editor.htmlContent')); input.hidden = true;
+  input.rows = 1;
   input.spellcheck = false;
   const source = document.createElement('div');
   source.className = 'md-preview__html-source';
@@ -93,17 +94,14 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
     preview.dataset.empty = String(!preview.textContent.trim() && !preview.querySelector('img, video, audio, svg, hr, table'));
     if (input.value !== node.attrs.value) input.value = node.attrs.value;
   };
-  /** 手动缩小输入框或移动光标时，让底层高亮与原生选区保持同步。 */
+  /** 移动光标引起原生滚动时，让底层高亮与选区保持同步。 */
   const syncScroll = () => {
     mirror.scrollTop = input.scrollTop;
     mirror.scrollLeft = input.scrollLeft;
   };
   /** 仅在源码面板打开时按文本节点着色，输入、选区和撤销始终由原生输入框处理。 */
   const refreshSource = () => {
-    if (!CSS.supports('field-sizing', 'content')) {
-      input.style.height = 'auto';
-      input.style.height = `${Math.max(120, input.scrollHeight)}px`;
-    }
+    if (!CSS.supports('field-sizing', 'content')) source.dataset.measure = input.value;
     if (mirror.hidden) return;
     void highlightSuggestion(mirror, input.value, { language: 'html' });
     syncScroll();
@@ -114,12 +112,13 @@ export const htmlBlockView = $view(htmlBlockSchema.node, () => (initialNode, vie
     firstInput = true;
     editing = true; preview.hidden = true; panel.hidden = false; input.hidden = false; button.hidden = true;
     mirror.hidden = false;
-    input.focus(); refreshSource();
+    refreshSource(); input.focus();
   };
   /** 结束编辑并恢复预览。 */
   const finish = () => {
     if (!editing) return;
     editing = false; render(); input.hidden = true; panel.hidden = true; preview.hidden = false; button.hidden = !view.editable;
+    delete source.dataset.measure;
     mirror.replaceChildren();
   };
   /** 主动结束编辑时移到相邻正文，避免下一次输入替换整块 HTML 或改写标题。 */

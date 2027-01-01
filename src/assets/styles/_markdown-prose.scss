@@ -1,0 +1,189 @@
+@use './inline-code' as inline;
+@use './markdown-block-style' as markdown;
+
+// 只共享 Markdown 内容的排版，不携带编辑器的选区、折叠栏和滚动容器。
+@mixin colors {
+  /**
+   * vitality 主题令牌。
+   *
+   * 圆角、蓝调透明层与缓动集中在这里，元素样式只表达语义；透明层一律用
+   * color-mix 从当前主题的 --accent / --text 推导，深色模式自动成立。
+   */
+  // 圆角贴合编辑器既有尺度：小 chip 4px，块级一律沿用按钮/输入框的 --radius-sm（6px）。
+  // 比 vitality 原始的 8px 更克制，markdown 区块不会比 UI 面板还圆。
+  --md-radius-sm: 4px;
+  --md-radius: var(--radius-sm);
+  --md-duration: 0.2s;
+  --md-ease: cubic-bezier(0.65, 0.05, 0.36, 1);
+  // markdown 底色基调：取 UI 主蓝，也就是侧栏 GitHub 按钮那支淡蓝
+  // （按钮就是 --accent 文字 + --accent-bg 底，透明度 8%）。
+  // 所有带底色的元素都由它推导，深浅只靠透明度区分，不用另一种色相；
+  // 浓度都压在 8% 上下，大面积元素（引用块）才不会显得深。
+  --md-tint: color-mix(in srgb, var(--accent) 45%, #ffffff);
+  // 需要浓蓝的地方（表头文字等）单独走这个，别用提亮后的基调。
+  --md-tint-ink: var(--accent);
+
+  // 底色基调说明：浅色模式把主蓝往白里提亮（#4091ff → ≈#a8c9ff）再算透明度。
+  // 关键是"淡"来自基调本身偏白，而不是靠把透明度压到看不见——
+  // 这样即使很淡，色相也仍然是明确的蓝。（直接用主蓝会在浅底上发深发闷。）
+  --md-tint-soft: color-mix(in srgb, var(--md-tint) 16%, transparent);
+  --md-quote-bg: color-mix(in srgb, var(--md-tint) 16%, transparent);
+  --md-code-bg: color-mix(
+    in srgb,
+    var(--md-tint) 8%,
+    color-mix(in srgb, var(--text) 3%, transparent)
+  );
+  --md-rule: color-mix(in srgb, var(--text) 12%, transparent);
+  @include markdown.table-colors;
+  --md-mark-bg: #ffd416;
+  --md-mark-fg: #2f363d;
+  --md-kbd-bg: #333;
+  --md-kbd-fg: #eee;
+  --md-kbd-border: #444;
+  --md-kbd-shadow: #222;
+}
+
+@mixin dark-colors {
+  // 深色模式把基调还原成主蓝本身：深底上不需要提亮，反而要够饱和才不发灰。
+  --md-tint: var(--accent);
+  --md-tint-soft: color-mix(in srgb, var(--md-tint) 32%, transparent);
+  --md-quote-bg: color-mix(in srgb, var(--md-tint) 30%, transparent);
+  --md-code-bg: color-mix(
+    in srgb,
+    var(--md-tint) 18%,
+    color-mix(in srgb, var(--text) 5%, transparent)
+  );
+  --md-rule: color-mix(in srgb, var(--text) 20%, transparent);
+  // 表格线在深色下要更亮一档，否则相邻单元格分不开。
+  --md-row-line: color-mix(in srgb, var(--text) 24%, transparent);
+  --md-cell-line: color-mix(in srgb, var(--text) 20%, transparent);
+  // 斑马纹与 hover 用主蓝（深色下掺白只会变成灰），浓度同步压淡。
+  --md-row-alt: color-mix(in srgb, var(--md-tint) 10%, transparent);
+  --md-row-hover: color-mix(in srgb, var(--md-tint) 16%, transparent);
+  // 表头回到"淡蓝底 + 亮蓝字"：白字只配实心底，这里不用。
+  --md-table-head-bg: color-mix(in srgb, var(--md-tint) 34%, transparent);
+  --md-table-head-fg: color-mix(in srgb, var(--md-tint) 35%, var(--text));
+}
+
+// 浮窗、正文和设置中的图表预览均叠在应用的玻璃背景上。
+@mixin glass-colors {
+  --md-tint-soft: color-mix(in srgb, var(--md-tint) 18%, transparent);
+  --md-code-bg: color-mix(
+    in srgb,
+    var(--md-tint, color-mix(in srgb, var(--accent) 45%, #fff)) 6%,
+    var(--moki-glass-code)
+  );
+
+  html[data-theme='dark'] & {
+    --md-tint-soft: color-mix(in srgb, var(--md-tint) 32%, transparent);
+    --md-code-bg: color-mix(in srgb, var(--md-tint, var(--accent)) 16%, var(--moki-glass-code));
+  }
+}
+
+@mixin paragraphs {
+  @include markdown.headings;
+
+  p {
+    margin-bottom: 1em;
+  }
+}
+
+@mixin emphasis {
+  em,
+  i {
+    font-style: italic;
+    font-synthesis: style;
+  }
+}
+
+@mixin quotes {
+  // 引用块：淡蓝圆角块，不再使用左侧竖线。
+  // 不覆盖文字颜色：原先用 --text-sec，深色下（#98989d）会让整块引用泛灰、像被禁用了。
+  // 区分层次交给底色，文字沿用正文色。
+  blockquote {
+    margin: 1em 0;
+    padding: 8px 12px;
+    border: none;
+    border-radius: var(--md-radius);
+    background: var(--md-quote-bg);
+    color: var(--text);
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+  }
+}
+
+@mixin lists {
+  ul,
+  ol {
+    --task-checkbox-gutter: 1.7em;
+    --task-branch-indent: 1.45em;
+    margin: 0.5em 0;
+    padding-inline-start: 2.9em;
+    li {
+      margin-bottom: 0.25em;
+    }
+  }
+
+  :is(ul, ol) :is(ul, ol) {
+    padding-inline-start: calc(7px + var(--task-branch-indent));
+  }
+
+  @include markdown.list-markers;
+}
+
+@mixin elements {
+  hr {
+    height: 2px;
+    margin: 16px 0;
+    padding: 0;
+    border: 0 none;
+    border-radius: 1px;
+    background-color: var(--md-rule);
+    overflow: hidden;
+    box-sizing: content-box;
+  }
+
+  img {
+    max-width: 100%;
+    border-radius: var(--md-radius);
+    margin: 0.5em 0;
+  }
+
+  // 行内代码：蓝调透明底 + 4px 圆角，文字沿用正文颜色。
+  // 左右留 4px 外边距，chip 不会和相邻文字贴在一起。
+  code {
+    @include inline.inline-code;
+  }
+}
+
+@mixin code-block {
+  position: relative;
+  margin: 1em 0;
+  padding: 16px;
+  overflow-x: auto;
+  // 只想横向滚（宽表格）：CSS 里一侧 auto、另一侧 visible 时，visible 会被算成 auto，
+  // 于是纵向也长出滚动条，表格再矮都出。这里显式关掉纵向。
+  overflow-y: hidden;
+  font-family: var(--font-editor);
+  font-size: 0.9em;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--md-code-bg);
+  border: none;
+  border-radius: var(--md-radius);
+
+  code,
+  code[class*='language-'] {
+    background: none;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    font-size: inherit;
+    color: inherit;
+    white-space: inherit;
+    overflow-wrap: inherit;
+  }
+}
