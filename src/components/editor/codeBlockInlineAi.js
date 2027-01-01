@@ -4,6 +4,7 @@ import { highlightSuggestion, paintTokens } from './inlineCodeHighlight';
 import { Prec, StateEffect } from '@codemirror/state';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
 import { completionQueue, useInlineAi } from '@/services/inlineCompletion';
+import useConfigStore from '@store/useConfigStore';
 import { showCompletionToolbar } from './inlineCompletionToolbar';
 import { deferMilkdownLayout } from './milkdownPointer';
 
@@ -91,6 +92,7 @@ export function codeBlockInlineAi(active, languageFor) {
               context = {
                 editor: 'milkdown',
                 language,
+                indentUnit: useConfigStore.getState().insertSpaces ? ' '.repeat(view.state.tabSize) : '\t',
                 prefix: doc.sliceString(Math.max(0, head - config.context), head),
                 suffix: doc.sliceString(head, Math.min(doc.length, head + config.context)),
               };

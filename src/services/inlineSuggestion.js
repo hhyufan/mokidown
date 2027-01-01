@@ -1,6 +1,7 @@
 import { cleanCommentInsertion, commentContext } from './inlineComment';
 import { listInsertion } from './inlineMarkdown';
 import { trimFollowingLines } from './inlineOverlap';
+import { alignCodeInsertion } from './inlineIndent';
 
 const fence = /^[ \t]*(\x60{3,}|~{3,})[ \t]*([\w.+#-]*)[^\n]*$/;
 const diagram = /^(?:flowchart(?:-elk)?|graph)\s+(?:TD|TB|BT|LR|RL)\s*;?$/i;
@@ -126,38 +127,75 @@ function removeEcho(prefix, text, markdown, mermaid) {
   if (markdown && /^#{1,6} $/.test(prefix.split('\n').at(-1)) && hasHeading.test(first))
     return text.trimStart().replace(/^#{1,6}\s+/, '');
   const current = prefix.slice(prefix.lastIndexOf('\n') + 1);
+  // 模型重写整个标识符时，行首空白可能和编辑器里的缩进不同。
+  const part = markdown ? current : current.trimStart();
+  const candidate = markdown ? text : text.replace(/^[ \t]+/, '');
   if (
-    current.trim() &&
-    text.startsWith(current) &&
-    (current.trim().length >= 3 ||
-      (!markdown && /^[\w$]+$/.test(current) && /^\w/.test(text.slice(current.length))))
+    part.trim() &&
+    candidate.startsWith(part) &&
+    (part.trim().length >= 3 ||
+      (!markdown && /^[\w$]+$/.test(part) && /^\w/.test(candidate.slice(part.length))))
   )
-    return text.slice(current.length);
+    return candidate.slice(part.length);
   return text;
 }
 
 const section = /^(?:#{1,6}\s+|(?:\d+[.)]|[-*+>])\s+|\x60{3,}|~{3,})/;
 const numbered = /^(#{1,6})\s+(\d+)[.)]\s+/;
 
-/** 识别被额外转义的一整段回复。普通程序字符串、路径、公式及行内代码不参与反转义。 */
-function restoreLines(text, mermaid) {
+// 优先匹配行内代码、公式、链接目标和引号中的转义示例，只有最后一组是待还原的换行。
+const lineToken =
+  /(?<!\x60)(\x60{1,2})(?!\x60).*?\1(?!\x60)|\${1,2}[^$]+\${1,2}|\]\([^)]*\)|"[^"]*"|(?<!\w)'[^']*'(?!\w)|(?<!\\)((?:\\(?:r\\)?n)+)/g;
+
+/** 转义的空行和 CRLF 可以出现在句中。单个反斜线加 n 也可能是路径的一部分或命令前缀。 */
+function restoreProseLine(line, structural) {
+  return line.replace(lineToken, (token, _code, breaks, offset) => {
+    if (!breaks) return token;
+    if (breaks === '\\n' || breaks === '\\r\\n') {
+      const before = line.slice(0, offset);
+      const after = line.slice(offset + breaks.length);
+      // 即使路径出现在列表或标题中，也保留盘符、共享目录和相对文件名中的反斜线。
+      if (/(?:\b[a-z]:|\\\\)\S*$/i.test(before)) return token;
+      if (breaks === '\\n' && /^\w/.test(after)) {
+        if (/^[\w-]+\.[\w-]/.test(after)) return token;
+        if (!structural && !/[.!?:]$/.test(before)) return token;
+      }
+    }
+    return breaks.replace(/\\(?:r\\)?n/g, '\n');
+  });
+}
+
+/** 对 Markdown 逐行恢复模型多转义的一层换行，已经正常分行的代码围栏保持原样。 */
+function restoreLines(text, mermaid, prefix) {
   if (!text.includes('\\n')) return text;
-  const escaped = /(?<!\\)\\(?:r\\)?n/g;
-  const parts = text.split(escaped);
+  const parts = text.split(/(?<!\\)\\(?:r\\)?n/g);
   if (parts.length < 2) return text;
   const structural = parts.some(
     (line) =>
       section.test(line.trim()) || diagram.test(line.trim()) || declaration.test(line.trim()),
   );
-  if (!structural && !mermaid && !/^\\(?:r\\)?n(?:\\n|[^\w])/.test(text)) return text;
-  if (mermaid && !structural && !parts.some((part) => /-->|->>|-->>/.test(part))) return text;
-  // 已经分行的正常围栏中，字面量 \n 是代码的一部分。
-  if (/\n/.test(text) && /^(?:\x60{3,}|~{3,})/m.test(text)) return text;
-  if (/(?:[A-Za-z]:\\|(?<!\x60)\x60(?!\x60)[^\x60\n]+\\n[^\x60\n]*\x60|\$[^$\n]*\\n)/.test(text))
-    return text;
-  if (!mermaid && !structural && text.startsWith('\\n'))
-    return text.replace(/^(?:\\n)+/, (s) => '\n'.repeat(s.length / 2));
-  return parts.join('\n');
+  if (mermaid) {
+    if (!structural && !parts.some((part) => /-->|->>|-->>/.test(part))) return text;
+    if (/[A-Za-z]:\\/.test(text) || (/\n/.test(text) && /^(?:\x60{3,}|~{3,})/m.test(text)))
+      return text;
+    return parts.join('\n');
+  }
+  // 源码模式下，行内标记的左半边可能已经在编辑器里。
+  const current = prefix.slice(prefix.lastIndexOf('\n') + 1);
+  const outside = current.replace(lineToken, '');
+  if (/\x60|(?<!\\)\$(?!\d)/.test(outside)) return text;
+  let marker;
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (marker) {
+      if (closes(line, marker)) marker = undefined;
+      continue;
+    }
+    if (!line.includes('\\n')) marker = fence.exec(line)?.[1];
+    else lines[i] = restoreProseLine(line, structural);
+  }
+  return lines.join('\n');
 }
 
 /** 补齐模型省去的图表围栏，仅接管有独立声明和正文的图表，已有代码块逐行原样保留。 */
@@ -244,7 +282,7 @@ function separateLines(prefix, text, suffix, markdown, mermaid) {
 }
 
 /** 内置模型和插件共用同一插入值。只在代码环境处理外围标记，Markdown 的合法代码块原样保留。 */
-export function cleanInsertion(value, { language, prefix, suffix }) {
+export function cleanInsertion(value, { language, prefix, suffix, indentUnit }) {
   if (typeof value !== 'string') return '';
   let text = value.slice(0, 8192).replace(/\r\n?/g, '\n').replaceAll('\0', '');
   if (!text.trim()) return '';
@@ -256,7 +294,7 @@ export function cleanInsertion(value, { language, prefix, suffix }) {
   if (comment) return cleanCommentInsertion(text, context, comment);
   const markdown = /^(markdown|md)$/i.test(language);
   const mermaid = /^(mermaid|mmd)$/i.test(language);
-  if (markdown || mermaid) text = restoreLines(text, mermaid);
+  if (markdown || mermaid) text = restoreLines(text, mermaid, prefix);
   if (!markdown) text = unwrapCode(text, mermaid);
   text = removeEcho(prefix, text, markdown, mermaid);
   if (mermaid) {
@@ -265,6 +303,10 @@ export function cleanInsertion(value, { language, prefix, suffix }) {
       text = nextLine(prefix, text.replace(/^(?:[ \t]*\n)+/, ''));
     text = text.replace(/\n[ \t]*(?:\x60{3,}|~{3,})\s*$/, '');
     if (/^[ \t]*(?:\x60{3,}|~{3,})/m.test(text)) return '';
+  }
+  if (!markdown && !mermaid) {
+    text = separateLines(prefix, text, suffix, false, false);
+    text = alignCodeInsertion(text, { ...context, indentUnit });
   }
   if (suffix && text.endsWith(suffix)) text = text.slice(0, -suffix.length);
   else if (suffix) {
@@ -284,5 +326,5 @@ export function cleanInsertion(value, { language, prefix, suffix }) {
     if (!text) return '';
     text = markdownBlocks(text, prefix);
   }
-  return separateLines(prefix, text, suffix, markdown, mermaid);
+  return markdown || mermaid ? separateLines(prefix, text, suffix, markdown, mermaid) : text;
 }

@@ -45,9 +45,11 @@ export function bindMonacoInlineAi(monaco, editor) {
           const offset = model.getOffsetAt(position);
           const start = model.getPositionAt(Math.max(0, offset - config.context));
           const end = model.getPositionAt(offset + config.context);
+          const { insertSpaces, indentSize, tabSize } = model.getOptions();
           input = sourceContext({
             editor: 'monaco',
             language,
+            indentUnit: insertSpaces ? ' '.repeat(indentSize || tabSize) : '\t',
             prefix: model.getValueInRange(Range.fromPositions(start, position)),
             suffix: model.getValueInRange(Range.fromPositions(position, end)),
           });

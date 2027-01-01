@@ -1,4 +1,5 @@
 import { Plugin, PluginKey, Selection, TextSelection } from '@milkdown/kit/prose/state';
+import { GapCursor } from '@milkdown/kit/prose/gapcursor';
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view';
 import { mathDraftAt, mathDraftRange, mathMarkName } from './milkdownMathMark';
 import { createTableFrame } from './milkdownTables';
@@ -106,6 +107,8 @@ function unfinishedFormula($from) {
 /** 区分公式、行内源码和表格，避免把源码片段再次当作 Markdown 解析。 */
 function insertionContext(state) {
   const { $from } = state.selection;
+  if (state.selection instanceof GapCursor)
+    return { gap: true, language: 'markdown', from: 0, to: state.doc.content.size };
   const type = $from.parent.type.name;
   const marks = state.storedMarks ?? $from.marks();
   const draft = mathDraftAt($from) ?? unfinishedFormula($from);
@@ -137,7 +140,9 @@ export function markdownSuggestion(state, text, parse, context = insertionContex
   const { $from } = state.selection;
   if (context.singleLine) text = text.split(/\r?\n/).find((line) => line.trim()) ?? '';
   if (!text) return null;
-  const plain = { text, inline: state.schema.text(text, state.storedMarks ?? $from.marks()) };
+  const plain = context.gap
+    ? null
+    : { text, inline: state.schema.text(text, state.storedMarks ?? $from.marks()) };
   if (context.literal) return plain;
   let doc;
   try {
@@ -146,6 +151,13 @@ export function markdownSuggestion(state, text, parse, context = insertionContex
     return plain;
   }
   if (!doc?.childCount) return plain;
+  if (context.gap) {
+    // 块间光标可能直接位于文档根节点。只接受能原位插入的完整块，绝不替换相邻内容。
+    const index = $from.index();
+    return $from.parent.canReplace(index, index, doc.content)
+      ? { text, blocks: doc.content, gap: true }
+      : null;
+  }
   const first = doc.firstChild;
   const heading = $from.parent.type.name === 'heading';
   const continueLine =
@@ -206,6 +218,7 @@ function completionExcerpt(doc, selection, context, limit, before) {
   if (context.literal) return doc.textBetween(start, end, '\n');
   const lines = [];
   doc.nodesBetween(start, end, (node, pos, parent, index) => {
+    if (node.type.name === 'hr') lines.push('---');
     if (!node.isTextblock) return;
     const offset = pos + 1;
     const a = Math.max(0, start - offset);
@@ -229,12 +242,16 @@ function completionExcerpt(doc, selection, context, limit, before) {
     else lines.push(text);
     return false;
   });
+  if (context.gap) {
+    if (before) lines.push('');
+    else lines.unshift('');
+  }
   const excerpt = lines.join('\n');
   return before ? excerpt.slice(-limit) : excerpt.slice(0, limit);
 }
 
 /** 由同一次事务续写当前行并插入后续块，保证撤销一次即可还原。 */
-export function acceptMarkdownSuggestion(state, { inline, blocks, replaceEmpty }) {
+export function acceptMarkdownSuggestion(state, { inline, blocks, replaceEmpty, gap }) {
   const tr = state.tr;
   if (inline) {
     const pos = tr.selection.from;
@@ -243,13 +260,14 @@ export function acceptMarkdownSuggestion(state, { inline, blocks, replaceEmpty }
   }
   if (!blocks) return tr;
   const { $from } = tr.selection;
-  const start = replaceEmpty ? $from.before() : $from.after();
-  tr.replaceWith(start, $from.after(), blocks);
+  const end = gap ? $from.pos : $from.after();
+  const start = replaceEmpty ? $from.before() : end;
+  tr.replaceWith(start, end, blocks);
   return tr.setSelection(Selection.near(tr.doc.resolve(start + blocks.size), -1));
 }
 
 /** 让光标所在段落负责首行排版，后续节点作为同级块挂载，避免继承标题字号或额外缩进。 */
-function suggestionDecorations(state, { text, inline, blocks, replaceEmpty, $from }) {
+function suggestionDecorations(state, { text, inline, blocks, replaceEmpty, gap, $from }) {
   const decorations = [];
   if (inline) {
     decorations.push(
@@ -277,7 +295,7 @@ function suggestionDecorations(state, { text, inline, blocks, replaceEmpty, $fro
       decorations.push(
         Decoration.node($from.before(), $from.after(), { class: 'moki-ai-replaced' }),
       );
-    const pos = replaceEmpty ? $from.before() : $from.after();
+    const pos = gap ? $from.pos : replaceEmpty ? $from.before() : $from.after();
     blocks.forEach((node, _, index) => {
       decorations.push(
         Decoration.widget(
@@ -326,9 +344,10 @@ export function createMilkdownInlineAi(parse, active) {
       let closeToolbar;
       let stopped = false;
       let composing = false;
-      /** 仅可编辑的折叠文本选区可以显示候选。 */
+      /** 文本插入点与允许新段落的块间光标都能接受建议，节点选择和表格结构边界除外。 */
       function ready() {
         const { selection } = view.state;
+        const { $from } = selection;
         return (
           !stopped &&
           active() &&
@@ -338,7 +357,13 @@ export function createMilkdownInlineAi(parse, active) {
           !composing &&
           !view.composing &&
           selection.empty &&
-          selection.$from.parent.isTextblock
+          ($from.parent.isTextblock ||
+            (selection instanceof GapCursor &&
+              $from.parent.canReplaceWith(
+                $from.index(),
+                $from.index(),
+                view.state.schema.nodes.paragraph,
+              )))
         );
       }
       /** 在插件状态内切换临时内容。 */
@@ -399,8 +424,13 @@ export function createMilkdownInlineAi(parse, active) {
         if (event.target.closest?.('.cm-editor, input, textarea')) return;
         if (event.isComposing || composing || event.ctrlKey || event.metaKey || event.shiftKey)
           return;
+        const trigger = event.altKey && event.code === 'Backslash';
+        // 点击另一段后紧接着按快捷键，浏览器的 selectionchange 可能还在排队。
+        // 先由 ProseMirror 同步本次落点，避免请求发往上一段，或将旧建议插到错误位置。
+        if (trigger || (event.key === 'Tab' && key.getState(view.state)))
+          view.domObserver?.flush?.();
         const value = key.getState(view.state);
-        if (event.altKey && event.code === 'Backslash') {
+        if (trigger) {
           const { config } = useInlineAi.getState();
           if (!config.enabled || !config.markdown || !ready()) return;
           retry();
@@ -437,7 +467,7 @@ export function createMilkdownInlineAi(parse, active) {
       for (const [name, handler] of Object.entries(events))
         view.dom.addEventListener(name, handler, true);
       return {
-        /** 仅正文改变触发自动请求，移动光标只取消。 */
+        /** 输入或进入块间插入点时按设置延迟补全，普通移动只取消。 */
         update(current, previous) {
           const value = key.getState(current.state);
           if (value !== key.getState(previous)) {
@@ -447,7 +477,8 @@ export function createMilkdownInlineAi(parse, active) {
           const changed = current.state.doc !== previous.doc;
           if (!changed && previous.selection.eq(current.state.selection)) return;
           queue.cancel();
-          if (changed && !accepting) void suggest(false);
+          if (!accepting && (changed || current.state.selection instanceof GapCursor))
+            void suggest(false);
         },
         /** 标签销毁后释放监听和请求。 */
         destroy() {

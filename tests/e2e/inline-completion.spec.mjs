@@ -10,7 +10,10 @@ async function start(page, mode, text, content = 'Hello') {
   await page.evaluate(
     async ({ mode, content }) => {
       const { default: store } = await import('/src/store/useEditorStore.js');
+      const { default: config } = await import('/src/store/useConfigStore.js');
       const { saveInlineAi } = await import('/src/services/inlineCompletion.js');
+      // 测试文档只有内存快照，自动保存会触发不存在的磁盘文件冲突并挤动正文。
+      config.getState().setConfig('autoSave', false);
       await saveInlineAi({
         enabled: true,
         model: 'test',
@@ -23,6 +26,101 @@ async function start(page, mode, text, content = 'Hello') {
     { mode, content },
   );
 }
+
+const rustSource = 'fn run() {\n    \n}';
+const rustSuggestion = '\n        for item in items {\n            visit(item);\n        }';
+const rustExpected = 'fn run() {\n    for item in items {\n        visit(item);\n    }\n}';
+
+test('对比右栏的 Rust 多行补全只补缺少的缩进，撤销恢复原始空白', async ({ page }) => {
+  await start(page, 'edit', rustSuggestion);
+  await page.evaluate(async (modified) => {
+    const { default: history } = await import('/src/store/useHistoryStore.js');
+    const path = '/inline/main.rs';
+    history.getState().openFileComparison(path, 'fn run() {}', {
+      recoveryId: 'rust-indent', originalPath: path, modifiedPath: path,
+      originalName: 'main.rs', modifiedName: 'main.rs', modified,
+    }, 'Recovery');
+  }, rustSource);
+  const editor = page.locator('.history-diff[data-ready="true"] .editor.modified .monaco-editor').first();
+  await expect(editor.locator('.view-lines')).toContainText('run', { timeout: 20000 });
+  await page.evaluate(async () => {
+    const { editor } = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+    window.indentTrial = editor.getEditors().find((e) => e.getDomNode()?.closest('.editor.modified'));
+    window.indentTrial.focus();
+    window.indentTrial.setPosition({ lineNumber: 2, column: 5 });
+  });
+  const request = page.waitForRequest('https://completion.invalid/**', { timeout: 5000 });
+  await page.keyboard.press('Alt+Backslash');
+  const input = JSON.parse((await request).postDataJSON().messages[1].content);
+  expect(input.prefix.replaceAll('\r', '')).toBe('fn run() {\n    ');
+  const ghost = editor.locator('.view-lines .ghost-text-decoration').filter({ hasText: 'for' }).first();
+  await expect(ghost).toBeVisible();
+  const before = await ghost.boundingBox();
+  await page.keyboard.press('Tab');
+  /** 保留每行行首的确切空格，不能仅比较渲染后合并过空白的文本。 */
+  const readDraft = () => page.evaluate(() => window.indentTrial.getValue().replaceAll('\r', ''));
+  await expect.poll(readDraft).toBe(rustExpected);
+  await expect(ghost).toHaveCount(0);
+  const after = await editor.locator('.view-lines').getByText(/^for\b/).first().boundingBox();
+  expect(Math.abs(before.x - after.x)).toBeLessThan(2);
+  await page.keyboard.press('Control+z');
+  await expect.poll(readDraft).toBe(rustSource);
+  await page.evaluate(async () => {
+    const { default: config } = await import('/src/store/useConfigStore.js');
+    config.getState().setConfig('insertSpaces', false);
+    config.getState().setConfig('tabSize', 4);
+  });
+  await expect.poll(() => page.evaluate(() => {
+    const { tabSize, insertSpaces } = window.indentTrial.getModel().getOptions();
+    return { tabSize, insertSpaces };
+  })).toEqual({ tabSize: 4, insertSpaces: false });
+});
+
+test('所见即所得 Rust 代码块与源码对比保留相同的相对缩进', async ({ page }) => {
+  const fence = '\x60\x60\x60';
+  await start(page, 'preview', rustSuggestion, fence + 'rust\n' + rustSource + '\n' + fence);
+  const code = richEditor(page).locator('.milkdown-code-block .cm-content');
+  await code.locator('.cm-line').nth(1).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Alt+Backslash');
+  const ghost = code.locator('.moki-ai-ghost');
+  await expect(ghost).toBeVisible();
+  expect(await ghost.textContent()).toBe('for item in items {\n        visit(item);\n    }');
+  await page.keyboard.press('Tab');
+  await expect(ghost).toHaveCount(0);
+  expect(await code.locator('.cm-line').allTextContents()).toEqual(rustExpected.split('\n'));
+});
+
+test('块间横线光标可以自动和手动补全，接受及撤销只影响插入的块', async ({ page }) => {
+  await start(page, 'preview', '新段落\n\n## 新标题', '前文\n\n<div>原有块</div>\n\n\n# 后文');
+  const editor = richEditor(page);
+  await expect(editor.locator(':scope > p')).toHaveCount(2);
+  await editor.locator(':scope > p').last().click();
+  await page.evaluate(async () => {
+    const { applyCompletionPreferences } = await import('/src/services/inlineCompletion.js');
+    applyCompletionPreferences({ automatic: true, delay: 180 });
+  });
+  const response = page.waitForRequest('https://completion.invalid/**', { timeout: 5000 });
+  await page.keyboard.press('Backspace');
+  await expect(editor.locator('.ProseMirror-gapcursor')).toHaveCount(1);
+  const messages = (await response).postDataJSON().messages;
+  expect(JSON.parse(messages[1].content)).toMatchObject({ prefix: '前文\n', suffix: '\n# 后文' });
+  const ghost = editor.locator('.moki-ai-ghost');
+  await expect(ghost).toHaveText(['新段落', '新标题']);
+  await expect(page.locator('.moki-completion-toolbar')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(ghost).toHaveCount(0);
+  await page.keyboard.press('Alt+Backslash');
+  await expect(ghost).toHaveText(['新段落', '新标题']);
+  await page.keyboard.press('Tab');
+  await expect(ghost).toHaveCount(0);
+  await expect(editor.locator(':scope > p')).toHaveText(['前文', '新段落']);
+  await expect(editor.locator('h2 + h1')).toHaveText('后文');
+  await page.keyboard.press('Control+z');
+  await expect(editor.locator('h2:not(.moki-ai-ghost)')).toHaveCount(0);
+  await expect(editor).toContainText('原有块');
+  await expect(editor.locator('h1')).toHaveText('后文');
+});
 
 test('空列表项保留前后结构并拒绝用产品介绍复述下一项', async ({ page }) => {
   const content = '- [指南](guide.md)\n- [说明](manual.md)\n- \n- 欢迎通过 [Issues](issues) 反馈问题。';
@@ -124,6 +222,27 @@ for (const kind of ['Markdown', 'CodeMirror', 'Monaco']) {
   });
 }
 
+test('浏览器光标刚换段就手动补全，使用新的落点而不等待异步选区事件', async ({ page }) => {
+  await start(page, 'preview', ' world', 'Hello\n\nNext');
+  const editor = richEditor(page);
+  await editor.locator('p').last().click();
+  await page.keyboard.press('Control+End');
+  const request = page.waitForRequest('https://completion.invalid/**', { timeout: 5000 });
+  await editor.evaluate((el) => {
+    const text = el.querySelector('p').firstChild;
+    window.getSelection().collapse(text, text.length);
+    el.dispatchEvent(new KeyboardEvent('keydown', {
+      bubbles: true, cancelable: true, code: 'Backslash', altKey: true,
+    }));
+  });
+  const context = JSON.parse((await request).postDataJSON().messages[1].content);
+  expect(context.prefix).toBe('Hello');
+  expect(context.suffix).toContain('Next');
+  await expect(page.locator('.moki-completion-toolbar')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(editor.locator('p')).toHaveText(['Hello world', 'Next']);
+});
+
 test('建议栏让出组词和普通回车，减少动态效果时滑块直接定位且 Tab 始终接受', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await start(page, 'preview', ' world');
@@ -221,6 +340,45 @@ test('Markdown 幽灵补全预览 Mermaid 图，取消不留源码，接受后�
   );
   await page.keyboard.press('Control+z');
   await expect(editor.locator('.milkdown-code-block')).toHaveCount(0);
+});
+
+test('所见即所得列表补全将字面量 CRLF 还原为同一项内的段落', async ({ page }) => {
+  await start(page, 'preview', '上元\\r\\n\\r\\n  灯火映江面。\\r\\n\\r\\n  行人过小桥。', '- 密州');
+  const item = richEditor(page).locator('li');
+  await item.locator('p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Alt+Backslash');
+  await expect(item.locator('p.moki-ai-ghost')).toHaveText(['灯火映江面。', '行人过小桥。']);
+  await page.keyboard.press('Tab');
+  await expect(item.locator('.moki-ai-ghost')).toHaveCount(0);
+  await expect(item.locator('p')).toHaveText(['密州上元', '灯火映江面。', '行人过小桥。']);
+  await page.keyboard.press('Control+z');
+  await expect(item.locator('p')).toHaveText(['密州']);
+});
+
+test('Monaco 列表补全将字面量 CRLF 预览为多段，接受和撤销保留原文换行', async ({ page }) => {
+  const content = '- 春景\r\n\r\n  前一段。\r\n\r\n- 蝶恋花 · ';
+  const addition = '密州上元\r\n\r\n  灯火映江面。\r\n\r\n  行人过小桥。';
+  await start(page, 'edit', addition.replaceAll('\r\n', '\\r\\n'), content);
+  const editor = page.locator('.monaco-editor').first();
+  await editor.locator('.view-lines').click();
+  await page.keyboard.press('Control+End');
+  /** 从实际模型读取换行和缩进，避免 DOM 合并空白掩盖错误。 */
+  const read = () => page.evaluate(async () => {
+    const { editor } = await import('/node_modules/monaco-editor/esm/vs/editor/editor.main.js');
+    return editor.getEditors().find((e) => e.hasTextFocus()).getValue();
+  });
+  const original = await read();
+  expect(original.replaceAll('\r', '')).toBe(content.replaceAll('\r', ''));
+  await page.keyboard.press('Alt+Backslash');
+  await expect(editor.locator('.ghost-text-decoration').first()).toContainText('密州上元');
+  await expect(editor.locator('.ghost-text').filter({ hasText: '灯火' }).first()).toBeVisible();
+  await expect(editor.locator('.ghost-text').filter({ hasText: '行人' }).first()).toBeVisible();
+  expect(await read()).toBe(original);
+  await page.keyboard.press('Tab');
+  await expect.poll(read).toBe(original + (original.includes('\r') ? addition : addition.replaceAll('\r', '')));
+  await page.keyboard.press('Control+z');
+  await expect.poll(read).toBe(original);
 });
 
 test('Monaco 内联候选可用 Tab 接受', async ({ page }) => {

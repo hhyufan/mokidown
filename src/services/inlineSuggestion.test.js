@@ -8,6 +8,39 @@ function insert(language, prefix, text, suffix = '') {
 }
 
 describe('只保留光标处新增的内容', () => {
+  it('Rust 导入和属性之间不插入函数体语句，合法模块项回到顶层', () => {
+    const prefix = 'use std::{\r\n    time::Duration,\r\n};\r\n';
+    const suffix = '\r\n#[cfg(windows)]\r\nuse tauri::Manager;';
+    expect(insert('rust', prefix, '\n        for suffix in suffixes {', suffix)).toBe('');
+    expect(insert('rust', prefix, '\n        use std::fs;', suffix)).toBe('use std::fs;');
+    expect(insert('rust', prefix, '        fn run() {\n            start();\n        }', suffix))
+      .toBe('fn run() {\n    start();\n}');
+  });
+
+  it('已缩进行只插入缺少的部分，绝对缩进和相对缩进得到相同的嵌套代码', () => {
+    const prefix = 'fn run() {\n    ';
+    const expected = 'for item in items {\n        visit(item);\n    }';
+    for (const body of [
+      'for item in items {\n    visit(item);\n}',
+      '\n    for item in items {\n        visit(item);\n    }',
+      '        for item in items {\n            visit(item);\n        }',
+      expected,
+    ]) expect(insert('rust', prefix, body, '\n}')).toBe(expected);
+    expect(insert('js', '  ret', '  return n;')).toBe('urn n;');
+    expect(insert('js', '  let title =', ' "hello";')).toBe(' "hello";');
+    expect(insert('js', '  let title = "hi";', 'const n = 1;')).toBe('\n  const n = 1;');
+  });
+
+  it('按代码块和编辑器的缩进习惯补换行，保留已有制表符和多行字符串', () => {
+    expect(insert('python', 'def run():\n', '\nreturn 42')).toBe('    return 42');
+    expect(insert('ts', 'if (ok) {\n\t', '\n\t\tcheck();\n\t\tlog();')).toBe('check();\n\tlog();');
+    expect(insert('ts', 'if (ok) {\n\tif (ready) {', '\nopen();')).toBe('\n\t\topen();');
+    expect(cleanInsertion('\nprocess();', { language: 'js', prefix: 'if (ok) {', suffix: '', indentUnit: '\t' }))
+      .toBe('\n\tprocess();');
+    const literal = '\x60first\n  keep spaces\n\x60;';
+    expect(insert('js', '  const msg = ', literal)).toBe(literal);
+  });
+
   it('识别链接目录，剔除复述相邻说明、重复项目符号和后续项目', () => {
     const prefix = '## 文档\n- [指南](guide.md)\n- [说明](readme.md)\n- ';
     const suffix = '\n- 欢迎通过 [Issues](issues) 反馈问题或提交 Pull Request。';
@@ -23,6 +56,45 @@ describe('只保留光标处新增的内容', () => {
     expect(insert('markdown', '- [x] 完成\n- [ ] ', '- [ ] 复查')).toBe('复查');
     expect(insert('markdown', '1. 初始化\n2. 处', '理输入')).toBe('理输入');
     expect(insert('markdown', '- Hello', ' world')).toBe(' world');
+  });
+
+  it('补写列表标题时还原正文的空行和缩进，遇到其他项目或段落就停止', () => {
+    const prefix = '- 春景\r\n\r\n  上一段。\r\n\r\n- 蝶恋花 · ';
+    const body = '\n\n  灯火映江面。\n\n  行人过小桥。';
+    for (const newline of ['\\r\\n', '\\n', '\r\n', '\n']) {
+      const text = '密州上元' + body.replaceAll('\n', newline);
+      expect(insert('markdown', prefix, text + newline + '- 下一项')).toBe('密州上元' + body);
+      expect(insert('markdown', '- ', '- ' + text + newline + '其他说明')).toBe('密州上元' + body);
+      expect(insert('markdown', '', '- ' + text)).toBe('- 密州上元' + body);
+    }
+    expect(insert('md', '- 标题', '\\r\\n\\r\\n  正文')).toBe('\n\n  正文');
+    expect(insert('md', '10. ', '标题\\n\\n    正文\\n    - 新项目')).toBe('标题\n\n    正文');
+    expect(insert('md', '10. ', '标题\\n\\n  缩进不足')).toBe('标题');
+    expect(insert('md', '- 开', '头\\n\\n  说明', '已有后半句')).toBe('头');
+    expect(insert('md', '- [甲]\n- [乙]\n- ', '[丙]\\n\\n  说明')).toBe('[丙]');
+  });
+
+  it('普通段落里的换行允许混用真实换行和转义换行，字面量不参与转换', () => {
+    expect(insert('markdown', '前文', '第一行\\n第二行\r\n第三行\\r\\n\\r\\n末段')).toBe(
+      '第一行\n第二行\n第三行\n\n末段',
+    );
+    expect(insert('md', '', 'A paragraph.\\n\\nNext line.')).toBe('A paragraph.\n\nNext line.');
+    const literal = '符号 \x60\\r\\n\x60 和 $\\nabla f$，路径 C:\\new\\notes';
+    expect(insert('md', '', literal + '\\r\\n\\r\\n下一段')).toBe(literal + '\n\n下一段');
+    for (const text of [
+      'docs\\notes',
+      '- 文档 docs\\notes.md',
+      'C:\\r\\notes',
+      '\\newcommand',
+      '\\\\r\\\\n',
+      '"\\r\\n"',
+      '[文档](dir\\notes.md)',
+    ]) expect(insert('md', '', text)).toBe(text);
+    expect(insert('md', '写法 \x60', '\\r\\n', '\x60。')).toBe('\\r\\n');
+    expect(insert('md', '价格 $25', '。\\r\\n\\r\\n下一段')).toBe('。\n\n下一段');
+    expect(insert('md', '', '举例 "a\\r\\nb"\\n下一行')).toBe('举例 "a\\r\\nb"\n下一行');
+    expect(insert('md', '', fence + 'js\nconst x = "a\\r\\nb";\n' + fence + '\n正文\\n下一行'))
+      .toBe(fence + 'js\nconst x = "a\\r\\nb";\n' + fence + '\n正文\n下一行');
   });
 
   it('去掉后文中已有的整段或语句，保留前面的新增语句', () => {

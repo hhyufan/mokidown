@@ -97,6 +97,18 @@ it('空链接目录项自动触发时等待线索，手动请求只让模型提�
   expect(JSON.parse(completionBody(example, data)).messages[0].content).toContain('link index');
 });
 
+it('只统一发给模型的 Markdown 行尾，保留原文中的字面量和代码文件行尾', () => {
+  const data = { ...context, prefix: '写法 \x60\\r\\n\x60\r\n- ', suffix: '\r\n- 后续' };
+  const messages = JSON.parse(completionBody(example, data)).messages;
+  expect(JSON.parse(messages[1].content)).toMatchObject({
+    prefix: '写法 \x60\\r\\n\x60\n- ',
+    suffix: '\n- 后续',
+  });
+  const code = { ...data, language: 'javascript' };
+  const payload = JSON.parse(completionBody(example, code)).messages[1].content;
+  expect(JSON.parse(payload).prefix).toBe('写法 \x60\\r\\n\x60\r\n- ');
+});
+
 it('按预算截取光标两侧，去除长编码并保留 Markdown 围栏', () => {
   const result = JSON.parse(
     completionBody(
