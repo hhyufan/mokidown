@@ -30,7 +30,7 @@
     "install": { "kind": "npm", "packages": ["pyright"], "executable": "pyright-langserver" }
   },
   {
-    "id": "mde.csharp", "name": "C# · Roslyn", "publisher": "csharp-ls", "version": "latest",
+    "id": "mde.csharp", "name": "C# · Roslyn", "publisher": "csharp-ls", "version": "0.28.0",
     "description": "Roslyn-powered C# completion, diagnostics and formatting.", "descriptionZh": "基于 Roslyn，为 C# 提供补全、诊断和格式化。",
     "languages": ["csharp"], "extensions": { "cs": "csharp" }, "icon": "C#", "color": "#9773bf",
     "homepage": "https://github.com/razzmatazz/csharp-language-server", "requirements": ".NET 10 SDK or later", "requirementsZh": "需要 .NET 10 或更高版本 SDK", "args": [],

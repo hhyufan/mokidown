@@ -66,6 +66,31 @@ test('Monaco 链接复用正文底线，不改变宽度或 Ctrl 激活行为', a
   }
 });
 
+test('XAML 命名空间不提供打开操作，普通属性保留同址链接和完整的悬停底线', async ({ page }) => {
+  await setup(page);
+  const url = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+  await page.evaluate((url) => {
+    const { store, config } = window.wrappingTrial;
+    config.getState().setConfig('openLinksInEditor', true);
+    store.setState({
+      /** 记录链接，无需实际访问外部网站。 */
+      openWebTab: (address) => { window.wrappingTrial.opened = address; },
+    });
+    store.getState().openFile({
+      path: '/MainWindow.xaml', name: 'MainWindow.xaml',
+      content: `<Window xmlns="${url}"\r\n xmlns:mc = '${url}'>\r\n<Hyperlink NavigateUri="${url}"/>\r\n</Window>`,
+    });
+  }, url);
+  const editor = page.locator('[data-mode-id="xml"]');
+  const links = editor.locator('.view-line :is(.detected-link, .detected-link-active)');
+  await expect.poll(async () => (await links.allTextContents()).join('')).toBe(url);
+  await expect(editor.locator('.view-line:has(.detected-link)').first()).toContainText('NavigateUri');
+  await links.last().hover();
+  for (const part of await links.all()) await expectLinkLine(part, true);
+  await links.last().click({ modifiers: ['Control'] });
+  await expect.poll(() => page.evaluate(() => window.wrappingTrial.opened)).toBe(url);
+});
+
 test('Monaco 激活链接时覆盖 HTML 实体拆分的片段和换行后的完整网址', async ({ page }) => {
   await setup(page);
   const html = 'https://example.org/foo?q=1&amp;b=bar';
@@ -74,6 +99,17 @@ test('Monaco 激活链接时覆盖 HTML 实体拆分的片段和换行后的完�
     `<a href="${html}">foo</a>\n[site](https://example.net/foo)\n${long}`);
   const links = page.locator('.monaco-editor .view-line :is(.detected-link, .detected-link-active)');
   const active = page.locator('.monaco-editor .view-line .detected-link-active');
+  await links.last().hover();
+  const parts = page.locator('.monaco-editor .view-line .detected-link');
+  await expect.poll(async () => (await parts.allTextContents()).join('')).toContain(long);
+  const fragments = await parts.all();
+  let remaining = long.length;
+  for (const part of fragments.reverse()) {
+    await expectLinkLine(part, remaining > 0);
+    remaining -= (await part.textContent()).length;
+  }
+  await page.mouse.move(0, 0);
+  for (const part of fragments) await expectLinkLine(part, false);
   await page.keyboard.down('Control');
   try {
     for (const [target, url] of [[links.first(), html], [links.last(), long]]) {

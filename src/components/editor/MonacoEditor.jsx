@@ -21,6 +21,8 @@ import { IUndoRedoService } from 'monaco-editor/esm/vs/platform/undoRedo/common/
 import '@/monaco-worker';
 import useEditorStore from '@store/useEditorStore';
 import useConfigStore from '@store/useConfigStore';
+import { layout } from '@components/ui/layout';
+import { usePreviewTypography } from '@hooks/usePreviewTypography';
 import { markdownLineDuration } from '@hooks/useMarkdownJumpFeedback';
 import useLspStore from '@store/useLspStore';
 import { attachMonacoLsp } from '@/services/monacoLsp';
@@ -59,6 +61,7 @@ import { getResolvedHotkeys } from '@hooks/useHotkeys';
 import { configureMonacoHotkeys, disposeMonacoHotkeys } from '@/services/monacoHotkeys';
 import { bindMonacoMarkdownPairs } from './monacoMarkdownPairs';
 import { bindMonacoInlineAi } from './monacoInlineAi';
+import { bindMonacoDefinitionPreview } from './monacoDefinitionPreview';
 import { bindMermaidMonaco } from './mermaidMonaco';
 import MarkdownCodeLanguageMenu from './MarkdownCodeLanguageMenu';
 import './monaco-editor.scss';
@@ -179,6 +182,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   const pluginLanguageRevision = usePluginContributions((s) => s.languageRevision);
 
   const fontSize = useConfigStore((s) => s.fontSize);
+  const { fontSize: previewSize = 14, lineHeight: previewHeight = 24 } = usePreviewTypography();
   const fontFamilyBase = useConfigStore((s) => s.fontFamily);
   const lineHeight = useConfigStore((s) => s.lineHeight);
   const tabSize = useConfigStore((s) => s.tabSize);
@@ -217,7 +221,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
   const { isAndroid, isMobileLayout, isTouchLike } = useResponsiveLayout();
   // 只在实例创建时读取这份快照，后续配置单独更新，避免重建实例并丢失撤销栈。
   const initialOptions = useRef({
-    minimap, fontSize, fontFamily, lineHeight, lineNumbers, wordWrap, renderWhitespaceEnabled, tabSize, isAndroid,
+    minimap, fontSize, fontFamily, lineHeight, lineNumbers, wordWrap, renderWhitespaceEnabled, isAndroid,
   });
   // 仅在真实移动端触摸布局或 Android 运行时启用移动端选区能力。像带触摸屏的
   // Windows 笔记本虽然也会上报触摸能力，但交互上仍更适合保留桌面端的
@@ -430,7 +434,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     if (!container) return;
     const models = modelsRef.current;
     const {
-      minimap, fontSize, fontFamily, lineHeight, lineNumbers, wordWrap, renderWhitespaceEnabled, tabSize, isAndroid,
+      minimap, fontSize, fontFamily, lineHeight, lineNumbers, wordWrap, renderWhitespaceEnabled, isAndroid,
     } = initialOptions.current;
     const { markTabDirty, setCursorPosition, setCharacterCount } = useEditorStore.getState();
 
@@ -469,7 +473,6 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       scrollBeyondLastLine: false,
       renderWhitespace: renderWhitespaceEnabled ? 'boundary' : 'selection',
       detectIndentation: false,
-      tabSize,
       smoothScrolling: true,
       cursorBlinking: 'smooth',
       cursorSmoothCaretAnimation: 'on',
@@ -498,6 +501,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     i18n.on('languageChanged', updatePlaceholder);
     const stopIndentRainbow = installIndentRainbow(editor, monaco);
     const stopBase64Folds = bindMonacoBase64Folds(editor, monaco);
+    const stopDefinitionPreview = bindMonacoDefinitionPreview(monaco, editor);
     const stopFoldControls = bindMonacoFoldControls(editor, () => currentTabIdRef.current);
     // 运行时可能临时关闭换行，须跟随实际换行状态恢复横向滚动条。
     /** 跟随布局同步水平滚动条。 */
@@ -966,6 +970,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       linkOpener.dispose();
       stopIndentRainbow();
       stopBase64Folds();
+      stopDefinitionPreview?.();
       editor.dispose();
       for (const entry of models.values()) disposeDocumentModel(entry.model);
       models.clear();
@@ -1064,6 +1069,7 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       if (model.getLanguageId() !== lang) {
         monaco.editor.setModelLanguage(model, lang);
       }
+      // 仅更新活动模型。独立版 editor.updateOptions 写入共享配置会重置对比栏的缩进。
       const desiredTabSize = lang === 'mgtree' ? 2 : tabSize;
       const desiredInsertSpaces = lang === 'mgtree' ? true : insertSpaces;
       const modelOptions = model.getOptions();
@@ -1181,8 +1187,8 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
     // 将定义位置解析为工作区标签，使跨文件跳转可以直接打开目标文档。
     const opener = monaco.editor.registerEditorOpener({
       /** 将定义跳转交给工作区打开。 */
-      async openCodeEditor(_source, resource, selection) {
-        if (resource.scheme !== 'file') return false;
+      async openCodeEditor(source, resource, selection) {
+        if (source !== editorInstance || resource.scheme !== 'file') return false;
         try {
           if (!await onOpenFileRef.current(resource.fsPath, resource.path.split('/').pop())) return false;
           setTimeout(() => {
@@ -1269,18 +1275,18 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
       editorRef.current.updateOptions({
         wordWrap: wordWrap ? 'on' : 'off',
         scrollbar: horizontalScrollbarOptions(wordWrap),
-        tabSize: editorRef.current.getModel()?.getLanguageId() === 'mgtree' ? 2 : tabSize,
         lineNumbers: lineNumbers ? 'on' : 'off',
         minimap,
       });
     }
-  }, [wordWrap, tabSize, lineNumbers, minimap]);
+  }, [wordWrap, lineNumbers, minimap]);
 
   return (
     <>
       <div
         ref={containerRef}
         className={`monaco-editor-container ${className || ''}`}
+        {...layout.variable('--md-hover-font', `${previewSize}px/${previewHeight / previewSize} var(--font-app)`)}
         // 再额外拦截一层容器级原生右键菜单，避免长按或右键冒泡穿透 Monaco
         // 视图节点后，又把宿主浏览器默认菜单弹出来。
         onContextMenu={(e) => e.preventDefault()}

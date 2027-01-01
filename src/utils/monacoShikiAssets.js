@@ -45,7 +45,7 @@ const FENCE_ALIASES = new Map(
     ['ini', 'conf'],
     ['php', 'php3 php4 php5 phpt phtml aw ctp'],
     ['powershell', 'psm1 psd1 pwsh'],
-    ['xml', 'xsd tld jsp pt cpt dtml rss opml'],
+    ['xml', 'xaml axaml xsd tld jsp pt cpt dtml rss opml'],
     ['sql', 'ddl dml'],
     ['shell', 'bashrc bash_profile bash_login profile bash_logout .textmate_init'],
     ['python', 'py3 rpy pyw cpy sconstruct sconscript gyp gypi re'],

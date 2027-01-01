@@ -83,13 +83,11 @@ pub(super) fn install_tool(
         let path = stage.path();
         let mut cmd = command(&program);
         cmd.current_dir(path);
-        // 受限桌面环境可能没有用户级 npm 缓存的写权限，且旧缓存会干扰不同镜像间的重试。
-        let cache = npm
-            .then(|| tempfile::tempdir_in(directory))
-            .transpose()
-            .map_err(|error| error.to_string())?;
-        if let Some(cache) = &cache {
-            cmd.env("npm_config_cache", cache.path());
+        // 缓存与发布目录分离，重试不复用上个源的锁文件或半成品。
+        let runtime = tool_runtime(&mut cmd, directory)?;
+        let cache = runtime.path();
+        if npm {
+            cmd.env("npm_config_cache", cache.join("npm"));
             cmd.arg("install").arg("--prefix").arg(path).args([
                 "--no-audit",
                 "--no-fund",
@@ -104,7 +102,15 @@ pub(super) fn install_tool(
             }
             cmd.args(&recipe.packages);
         } else {
-            cmd.args(["tool", "install", &recipe.packages[0], "--tool-path"])
+            cmd.env("DOTNET_CLI_HOME", cache.join("dotnet"))
+                .env("DOTNET_NOLOGO", "1")
+                .env("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
+                .env("DOTNET_GENERATE_ASPNET_CERTIFICATE", "false")
+                .env("DOTNET_ADD_GLOBAL_TOOLS_TO_PATH", "false")
+                .env("NUGET_PACKAGES", cache.join("packages"))
+                .env("NUGET_HTTP_CACHE_PATH", cache.join("http"))
+                .env("NUGET_SCRATCH", cache.join("scratch"))
+                .args(["tool", "install", &recipe.packages[0], "--tool-path"])
                 .arg(path);
             if !registry.is_empty() {
                 cmd.args(["--source", registry]);

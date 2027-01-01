@@ -13,9 +13,12 @@ use std::{
     thread,
     time::Duration,
 };
-use tauri::{AppHandle, Emitter, Manager};
+#[cfg(not(all(windows, debug_assertions)))]
+use tauri::Manager;
+use tauri::{AppHandle, Emitter};
 use tempfile::TempDir;
 
+mod definition_source;
 mod markdown_links;
 
 const MAX_MESSAGE: usize = 16 * 1024 * 1024;
@@ -46,10 +49,12 @@ pub struct Started {
 struct Session {
     plugin_id: String,
     workspace_root: PathBuf,
+    extensions: Vec<String>,
     input: Mutex<ChildStdin>,
     child: Mutex<Child>,
     _tree: ProcessTree,
     _temporary: Option<TempDir>,
+    _runtime: TempDir,
 }
 static SESSIONS: Lazy<Mutex<HashMap<String, Arc<Session>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
@@ -160,6 +165,32 @@ fn find_workspace<'a>(
         }
     }
     (parent.to_path_buf(), true)
+}
+
+/// 限定为无主机名的绝对文件 URI。在 URL 解析器折叠反斜杠、转义字符和路径前拒绝歧义输入。
+fn local_file(uri: &str) -> Option<PathBuf> {
+    let raw = uri.strip_prefix("file:///")?;
+    if raw.len() > 32768
+        || raw.starts_with('/')
+        || raw.ends_with('/')
+        || raw.contains(['\\', '#', '?', ' '])
+        || raw.chars().any(char::is_control)
+        || raw.split('%').skip(1).any(|part| {
+            part.get(..2)
+                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
+                .is_none_or(|byte| byte.is_ascii_control() || matches!(byte, b'/' | b'\\'))
+        })
+    {
+        return None;
+    }
+    let url = tauri::Url::parse(uri).ok()?;
+    // Windows 仅包含盘符的 URI 会使 url 在调试构建中触发绝对路径断言。
+    if url.host().is_some() || (cfg!(windows) && url.path_segments()?.nth(1).is_none()) {
+        return None;
+    }
+    let path = url.to_file_path().ok()?;
+    path.to_str()?;
+    Some(path)
 }
 
 /// 将文件路径编码为文档地址。
@@ -434,6 +465,62 @@ pub async fn start_lsp(app: AppHandle, request: StartRequest) -> Result<Started,
         .await
         .map_err(|error| error.to_string())?
 }
+/// 调试实例使用与插件、索引一致的隔离目录。
+fn session_cache(_app: &AppHandle) -> Result<PathBuf, String> {
+    #[cfg(all(windows, debug_assertions))]
+    let cache = crate::development_cache_dir().join("lsp");
+    #[cfg(not(all(windows, debug_assertions)))]
+    let cache = _app
+        .path()
+        .app_cache_dir()
+        .map_err(|error| error.to_string())?
+        .join("lsp");
+    fs::create_dir_all(&cache).map_err(|error| format!("LSP cache: {error}"))?;
+    Ok(cache)
+}
+
+/// JDT LS 首次启动会写入框架缓存及锁。只复制平台配置模板，避免改写安装目录或复用旧锁。
+fn configure_jdt(args: &mut [String], runtime: &Path) -> Result<(), String> {
+    let Some(index) = args.iter().position(|arg| arg == "-configuration") else {
+        return Ok(());
+    };
+    let template = args
+        .get_mut(index + 1)
+        .ok_or("Missing JDT LS configuration")?;
+    let config = runtime.join("config");
+    fs::create_dir(&config).map_err(|error| format!("JDT LS cache: {error}"))?;
+    fs::copy(
+        Path::new(template).join("config.ini"),
+        config.join("config.ini"),
+    )
+    .map_err(|error| format!("JDT LS config.ini: {error}"))?;
+    *template = config.to_string_lossy().into_owned();
+    Ok(())
+}
+
+/// 开发命令从 vcvars 继承的 Platform=x64 会覆盖 MSBuild 项目的默认平台，
+/// 让 Roslyn 在错误的中间目录解析框架引用。仅在 C# 子进程中交还平台选择权。
+fn language_server_command(server: &Path, language: &str) -> Command {
+    let mut cmd = command(server);
+    if cfg!(windows) && language == "csharp" {
+        cmd.env_remove("Platform");
+    }
+    cmd
+}
+
+/// 让 Roslyn 使用会话内的 XAML 缓存。旧的构建缓存可能让设计时编译漏掉生成的分部类。
+fn configure_wpf_design_time(cmd: &mut Command, runtime: &Path) -> Result<(), String> {
+    const HOOK: &str = "CustomAfterMicrosoftCSharpTargets";
+    if std::env::var_os(HOOK).is_some_and(|value| !value.is_empty()) {
+        return Ok(());
+    }
+    let targets = runtime.join("MokiDown.DesignTime.targets");
+    fs::write(&targets, include_str!("lsp/wpf_design_time.targets"))
+        .map_err(|error| format!("WPF design-time targets: {error}"))?;
+    cmd.env(HOOK, targets);
+    Ok(())
+}
+
 /// 准备工作区并启动语言服务会话。
 fn start(app: &AppHandle, request: StartRequest) -> Result<Started, String> {
     if cfg!(target_os = "android") {
@@ -455,12 +542,7 @@ fn start(app: &AppHandle, request: StartRequest) -> Result<Started, String> {
             .filter(|value| !value.trim().is_empty())
             .unwrap_or(&plugin.command),
     )?;
-    let cache = app
-        .path()
-        .app_cache_dir()
-        .map_err(|error| error.to_string())?
-        .join("lsp");
-    fs::create_dir_all(&cache).map_err(|error| error.to_string())?;
+    let cache = session_cache(app)?;
     let mut temporary = None;
     let local = request
         .file_path
@@ -498,15 +580,25 @@ fn start(app: &AppHandle, request: StartRequest) -> Result<Started, String> {
         temporary = Some(directory);
     }
     let initialization_options = server_options(&plugin, &file, standalone)?;
-    let mut cmd = command(&server);
-    if plugin.manifest.install.kind == "jdtls" {
+    let mut cmd = language_server_command(&server, &request.language);
+    let runtime = crate::language_plugins::tool_runtime(&mut cmd, &cache)?;
+    if cfg!(windows) && plugin.manifest.id == "mde.csharp" && !standalone {
+        configure_wpf_design_time(&mut cmd, runtime.path())?;
+    }
+    let mut args = request.args.unwrap_or(plugin.args);
+    let jdt = plugin.manifest.install.kind == "jdtls";
+    if jdt {
+        configure_jdt(&mut args, runtime.path())?;
         cmd.args([
             "-Dfile.encoding=UTF-8",
             "-Dstdout.encoding=UTF-8",
             "-Dstderr.encoding=UTF-8",
         ]);
     }
-    cmd.args(request.args.unwrap_or(plugin.args));
+    cmd.args(args);
+    if jdt {
+        cmd.arg("-data").arg(runtime.path().join("workspace"));
+    }
     let kotlin_metadata = if plugin.manifest.id == "mde.kotlin" {
         configure_kotlin(&mut cmd, &server, standalone, &cache)?
     } else if request.language == "kotlin" {
@@ -518,31 +610,6 @@ fn start(app: &AppHandle, request: StartRequest) -> Result<Started, String> {
     } else {
         None
     };
-    if plugin.manifest.install.kind == "jdtls" {
-        // 同时运行的 JDT LS 实例必须使用各自独立的元数据目录。
-        let metadata = tempfile::Builder::new()
-            .prefix("jdt-")
-            .tempdir_in(&cache)
-            .map_err(|error| error.to_string())?;
-        cmd.arg("-data").arg(metadata.path());
-        // 元数据目录的生命周期独立于虚拟源码目录，由下方的进程监控线程持有。
-        return spawn(
-            app,
-            &request.session_id,
-            &request.plugin_id,
-            &request.language,
-            cmd,
-            &file,
-            &root,
-            standalone,
-            temporary,
-            Some(metadata),
-        )
-        .map(|mut started| {
-            started.initialization_options = initialization_options;
-            started
-        });
-    }
     spawn(
         app,
         &request.session_id,
@@ -554,6 +621,7 @@ fn start(app: &AppHandle, request: StartRequest) -> Result<Started, String> {
         standalone,
         temporary,
         kotlin_metadata,
+        runtime,
     )
     .map(|mut started| {
         started.initialization_options = initialization_options;
@@ -574,6 +642,7 @@ fn spawn(
     standalone: bool,
     temporary: Option<TempDir>,
     metadata: Option<TempDir>,
+    runtime: TempDir,
 ) -> Result<Started, String> {
     let result_uri = file_uri(file)?;
     let root_uri = file_uri(root)?;
@@ -581,7 +650,7 @@ fn spawn(
     if registry.len() >= 8 || registry.contains_key(id) {
         return Err("Too many LSP sessions or duplicate session ID".into());
     }
-    crate::language_plugins::resolve(app, plugin_id, language)?;
+    let plugin = crate::language_plugins::resolve(app, plugin_id, language)?;
     cmd.current_dir(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -594,7 +663,7 @@ fn spawn(
         Err(error) => {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(error);
+            return Err(format!("LSP process tree: {error}"));
         }
     };
     let pid = child.id();
@@ -603,10 +672,12 @@ fn spawn(
     let session = Arc::new(Session {
         plugin_id: plugin_id.to_string(),
         workspace_root: crate::language_plugins::normal_path(root.to_path_buf()),
+        extensions: plugin.manifest.extensions.into_keys().collect(),
         input: Mutex::new(child.stdin.take().ok_or("Missing LSP stdin")?),
         child: Mutex::new(child),
         _tree: tree,
         _temporary: temporary,
+        _runtime: runtime,
     });
     registry.insert(id.to_string(), session.clone());
     drop(registry);
@@ -697,6 +768,21 @@ pub async fn send_lsp(session_id: String, message: Value) -> Result<(), String> 
     .map_err(|error| error.to_string())?
 }
 
+/// 仅为当前会话提取定义位置附近的源码。文件已移动或会话已结束时保留原始悬停。
+#[tauri::command]
+pub async fn lsp_definition_source(
+    session_id: String,
+    uri: String,
+    line: u32,
+) -> Option<Vec<String>> {
+    let session = active_session(&session_id).ok()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        definition_source::excerpt(&session.workspace_root, &session.extensions, &uri, line)
+    })
+    .await
+    .ok()?
+}
+
 /// 将漏索引的本地文档批量通知给当前 Marksman 进程，保留由服务自行判断和更新的诊断。
 /// 仅在后台线程检查工作区内的有效目标，不向前端返回任何文件内容。
 #[tauri::command]
@@ -751,6 +837,98 @@ pub(super) fn stop_plugin(plugin_id: &str) {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    /// 不向 Roslyn 传递宿主的编译平台，其他语言的工具链环境保持原样。
+    #[test]
+    fn csharp_uses_the_project_platform() {
+        let removes_platform = |language| {
+            language_server_command(Path::new("server"), language)
+                .get_envs()
+                .any(|(name, value)| name == "Platform" && value.is_none())
+        };
+        assert_eq!(removes_platform("csharp"), cfg!(windows));
+        assert!(!removes_platform("rust"));
+    }
+
+    /// 用真实 WPF SDK 验证生成的分部类进入编译项，且其他中间文件仍使用项目路径。
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "需要 Windows 上的 .NET 10 SDK 和 WPF 引用包"]
+    fn wpf_design_time_includes_xaml_members() {
+        let project = tempfile::tempdir().unwrap();
+        let runtime = tempfile::tempdir().unwrap();
+        fs::write(
+            project.path().join("Sample.csproj"),
+            r#"<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup>
+                <TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF>
+            </PropertyGroup></Project>"#,
+        )
+        .unwrap();
+        fs::write(
+            project.path().join("MainWindow.xaml"),
+            r#"<Window x:Class="Sample.MainWindow"
+                xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                <Grid x:Name="ViewerSurface" /></Window>"#,
+        )
+        .unwrap();
+        let mut cmd = language_server_command(Path::new("dotnet"), "csharp");
+        configure_wpf_design_time(&mut cmd, runtime.path()).unwrap();
+        let output = cmd
+            .current_dir(project.path())
+            .args([
+                "msbuild",
+                "Sample.csproj",
+                "-restore",
+                "-p:RestoreSources=.",
+                "-p:NuGetAudit=false",
+                "-t:Compile",
+                "-p:DesignTimeBuild=true",
+                "-p:SkipCompilerExecution=true",
+                "-p:ProvideCommandLineArgs=true",
+                "-getProperty:IntermediateOutputPath",
+                "-getItem:Compile",
+                "-nologo",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            result["Properties"]["IntermediateOutputPath"],
+            r"obj\Debug\net10.0-windows\"
+        );
+        let generated = result["Items"]["Compile"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["FullPath"].as_str().map(Path::new))
+            .find(|path| path.ends_with("MainWindow.g.cs"))
+            .unwrap();
+        assert!(generated.starts_with(runtime.path()));
+        let source = fs::read_to_string(generated).unwrap();
+        assert!(source.contains("InitializeComponent()"));
+        assert!(source.contains("ViewerSurface"));
+    }
+
+    /// Java 会话只使用安装包中的配置模板，不能复用原目录下的锁或写回安装目录。
+    #[test]
+    fn jdt_uses_private_configuration() {
+        let source = tempfile::tempdir().unwrap();
+        let runtime = tempfile::tempdir().unwrap();
+        fs::write(source.path().join("config.ini"), b"test").unwrap();
+        fs::write(source.path().join(".lock"), b"locked").unwrap();
+        let mut args = vec![
+            "-configuration".to_owned(),
+            source.path().to_string_lossy().into_owned(),
+        ];
+        configure_jdt(&mut args, runtime.path()).unwrap();
+        let config = Path::new(&args[1]);
+        assert!(config.starts_with(runtime.path()));
+        assert_eq!(fs::read(config.join("config.ini")).unwrap(), b"test");
+        assert!(!config.join(".lock").exists());
+    }
+
     /// 即使安装记录使用正斜杠也要传递系统原生路径，并尊重插件显式设置。
     #[test]
     fn typescript_uses_native_sdk_path_and_semantic_hover() {

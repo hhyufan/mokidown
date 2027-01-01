@@ -35,6 +35,8 @@
   "yml": "yaml",
   "yaml": "yaml",
   "xml": "xml",
+  "xaml": "xml",
+  "axaml": "xml",
   "svg": "xml",
   "md": "markdown",
   "markdown": "markdown",

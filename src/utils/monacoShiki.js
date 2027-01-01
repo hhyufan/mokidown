@@ -32,6 +32,31 @@ runtime.findOverlay ??= monaco.editor.onDidCreateEditor?.((editor) => {
   editor.updateOptions({ find: { addExtraSpaceOnTop: false } });
 });
 
+/** Monaco 会把长网址按分词和换行拆成多个 span。用原链接的范围让它们响应同一次悬停。 */
+function bindLinkHover(editor) {
+  const highlight = editor.createDecorationsCollection();
+  editor.onMouseMove(({ target }) => {
+    const { position, element } = target;
+    if (
+      !position ||
+      !element?.classList.contains('detected-link') ||
+      element.classList.contains('moki-link-range')
+    )
+      return;
+    const link = editor
+      .getModel()
+      ?.getDecorationsInRange(monaco.Range.fromPositions(position))
+      .find(({ options }) => options.inlineClassName === 'detected-link');
+    if (link)
+      highlight.set([{ range: link.range, options: { inlineClassName: 'moki-link-range' } }]);
+  });
+  // 移出时由 CSS 收回底线，避免为每个 mouseleave 重建行。内容变动后不复用旧范围。
+  editor.onDidChangeModelContent(() => {
+    if (highlight.length) highlight.clear();
+  });
+}
+runtime.linkHover ??= monaco.editor.onDidCreateEditor?.(bindLinkHover);
+
 /** 把内置主题别名映射到项目使用的明暗主题。 */
 function normalizeThemeName(name) {
   if ([LIGHT_THEME_NAME, 'vs', 'hc-light'].includes(name)) return LIGHT_THEME_NAME;

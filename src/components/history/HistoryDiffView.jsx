@@ -13,6 +13,7 @@ import useConfigStore from '@store/useConfigStore';
 import useNotificationStore from '@store/useNotificationStore';
 import { updateRecoveryDraft } from '@/services/recoveryService';
 import { bindMonacoInlineAi } from '@components/editor/monacoInlineAi';
+import { bindMonacoDiffLsp } from '@components/editor/monacoDiffLsp';
 import { useFileManager } from '@hooks/useFileManager';
 import { useEditorBufferContent } from '@hooks/useEditorBufferContent';
 import useComparisonTypography from '@hooks/useComparisonTypography';
@@ -125,6 +126,9 @@ function MonacoHistoryDiff({
   original,
   modified,
   originalName,
+  originalPath,
+  openFile,
+  editable,
   fileName,
   documentPath,
   active,
@@ -159,6 +163,7 @@ function MonacoHistoryDiff({
   const runtimeRef = useRef(null);
   const foldLabelsRef = useRef(null);
   const [ready, setReady] = useState(false);
+  const insertSpaces = useConfigStore((state) => state.insertSpaces);
   const [error, setError] = useState('');
   const updatingRef = useRef(false);
   const latestRef = useRef(null);
@@ -169,6 +174,7 @@ function MonacoHistoryDiff({
   latestRef.current = {
     original,
     modified,
+    openFile,
     originalLanguage,
     language,
     fileName,
@@ -178,7 +184,6 @@ function MonacoHistoryDiff({
     fontSize,
     mono,
     lineHeight,
-    tabSize,
     arrowLabels,
     busy,
     initiallyExpanded,
@@ -233,7 +238,6 @@ function MonacoHistoryDiff({
           diffWordWrap: 'on',
           wrappingStrategy: 'advanced',
           renderWhitespace: 'boundary',
-          tabSize: props.tabSize,
           fontSize: props.fontSize,
           fontFamily: props.mono,
           lineHeight: props.lineHeight,
@@ -569,6 +573,27 @@ function MonacoHistoryDiff({
   }, [originalLanguage, language]);
 
   useEffect(() => {
+    if (!ready) return;
+    // 单独配置模型。给独立版 DiffEditor 传 tabSize 会重写共享配置并重新推断空格模式。
+    for (const model of [originalModelRef.current, modifiedModelRef.current]) {
+      model?.updateOptions?.(
+        model.getLanguageId() === 'mgtree' ? { tabSize: 2, insertSpaces: true } : { tabSize, insertSpaces },
+      );
+    }
+  }, [ready, originalLanguage, language, tabSize, insertSpaces]);
+
+  useEffect(() => {
+    if (!ready || !active || noChanges || !diffRef.current) return;
+    return bindMonacoDiffLsp(
+      runtimeRef.current.monaco,
+      diffRef.current,
+      { name: originalName, path: originalPath },
+      { name: fileName, path: documentPath, readOnly: !editable },
+      (path, name) => latestRef.current.openFile(path, name),
+    );
+  }, [ready, active, noChanges, originalName, originalPath, fileName, documentPath, editable]);
+
+  useEffect(() => {
     const runtime = runtimeRef.current;
     if (runtime && diffRef.current)
       runtime.monaco.editor.setTheme(runtime.getMonacoThemeName(theme === 'dark'));
@@ -577,9 +602,8 @@ function MonacoHistoryDiff({
       fontSize,
       fontFamily: mono,
       lineHeight,
-      tabSize,
     });
-  }, [theme, busy, fontSize, mono, lineHeight, tabSize]);
+  }, [theme, busy, fontSize, mono, lineHeight]);
 
   useEffect(() => {
     apiRef.current?.refreshArrows();
@@ -719,6 +743,10 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
   const tab = tabs.find((item) => item.id === (diff?.sourceTabId ?? diff?.tabId)) || null;
   const external = diff?.external;
   const files = useMemo(() => comparisonFiles(diff, tab), [diff, tab]);
+  // 部分插件历史只提供旧文件名，沿用所属目录才能继续查找项目和相对依赖。
+  const originalSourcePath = diff?.originalName
+    ? diff.originalPath || tab?.path?.replace(/[^\\/]+$/, () => diff.originalName)
+    : files.original.path;
   const recoveryId = external?.recoveryId;
   const rendered = mode === 'preview' && isMarkdownComparison(tab, diff);
   const comparisonKey = tab || external ? `${diff.tabId}:${diff.timestamp}` : null;
@@ -1459,6 +1487,9 @@ export default function HistoryDiffView({ active = true, comparison, onResolveRe
           original={historyContent}
           modified={modified}
           originalName={files.original.name}
+          originalPath={originalSourcePath}
+          openFile={openFileFromPath}
+          editable={canEditDraft}
           fileName={files.modified.name}
           documentPath={files.modified.path}
           active={active}

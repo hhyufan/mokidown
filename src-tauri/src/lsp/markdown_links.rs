@@ -15,29 +15,9 @@ fn supported_document(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
 }
 
-/// 限定为无主机名的绝对文件 URI。在 URL 解析器折叠反斜杠、转义字符和路径前拒绝歧义输入。
+/// 只将本地 Markdown 文档交给 Marksman 索引。
 fn local_document(uri: &str) -> Option<PathBuf> {
-    let raw = uri.strip_prefix("file:///")?;
-    if raw.len() > 32768
-        || raw.starts_with('/')
-        || raw.ends_with('/')
-        || raw.contains(['\\', '#', '?', ' '])
-        || raw.chars().any(char::is_control)
-        || raw.split('%').skip(1).any(|part| {
-            part.get(..2)
-                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
-                .is_none_or(|byte| byte.is_ascii_control() || matches!(byte, b'/' | b'\\'))
-        })
-    {
-        return None;
-    }
-    let url = tauri::Url::parse(uri).ok()?;
-    if url.host().is_some() || !supported_document(Path::new(url.path())) {
-        return None;
-    }
-    let path = url.to_file_path().ok()?;
-    path.to_str()?;
-    Some(path)
+    super::local_file(uri).filter(|path| supported_document(path))
 }
 
 /// 使用会话启动时确定的根目录。先检查字面路径，再核验符号链接的真实去向和文件头。

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { invoke as nativeInvoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { save } from '@tauri-apps/plugin-dialog';
+import { save } from '@/services/fileDialog';
 import { writeTextFile } from '@tauri-apps/plugin-fs';
 import i18n from '@/i18n';
 import useNotificationStore from '@store/useNotificationStore';

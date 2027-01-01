@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { materialIconIndex } from './scripts/material-icon-index.mjs';
+import { javascriptMethods } from './scripts/javascript-methods.mjs';
 import { monacoLocalization } from './scripts/monaco-localization.mjs';
 import { resolve } from 'path';
 import { readFileSync } from 'fs';
@@ -72,6 +73,7 @@ export default defineConfig(async ({ mode }) => ({
     webDemoEntry(mode === 'demo' || webDemo),
     stripMonacoBrokenSourcemaps,
     monacoLocalization(),
+    javascriptMethods(),
     materialIconIndex(),
     react(),
   ],

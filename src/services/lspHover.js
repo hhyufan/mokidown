@@ -4,6 +4,8 @@
  */
 export function createHoverStartup() {
   const waiting = new Set();
+  const indexing = new Set();
+  let idleTimer;
   let openedAt;
   let indexed = false;
   /** 唤醒已经具备条件的请求，或在编辑器解绑时释放全部等待。 */
@@ -49,6 +51,25 @@ export function createHoverStartup() {
       indexed = true;
       wake('index');
     },
+    /** 大型项目可能在 initialize 后才开始扫描。跟踪并行的进度令牌，全部完成时唤醒等待者。 */
+    progress({ token, value } = {}) {
+      if (token == null || Date.now() - openedAt >= 45000) return;
+      if (value?.kind === 'begin' && indexing.size < 64) {
+        clearTimeout(idleTimer);
+        indexing.add(token);
+      }
+      if (value?.kind === 'end' && indexing.delete(token) && !indexing.size && waiting.size) {
+        // 依赖解析、扫描源码与建立索引可分阶段上报，避免在阶段交接的同一帧重试。
+        idleTimer = setTimeout(() => wake('workspace'), 200);
+      }
+    },
+    /** 只为仍停在原处的空结果再等一轮。遗漏进度终止事件也不会永久延迟后续悬停。 */
+    async workspace(token) {
+      const remaining = openedAt + 45000 - Date.now();
+      if (!indexing.size || !(remaining > 0) || token?.isCancellationRequested) return false;
+      await wait('workspace', Math.min(remaining, 15000), token);
+      return !token?.isCancellationRequested;
+    },
     /** 只在冷启动期间为没有内容或暂时只有 any 的请求等一次诊断。 */
     cold() {
       return !indexed && Date.now() - openedAt < 10000;
@@ -59,6 +80,7 @@ export function createHoverStartup() {
     },
     /** 编辑或关闭会话时不再等待旧结果。 */
     cancel() {
+      clearTimeout(idleTimer);
       wake();
     },
   };

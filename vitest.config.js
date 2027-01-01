@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitest/config';
 import { resolve } from 'node:path';
 import { materialIconIndex } from './scripts/material-icon-index.mjs';
+import { javascriptMethods } from './scripts/javascript-methods.mjs';
 
 export default defineConfig({
-  plugins: [materialIconIndex()],
+  plugins: [materialIconIndex(), javascriptMethods()],
   esbuild: { jsx: 'automatic' },
   resolve: {
     alias: [

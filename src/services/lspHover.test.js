@@ -25,6 +25,29 @@ it('词尾校正不会跨行、跳过分隔符或落入 UTF-16 代理对中间',
   expect(lastWordPosition({ lineNumber: 3, column: 6 }, word)).toBeNull();
 });
 
+it('索引进度结束后唤醒仍在原位的悬停，等待有时限且可取消', async () => {
+  vi.useFakeTimers();
+  const startup = createHoverStartup();
+  startup.opened();
+  startup.progress({ token: 0, value: { kind: 'begin' } });
+  startup.progress({ token: 'scan', value: { kind: 'begin' } });
+  const complete = startup.workspace();
+  startup.ready();
+  startup.progress({ token: 0, value: { kind: 'end' } });
+  expect(vi.getTimerCount()).toBe(1);
+  startup.progress({ token: 'scan', value: { kind: 'end' } });
+  await vi.advanceTimersByTimeAsync(201);
+  expect(await complete).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+  startup.progress({ token: 'unfinished', value: { kind: 'begin' } });
+  const pending = startup.workspace();
+  startup.cancel();
+  await pending;
+  expect(vi.getTimerCount()).toBe(0);
+  await vi.advanceTimersByTimeAsync(45001);
+  expect(await startup.workspace()).toBe(false);
+});
+
 it('光标移出和正文变更都会立即释放悬停等待，超时后不再延迟普通请求', async () => {
   vi.useFakeTimers();
   const startup = createHoverStartup();

@@ -1,5 +1,6 @@
 @use '../../assets/styles/fold-control' as fold;
 @use '../../assets/styles/markdown-block-style' as markdown;
+@use '../../assets/styles/markdown-prose' as prose;
 
 /**
  * Monaco 编辑器容器样式，统一编辑区背景、当前行与内部层级的视觉覆盖规则。
@@ -8,6 +9,35 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
+}
+
+// Monaco 负责 Markdown 消毒、链接和滚动。只给 Markdown 文档的悬停正文套用预览排版，
+// 其他语言的签名、诊断操作栏和补全列表继续使用紧凑的组件样式。
+[data-mode-id='markdown'] .monaco-hover .markdown-hover > .hover-contents > .rendered-markdown {
+  @include prose.colors;
+  font: var(--md-hover-font, 14px/1.75 var(--font-app));
+  color: var(--text);
+  overflow-wrap: anywhere;
+
+  html[data-theme='dark'] & { @include prose.dark-colors; }
+  @include prose.glass-colors;
+  @include prose.paragraphs;
+  @include prose.emphasis;
+  @include prose.quotes;
+  @include prose.lists;
+  @include prose.elements;
+  table { @include markdown.table; }
+  pre, div[data-code] { @include prose.code-block; }
+  // 高亮完成后 Monaco 会给内部 span 写入源码编辑器的行高和字号。
+  div[data-code] > span {
+    font-family: inherit !important;
+    font-size: inherit !important;
+    line-height: inherit !important;
+  }
+  a[href] { color: var(--accent); }
+  p { margin-top: 0; }
+  > :first-child { margin-top: 0; }
+  > :last-child, li > p:last-child { margin-bottom: 0; }
 }
 
 .monaco-editor:not(.rename-box),
@@ -24,6 +54,10 @@
     @include markdown.link-line;
   }
   .monaco-hover a[href] { @include markdown.inline-link-line; }
+  .view-lines:has(.detected-link.moki-link-range:hover) .detected-link.moki-link-range::before {
+    width: 100%;
+    @starting-style { width: 0; }
+  }
   .view-line .detected-link-active::before { width: 100%; }
 
   .mtkoverflow,

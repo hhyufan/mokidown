@@ -1,0 +1,22 @@
+<Project>
+  <!-- 保留 SDK 原本会加载的机器级 C# 扩展。 -->
+  <Import Project="$(MSBuildExtensionsPath)\v$(MSBuildToolsVersion)\Custom.After.Microsoft.CSharp.targets"
+          Condition="Exists('$(MSBuildExtensionsPath)\v$(MSBuildToolsVersion)\Custom.After.Microsoft.CSharp.targets')" />
+
+  <!-- 只隔离 XAML 第一阶段，保留项目的依赖解析、编译项和其他中间产物路径。
+       同一服务可能同时加载多个同名项目或目标框架。 -->
+  <Target Name="MokiDownPrepareXaml" BeforeTargets="MarkupCompilePass1"
+          Condition="'$(DesignTimeBuild)' == 'true' and '$(UseWPF)' == 'true'">
+    <PropertyGroup>
+      <_MokiDownIntermediate>$(IntermediateOutputPath)</_MokiDownIntermediate>
+      <IntermediateOutputPath>$(MSBuildThisFileDirectory)xaml\$([MSBuild]::StableStringHash('$(MSBuildProjectFullPath)|$(IntermediateOutputPath)|$(TargetFramework)'))\</IntermediateOutputPath>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+  </Target>
+  <Target Name="MokiDownRestoreXaml" AfterTargets="MarkupCompilePass1"
+          Condition="'$(_MokiDownIntermediate)' != ''">
+    <PropertyGroup>
+      <IntermediateOutputPath>$(_MokiDownIntermediate)</IntermediateOutputPath>
+    </PropertyGroup>
+  </Target>
+</Project>

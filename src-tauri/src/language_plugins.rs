@@ -536,6 +536,22 @@ fn locate(directory: &Path, name: &str) -> Option<PathBuf> {
         .filter(|entry| entry.path().is_dir())
         .find_map(|entry| executable(&entry.path(), name))
 }
+/// 给每个安装尝试或服务进程单独分配临时目录。调用方持有目录到子进程退出，
+/// 避免系统临时目录不可写、并行安装互相清理，也不修改宿主进程的环境。
+pub(super) fn tool_runtime(
+    cmd: &mut std::process::Command,
+    parent: &Path,
+) -> Result<tempfile::TempDir, String> {
+    let directory = tempfile::Builder::new()
+        .prefix("runtime-")
+        .tempdir_in(parent)
+        .map_err(|error| format!("Cannot create language tool temporary directory: {error}"))?;
+    for variable in ["TEMP", "TMP", "TMPDIR"] {
+        cmd.env(variable, directory.path());
+    }
+    Ok(directory)
+}
+
 /// 调用语言插件安装工具。
 fn run_installer(
     mut cmd: std::process::Command,
@@ -1077,6 +1093,25 @@ pub async fn uninstall_language_plugin(app: AppHandle, id: String) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 同时运行的安装程序不能共享临时文件，失败重试或正常退出时都应清理目录。
+    #[test]
+    fn tool_runtime_is_private_and_scoped() {
+        let root = tempfile::tempdir().unwrap();
+        let mut cmd = command("dotnet");
+        let first = tool_runtime(&mut cmd, root.path()).unwrap();
+        let second = tool_runtime(&mut command("npm"), root.path()).unwrap();
+        let path = first.path().to_owned();
+        assert_ne!(path, second.path());
+        for key in ["TEMP", "TMP", "TMPDIR"] {
+            let value = cmd.get_envs().find(|(name, _)| *name == key).unwrap().1;
+            assert_eq!(value, Some(path.as_os_str()));
+        }
+        fs::write(path.join("probe"), b"ok").unwrap();
+        drop(first);
+        assert!(!path.exists());
+        assert!(second.path().exists());
+    }
 
     /// 验证下载加速前缀保留原始地址。
     #[test]

@@ -9,6 +9,8 @@ import { buildMonacoFontFamily, watchMonacoFonts } from '@utils/monacoFonts';
 import { installIndentRainbow } from '@utils/monacoIndentRainbow';
 import { attachMonacoColorDecorations } from '@components/editor/monacoColorDecorations';
 import { bindMonacoDiffFolds } from '@components/editor/monacoDiffFolds';
+import { bindMonacoDiffLsp } from '@components/editor/monacoDiffLsp';
+import { getFileName } from '@utils/pathUtils';
 import useComparisonTypography from '@hooks/useComparisonTypography';
 import '@components/editor/monaco-editor.scss';
 
@@ -68,7 +70,6 @@ export default function MonacoConflictDiff({
     language,
     theme,
     lineNumbersMinChars,
-    tabSize,
     fontSize,
     monacoFontFamily,
     lineHeight,
@@ -90,7 +91,6 @@ export default function MonacoConflictDiff({
         language,
         theme,
         lineNumbersMinChars,
-        tabSize,
         fontSize,
         monacoFontFamily,
         lineHeight,
@@ -122,7 +122,6 @@ export default function MonacoConflictDiff({
         wrappingStrategy: 'advanced',
         wrappingIndent: 'same',
         renderWhitespace: 'boundary',
-        tabSize,
         fontSize,
         fontFamily: monacoFontFamily,
         lineHeight,
@@ -265,15 +264,26 @@ export default function MonacoConflictDiff({
   }, [language]);
 
   useEffect(() => {
+    if (!editorReady) return;
+    originalModelRef.current?.updateOptions({ tabSize });
+    modifiedModelRef.current?.updateOptions({ tabSize });
+  }, [editorReady, language, tabSize]);
+
+  useEffect(() => {
+    if (!editorReady || !diffEditorRef.current) return;
+    const file = { name: getFileName(fileName), path: fileName, readOnly: true };
+    return bindMonacoDiffLsp(monaco, diffEditorRef.current, file, file);
+  }, [editorReady, fileName]);
+
+  useEffect(() => {
     diffEditorRef.current?.updateOptions({
       lineNumbersMinChars,
       lineDecorationsWidth: 10,
-      tabSize,
       fontSize,
       fontFamily: monacoFontFamily,
       lineHeight,
     });
-  }, [lineNumbersMinChars, tabSize, fontSize, monacoFontFamily, lineHeight]);
+  }, [lineNumbersMinChars, fontSize, monacoFontFamily, lineHeight]);
 
   useEffect(() => {
     if (editorReady) monaco.editor.setTheme(getMonacoThemeName(theme === 'dark'));

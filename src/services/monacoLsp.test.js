@@ -86,6 +86,28 @@ async function open() {
   await vi.waitFor(() => expect(useLspStore.getState().statuses['mde.pyright']?.status).toBe('ready'));
   return mock.connections.at(-1);
 }
+it('同文件定义回到发起请求的对比模型，跨文件定义沿用真实文件地址', async () => {
+  const uri = 'file:///C:/notes/main.py';
+  mock.document = { uri, rootUri: 'file:///C:/notes' };
+  binding = attachMonacoLsp(monaco, model, { name: 'main.py', path: 'C:/notes/main.py' },
+    { comparison: true, readOnly: true });
+  expect(mock.connections).toHaveLength(0);
+  expect(providers.CompletionItem).toBeUndefined();
+  expect(providers.DocumentFormattingEdit).toBeUndefined();
+  const position = { lineNumber: 1, column: 1 };
+  const first = providers.Definition.provideDefinition(model, position);
+  const service = mock.connections[0];
+  const range = { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } };
+  const other = 'file:///C:/notes/utils.py';
+  service.request.mockImplementation(async (method) => method === 'initialize'
+    ? { capabilities: { definitionProvider: true } }
+    : [{ uri: 'file:///c%3A/notes/main.py', range }, { uri: other, range }]);
+  expect((await first).map((item) => item.uri)).toEqual([model.uri, other]);
+  expect(useProblemsStore.getState().documents).toEqual({});
+  binding.dispose();
+  expect(service.closed).toBe(true);
+});
+
 it('binds Markdown link completions and publishes missing-reference diagnostics to Problems', async () => {
   /** 模拟模型切换语言后的语言标识。 */
   model.getLanguageId = () => 'markdown';
@@ -417,6 +439,64 @@ it('pulls fresh diagnostics when a server finishes loading its workspace', async
   await vi.advanceTimersByTimeAsync(400);
   expect(connection.request).toHaveBeenCalledWith('textDocument/diagnostic', { textDocument: { uri: 'file:///test.py' } });
   expect(monaco.editor.setModelMarkers.mock.calls.at(-1)[2][0].message).toBe('syntax error');
+});
+it.each(['css', 'scss', 'less'])('%s 服务未配置时仍获得有效的诊断配置节', async (language) => {
+  /** 切换测试模型语言以检查每种样式表的独立配置。 */
+  model.getLanguageId = () => language;
+  useLspStore.setState({ installed: [{ enabled: true, manifest: { id: 'mde.css', languages: [language] } }] });
+  binding = attachMonacoLsp(monaco, model, { name: 'style.' + language });
+  await vi.waitFor(() => expect(useLspStore.getState().statuses['mde.css']?.status).toBe('ready'));
+  expect(mock.connections[0].configuration[language]).toEqual({});
+});
+it('索引分阶段进行时等最后一个工作区任务完成再拉取当前诊断', async () => {
+  mock.diagnostics = true;
+  const connection = await open();
+  vi.useFakeTimers();
+  /** 用并行的工作区令牌模拟框架引用和项目文件分别完成加载。 */
+  const progress = (token, kind) => connection.onNotification('$/progress', { token, value: { kind } });
+  progress(0, 'begin');
+  progress('index', 'begin');
+  connection.request.mockClear();
+  connection.onNotification('workspace/diagnostic/refresh');
+  await vi.advanceTimersByTimeAsync(500);
+  progress(0, 'end');
+  await vi.advanceTimersByTimeAsync(300);
+  expect(connection.request).not.toHaveBeenCalled();
+  progress('index', 'end');
+  await vi.advanceTimersByTimeAsync(300);
+  expect(connection.request).toHaveBeenCalledTimes(1);
+  expect(collectProblems(useProblemsStore.getState())[0].message).toBe('syntax error');
+});
+it('同版本刷新先返回空结果，迟到的旧错误不能重新标红', async () => {
+  mock.diagnostics = true;
+  const connection = await open();
+  vi.useFakeTimers();
+  const old = Promise.withResolvers();
+  connection.request.mockResolvedValueOnce(old.promise).mockResolvedValueOnce({ kind: 'full', items: [] });
+  connection.onNotification('workspace/diagnostic/refresh');
+  await vi.advanceTimersByTimeAsync(400);
+  connection.onNotification('workspace/diagnostic/refresh');
+  await vi.advanceTimersByTimeAsync(400);
+  old.resolve({ kind: 'full', items: [
+    { message: 'stale', range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } },
+  ] });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(monaco.editor.setModelMarkers).toHaveBeenCalledTimes(1);
+  expect(monaco.editor.setModelMarkers.mock.calls[0][2]).toEqual([]);
+  expect(collectProblems(useProblemsStore.getState())).toEqual([]);
+});
+it('未同步输入期间丢弃无版本旧推送，同步完仍保留真实错误', async () => {
+  const connection = await open();
+  vi.useFakeTimers();
+  const diagnostic = { message: 'unknown symbol', range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } } };
+  /** 模拟只推送不附文档版本的语言服务。 */
+  const publish = () => connection.onNotification('textDocument/publishDiagnostics', { uri: 'file:///test.py', diagnostics: [diagnostic] });
+  changed({ changes: [{ rangeOffset: 0, range: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 }, text: 'x' }] });
+  publish();
+  expect(collectProblems(useProblemsStore.getState())).toEqual([]);
+  await vi.advanceTimersByTimeAsync(150);
+  publish();
+  expect(collectProblems(useProblemsStore.getState())[0].message).toBe('unknown symbol');
 });
 it('uses backend Rust single-file project configuration instead of a source path as a manifest', async () => {
   /** 模拟模型切换语言后的语言标识。 */
