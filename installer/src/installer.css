@@ -13,7 +13,7 @@ body {
   padding: 12px;
   background: transparent;
   color: #24344a;
-  font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  font-family: 'Poppins', 'Source-HanSan', 'Microsoft YaHei', sans-serif;
 }
 #root {
   display: grid;
@@ -38,11 +38,12 @@ button:focus-visible {
   overflow: hidden;
   border: 1px solid #dfe7f2;
   border-radius: 18px;
-  background: #f8faff;
+  background: #f6f8fe;
   box-shadow: 0 8px 32px #24344a1a;
 }
 .titlebar {
   height: 54px;
+  border-bottom: 1px solid #6e85bf26;
   padding-left: 32px;
   display: flex;
   align-items: center;
@@ -69,8 +70,8 @@ button:focus-visible {
   height: 28px;
   line-height: 1;
   margin-left: 10px;
-  color: #94a3b8;
-  font-size: 9px;
+  color: #637699;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 2px;
 }
@@ -101,13 +102,13 @@ button:focus-visible {
   position: relative;
   height: 400px;
   overflow: hidden;
-  background: radial-gradient(ellipse at 78% 40%, #e9f2ff 0, transparent 65%);
+  background: radial-gradient(ellipse at 78% 40%, #a2beff4d, transparent 67%), radial-gradient(#7695c728 0.8px, transparent 1px) 0 0 / 18px 18px;
 }
 .copy {
   position: absolute;
-  top: 57px;
+  top: 44px;
   left: 36px;
-  width: 276px;
+  width: 270px;
   opacity: 0;
   visibility: hidden;
   transition:
@@ -123,32 +124,26 @@ button:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 9px;
-  letter-spacing: 2px;
-  font-weight: 600;
-  color: #5a88bf;
+  font: 600 12px 'JetBrains Mono', monospace;
+  letter-spacing: 1px;
+  color: #54709b;
 }
-.eyebrow:before {
-  content: '';
-  width: 18px;
-  height: 1px;
-  background: #78a5df;
-}
+.eyebrow b { color: #dd6360; font: 700 21px/1 'Poppins', sans-serif; }
 h1 {
-  font-size: 33px;
-  line-height: 1.5;
+  font-size: 28px;
+  line-height: 1.32;
   font-weight: 650;
-  letter-spacing: -1.3px;
+  letter-spacing: -0.7px;
   margin: 18px 0 14px;
 }
 h1 em {
   font-style: normal;
-  color: #4088e5;
+  color: #426fe1;
 }
 .description {
-  font-size: 12px;
-  line-height: 1.95;
-  color: #7b8ba1;
+  font-size: 14px;
+  line-height: 1.78;
+  color: #556883;
   margin: 0;
 }
 .stage {
@@ -175,10 +170,10 @@ h1 em {
 }
 .mascot {
   position: absolute;
-  width: 154px;
-  height: 154px;
-  right: -5px;
-  bottom: -23px;
+  width: 116px;
+  height: 116px;
+  right: 603px;
+  bottom: -34px;
   z-index: 3;
   background: url('./assets/moki-feature-scenes.png') 0 0 / 300% 100%;
   filter: drop-shadow(0 5px 5px #6075a00c);
@@ -267,7 +262,8 @@ h1 em {
 }
 .status-row strong {
   font-weight: 500;
-  color: #61738d;
+  color: #24344a;
+  font-size: 15px;
 }
 .status-dot {
   width: 6px;
@@ -278,9 +274,8 @@ h1 em {
 }
 .percentage {
   margin-left: auto;
-  font-size: 9px;
-  letter-spacing: 1px;
-  color: #98a7bd;
+  font: 12px 'JetBrains Mono', monospace;
+  color: #536c94;
   font-variant-numeric: tabular-nums;
 }
 .progress {
@@ -333,8 +328,8 @@ h1 em {
 }
 .path-row label {
   white-space: nowrap;
-  font-size: 11px;
-  color: #7789a3;
+  font-size: 13px;
+  color: #566889;
 }
 .folder-icon {
   width: 18px;
@@ -350,7 +345,7 @@ h1 em {
   background: transparent;
   color: #596d89;
   font:
-    11px 'Segoe UI',
+    13px 'JetBrains Mono',
     sans-serif;
   padding: 5px 0;
   text-overflow: ellipsis;
@@ -392,8 +387,8 @@ h1 em {
 }
 .actions p {
   margin: 0;
-  color: #97a5b8;
-  font-size: 10px;
+  color: #556883;
+  font-size: 12px;
   line-height: 1.5;
 }
 .primary {
@@ -407,7 +402,7 @@ h1 em {
   padding: 0 26px;
   border: 0;
   border-radius: 8px;
-  background: #4091ff;
+  background: #3869df;
   color: white;
   font-size: 13px;
   font-weight: 600;
@@ -422,10 +417,10 @@ h1 em {
 }
 .preview-badge {
   position: absolute;
-  top: -21px;
-  left: 36px;
-  color: #a1aec1;
-  font-size: 9px;
+  top: -23px;
+  right: 36px;
+  color: #53678e;
+  font-size: 11px;
 }
 .error {
   position: absolute;
@@ -519,6 +514,21 @@ h1 em {
   to {
     translate: 100% 0;
   }
+}
+@media (prefers-color-scheme: dark) {
+  .installer { color: #eff4ff; background: #171e2e; border-color: #344363; }
+  .feature { background: radial-gradient(ellipse at 78% 40%, #2c4882aa, transparent 68%), radial-gradient(#7998d127 0.8px, transparent 1px) 0 0 / 18px 18px; }
+  .eyebrow, .brand span, .percentage, .preview-badge, .folder-icon { color: #9fb9ed; }
+  h1 em, .text-button { color: #82a8ff; }
+  .description, .path-row label, .dialog p, .actions p { color: #b4c2dc; }
+  .window-actions button { color: #d6e1ff; }
+  .install-panel, .dialog, .text-button { background: #202a3e; border-color: #3a4761; }
+  .path-row { background: #171e2e; border-color: #384a6c; }
+  .path-row input, .status-row strong { color: #eff4ff; }
+  .progress { background: #35435b; }
+  .status-dot { box-shadow: 0 0 0 4px #304468; background: #88b4ff; }
+  .primary:disabled { background: #374970; }
+  .error { color: #ff9f99; }
 }
 @media (max-width: 800px) {
   body {

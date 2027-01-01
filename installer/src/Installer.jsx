@@ -13,94 +13,9 @@ import FeatureScenes from './FeatureScenes';
 import './installer.css';
 import './scrollbar.css';
 
-/** 按安装流程组织演示场景。 */
-const getScenes = () => [
-  {
-    label: 'WYSIWYG',
-    title: (
-      <>
-        {i18n.t('installer.writeMoment')}
-        <br />
-        <em>{i18n.t('installer.becomeArticle')}</em>
-      </>
-    ),
-    description: (
-      <>
-        {i18n.t('installer.markdownInput')}
-        <br />
-        {i18n.t('installer.formatAsYouWrite')}
-      </>
-    ),
-  },
-  {
-    label: 'WRITE',
-    title: (
-      <>
-        {i18n.t('installer.seeAsYouWrite')}
-        <br />
-        <em>{i18n.t('installer.focusIdeas')}</em>
-      </>
-    ),
-    description: (
-      <>
-        {i18n.t('installer.sideBySide')}
-        <br />
-        {i18n.t('installer.firstLine')}
-      </>
-    ),
-  },
-  {
-    label: 'LANGUAGE',
-    title: (
-      <>
-        {i18n.t('installer.writingDetails')}
-        <br />
-        <em>{i18n.t('installer.helpAtHand')}</em>
-      </>
-    ),
-    description: (
-      <>
-        {i18n.t('installer.languageHelp')}
-        <br />
-        {i18n.t('installer.connectDocuments')}
-      </>
-    ),
-  },
-  {
-    label: 'PERSONALIZE',
-    title: (
-      <>
-        {i18n.t('installer.dayOrNight')}
-        <br />
-        <em>{i18n.t('installer.justRight')}</em>
-      </>
-    ),
-    description: (
-      <>
-        {i18n.t('installer.customize')}
-        <br />
-        {i18n.t('installer.yourSpace')}
-      </>
-    ),
-  },
-  {
-    label: 'ORGANIZE',
-    title: (
-      <>
-        {i18n.t('installer.scatteredIdeas')}
-        <br />
-        <em>{i18n.t('installer.buildKnowledge')}</em>
-      </>
-    ),
-    description: (
-      <>
-        {i18n.t('installer.organizeNotes')}
-        <br />
-        {i18n.t('installer.traceIdeas')}
-      </>
-    ),
-  },
-];
+import { getScenes } from './featureCopy';
+import { version } from '../../package.json';
+
 /** 构建当前流程的进度节点。 */
 const getStages = () => ({
   ready: i18n.t('installer.ready'),
@@ -292,6 +207,7 @@ export default function Installer() {
             aria-hidden={slide !== index}
           >
             <div className="eyebrow">
+              <b aria-hidden="true">#</b>
               0{index + 1} / {scene.label}
             </div>
             <h1>
@@ -373,7 +289,7 @@ export default function Installer() {
                   : i18n.t('installer.nextIdea')}
           </strong>
           <span className="percentage">
-            {busy || done ? `${Math.round(status.percent)}%` : 'READY WHEN YOU ARE'}
+            {busy || done ? `${Math.round(status.percent)}%` : `v${version}`}
           </span>
         </div>
         <div
@@ -436,6 +352,7 @@ export default function Installer() {
           </p>
         )}
         <div className="actions">
+          {!done && !busy && !update && !error && <p>{i18n.t('installer.firstLaunch')}</p>}
           {(done || busy || update) && (
             <p>
               {done
