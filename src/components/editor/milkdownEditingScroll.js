@@ -30,49 +30,73 @@ function revealCaret(pane, caret, downOnly = false) {
   const height = paneHeight - gap;
   const bottom = top + height;
   const edge = Math.min(caret.bottom, caret.top + height);
-  if (!downOnly && caret.top < top) pane.scrollTop += caret.top - top;
+  if (!downOnly && caret.top < top) pane.scrollTop += caret.top - top - Math.min(8, gap);
   else if (edge > bottom) pane.scrollTop += edge - bottom;
+}
+
+/** 在代码排版完成后先处理内部滚动，再用最新坐标调整外层文档。用户接管滚动或光标变化时丢弃旧任务。 */
+function scheduleCodeReveal(view, pane) {
+  const win = pane.ownerDocument.defaultView;
+  const previous = codeScrollFrames.get(view);
+  if (previous !== undefined) win.cancelAnimationFrame(previous);
+  const { doc, selection } = view.state;
+  const frame = win.requestAnimationFrame(() => {
+    codeScrollFrames.delete(view);
+    if (!view.dom.isConnected || !view.hasFocus || wheelScrolledPanes.has(pane)
+        || view.state.doc !== doc || !view.state.selection.eq(selection)) return;
+
+    const { head } = selection.main;
+    for (const box of [view.scrollDOM, view.dom.closest('.codemirror-host')]) {
+      if (!box || (box.scrollWidth <= box.clientWidth && box.scrollHeight <= box.clientHeight))
+        continue;
+      const caret = view.coordsAtPos(head);
+      if (!caret) continue;
+      const { top, left } = box.getBoundingClientRect();
+      box.scrollLeft +=
+        Math.max(0, caret.right - left - box.clientWidth) + Math.min(0, caret.left - left);
+      box.scrollTop +=
+        Math.max(0, caret.bottom - top - box.clientHeight) + Math.min(0, caret.top - top);
+    }
+    revealCaret(pane, view.coordsAtPos(head));
+  });
+  codeScrollFrames.set(view, frame);
 }
 
 export const milkdownCodeEditingScroll = [
   codeEdit,
-  CodeMirrorView.updateListener.of(({ view, docChanged, selectionSet }) => {
+  CodeMirrorView.updateListener.of(({ view, docChanged, selectionSet, transactions }) => {
     if (!docChanged && !selectionSet) return;
     const pane = view.dom.closest(stablePaneSelector);
-    if (pane) wheelScrolledPanes.delete(pane);
+    if (!pane) return;
+    wheelScrolledPanes.delete(pane);
+    // 工具命令和定位跳转可能只派发选区，没有请求 CodeMirror 滚动。鼠标拖选仍由浏览器控制。
+    if (selectionSet && view.state.selection.main.empty &&
+        !transactions.some((tr) => tr.isUserEvent('select.pointer'))) scheduleCodeReveal(view, pane);
   }),
-  CodeMirrorView.scrollHandler.of((view, range) => {
+  CodeMirrorView.scrollHandler.of((view) => {
     const pane = view.dom.closest(stablePaneSelector);
     if (!view.state.field(codeEdit) || !pane) return false;
-    if (wheelScrolledPanes.has(pane)) return true;
-
-    // CodeMirror 在更新过程中调用此处理器，等本轮更新结束再读取布局。
-    const win = pane.ownerDocument.defaultView;
-    const previous = codeScrollFrames.get(view);
-    if (previous !== undefined) win.cancelAnimationFrame(previous);
-    const { doc, selection } = view.state;
-    const frame = win.requestAnimationFrame(() => {
-      codeScrollFrames.delete(view);
-      if (!view.dom.isConnected || !view.hasFocus || wheelScrolledPanes.has(pane)
-          || view.state.doc !== doc || !view.state.selection.eq(selection)) return;
-
-      for (const box of [view.scrollDOM, view.dom.closest('.codemirror-host')]) {
-        if (!box || (box.scrollWidth <= box.clientWidth && box.scrollHeight <= box.clientHeight))
-          continue;
-        const caret = view.coordsAtPos(range.head);
-        if (!caret) continue;
-        const { top, left } = box.getBoundingClientRect();
-        box.scrollLeft +=
-          Math.max(0, caret.right - left - box.clientWidth) + Math.min(0, caret.left - left);
-        box.scrollTop +=
-          Math.max(0, caret.bottom - top - box.clientHeight) + Math.min(0, caret.top - top);
-      }
-      revealCaret(pane, view.coordsAtPos(range.head));
-    });
-    codeScrollFrames.set(view, frame);
+    if (!wheelScrolledPanes.has(pane)) scheduleCodeReveal(view, pane);
     return true;
   }),
 ];
+
+/** 长文允许把末行滚到视口中部。短文只使用现有空余空间，扣除编辑器自身的点击区以避免反复撑高。 */
+function fitWritingSpace(pane, editor) {
+  if (!pane.clientHeight || !editor.offsetHeight) return;
+  const win = pane.ownerDocument.defaultView;
+  const host = win.getComputedStyle(pane);
+  const body = win.getComputedStyle(editor);
+  const textHeight = editor.offsetHeight - parseFloat(body.paddingBottom);
+  const reserve = parseFloat(host.scrollPaddingBottom) || 0;
+  const available = pane.clientHeight - parseFloat(host.paddingTop) - reserve - textHeight;
+  const gap = available < 0
+    ? Math.max(0, Math.round(pane.clientHeight / 2) - reserve)
+    : Math.min(Math.floor(available), 3 * parseFloat(body.fontSize));
+  const size = gap + 'px';
+  if (pane.style.getPropertyValue('--milkdown-writing-space') !== size)
+    pane.style.setProperty('--milkdown-writing-space', size);
+}
 
 /** 测量光标矩形。 */
 function caretRect(view, active) {
@@ -161,6 +185,7 @@ export const milkdownEditingScroll = $prose(
         };
         /** 尺寸变化后重新保证光标可见。 */
         const onResize = () => {
+          fitWritingSpace(pane, view.dom);
           if (followCaret || !pending || !view.state.selection.eq(pending.selection)) return;
           const active = pane.ownerDocument.activeElement;
           if (!view.dom.contains(active) || Math.abs(pane.scrollTop - pending.top) > 1) {
@@ -171,30 +196,12 @@ export const milkdownEditingScroll = $prose(
           pending.top = pane.scrollTop;
         };
         const resize = win.ResizeObserver ? new win.ResizeObserver(onResize) : null;
-        /** 释放已滚出视口的光标约束。 */
-        const releaseOffscreenCaret = () => {
-          if (followCaret || view.composing) return;
-          const active = pane.ownerDocument.activeElement;
-          if (!active || !view.dom.contains(active)) return;
-          const cmRoot = active.closest('.cm-editor');
-          if (cmRoot) {
-            const cm = CodeMirrorView.findFromDOM(cmRoot);
-            if (!cm || cm.composing || !cm.state.selection.main.empty) return;
-          } else if (active !== view.dom || !view.state.selection.empty) return;
-          const caret = caretRect(view, active);
-          const { top, bottom } = pane.getBoundingClientRect();
-          if (!caret || caret.bottom <= top || caret.top >= bottom) {
-            clear();
-            active.blur();
-          }
-        };
         resize?.observe(view.dom);
         resize?.observe(pane);
         for (const event of ['pointerdown', 'touchmove'])
           pane.addEventListener(event, clear, true);
         pane.addEventListener('wheel', onWheel, { capture: true, passive: true });
         pane.addEventListener('beforeinput', beforeInput);
-        pane.addEventListener('scroll', releaseOffscreenCaret);
 
         return {
           /** 根据选区和正文变化调整视口。 */
@@ -222,7 +229,7 @@ export const milkdownEditingScroll = $prose(
             pane.removeEventListener('wheel', onWheel, true);
             wheelScrolledPanes.delete(pane);
             pane.removeEventListener('beforeinput', beforeInput);
-            pane.removeEventListener('scroll', releaseOffscreenCaret);
+            pane.style.removeProperty('--milkdown-writing-space');
           },
         };
       },

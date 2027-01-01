@@ -621,8 +621,8 @@
   }
 
   .milkdown-editor:not(.milkdown-editor--readonly) {
-    // 即使文档很短，末块下方也要留出可点击的编辑区。
-    padding-bottom: 3em;
+    // 即时编辑区按视口调节末行下方的可点击区域，对比视图仍保留固定间距。
+    padding-bottom: var(--milkdown-writing-space, 3em);
     h1::before,
     h2::before {
       pointer-events: none;
