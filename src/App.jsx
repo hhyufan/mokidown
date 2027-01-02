@@ -26,12 +26,13 @@ import { receiveReaderDocument } from '@/services/readerWindows';
 import { installReaderFileDrag } from '@/services/readerFileDrag';
 import { invoke } from '@utils/tauriInvoke';
 import { loadSettingsDocuments } from '@/services/settingsDocuments';
+import { rememberOnboarding, rememberSetup } from '@/services/onboarding';
 import {
   createFileChangeObserver,
   restoreExternalDisk,
   setLocalFileComposing,
 } from '@/services/localFileOperations';
-import useThemeStore from '@store/useThemeStore';
+import { useAppearancePreview, useDisplayTheme } from '@store/useAppearancePreview';
 import useEditorStore, { RECOVERY_TAB_PREFIX } from '@store/useEditorStore';
 import useHistoryStore from '@store/useHistoryStore';
 import { getBuffer } from '@utils/editorBuffer';
@@ -84,6 +85,9 @@ import { captureActiveEditorSnapshot, captureActiveQuickSnapshot } from '@utils/
 
 import '@styles/App.scss';
 
+const Onboarding = lazy(() => import('@components/onboarding/Onboarding'));
+const InitialSetup = lazy(() => import('@components/onboarding/InitialSetup'));
+
 /**
  * 应用根组件。
  *
@@ -119,7 +123,7 @@ function isAssociatedMarkdownPath(path) {
  * 统一协调主题、认证、目录恢复、窗口事件、拖拽投放和全局弹窗状态，
  * 并渲染编辑器主布局与顶层模态层。
  */
-function App({ skipCliArgs = false, onStartupReady }) {
+function App({ skipCliArgs = false, onStartupReady, firstLaunch = false }) {
   useEffect(() => {
     window.__mokiRuntimeLogs?.ready();
   }, []);
@@ -135,7 +139,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
 
   const backgroundConfigured = useConfigStore(hasWorkspaceBackground);
   const backgroundTransparency = useConfigStore(selectBackgroundTransparency);
-  const theme = useThemeStore((s) => s.theme);
+  const theme = useDisplayTheme();
   const indentRainbowEnabled = useConfigStore((s) => s.indentRainbowEnabled);
   const indentRainbowStyle = useConfigStore((s) => s.indentRainbowStyle);
   useEffect(() => {
@@ -143,15 +147,28 @@ function App({ skipCliArgs = false, onStartupReady }) {
       ? indentRainbowStyle || 'surface'
       : 'off';
   }, [indentRainbowEnabled, indentRainbowStyle]);
-  const { url: backgroundUrl, error: backgroundError } = useBackgroundImage();
+  const { url: savedBackground, error: backgroundError } = useBackgroundImage();
+  const preview = useAppearancePreview((s) => s.background);
+  const backgroundUrl = preview ? preview.url : savedBackground;
   const hasBackground = Boolean(backgroundUrl);
   useBackgroundSurfaces({
     enabled: hasBackground,
     imageUrl: backgroundUrl,
-    opacity: (100 - getBackgroundTransparency(backgroundTransparency, theme)) / 100,
+    opacity: (100 - getBackgroundTransparency(preview?.transparency ?? backgroundTransparency, theme)) / 100,
   });
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const [onboarding, setOnboarding] = useState(null);
+  /** 完成首次设置后才按用户的选择打开临时导览笔记。 */
+  const launchEditor = (tour) => {
+    rememberSetup(true);
+    if (!tour) rememberOnboarding(false);
+    setOnboarding(tour ? 'preparing' : null);
+  };
+  /** 笔记已就绪时，在同一帧收起设置并开始演示。 */
+  const startTour = useCallback(() => {
+    setOnboarding((stage) => (stage === 'preparing' ? 'startup' : stage));
+  }, []);
   /** 打开全局搜索。 */
   const openSearch = useCallback(() => setSearchOpen(true), []);
   /** 关闭搜索界面。 */
@@ -455,7 +472,14 @@ function App({ skipCliArgs = false, onStartupReady }) {
       useHistoryStore.getState().activateComparison(firstTab);
     }
     onStartupReady?.(backgroundUrl);
-  }, [backgroundUrl, onStartupReady, openRecoveryComparison, recoveryDrafts]);
+    if (firstLaunch && !isAndroid && !skipCliArgs && !recoveryDrafts.length) {
+      const { currentDir, recentFiles } = useFileStore.getState();
+      if (!useEditorStore.getState().tabs.length && !currentDir && !recentFiles.length) {
+        rememberSetup(false);
+        setOnboarding('setup');
+      }
+    }
+  }, [backgroundUrl, firstLaunch, isAndroid, onStartupReady, openRecoveryComparison, recoveryDrafts, skipCliArgs]);
   const startupInputsReady =
     cliReady && recoveryReady && settingsReady && directoryReady &&
     (!backgroundConfigured || backgroundUrl || backgroundError);
@@ -576,6 +600,8 @@ function App({ skipCliArgs = false, onStartupReady }) {
       const handlers = {
         save: saveCurrentFile,
         openFile: openFileDialog,
+        /** 从欢迎页或关于设置重新查看功能导览。 */
+        onboarding: () => setOnboarding('manual'),
         /** 按当前状态调用搜索。 */
         search: () => {
           const input = document.querySelector('.search-dropdown--open input[role="combobox"]');
@@ -631,7 +657,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
    */
   const handleKeyDown = useCallback(
     (e) => {
-      if (document.querySelector('.editor-context-menu, dialog.moki-picker[open]')) return;
+      if (document.querySelector('.editor-context-menu, dialog.moki-picker[open], .moki-setup')) return;
       // 输入法组合期间不处理任何应用级快捷键：这一阶段 keyCode 会是 229，
       // 并且回车、方向键都属于输入法自身，抢过来会导致中文输入彻底失效。
       if (isImeComposing(e)) return;
@@ -945,6 +971,7 @@ function App({ skipCliArgs = false, onStartupReady }) {
             <RuntimeErrorBoundary onFailure={finishStartup}>
               <EditorContent
                 onStartupReady={startupInputsReady ? finishStartup : undefined}
+                onTourReady={onboarding === 'preparing' ? startTour : undefined}
                 onResolveRecovery={handleResolveRecovery}
               />
             </RuntimeErrorBoundary>
@@ -960,6 +987,20 @@ function App({ skipCliArgs = false, onStartupReady }) {
           />
         )}
       />
+      {(onboarding === 'setup' || onboarding === 'preparing') && (
+        <Suspense fallback={null}>
+          <InitialSetup onLaunch={launchEditor} />
+        </Suspense>
+      )}
+      {onboarding && onboarding !== 'setup' && !crtBoot && (
+        <Suspense fallback={null}>
+          <Onboarding
+            automatic={onboarding !== 'manual'}
+            preparing={onboarding === 'preparing'}
+            onClose={() => setOnboarding(null)}
+          />
+        </Suspense>
+      )}
       <Suspense fallback={null}>
         {dropConflict && (
           <FileDropConflict

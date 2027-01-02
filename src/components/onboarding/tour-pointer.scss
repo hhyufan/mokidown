@@ -1,0 +1,27 @@
+.moki-tour__pointer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: visible;
+  opacity: 0;
+  color: #3462ec;
+
+  html[data-theme='dark'] & {
+    color: #91c6ff;
+  }
+
+  path {
+    fill: #3163e5;
+    stroke: white;
+    stroke-width: 3.5;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 3px 4px #05143955);
+  }
+
+  circle {
+    opacity: 0;
+    fill: none;
+    stroke: currentColor;
+  }
+}

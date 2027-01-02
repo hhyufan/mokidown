@@ -735,6 +735,19 @@ const MonacoEditorComponent = forwardRef(function MonacoEditorComponent(
         return sourceModelValue(model);
       },
       {
+        /** 把演示笔记的插入点映射到当前源码视口，不移动键盘焦点。 */
+        sourceCaret: (offset) => {
+          const node = editor.getDomNode();
+          const model = editor.getModel();
+          if (!node?.getClientRects().length || !model || isComposing) return null;
+          const position = model.getPositionAt(offset);
+          editor.setPosition(position);
+          editor.revealPositionInCenterIfOutsideViewport(position, monaco.editor.ScrollType.Immediate);
+          const point = editor.getScrolledVisiblePosition(position);
+          if (!point) return null;
+          const box = node.getBoundingClientRect();
+          return { left: box.left + point.left, top: box.top + point.top, height: point.height, width: 2 };
+        },
         /** 读取源码选择范围。 */
         getSelection: () => {
           const model = editor.getModel(),

@@ -143,6 +143,7 @@ export default function SidebarTabs({
                 <button
                   type="button"
                   role="tab"
+                  data-view={item.id}
                   disabled={!item.visible}
                   tabIndex={item.visible ? 0 : -1}
                   aria-label={item.label}

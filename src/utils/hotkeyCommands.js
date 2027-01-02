@@ -38,6 +38,8 @@ export function createAppHotkeyHandlers({ toggleSidebar, togglePreview }) {
     openFile: () => dispatchHotkeyCommand('openFile'),
     /** 打开工作区搜索入口。 */
     search: () => dispatchHotkeyCommand('search'),
+    /** 在当前编辑器中显示功能导览。 */
+    onboarding: () => dispatchHotkeyCommand('onboarding'),
     /** 跳转到设置标签页。 */
     openSettings: () => dispatchHotkeyCommand('openSettings'),
     toggleSidebar,

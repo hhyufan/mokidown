@@ -156,6 +156,7 @@ export default function TextColorPicker({
               <button
                 type="button"
                 className={cn('ft__color-swatch', active && 'is-active')}
+                data-preset={preset.id}
                 aria-label={label}
                 aria-pressed={active}
                 {...layout.variable('--swatch-color', preset.color)}

@@ -7,6 +7,7 @@ import { scriptRunner } from '@/services/scriptRunner';
 import i18n from '@/i18n';
 import OutputConsole from './OutputConsole';
 import useProblemsStore from '@store/useProblemsStore';
+import { playTool } from '@components/onboarding/toolPlayback';
 
 globalThis.React = React;
 vi.mock('@hooks/useFileManager', () => ({
@@ -32,6 +33,63 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('output console', () => {
+  it('plays the receipt on an isolated input and leaves live script I/O intact', () => {
+    const { container } = render(<OutputConsole />);
+    fireEvent.change(screen.getByLabelText('程序输入'), { target: { value: 'unsubmitted' } });
+    act(() => useScriptStore.getState().append('stdout', 'live logs'));
+    const live = useScriptStore.getState();
+    const point = vi.fn();
+    const done = vi.fn();
+    let leave;
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        leave = playTool('console', { point, done }, 'zh');
+        vi.advanceTimersByTime(2350);
+      });
+      expect(container.querySelector('.output-console__footer input')).toHaveValue('12 8 5');
+      expect(screen.getByLabelText('程序输出')).toHaveTextContent('receipt.js');
+      act(() => vi.runAllTimers());
+      expect(done).toHaveBeenCalledTimes(1);
+      expect(point).toHaveBeenLastCalledWith('.output-console__footer button[type="submit"]');
+      expect(screen.getByLabelText('程序输出')).toHaveTextContent(/12 8 5\s+25/);
+      expect(useScriptStore.getState()).toBe(live);
+      expect(scriptRunner.runCurrent).not.toHaveBeenCalled();
+      expect(scriptRunner.sendInput).not.toHaveBeenCalled();
+    } finally {
+      act(() => leave?.());
+      vi.useRealTimers();
+    }
+    expect(container.querySelector('.output-console__footer input')).toHaveValue('unsubmitted');
+    expect(screen.getByLabelText('程序输出')).toHaveTextContent('live logs');
+  });
+  it('cancels pending tool animation on pause and skips straight to results with reduced motion', () => {
+    render(<OutputConsole />);
+    const point = vi.fn();
+    const done = vi.fn();
+    let leave;
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        leave = playTool('console', { point, done }, 'en');
+        vi.advanceTimersByTime(1000);
+      });
+      const before = point.mock.calls.length;
+      act(() => {
+        leave();
+        vi.runAllTimers();
+      });
+      expect(point).toHaveBeenCalledTimes(before);
+      expect(done).not.toHaveBeenCalled();
+      act(() => { leave = playTool('console', { point, done, fast: true }, 'en'); });
+      expect(screen.getByLabelText('程序输出')).toHaveTextContent('25');
+      expect(done).toHaveBeenCalledTimes(1);
+      expect(point).toHaveBeenCalledTimes(before);
+    } finally {
+      act(() => leave?.());
+      vi.useRealTimers();
+    }
+  });
   it('does not feed identical layout or tool state back into React in StrictMode', () => {
     const warnings = vi.spyOn(console, 'error');
     const changed = vi.fn();

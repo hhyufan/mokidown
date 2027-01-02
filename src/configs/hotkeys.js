@@ -127,6 +127,13 @@ export const HOTKEY_ACTIONS = [
     defaultKeybinding: 'Ctrl+Shift+Slash',
   },
   {
+    id: 'onboarding',
+    scope: 'app',
+    group: 'navigation',
+    label: 'onboarding.title',
+    defaultKeybinding: 'Shift+F1',
+  },
+  {
     id: 'openSettings',
     scope: 'app',
     group: 'navigation',

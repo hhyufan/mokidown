@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
+import { useAppearancePreview } from '@store/useAppearancePreview';
 import useEditorStore from '@store/useEditorStore';
 import useNotificationStore from '@store/useNotificationStore';
 import { clearBuffer, getBuffer, registerEditorBufferFlusher, setBuffer } from '@utils/editorBuffer';
@@ -319,6 +320,26 @@ it('switches the selected category with round icon buttons', async () => {
   expect(renderer).toHaveAttribute('aria-pressed', 'false');
   expect(container.querySelector('.settings-nav')).toBeTruthy();
   expect(container.querySelector('.settings-capsule')).toBeNull();
+});
+
+it('keeps the saved settings search and scroll position while previewing other sections', async () => {
+  const saved = JSON.stringify({ nav: 'about', searching: true, query: '版本', scrollTop: 256 });
+  localStorage.setItem('mokidown-settings-view', saved);
+  useAppearancePreview.setState({ settingsPage: 'general' });
+  try {
+    const { container } = await act(async () => render(<SettingsModal />));
+    expect(container.querySelector('.settings-nav')).toHaveAttribute('data-searching', 'false');
+    act(() => useAppearancePreview.setState({ settingsPage: 'editor' }));
+    fireEvent.scroll(container.querySelector('.settings-modal__content'));
+    expect(container.querySelector('[data-settings-section="editor"]')).toHaveAttribute('aria-pressed', 'true');
+    expect(localStorage.getItem('mokidown-settings-view')).toBe(saved);
+    fireEvent.click(container.querySelector('[data-settings-section="renderer"]'));
+    expect(useAppearancePreview.getState().settingsPage).toBeNull();
+    expect(container.querySelector('[data-settings-section="renderer"]')).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    cleanup();
+    useAppearancePreview.setState({ settingsPage: null });
+  }
 });
 
 it('opens the search panel to the right of the search button', async () => {

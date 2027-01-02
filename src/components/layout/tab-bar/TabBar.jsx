@@ -8,7 +8,7 @@ import { useRef, useCallback, useMemo, useState, useLayoutEffect, useEffect } fr
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from '@components/ui';
 import { SettingOutlined } from '@components/ui/icons';
-import useEditorStore, { RECOVERY_TAB_PREFIX, useEditorViewMode } from '@store/useEditorStore';
+import useEditorStore, { getMarkdownToolbarVisible, RECOVERY_TAB_PREFIX, useEditorViewMode } from '@store/useEditorStore';
 import { isMarkdownTab } from '@utils/editorRendererBoot';
 import useConfigStore from '@store/useConfigStore';
 
@@ -253,7 +253,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
   );
   const isMarkdown = isMarkdownTab(activeTab);
   const isImage = !!activeTab?.image;
-  const toolbarVisible = useEditorStore((s) => isImage ? s.imageToolbarVisible !== false : s.toolbarVisible);
+  const toolbarVisible = useEditorStore((s) => isImage ? s.imageToolbarVisible !== false : getMarkdownToolbarVisible(s));
   const toggleToolbar = useEditorStore((s) => isImage ? s.toggleImageToolbar : s.toggleToolbar);
   const noteLegendOpen = useEditorStore((state) => state.noteLegendOpen);
   const toggleNoteLegend = useEditorStore((state) => state.toggleNoteLegend);
@@ -544,6 +544,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
             <button
               className={cn('tabbar__action-btn', toolbarVisible && 'tabbar__action-btn--active')}
               onClick={toggleToolbar}
+              data-tour={isMarkdown ? 'toolbar' : undefined}
               aria-label={t('tabbar.toggleToolbar')}
               aria-pressed={toolbarVisible}
               type="button"
@@ -596,6 +597,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
                 viewMode === 'split' && 'tabbar__action-btn--active',
               )}
               onClick={toggleSplit}
+              data-tour="split"
               aria-label={t('tabbar.splitView')}
               aria-pressed={viewMode === 'split'}
               type="button"
@@ -611,6 +613,7 @@ function TabBar({ onRequestCloseTab, onRequestCloseTabs }) {
           <Tooltip title={consoleLabel} placement="bottomRight" mouseEnterDelay={0.3}>
             <button
               className={cn('tabbar__action-btn', consoleOpen && 'tabbar__action-btn--active')}
+              data-tour={terminalEnabled ? 'terminal' : 'console'}
               onClick={() => {
                 if (!terminalEnabled) {
                   toggleConsole(!consoleOpen);

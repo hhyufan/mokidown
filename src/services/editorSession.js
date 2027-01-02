@@ -113,8 +113,13 @@ export function flushEditorSession() {
   timer = undefined;
   // 恢复期间的临时空工作区不能覆盖上次会话。
   if (!restored) return;
-  const { tabs, activeTabId } = useEditorStore.getState();
-  const files = tabs.filter((tab) => !tab.builtin && !tab.imageSource);
+  const { tabs, activeTabId: current } = useEditorStore.getState();
+  // 未接手的演示文档不参与会话恢复，仍记录进入导览前的活动标签。
+  const files = tabs.filter((tab) =>
+    !tab.builtin && !tab.imageSource && (!tab.tour || tab.modified || tab.path));
+  const activeTabId = files.some((tab) => tab.id === current)
+    ? current
+    : tabs.find((tab) => tab.id === current)?.tour?.returnTabId ?? current;
   const snapshot = {
     version: 1,
     activeTabId: files.some((tab) => tab.id === activeTabId)
@@ -131,7 +136,7 @@ export function flushEditorSession() {
       externalFileId,
     })),
     views: snapshotDocumentViewStates(files.map((tab) => tab.id)),
-    settingsOpen: tabs.some((tab) => tab.builtin === 'settings'),
+    settingsOpen: tabs.some((tab) => tab.builtin === 'settings' && !tab.tour),
     settingsActive: tabs.some((tab) => tab.builtin === 'settings' && tab.id === activeTabId),
   };
   try {
@@ -163,6 +168,8 @@ export function startEditorSessionTracking() {
         flushEditorSession();
         return;
       }
+      // 代演写入会在同一轮内恢复为干净基线，延迟取快照只会保留用户接手后的草稿。
+      if (state.tabs.some((tab) => tab.tour && tab.modified)) scheduleEditorSession();
     }
     if (state.activeTabId !== previous.activeTabId) flushEditorSession();
   });

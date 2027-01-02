@@ -8,6 +8,7 @@ import useFileStore from '@store/useFileStore';
 
 import i18n from '@/i18n';
 import Sidebar from './Sidebar';
+import { playSidebar } from '@components/onboarding/sidebarPlayback';
 
 globalThis.React = React;
 const openFile = vi.hoisted(() => vi.fn());
@@ -29,6 +30,54 @@ vi.mock('@components/ui/FileTypeIcon', () => ({
   default: () => null,
 }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it('walks the sample directory and outline without writing user navigation or opening files', async () => {
+  await i18n.changeLanguage('en');
+  const tab = { id: 'tour', name: 'Tour notes.md', content: '# First\n\n## Last', tour: {} };
+  useEditorStore.setState({ tabs: [tab], activeTabId: tab.id, sidebarView: 'recent', sidebarVisible: true });
+  useFileStore.setState({ currentDir: '/notes', explorerMode: 'project', dirHistory: ['/notes'] });
+  const real = useFileStore.getState();
+  const { container } = render(<Sidebar />);
+  const jump = vi.fn();
+  window.addEventListener('outline:jump', jump);
+  let stop;
+  /** 等待跳过动画的步骤完成，保留相同的最终视图。 */
+  async function show(step) {
+    const done = vi.fn();
+    act(() => {
+      stop?.();
+      stop = playSidebar(step, { fast: true, done }, 'en');
+    });
+    await waitFor(() => expect(done).toHaveBeenCalledOnce());
+    return container.querySelector('[data-tour-panel]');
+  }
+  try {
+    const files = await show('files');
+    expect(files.querySelector('[data-tour-note]')).toHaveAttribute('aria-current', 'true');
+    expect(files.querySelector('[data-tour-note]')).toHaveTextContent('Reading list.md');
+    fireEvent.click(files.querySelector('[data-hotkey="explorerBack"]'));
+    expect(files.querySelector('[data-tour-folder]')).toHaveTextContent('Articles');
+    const tree = await show('project');
+    expect(tree.querySelector('[data-tour-folder]')).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(tree.querySelector('[data-tour-folder]'));
+    expect(tree.querySelector('[data-tour-note]')).toBeNull();
+    await show('outline');
+    expect(jump.mock.calls[0][0].detail).toMatchObject({ tabId: tab.id, text: 'Last' });
+    const recent = await show('recent');
+    const entries = recent.querySelectorAll('.sidebar__recent-item');
+    expect(entries.length).toBe(3);
+    expect(entries[1]).toHaveTextContent('Tour notes.md');
+    fireEvent.click(entries[0]);
+    expect(container.querySelector('[data-tour-panel] [aria-current]')).toHaveTextContent('Reading list.md');
+    expect(openFile).not.toHaveBeenCalled();
+    expect(useFileStore.getState()).toBe(real);
+  } finally {
+    act(() => stop?.());
+    window.removeEventListener('outline:jump', jump);
+  }
+  expect(container.querySelector('[data-tour-panel]')).toBeNull();
+  expect(screen.getByRole('tab', { name: 'Recent' })).toHaveAttribute('aria-selected', 'true');
+});
 
 it('keeps recent-file identity and clicks correct when the list is reordered without key warnings', () => {
   const errors = vi.spyOn(console, 'error').mockImplementation(() => {});

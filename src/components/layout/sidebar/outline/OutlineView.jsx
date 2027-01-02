@@ -71,11 +71,13 @@ function groupChildren(rows, children, minLevel) {
  * 解析当前缓冲区中的标题与列表层级，支持折叠、展开以及与编辑区/预览区的
  * 双向跳转联动。
  */
-function OutlineView({ activeTabId, content, refresh }) {
+function OutlineView({ activeTabId, content, refresh, tourHeading }) {
   const { t } = useTranslation();
   const cascade = useConfigStore((s) => s.markdownTaskCascade !== false);
   const showJump = useMarkdownJumpFeedback(activeTabId);
   const { value: items, pending } = useMarkdownAnalysis(activeTabId, content, 'outline');
+  const destination = tourHeading != null && (items.find((item) => item.type === 'heading' && item.text === tourHeading)
+    ?? items.findLast((item) => item.type === 'heading'));
   const [collapsed, setCollapsed] = useOutlineCollapse(activeTabId, items);
   /** 打开标题对应的文档位置。 */
   const navigate = useCallback(({ item, previous }) => {
@@ -202,7 +204,7 @@ function OutlineView({ activeTabId, content, refresh }) {
               {canCollapse ? renderToggle(index) : <span />}
               <Heading className="outline__heading">
                 <Tooltip title={item.text} placement="top" mouseEnterDelay={0.3}>
-                  <button type="button" className="outline__jump">
+                  <button type="button" className="outline__jump" data-tour-heading={item === destination || undefined}>
                     <span className="outline__label"><span className="outline__text">{item.text}</span></span>
                   </button>
                 </Tooltip>

@@ -107,6 +107,22 @@ export function mergeEdits(source, sorted) {
   return parts.join('');
 }
 
+/** 获取已挂载源码编辑器的插入点。等 Monaco 视图就绪后再显示导览指针。 */
+export function sourceCaret(documentId, offset) {
+  const handler = [...handlers]
+    .reverse()
+    .find((entry) => entry.sourceCaret && entry.getDocumentId() === documentId);
+  return handler?.sourceCaret(offset) ?? null;
+}
+
+/** 把已校验的原文编辑同步交给当前文档的真实编辑器。实例尚未挂载时由调用方决定是否重试。 */
+export function applyRegisteredEdits(documentId, sorted, content) {
+  const handler = [...handlers].reverse().find((entry) => entry.getDocumentId() === documentId);
+  if (!handler) return null;
+  const applied = handler.applyEdits(sorted);
+  return typeof applied === 'string' ? applied : mergeEdits(content, sorted);
+}
+
 /**
  * 将 1 至 1000 条互不重叠的编辑应用到同一份原文。异步校验期间文档发生变化时拒绝整批请求。
  * 优先交给编辑器实例执行。没有实例时仅允许自定义编辑器直接替换缓冲和标签内容，不写磁盘。
@@ -149,13 +165,8 @@ export async function applyPluginEdits({ documentId, expectedChecksum, edits }, 
   }
   if (resultLength > 32 * 1024 * 1024)
     throw new Error('Editor edit exceeds the document size limit');
-  const handler = [...handlers].reverse().find((handler) => handler.getDocumentId() === documentId);
-  let result;
-  if (handler) {
-    // Monaco 会统一换行符。下一次请求必须能直接使用本次回传的校验值。
-    const applied = handler.applyEdits(sorted);
-    result = typeof applied === 'string' ? applied : mergeEdits(content, sorted);
-  } else {
+  let result = applyRegisteredEdits(documentId, sorted, content);
+  if (result === null) {
     const custom = findCustomEditorForTab(current, usePluginContributions.getState().customEditors);
     if (!custom) throw new Error(i18n.t('pluginErrors.richTextEdits'));
     result = mergeEdits(content, sorted);

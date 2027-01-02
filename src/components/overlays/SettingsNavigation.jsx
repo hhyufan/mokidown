@@ -71,6 +71,7 @@ export default function SettingsNavigation({
             <button
               type="button"
               className="settings-nav__button"
+              data-settings-section={key}
               aria-label={label}
               aria-pressed={key === active}
               data-highlighted={!searching && active === key}

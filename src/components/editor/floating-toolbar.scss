@@ -33,6 +33,8 @@
     transform: translateY(12px);
 
     &.ft--show {
+      // 首次拖动时 left 已从中心改为左边缘，不能再过渡半个工具栏宽度。
+      transition-property: opacity;
       transform: translateY(0);
     }
   }

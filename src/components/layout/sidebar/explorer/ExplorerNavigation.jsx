@@ -17,6 +17,7 @@ export { ExplorerIcon };
 /** 为目录和项目视图提供搜索及导航工具。快捷键仅触发当前模式下可用的按钮，输入或组词期间保留原生行为。 */
 export default function ExplorerNavigation({
   search,
+  preview,
   project = false,
   busy = false,
   onParent,
@@ -35,6 +36,7 @@ export default function ExplorerNavigation({
   const { loadDirectory, loadFilesOnly, openInExplorer } = useFileManager();
   /** 在浏览记录中前进或后退。 */
   const navigateHistory = (direction) => {
+    if (preview) return preview.change({ inside: direction > 0 });
     const target = history[historyIndex + direction];
     if (!target) return;
     const store = useFileStore.getState();
@@ -105,14 +107,14 @@ export default function ExplorerNavigation({
               t('sidebar.explorer.back'),
               <ExplorerIcon name="back" />,
               () => navigateHistory(-1),
-              historyIndex <= 0,
+              preview ? !preview.inside : historyIndex <= 0,
               { hotkey: 'explorerBack' },
             )}
             {button(
               t('sidebar.explorer.forward'),
               <ExplorerIcon name="forward" />,
               () => navigateHistory(1),
-              historyIndex >= history.length - 1,
+              preview ? preview.inside || !preview.visited : historyIndex >= history.length - 1,
               { hotkey: 'explorerForward' },
             )}
           </>
@@ -121,7 +123,7 @@ export default function ExplorerNavigation({
           t('sidebar.explorer.up'),
           <ExplorerIcon name="up" />,
           () => (onParent ? onParent(parent) : loadDirectory(parent)),
-          !parent || busy,
+          preview ? !preview.inside : !parent || busy,
           { hotkey: project ? 'projectParent' : 'explorerParent' },
         )}
         {project &&
@@ -137,16 +139,14 @@ export default function ExplorerNavigation({
             t('sidebar.project.search'),
             <ExplorerIcon name="search" />,
             search.toggle,
-            false,
+            !!preview,
             { pressed: search.open, expanded: search.open },
           )}
         <div className="file-tree__nav-sep" />
         {button(t('sidebar.explorer.refresh'), <ExplorerIcon name="refresh" />, () =>
-          loadDirectory(currentDir),
-        )}
+          loadDirectory(currentDir), !!preview)}
         {button(t('sidebar.explorer.openInExplorer'), <FolderOpenIcon />, () =>
-          openInExplorer(currentDir),
-        )}
+          openInExplorer(currentDir), !!preview)}
         <div className="file-tree__nav-sep" />
         {onExpandSelected && (
           <>
@@ -168,7 +168,7 @@ export default function ExplorerNavigation({
           t('sidebar.explorer.closeFolder'),
           <ExplorerIcon name="close" />,
           () => useFileStore.getState().clearDirectory(),
-          false,
+          !!preview,
           { className: ' file-tree__nav-btn--close' },
         )}
       </div>

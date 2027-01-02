@@ -134,3 +134,22 @@ it('passes extraExtensions and search query context to filePresentation plugins'
     unregisterPluginSender(plugin);
   }
 });
+
+it('limits both tour search modes to the example buffer without scanning disk or other tabs', async () => {
+  const { createUntitledTab, closeTabs } = useEditorStore.getState();
+  const own = createUntitledTab({ name: 'needle private.md', content: 'needle: private' });
+  const demo = createUntitledTab({ name: 'needle demo.md', content: 'needle: example' }, { tour: true });
+  const options = { ...args, scope: 'open', tabId: demo };
+  const { result, rerender, unmount } = renderHook((props) => useWorkspaceSearch(props), { initialProps: options });
+  try {
+    await tick();
+    expect(result.current.results.map((file) => file.tabId)).toEqual([demo]);
+    rerender({ ...options, mode: 'content' });
+    await tick();
+    expect(result.current.results.map((file) => file.matched_line)).toEqual(['needle: example']);
+    expect(searchFiles).not.toHaveBeenCalled();
+  } finally {
+    unmount();
+    closeTabs([own, demo]);
+  }
+});

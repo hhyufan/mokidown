@@ -243,7 +243,9 @@ it('keeps the character in the workspace header above the compact actions', () =
   useConfigStore.setState({ mokiDisplay: 'welcome' });
   const { container } = render(<EditorContent />);
   expect(container.querySelector('.moki-welcome__header .moki-sprite')).toBeInTheDocument();
-  expect(container.querySelectorAll('.moki-welcome__columns > section:first-child button')).toHaveLength(5);
+  const actions = container.querySelectorAll('.moki-welcome__columns > section:first-child button');
+  expect(actions).toHaveLength(6);
+  expect(actions[4]).toHaveTextContent('onboarding.title');
   expect(container.querySelector('.moki-welcome__visual .moki-ambient--animated')).toBeInTheDocument();
 });
 it('drops the character from the welcome page when the switch is off', () => {

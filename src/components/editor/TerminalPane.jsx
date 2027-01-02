@@ -69,9 +69,10 @@ function terminalTheme(element) {
 }
 
 /** 为指定工作目录连接 xterm 与原生终端进程。切换面板时保留会话，卸载时停止进程并释放监听。 */
-export default function TerminalPane({ active, directory }) {
+export default function TerminalPane({ active, directory, transcript }) {
   const { t } = useTranslation();
   const theme = useThemeStore((state) => state.theme);
+  const preview = transcript != null;
   const hostRef = useRef(null);
   const engineRef = useRef(null);
   const [status, setStatus] = useState({ state: 'starting' });
@@ -98,6 +99,26 @@ export default function TerminalPane({ active, directory }) {
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
+    // 导览使用单独的只读 xterm，完全绕开 PTY、输入监听、剪贴板和焦点切换。
+    if (preview) {
+      term.open(host);
+      const resize = new ResizeObserver(() => fit.fit());
+      resize.observe(host);
+      fit.fit();
+      engineRef.current = {
+        /** 每帧重绘当前演示文本，延迟加载也能直接显示最新进度。 */
+        render: (text) => term.write('\x1b[H\x1b[2J' + text),
+        /** 同步明暗主题，不重建演示会话。 */
+        theme: () => { term.options.theme = terminalTheme(host); },
+        /** 清除演示文本，不切换输入焦点。 */
+        clear: () => term.reset(),
+      };
+      return () => {
+        resize.disconnect();
+        term.dispose();
+        engineRef.current = null;
+      };
+    }
     let hoveredLink = null;
     /** 按用户偏好打开终端网址。 */
     const openLink = (event, uri) => {
@@ -462,13 +483,16 @@ export default function TerminalPane({ active, directory }) {
       term.dispose();
       engineRef.current = null;
     };
-  }, [directory, t]);
+  }, [directory, t, preview]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || preview) return;
     const frame = requestAnimationFrame(() => engineRef.current?.activate());
     return () => cancelAnimationFrame(frame);
-  }, [active]);
+  }, [active, preview]);
+  useEffect(() => {
+    if (preview) engineRef.current?.render(transcript);
+  }, [preview, transcript, t]);
   useEffect(() => {
     engineRef.current?.theme();
   }, [theme]);
@@ -485,7 +509,7 @@ export default function TerminalPane({ active, directory }) {
       <div className="integrated-terminal__host" ref={hostRef} />
       <footer className="integrated-terminal__tools">
         <span role="status" aria-label={status.error || directory}>
-          {status.error || t(`terminal.${status.state}`, { code: status.code ?? '—' })}
+          {preview ? t('onboarding.toolDemo') : status.error || t(`terminal.${status.state}`, { code: status.code ?? '—' })}
         </span>
         <button type="button" onClick={() => engineRef.current?.clear()}>
           {t('console.clear')}

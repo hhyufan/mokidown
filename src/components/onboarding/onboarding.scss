@@ -1,0 +1,347 @@
+@use '../../assets/styles/background-popup';
+@use '../../assets/styles/tooltip-arrow';
+
+$tour-layer: 11000;
+
+// 工具提示由 body 下的独立浮层绘制，只把导览自己的提示放到高亮框和气泡上方。
+.moki-ui-tooltip.moki-tour-tooltip {
+  z-index: $tour-layer + 1;
+  pointer-events: none;
+}
+
+.moki-tour {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: $tour-layer;
+  --tour-border: color-mix(in srgb, var(--accent) 36%, var(--border));
+
+  &[data-positioned='false'] {
+    opacity: 0;
+  }
+
+  &__frame {
+    position: absolute;
+    border: 2px solid var(--accent);
+    border-radius: 10px;
+    box-shadow: 0 0 0 5px var(--accent-bg);
+  }
+
+  &__caret {
+    position: absolute;
+    background: var(--accent);
+    border-radius: 1px;
+  }
+
+  &__caret--source {
+    box-shadow: 0 0 0 2px var(--accent-bg);
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: -2px 0 -2px -28px;
+      background: var(--accent-bg);
+      border-radius: 4px;
+    }
+  }
+
+  &[data-step='search'] &__frame {
+    border-radius: 14px;
+  }
+
+  &__bubble {
+    @include tooltip-arrow.tokens;
+    --moki-tooltip-border-color: var(--tour-border);
+    position: absolute;
+    box-sizing: border-box;
+    width: min(320px, calc(100vw - 20px));
+    border: var(--moki-tooltip-border-width) solid var(--tour-border);
+    border-radius: 13px;
+    padding: 12px 17px 15px;
+    pointer-events: auto;
+    color: var(--text);
+    box-shadow: var(--shadow-lg);
+    outline: none;
+    font: 14px/1.6 var(--font-app);
+
+    &:has(.moki-tour__guide) {
+      --guide-size: clamp(92px, 28vw, 148px);
+      display: grid;
+      grid-template-columns: var(--guide-size) minmax(0, 1fr);
+      column-gap: 15px;
+      width: min(466px, calc(100vw - 20px));
+
+      &[data-guide-end] {
+        grid-template-columns: minmax(0, 1fr) var(--guide-size);
+
+        .moki-tour__guide {
+          grid-column: 2;
+        }
+      }
+    }
+
+    header,
+    footer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    h2 {
+      font-size: 16px;
+      line-height: 1.4;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    p {
+      font-size: 13px;
+      line-height: 1.75;
+      margin: 9px 0 15px;
+      overflow: auto;
+      max-height: max(50px, calc(100dvh - 146px));
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 0 5px;
+      margin-inline-start: 6px;
+      border-radius: 4px;
+      border: 1px solid var(--tour-border);
+      font: 11px/1.6 var(--font-editor);
+      color: var(--text-sec);
+      white-space: nowrap;
+    }
+
+    .moki-ui-btn {
+      min-height: 30px;
+      padding-inline: 11px;
+    }
+  }
+
+  &__guide {
+    grid-row: 1 / 4;
+    align-self: center;
+    pointer-events: none;
+  }
+
+  @media (max-width: 475px) {
+    &__bubble:has(.moki-tour__guide) {
+      padding-inline: 12px;
+      column-gap: 10px;
+
+      footer {
+        grid-column: 1 / -1;
+      }
+    }
+
+    &__guide {
+      grid-row: 1 / 3;
+    }
+  }
+
+  // 仅在色板打开且常规气泡无处落位时收紧排版。保持色板原尺寸和可点击范围。
+  &__bubble[data-palette-fit] {
+    padding: 7px 10px;
+    column-gap: 8px;
+
+    footer {
+      grid-column: 1 / -1;
+      gap: 5px;
+    }
+
+    .moki-ui-btn {
+      padding-inline: 7px;
+    }
+
+    .moki-tour__guide {
+      grid-row: 1 / 3;
+    }
+
+    p {
+      margin: 4px 0 7px;
+      line-height: 1.5;
+    }
+
+    &[data-palette-fit='narrow'] {
+      width: 276px;
+      --guide-size: 82px;
+    }
+
+    &[data-palette-fit='short'] {
+      --guide-size: 86px;
+
+      p {
+        max-height: 58px;
+      }
+    }
+
+    &[data-palette-fit='compact'] {
+      display: block;
+      padding-block: 4px;
+
+      p,
+      .moki-tour__guide {
+        display: none;
+      }
+    }
+  }
+
+  &[data-step='toolbar'] &__resume,
+  &[data-step='wash'] &__resume {
+    top: 6px;
+    bottom: auto;
+    right: 50%;
+    translate: 50%;
+    width: max-content;
+  }
+
+  &__resume {
+    position: absolute;
+    right: 18px;
+    bottom: 42px;
+    max-width: calc(100vw - 36px);
+    display: flex;
+    align-items: center;
+    pointer-events: auto;
+    padding: 4px 10px 4px 5px;
+    border: 1px solid var(--tour-border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-lg);
+    color: var(--text);
+    font: 13px/1.5 var(--font-app);
+
+    > span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 0 6px 0 10px;
+      font-weight: 600;
+    }
+
+    > button {
+      flex-shrink: 0;
+    }
+
+    .moki-tour__countdown {
+      margin-inline: 4px;
+    }
+  }
+
+  &__replay,
+  &__minimize {
+    margin-left: auto;
+  }
+
+  &__replay + &__minimize {
+    margin-left: 0;
+  }
+
+  &__close {
+    margin-right: -5px;
+  }
+
+  &__replay,
+  &__minimize,
+  &__close {
+    padding: 6px;
+    border: 0;
+    background: none;
+    color: var(--text-sec);
+    display: flex;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+
+    &:hover {
+      background: var(--accent-bg);
+      color: var(--accent);
+    }
+  }
+
+  &__count {
+    margin-right: auto;
+    font: 12px/1.5 var(--font-editor);
+    color: var(--text-sec);
+    white-space: nowrap;
+  }
+
+  &__countdown {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 36px;
+    height: 24px;
+    padding: 0;
+    font: 12px/1 var(--font-editor);
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+    background: var(--accent-bg);
+    border: 1px solid var(--tour-border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      border-color: var(--accent);
+    }
+  }
+
+  @media (max-width: 360px) {
+    &__bubble footer {
+      gap: 5px;
+      .moki-ui-btn {
+        padding-inline: 7px;
+      }
+    }
+  }
+
+  &__arrow {
+    @include tooltip-arrow.shape;
+    // 箭头以气泡的内边缘定位，只向内覆盖边框以外的半像素。
+    --inset: calc(var(--moki-tooltip-arrow-overlap) - var(--moki-tooltip-border-width));
+    transform: rotate(var(--turn, 0deg));
+
+    &::before {
+      @include background-popup.surface;
+      transform: rotate(calc(-1 * var(--turn, 0deg)));
+    }
+  }
+
+  [data-side='bottom'] &__arrow {
+    top: var(--inset);
+    left: var(--tour-arrow);
+    translate: -50% -100%;
+  }
+  [data-side='top'] &__arrow {
+    bottom: var(--inset);
+    left: var(--tour-arrow);
+    translate: -50% 100%;
+    --turn: 180deg;
+  }
+  [data-side='right'] &__arrow {
+    left: var(--inset);
+    top: var(--tour-arrow);
+    translate: -100% -50%;
+    --turn: -90deg;
+  }
+  [data-side='left'] &__arrow {
+    right: var(--inset);
+    top: var(--tour-arrow);
+    translate: 100% -50%;
+    --turn: 90deg;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-positioned='true'],
+    &[data-positioned='animating'] {
+      animation: moki-tour-appear 180ms ease-out;
+    }
+  }
+}
+
+@keyframes moki-tour-appear {
+  from {
+    opacity: 0;
+  }
+}

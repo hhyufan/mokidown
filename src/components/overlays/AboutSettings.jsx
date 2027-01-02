@@ -5,6 +5,7 @@ import AppMark from '@components/ui/AppMark';
 import MokiSprite from '@components/moki/MokiSprite';
 import { Button } from '@components/ui';
 import {
+  ArrowRightOutlined,
   DownloadOutlined,
   ExportOutlined,
   FileTextOutlined,
@@ -21,6 +22,7 @@ import { openEditorLink } from '@utils/editorLinks';
 import { openExternal } from '@utils/tauriApi';
 import { canCheckUpdates } from '@utils/appUpdater';
 import { isWebDemo } from '@utils/webDemo';
+import { dispatchHotkeyCommand } from '@utils/hotkeyCommands';
 import useUpdateStore from '@store/useUpdateStore';
 import useNotificationStore from '@store/useNotificationStore';
 import { SettingGroup } from './SettingsFields';
@@ -154,6 +156,17 @@ export default function AboutSettings({ showCharacter }) {
               {t('settings.about.author')}
             </dt>
             <dd>{t('settings.about.authorDesc')}</dd>
+          </div>
+          <div>
+            <dt>
+              <AppMark variant="moki" size={18} />
+              {t('onboarding.title')}
+            </dt>
+            <dd>
+              <Button size="small" data-tour-start onClick={() => dispatchHotkeyCommand('onboarding')}>
+                {t('onboarding.start')} <ArrowRightOutlined />
+              </Button>
+            </dd>
           </div>
           {links.map(([key, Icon, value, url]) => (
             <div key={key}>

@@ -20,7 +20,8 @@ import ChevronIcon from '@components/ui/ChevronIcon';
 import useWorkspaceSearch from '@hooks/useWorkspaceSearch';
 import { useFileManager } from '@hooks/useFileManager';
 import useEditorStore from '@store/useEditorStore';
-import useThemeStore from '@store/useThemeStore';
+import { useSearchPreview } from '@store/useSearchPreview';
+import { useDisplayTheme } from '@store/useAppearancePreview';
 import { jumpToProblem } from '@/services/problemNavigation';
 import { isImeComposing } from '@utils/keyboard';
 import { useHotkeys } from '@hooks/useHotkeys';
@@ -31,7 +32,7 @@ import './search-dropdown.scss';
 /** 等待输入时只给一条与模式对应的建议，搜索结束后才展示空文件夹。 */
 function SearchEmpty({ idleMode, placeholder, shortcut }) {
   const { t } = useTranslation();
-  const dark = useThemeStore((state) => state.theme === 'dark');
+  const dark = useDisplayTheme() === 'dark';
   if (idleMode) {
     const content = idleMode === 'content';
     return (
@@ -74,12 +75,12 @@ function Highlight({ text = '', query, caseSensitive }) {
 }
 
 /** 在标题栏提供文件和正文搜索。文件结果优先复用已有标签页，正文结果将行列号转换为编辑器范围后跳转。 */
-export default function SearchDropdown({ open, onOpen, onClose }) {
+export default function SearchDropdown({ open: userOpen, onOpen, onClose }) {
   const { t } = useTranslation();
   const { matchAction, keybindingOf } = useHotkeys();
-  const [query, setQuery] = useState('');
-  const [mode, setMode] = useState('files');
-  const [scope, setScope] = useState('project');
+  const [userQuery, setQuery] = useState('');
+  const [userMode, setMode] = useState('files');
+  const [userScope, setScope] = useState('project');
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [includeExcluded, setIncludeExcluded] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -92,7 +93,24 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
   const alive = useRef(true);
   const listId = useId();
   const { openFileFromPath } = useFileManager();
-  const search = useWorkspaceSearch({ open, query, mode, scope, caseSensitive, includeExcluded });
+  const preview = useSearchPreview((s) => s.preview);
+  const open = userOpen || !!preview;
+  const query = preview?.query ?? userQuery;
+  const mode = preview?.mode ?? userMode;
+  const scope = preview ? 'open' : userScope;
+  const search = useWorkspaceSearch({
+    open, query, mode, scope, caseSensitive, includeExcluded, tabId: preview?.tabId,
+  });
+  /** 只有用户主动操作搜索时才接管示例查询，导览本身不会写入常用搜索条件。 */
+  const interact = () => {
+    if (preview) {
+      setQuery(query);
+      setMode(mode);
+      setScope(scope);
+      preview.interact();
+    }
+    onOpen();
+  };
   const showResults = open && Boolean(query.trim());
   const placeholder =
     mode === 'content' ? t('search.contentPlaceholder') : t('topbar.search.placeholder');
@@ -107,13 +125,13 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
     };
   }, []);
   useEffect(() => {
-    if (!open) return undefined;
+    if (!userOpen) return undefined;
     previousFocus.current = document.activeElement;
     inputRef.current?.focus();
     inputRef.current?.select();
     /** 点击外部时收起搜索。 */
     const outside = (event) => {
-      if (rootRef.current?.contains(event.target)) return;
+      if (rootRef.current?.contains(event.target) || event.target.closest?.('.moki-tour[data-step="search"]')) return;
       // MokiDown UI 弹层 portal 到 body：点击其中的选项属于面板内交互，不应关闭搜索。
       if (
         event.target instanceof Element &&
@@ -126,7 +144,7 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
     };
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
-  }, [open, onClose]);
+  }, [userOpen, onClose]);
   useEffect(() => {
     setSelectedIndex(0);
     setOpenError('');
@@ -223,6 +241,7 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
     <div
       className={`titlebar__search search-dropdown${open ? ' search-dropdown--open' : ''}`}
       ref={rootRef}
+      onPointerDownCapture={preview ? interact : undefined}
     >
       <SearchOutlined aria-hidden />
       <input
@@ -240,7 +259,7 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
           setQuery(event.target.value);
           onOpen();
         }}
-        onFocus={onOpen}
+        onFocus={interact}
         onKeyDown={keyDown}
       />
       {query ? (
@@ -263,6 +282,7 @@ export default function SearchDropdown({ open, onOpen, onClose }) {
       {open && (
         <div
           className="search-dropdown__panel"
+          data-tour-search={!!preview || undefined}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.stopPropagation();

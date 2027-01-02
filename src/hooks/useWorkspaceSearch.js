@@ -13,7 +13,7 @@ const EMPTY_SEARCH = { results: [], loading: false, error: '', truncated: false,
 const PENDING_SEARCH = { ...EMPTY_SEARCH, loading: true };
 
 /** 按当前搜索范围合并已打开文档和磁盘命中，再应用插件展示规则。缓冲区变化时刷新尚未落盘的匹配项。 */
-export default function useWorkspaceSearch({ open, query, mode, scope, caseSensitive, includeExcluded }) {
+export default function useWorkspaceSearch({ open, query, mode, scope, caseSensitive, includeExcluded, tabId }) {
   const currentDir = useFileStore((s) => s.currentDir);
   const firstDir = useFileStore((s) => s.dirHistory[0]);
   const recentFiles = useFileStore((s) => s.recentFiles);
@@ -42,7 +42,7 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
   }, [active, mode]);
   const candidates = useMemo(() => {
     if (!active) return null;
-    const relevantTabs = tabs.filter((tab) => effectiveScope === 'open' || isInSearchRoot(tab.path, root));
+    const relevantTabs = tabs.filter((tab) => tabId ? tab.id === tabId : effectiveScope === 'open' || isInSearchRoot(tab.path, root));
     if (mode === 'content') return { relevantTabs };
     const suggestions = relevantTabs.map((tab) => ({ name: tab.name, path: tab.path, tabId: tab.id, source: 'open', modified: tab.modified }));
     if (effectiveScope !== 'open') {
@@ -54,7 +54,7 @@ export default function useWorkspaceSearch({ open, query, mode, scope, caseSensi
       }
     }
     return { relevantTabs, suggestions };
-  }, [tabs, effectiveScope, root, recentFiles, active, mode]);
+  }, [tabs, tabId, effectiveScope, root, recentFiles, active, mode]);
 
   useEffect(() => {
     if (!searchContext || !candidates) {

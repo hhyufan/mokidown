@@ -10,7 +10,7 @@ import { layout } from '@components/ui/layout';
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from '@components/ui';
-import useEditorStore from '@store/useEditorStore';
+import useEditorStore, { getMarkdownToolbarVisible } from '@store/useEditorStore';
 import { cn } from '@utils/classNames';
 import TablePicker from './TablePicker';
 import TextColorPicker from './TextColorPicker';
@@ -155,15 +155,15 @@ function readSavedPosition() {
  * @param {{ onInsert?: (action: Record<string, unknown>) => void }} props 组件属性
  * @returns {JSX.Element} 悬浮工具栏
  */
-function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = null }) {
+function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = null, demonstration = false }) {
   const { t } = useTranslation();
-  const visible = useEditorStore((s) => s.toolbarVisible);
+  const visible = useEditorStore(getMarkdownToolbarVisible);
   const toggleToolbar = useEditorStore((s) => s.toggleToolbar);
   const toolbarRef = useRef(null);
   const tableAnchorRef = useRef(null);
   const colorAnchorRef = useRef(null);
   const dragRef = useRef(null);
-  const [position, setPosition] = useState(() => readSavedPosition());
+  const [position, setPosition] = useState(() => demonstration ? null : readSavedPosition());
   const [headingOpen, setHeadingOpen] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
   const [colorOpen, setColorOpen] = useState(false);
@@ -200,7 +200,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
       if (!normalized) return;
       setLastColor(normalized);
       setPickerColor(normalized);
-      rememberTextColor(normalized);
+      if (!demonstration) rememberTextColor(normalized);
       runAction({
         type: 'wrap',
         command: 'textColor',
@@ -209,7 +209,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
         after: '</span>',
       });
     },
-    [runAction],
+    [demonstration, runAction],
   );
 
   /** 临时展示候选文字颜色。 */
@@ -369,11 +369,11 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
       event.currentTarget.releasePointerCapture?.(event.pointerId);
       setPosition((current) => {
         const next = clampPosition(current, toolbarRef.current?.getBoundingClientRect(), bounds());
-        if (next) localStorage.setItem(TOOLBAR_POSITION_KEY, JSON.stringify(next));
+        if (next && !demonstration) localStorage.setItem(TOOLBAR_POSITION_KEY, JSON.stringify(next));
         return next;
       });
     },
-    [bounds],
+    [bounds, demonstration],
   );
 
   // 窗口尺寸变化后重新约束工具栏位置，避免越界。
@@ -382,14 +382,14 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
     const handleResize = () => {
       setPosition((current) => {
         const next = clampPosition(current, toolbarRef.current?.getBoundingClientRect(), bounds());
-        if (next) localStorage.setItem(TOOLBAR_POSITION_KEY, JSON.stringify(next));
+        if (next && !demonstration) localStorage.setItem(TOOLBAR_POSITION_KEY, JSON.stringify(next));
         return next;
       });
     };
 
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
-  }, [bounds]);
+  }, [bounds, demonstration]);
 
   /*
    * 每次唤出时都要把位置夹回可视区。
@@ -402,7 +402,7 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
    * 同一帧内读到的还是位移前的矩形，会偏掉半个宽度。
    */
   useEffect(() => {
-    if (!visible) return undefined;
+    if (!visible || demonstration) return undefined;
     const frame = requestAnimationFrame(() => {
       setPosition((current) => {
         const clamped = clampPosition(
@@ -417,10 +417,10 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [bounds, visible]);
+  }, [bounds, visible, demonstration]);
 
   useEffect(() => {
-    if (!visible || !position) return undefined;
+    if (!visible || !position || demonstration) return undefined;
     const timer = setTimeout(() => {
       setPosition((current) => {
         const clamped = clampPosition(
@@ -440,12 +440,13 @@ function FloatingToolbar({ onInsert, boundsRef, getActiveColor, activeColor = nu
       });
     }, 230);
     return () => clearTimeout(timer);
-  }, [bounds, hasActiveColor, position, visible]);
+  }, [bounds, hasActiveColor, position, visible, demonstration]);
 
   return (
     <>
       <Positioned
         ref={toolbarRef}
+        data-tour-toolbar={demonstration || undefined}
         className={cn('ft', position && 'ft--custom-position', visible && 'ft--show')}
         x={position?.x} y={position?.y}
       >

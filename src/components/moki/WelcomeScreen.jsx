@@ -4,6 +4,7 @@ import { Tooltip } from '@components/ui';
 import {
   FileAddOutlined,
   FileTextOutlined,
+  InfoCircleOutlined,
   SearchOutlined,
   SettingOutlined,
 } from '@components/ui/icons';
@@ -109,6 +110,7 @@ export default function WelcomeScreen() {
     { label: 'moki.openFile', icon: FileTextOutlined, id: 'openFile', run: openFileDialog },
     { label: 'moki.openFolder', icon: FolderOpenIcon, run: openFolderDialog },
     { label: 'settings.shortcuts.action.search', icon: SearchOutlined, id: 'search' },
+    { label: 'onboarding.title', icon: InfoCircleOutlined, id: 'onboarding' },
     { label: 'settings.shortcuts.action.openSettings', icon: SettingOutlined, id: 'openSettings' },
   ];
 
@@ -153,6 +155,7 @@ export default function WelcomeScreen() {
                 <button
                   key={label}
                   type="button"
+                  data-tour-start={id === 'onboarding' || undefined}
                   className={
                     prepare ? 'moki-welcome__row moki-action--primary' : 'moki-welcome__row'
                   }

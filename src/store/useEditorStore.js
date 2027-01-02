@@ -63,6 +63,7 @@ function customEditorWithModes(tab, customEditors = usePluginContributions.getSt
  */
 export function getEditorViewMode(state, customEditors) {
   const tab = state.tabs.find((item) => item.id === state.activeTabId);
+  if (tab?.localViewMode) return tab.localViewMode;
   const editor = customEditorWithModes(tab, customEditors);
   if (!editor) return state.viewMode;
   return tab.customViewMode ?? (tab.newlyCreated ? editor.newFileMode : null) ??
@@ -76,6 +77,12 @@ export function getEditorViewMode(state, customEditors) {
 export function useEditorViewMode() {
   const customEditors = usePluginContributions((state) => state.customEditors);
   return useEditorStore((state) => getEditorViewMode(state, customEditors));
+}
+
+/** 示例文档使用自己的工具栏开关，不继承或写回用户的布局偏好。 */
+export function getMarkdownToolbarVisible(state) {
+  const tab = state.tabs.find((item) => item.id === state.activeTabId);
+  return tab?.tour && !tab.builtin ? !!tab.tour.toolbarVisible : state.toolbarVisible;
 }
 
 /**
@@ -99,6 +106,7 @@ function toTabMeta(tab) {
     favicon: tab.favicon,
     faviconUrls: tab.faviconUrls,
     modified: !!tab.modified,
+    ...(tab.tour && { tour: tab.tour }),
     encoding: tab.encoding || 'UTF-8',
     lineEnding: tab.lineEnding || 'LF',
   };
@@ -351,11 +359,11 @@ const createEditorState = (set, get) => ({
 
       /**
        * 打开或复用设置标签，并记录关闭设置时可返回的文档。
-       * @param {{split?:boolean}} [options] 请求分屏时优先保留当前文档，没有可用文档时直接激活设置标签。
+       * @param {{split?:boolean,tour?:object}} [options] 请求分屏时优先保留当前文档，没有可用文档时直接激活设置标签。
        */
-      openSettingsTab: ({ split = false } = {}) => {
+      openSettingsTab: ({ split = false, tour = null } = {}) => {
         const { tabs, tabRenderList, activeTabId, settingsReturnTabId } = get();
-        const tab = { id: SETTINGS_TAB_ID, name: 'Settings', builtin: 'settings', modified: false };
+        const tab = { id: SETTINGS_TAB_ID, name: 'Settings', builtin: 'settings', modified: false, ...(tour && { tour }) };
         const existing = tabs.some(({ id }) => id === tab.id);
         const activeDocument = tabs.find((entry) => entry.id === activeTabId && !entry.builtin);
         const otherDocument =
@@ -529,9 +537,9 @@ const createEditorState = (set, get) => ({
       /**
        * 创建未绑定磁盘路径的草稿。传入文件快照时保留其内容并标记为未保存，否则创建空白 Markdown 标签。
        * @param {{name?:string,content?:string,encoding?:string,lineEnding?:string}|null} [file=null] 用于恢复或保留旧编辑内容的快照。
-       * @param {{activate?:boolean}} [options] 默认激活新标签，传入 activate 为 false 可在后台保留草稿。
+       * @param {{activate?:boolean,tour?:boolean}} [options] 导览示例有独立视图，用户编辑前不作为未保存草稿。
        */
-      createUntitledTab: (file = null, { activate = true } = {}) => {
+      createUntitledTab: (file = null, { activate = true, tour = false } = {}) => {
         if (activate) flushEditorBuffer(get().activeTabId);
         const { tabs } = get();
         const sequence = tabCounters.untitled++;
@@ -541,6 +549,8 @@ const createEditorState = (set, get) => ({
         while (tabs.some((tab) => tab.name === name)) name = untitledFileName(++index);
         name = file?.name || name;
         const content = file?.content || '';
+        // 从一篇示例切到另一篇时，会话恢复仍指向进入导览前的真实文档。
+        const previousTour = tour && get().getActiveTab()?.tour;
         const newTab = {
           id,
           name,
@@ -549,7 +559,11 @@ const createEditorState = (set, get) => ({
           content,
           encoding: file?.encoding || 'UTF-8',
           lineEnding: file?.lineEnding || 'LF',
-          modified: Boolean(file),
+          modified: Boolean(file) && !tour,
+          ...(tour && {
+            tour: { returnTabId: previousTour ? previousTour.returnTabId : get().activeTabId },
+            localViewMode: 'preview',
+          }),
         };
         setBuffer(id, content);
         set({
@@ -557,6 +571,25 @@ const createEditorState = (set, get) => ({
           tabRenderList: [...get().tabRenderList, toTabMeta(newTab)],
           ...(activate && { activeTabId: id }),
         });
+        return id;
+      },
+
+      /** 将接手后的演示笔记交还普通草稿，保留当前视图、实时缓冲和撤销记录。 */
+      releaseTourTab: (tabId) => {
+        const tab = get().tabs.find((item) => item.id === tabId);
+        if (!tab?.tour || tab.path || tab.builtin) return;
+        const modified = tab.modified || getBuffer(tabId, tab.content) !== tab.content;
+        /** 正文与标签栏同时解除导览标记。 */
+        const release = (item) => {
+          if (item.id !== tabId) return item;
+          const next = { ...item, modified };
+          delete next.tour;
+          return next;
+        };
+        set((state) => ({
+          tabs: state.tabs.map(release),
+          tabRenderList: state.tabRenderList.map(release),
+        }));
       },
 
       /**
@@ -728,9 +761,13 @@ const createEditorState = (set, get) => ({
           conflicts.set(path, { ...conflict, path, tabId: path });
         }
         /** 同步重命名后的标签信息。 */
-        const rename = (item) => item.id === tabId
-          ? { ...item, id: path, path, name, ext: name.split('.').pop() || '' }
-          : item;
+        const rename = (item) => {
+          if (item.id !== tabId) return item;
+          const next = { ...item, id: path, path, name, ext: name.split('.').pop() || '' };
+          delete next.tour;
+          delete next.localViewMode;
+          return next;
+        };
         set((state) => ({
           tabs: state.tabs.map(rename),
           tabRenderList: state.tabRenderList.map(rename),
@@ -998,10 +1035,11 @@ const createEditorState = (set, get) => ({
             captureDocumentViewState(activeTabId, 'monaco');
           }
           const tab = state.tabs.find((item) => item.id === activeTabId);
-          if (customEditorWithModes(tab)) {
+          if (tab?.localViewMode || customEditorWithModes(tab)) {
+            const field = tab.localViewMode ? 'localViewMode' : 'customViewMode';
             set((current) => ({
               tabs: current.tabs.map((item) =>
-                item.id === activeTabId ? { ...item, customViewMode: mode } : item),
+                item.id === activeTabId ? { ...item, [field]: mode } : item),
             }));
           } else {
             set({ viewMode: mode, uiStateUpdatedAt: meta.updatedAt ?? Date.now() });
@@ -1038,10 +1076,15 @@ const createEditorState = (set, get) => ({
 
       /** 切换工具栏显隐并更新布局时间。 */
       toggleToolbar: () =>
-        set((s) => ({
-          toolbarVisible: !s.toolbarVisible,
-          uiStateUpdatedAt: Date.now(),
-        })),
+        set((s) => {
+          const tab = s.tabs.find((item) => item.id === s.activeTabId);
+          if (!tab?.tour || tab.builtin)
+            return { toolbarVisible: !s.toolbarVisible, uiStateUpdatedAt: Date.now() };
+          const tour = { ...tab.tour, toolbarVisible: !tab.tour.toolbarVisible };
+          /** 让工具栏和标签栏按钮读取同一个临时状态。 */
+          const update = (item) => item.id === tab.id ? { ...item, tour } : item;
+          return { tabs: s.tabs.map(update), tabRenderList: s.tabRenderList.map(update) };
+        }),
       // 图片默认可直接标注，切换查看模式时不影响 Markdown 的工具栏偏好。
       /** 切换图片标签编辑工具栏的可见性。 */
       toggleImageToolbar: () =>

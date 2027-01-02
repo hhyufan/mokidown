@@ -133,6 +133,35 @@ it('persists structural changes immediately and coalesces view changes without d
   expect(JSON.parse(localStorage.getItem('mokidown-session')).tabs).toEqual([]);
 });
 
+it('omits the temporary tour tab until the user edits it and keeps the original selection', async () => {
+  save([tab('/a.md'), tab('/b.md')], '/a.md');
+  const session = await import('./editorSession');
+  await session.restoreEditorSession();
+  stop = session.startEditorSessionTracking();
+  const editor = useEditorStore.getState();
+  const id = editor.createUntitledTab({ name: 'Tour.md', content: 'demo' }, { tour: true });
+  let saved = JSON.parse(localStorage.getItem('mokidown-session'));
+  expect(saved.tabs.map((item) => item.id)).toEqual(['/a.md', '/b.md']);
+  expect(saved.activeTabId).toBe('/a.md');
+
+  editor.createUntitledTab({ name: 'Reading list.md', content: 'books' }, { tour: true });
+  session.flushEditorSession();
+  saved = JSON.parse(localStorage.getItem('mokidown-session'));
+  expect(saved.tabs.map((item) => item.id)).toEqual(['/a.md', '/b.md']);
+  expect(saved.activeTabId).toBe('/a.md');
+  editor.setActiveTab(id);
+
+  const { setBuffer } = await import('@utils/editorBuffer');
+  setBuffer(id, 'user draft');
+  editor.markTabDirty(id);
+  session.flushEditorSession();
+  saved = JSON.parse(localStorage.getItem('mokidown-session'));
+  expect(saved.activeTabId).toBe(id);
+  expect(saved.tabs.at(-1)).toMatchObject({ id, name: 'Tour.md', path: '' });
+  expect(saved.tabs.at(-1)).not.toHaveProperty('tour');
+  expect(saved.tabs.at(-1)).not.toHaveProperty('content');
+});
+
 it('recovery replaces a clean reopened tab instead of duplicating it', () => {
   useEditorStore.getState().openFile({ path: '/a.md', name: 'a.md', content: 'disk' });
   const id = useEditorStore.getState().restoreRecoveredTab({ tabId: '/a.md', path: '/a.md', content: 'draft' });

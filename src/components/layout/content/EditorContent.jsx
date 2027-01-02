@@ -344,7 +344,7 @@ function resolveZoomTarget(target, { viewMode, isMarkdown }) {
  * 根据当前文件类型与视图模式渲染编辑区、预览区或分栏布局，并监听缩放、
  * 触控手势和分栏拖拽等主工作区行为。
  */
-function EditorContent({ onStartupReady, onResolveRecovery }) {
+function EditorContent({ onStartupReady, onTourReady, onResolveRecovery }) {
   const { t } = useTranslation();
   const tabs = useEditorStore((s) => s.tabRenderList);
   const activeTabId = useEditorStore((s) => s.activeTabId);
@@ -415,7 +415,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
   const isPluginDocs = activeTabMeta?.builtin === 'pluginDocs';
   const isSettings = activeTabMeta?.builtin === 'settings';
   const settingsSplit = useEditorStore((state) => state.settingsSplit);
-  const isSettingsSplit = Boolean(settingsSplit && activeTabMeta && !activeTabMeta.builtin);
+  const isSettingsSplit = Boolean(settingsSplit && activeTabMeta && !activeTabMeta.builtin && !activeTabMeta.tour);
   const webTabs = useMemo(
     () => new Map(tabs.filter((tab) => tab.builtin === 'web').map((tab) => [tab.id, tab])),
     [tabs],
@@ -445,7 +445,7 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
   // 网页分屏：右侧直接展示链接，不依赖 Markdown 预览的就绪状态。
   const webSplitUrl = useEditorStore((state) => state.webSplitUrl);
   const webSplitRevision = useEditorStore((state) => state.webSplitRevision);
-  const isWebSplit = Boolean(webSplitUrl) && !isSettings && !isSettingsSplit;
+  const isWebSplit = Boolean(webSplitUrl) && !isSettings && !isSettingsSplit && !activeTabMeta?.tour;
   // Markdown 分栏预览准备好之前，当前编辑区保持全宽。
   const isSplit =
     isSettingsSplit || isWebSplit || (splitRequested && (!isMarkdown || markdownPreviewReady));
@@ -951,6 +951,10 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
     }
   }, [activeTabId, viewMode, workspaceReady]);
 
+  useLayoutEffect(() => {
+    if (activeTabMeta?.tour && workspaceReady) onTourReady?.();
+  }, [activeTabMeta?.tour, workspaceReady, onTourReady]);
+
   useEffect(() => {
     if (startupReported.current || !onStartupReady || !workspaceReady ||
         ((isSettings || isSettingsSplit) && !settingsRendered)) {
@@ -1294,6 +1298,8 @@ function EditorContent({ onStartupReady, onResolveRecovery }) {
       )}
       {!showHistoryDiff && isMarkdown && (
         <FloatingToolbar
+          key={activeTabMeta?.tour ? 'tour-toolbar-' + activeTabId : 'workspace'}
+          demonstration={!!activeTabMeta?.tour}
           onInsert={handleToolbarInsert}
           getActiveColor={getActiveToolbarColor}
           activeColor={activeToolbarColor}

@@ -244,6 +244,15 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  &[hidden] { display: none; }
+}
+
+.sidebar__explorer-actions { display: contents; }
+
+// 让气泡围住当前示例的工具栏与可见行，避免覆盖整列未使用的空间。
+.sidebar__view[data-tour-panel] {
+  &, .file-tree, .file-tree__list, .outline, .sidebar__recent-list { flex: 0 1 auto; }
+  .sidebar__explorer-actions[inert] > * { opacity: .48; }
 }
 
 .sidebar__content--enter {

@@ -6,23 +6,26 @@ import FolderOpenIcon from '@components/ui/FolderOpenIcon';
  * 该文件组织 Explorer、Outline、Recent 三种侧边栏视图，以及底部主题、
  * 用户和设置等全局入口，是编辑器左侧工作流的主装配层。
  */
-import { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } from 'react';
+import { Suspense, useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dropdown, Tooltip, Button, Tag } from '@components/ui';
 import useEditorStore from '@store/useEditorStore';
 
 import useThemeStore from '@store/useThemeStore';
+import { startThemeTransition } from '@utils/themeTransition';
 import useFileStore, { getScopedRecentFiles, selectNewFileDirectory } from '@store/useFileStore';
 
 import { GUEST_USER_SCOPE } from '@store/userScope';
 import { useFileManager } from '@hooks/useFileManager';
 import PluginSlot from '../PluginSlot';
 import ExplorerModes from './explorer/ExplorerModes';
+import PreviewExplorer from './explorer/PreviewExplorer';
+import { useSidebarPreview } from './useSidebarPreview';
 import OutlineView from './outline/OutlineView';
 import SidebarResizer from './SidebarResizer';
 import SidebarTabs from './SidebarTabs';
 import SidebarFileTooltips from './SidebarFileTooltips';
-import KnowledgeTree from '@components/editor/KnowledgeTree';
+import { lazyWithRetry } from '@utils/lazyWithRetry';
 import { useKnowledgeTreesState } from '@hooks/useKnowledgeTrees';
 import { useOpenTreeEditor } from '@hooks/useOpenTreeEditor';
 import { useEditorBufferSnapshot } from '@hooks/useEditorBufferContent';
@@ -30,7 +33,6 @@ import { isMarkdownTab } from '@utils/editorRendererBoot';
 import Timeline from '@components/history/Timeline';
 import GitFileTimeline from '@components/history/GitFileTimeline';
 import PluginPanel from './PluginPanel';
-import WorkspaceChanges from './WorkspaceChanges';
 import ManualFileCompare from './ManualFileCompare';
 
 import FileTypeIcon from '@components/ui/FileTypeIcon';
@@ -51,6 +53,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { isAndroidRuntime } from '@utils/platform';
 import useConfigStore from '@store/useConfigStore';
 import './sidebar.scss';
+
+const KnowledgeTree = lazyWithRetry(() => import('@components/editor/KnowledgeTree'));
+const WorkspaceChanges = lazyWithRetry(() => import('./WorkspaceChanges'));
 
 /**
  * 侧边栏工具按钮。
@@ -172,13 +177,13 @@ function renderSortDropdown({ sortBy, sortOrder, setSortBy, setSortOrder, t, clo
 /**
  * 资源管理器工具栏：排序、新建、保存、打开目录。
  */
-function ExplorerToolbar() {
+function ExplorerToolbar({ preview }) {
   const { t } = useTranslation();
   const sortBy = useFileStore((state) => state.sortBy);
   const sortOrder = useFileStore((state) => state.sortOrder);
   const setSortBy = useFileStore((state) => state.setSortBy);
   const setSortOrder = useFileStore((state) => state.setSortOrder);
-  const explorerMode = useFileStore((state) => state.explorerMode);
+  const explorerMode = useFileStore((state) => preview?.mode ?? state.explorerMode);
   const setExplorerMode = useFileStore((state) => state.setExplorerMode);
   const projectRootCollapsed = useFileStore((state) => state.projectRootCollapsed);
   const newFileDirectory = useFileStore(selectNewFileDirectory);
@@ -216,7 +221,11 @@ function ExplorerToolbar() {
                 : 'sidebar.project.switchToProject',
             )}
             aria-pressed={explorerMode === 'project'}
-            onClick={() => setExplorerMode(explorerMode === 'project' ? 'files' : 'project')}
+            onClick={() => {
+              const mode = explorerMode === 'project' ? 'files' : 'project';
+              if (preview) preview.change({ mode, inside: false });
+              else setExplorerMode(mode);
+            }}
           >
             <svg
               width="16"
@@ -234,54 +243,56 @@ function ExplorerToolbar() {
           </button>
         </Tooltip>
       </span>
-      <div className="moki-ui-relative">
-        <Dropdown
-          open={sortOpen}
-          onOpenChange={setSortOpen}
-          trigger={['click']}
-          placement="bottomRight"
-          arrow={false}
-          popupRender={renderSortDropdown({
-            sortBy,
-            sortOrder,
-            setSortBy,
-            setSortOrder,
-            t,
-            close: closeSort,
-          })}
-        >
-          <span>
-            <ToolbarButton title={t('sidebar.explorer.sort')}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M3 6h18M3 12h12M3 18h6" />
-              </svg>
-            </ToolbarButton>
-          </span>
-        </Dropdown>
-      </div>
-      <FolderFileDefaultsPopover key={newFileDirectory} directory={newFileDisabled ? '' : newFileDirectory}>
-        <ToolbarButton
-          title={t('sidebar.explorer.newFile')}
-          onClick={createFile}
-          disabled={newFileDisabled}
-        >
+      <div className="sidebar__explorer-actions" inert={preview ? '' : undefined}>
+        <div className="moki-ui-relative">
+          <Dropdown
+            open={sortOpen}
+            onOpenChange={setSortOpen}
+            trigger={['click']}
+            placement="bottomRight"
+            arrow={false}
+            popupRender={renderSortDropdown({
+              sortBy,
+              sortOrder,
+              setSortBy,
+              setSortOrder,
+              t,
+              close: closeSort,
+            })}
+          >
+            <span>
+              <ToolbarButton title={t('sidebar.explorer.sort')}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M3 6h18M3 12h12M3 18h6" />
+                </svg>
+              </ToolbarButton>
+            </span>
+          </Dropdown>
+        </div>
+        <FolderFileDefaultsPopover key={newFileDirectory} directory={newFileDisabled ? '' : newFileDirectory}>
+          <ToolbarButton
+            title={t('sidebar.explorer.newFile')}
+            onClick={createFile}
+            disabled={newFileDisabled}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </ToolbarButton>
+        </FolderFileDefaultsPopover>
+        <ToolbarButton title={t('sidebar.explorer.save')} onClick={saveCurrentFile}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M12 5v14M5 12h14" />
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+            <polyline points="17 21 17 13 7 13 7 21" />
+            <polyline points="7 3 7 8 15 8" />
           </svg>
         </ToolbarButton>
-      </FolderFileDefaultsPopover>
-      <ToolbarButton title={t('sidebar.explorer.save')} onClick={saveCurrentFile}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-          <polyline points="17 21 17 13 7 13 7 21" />
-          <polyline points="7 3 7 8 15 8" />
-        </svg>
-      </ToolbarButton>
-      <ManualFileCompare />
-      <div className="stb-sep" />
-      <ToolbarButton title={t('sidebar.explorer.openFolder')} onClick={openFolderDialog}>
-        <FolderOpenIcon />
-      </ToolbarButton>
+        <ManualFileCompare />
+        <div className="stb-sep" />
+        <ToolbarButton title={t('sidebar.explorer.openFolder')} onClick={openFolderDialog}>
+          <FolderOpenIcon />
+        </ToolbarButton>
+      </div>
     </div>
   );
 }
@@ -314,13 +325,13 @@ function OutlineToolbar() {
  * 最近文件工具栏与清空列表操作。
  * @returns {JSX.Element} 最近文件视图工具栏。
  */
-function RecentToolbar() {
+function RecentToolbar({ preview }) {
   const { t } = useTranslation();
   const { clearRecentFiles } = useFileStore();
   return (
     <div className="sidebar__toolbar">
       <span className="sidebar__toolbar-label">{t('sidebar.recent.title')}</span>
-      <ToolbarButton title={t('sidebar.recent.deleteAll')} onClick={clearRecentFiles}>
+      <ToolbarButton title={t('sidebar.recent.deleteAll')} onClick={clearRecentFiles} disabled={!!preview}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <polyline points="3 6 5 6 21 6" />
           <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -505,6 +516,8 @@ function Sidebar({ onOpenSettings }) {
     (gitWorkspace?.directory !== directory || gitWorkspace?.gitPath !== gitPath);
   const setSidebarView = useEditorStore((s) => s.setSidebarView);
   const activeTab = useEditorStore((s) => s.tabs.find((tab) => tab.id === s.activeTabId));
+  const preview = useSidebarPreview((s) => s.preview?.tabId === activeTab?.id ? s.preview : null);
+  const displayed = sidebarVisible || !!preview;
   const sidebarWidth = useEditorStore((s) => s.sidebarWidth);
   const sidebarMinWidth = useEditorStore((s) => s.sidebarMinWidth);
   const setSidebarMinWidth = useEditorStore((s) => s.setSidebarMinWidth);
@@ -537,12 +550,11 @@ function Sidebar({ onOpenSettings }) {
   );
   /** 手动检查新版本。 */
   const handleCheckUpdates = () => useUpdateStore.getState().check();
-  const [appVersion, setAppVersion] = useState('');
+  const [appVersion, setAppVersion] = useState(import.meta.env.VITE_APP_VERSION);
   const [versionReady, setVersionReady] = useState(() => !canCheckUpdates());
   const [animateViewChange, setAnimateViewChange] = useState(false);
 
-  // 底栏版本号取运行时的实际版本（tauri.conf.json 的 version），
-  // 而不是源码里写死的字符串——否则升级后界面仍显示旧号。
+  // 在线预览使用构建版本，桌面端优先显示宿主返回的实际版本。
   useEffect(() => {
     if (!canCheckUpdates()) return undefined;
     let cancelled = false;
@@ -565,41 +577,17 @@ function Sidebar({ onOpenSettings }) {
     { id: 'changes', label: t('workspaceDiff.tab'), visible: gitVisible },
   ];
 
-  // 主题切换优先使用 View Transition API 做径向过渡；若运行环境不支持，
-  // 则自动回退为直接切换，确保旧环境不受影响。
-  /**
-   * 在支持时以 View Transition 动画切换主题，否则直接切换。
-   *
-   * @returns {void}
-   */
+  /** 从侧栏主题按钮向外切换全局配色。 */
   function handleThemeSwitch() {
-    const element = themeButtonRef.current;
-    const rect = element?.getBoundingClientRect();
-    const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 48;
-    const y = rect ? rect.top + rect.height / 2 : window.innerHeight - 48;
-    if (!document.startViewTransition) {
-      toggleTheme();
-      return;
-    }
-    // 从主题按钮中心向外展开圆形过渡。
-    // 直接在 View Transition 快照上应用 CSS 关键帧，
-    // 避免依赖 Element.animate() 对伪元素的支持。
-    const root = document.documentElement;
-    root.style.setProperty('--theme-x', `${x}px`);
-    root.style.setProperty('--theme-y', `${y}px`);
-    root.dataset.themeTransition = 'ripple';
-    const transition = document.startViewTransition(() => {
-      toggleTheme();
-    });
-    transition.finished.finally(() => {
-      delete root.dataset.themeTransition;
-    });
+    startThemeTransition(themeButtonRef.current, toggleTheme);
   }
 
   return (
     <aside
-      className={cn('sidebar', !sidebarVisible && 'sidebar--hidden')}
-      inert={!sidebarVisible ? '' : undefined}
+      className={cn('sidebar', !displayed && 'sidebar--hidden')}
+      onPointerDownCapture={preview?.interact}
+      onKeyDownCapture={preview?.interact}
+      inert={!displayed ? '' : undefined}
       data-startup-pending={sidebarVisible && (pending || gitPending || !versionReady) ? '' : undefined}
       {...layout.sidebar(sidebarWidth, sidebarMinWidth)}
     >
@@ -613,9 +601,10 @@ function Sidebar({ onOpenSettings }) {
       </div>
 
       <SidebarTabs
-        items={tabs}
-        activeId={effectiveView}
+        items={preview ? tabs.filter(({ id }) => ['explorer', 'outline', 'recent'].includes(id)) : tabs}
+        activeId={preview?.view ?? effectiveView}
         onChange={(view) => {
+          if (preview) return preview.change({ view });
           setAnimateViewChange(true);
           setSidebarView(view);
         }}
@@ -623,21 +612,41 @@ function Sidebar({ onOpenSettings }) {
         renderIcon={SidebarTabIcon}
       />
 
-      <div key={effectiveView} className={cn('sidebar__content', animateViewChange && 'sidebar__content--enter')}>
-        {effectiveView === 'knowledge' && (
-          <div className="knowledge-tree__list">
-            {trees.map((tree) => (
-              <KnowledgeTree
-                key={`${activeTab?.id}:${tree.key}`}
-                source={tree.source}
-                onOpen={tree.path ? () => openTreeEditor(tree.path) : undefined}
-                title={tree.path?.split(/[\\/]/).pop()}
-                onJump={(language, index) =>
-                  useEditorStore.getState().requestKnowledgeJump(language, index)
-                }
-              />
-            ))}
+      {preview && (
+        <div className="sidebar__content">
+          <div key={preview.view} className="sidebar__view sidebar__content--enter" data-tour-panel={preview.step}>
+            {preview.view === 'outline' ? (
+              <>
+                <OutlineToolbar />
+                <OutlineView tourHeading={preview.heading} activeTabId={activeTab.id} content={source} refresh={refreshOutline} />
+              </>
+            ) : (
+              <>
+                {preview.view === 'recent' ? <RecentToolbar preview /> : <ExplorerToolbar preview={preview} />}
+                <PreviewExplorer preview={preview} />
+              </>
+            )}
           </div>
+        </div>
+      )}
+      {/* 临时面板保留原视图的挂载和滚动位置，不重建用户的目录树。 */}
+      <div key={effectiveView} hidden={!!preview} className={cn('sidebar__content', animateViewChange && 'sidebar__content--enter')}>
+        {effectiveView === 'knowledge' && (
+          <Suspense fallback={null}>
+            <div className="knowledge-tree__list">
+              {trees.map((tree) => (
+                <KnowledgeTree
+                  key={`${activeTab?.id}:${tree.key}`}
+                  source={tree.source}
+                  onOpen={tree.path ? () => openTreeEditor(tree.path) : undefined}
+                  title={tree.path?.split(/[\\/]/).pop()}
+                  onJump={(language, index) =>
+                    useEditorStore.getState().requestKnowledgeJump(language, index)
+                  }
+                />
+              ))}
+            </div>
+          </Suspense>
         )}
         {effectiveView === 'explorer' && (
           <div className="sidebar__view">
@@ -656,7 +665,11 @@ function Sidebar({ onOpenSettings }) {
           </div>
         )}
         {effectiveView === 'recent' && <RecentList />}
-        {effectiveView === 'changes' && <WorkspaceChanges key={directory} directory={directory} />}
+        {effectiveView === 'changes' && (
+          <Suspense fallback={null}>
+            <WorkspaceChanges key={directory} directory={directory} />
+          </Suspense>
+        )}
       </div>
 
       <footer className="sidebar__footer">
@@ -669,8 +682,6 @@ function Sidebar({ onOpenSettings }) {
         </Tooltip>
         {}
 
-        {/* 版本号从运行时读，别再写死：写死后升级了界面还显示旧版本，
-            而且很容易和 tauri.conf.json 里的真实版本对不上。 */}
         <Tag className="sidebar__version" bordered={false}>
           {appVersion ? `v${appVersion}` : ''}
         </Tag>
@@ -678,6 +689,7 @@ function Sidebar({ onOpenSettings }) {
           <Tooltip title={t('sidebar.footer.themeSwitch')} placement="top" mouseEnterDelay={0.3}>
             <Button
               ref={themeButtonRef}
+              data-tour="theme"
               type="text"
               className="sidebar__footer-btn"
               onClick={handleThemeSwitch}
@@ -733,6 +745,7 @@ function Sidebar({ onOpenSettings }) {
             <Button
               type="text"
               className="sidebar__footer-btn"
+              data-tour="settings"
               onClick={() => onOpenSettings?.()}
               onMouseUp={(event) => event.currentTarget.blur()}
               icon={

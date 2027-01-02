@@ -36,6 +36,7 @@ import { useTranslation } from 'react-i18next';
 import { markdownPairOptions, normalizeMarkdownPairs } from '@utils/markdownPairs';
 import { isAndroidRuntime } from '@utils/platform';
 import useConfigStore from '@store/useConfigStore';
+import { useAppearancePreview } from '@store/useAppearancePreview';
 import useEditorStore from '@store/useEditorStore';
 import { useFileManager } from '@hooks/useFileManager';
 import { useTransitionedView } from '@hooks/useContentTransition';
@@ -223,11 +224,14 @@ function sectionForSettingKey(key) {
 /** 恢复上次访问的设置分区，并根据 side 在分栏或主区域内显示设置页。 */
 function SettingsPage({ side = false }) {
   const { t, i18n } = useTranslation();
-  const [requestedNav, setActiveNav] = useState(() => {
+  const [userNav, setActiveNav] = useState(() => {
     const saved = readSettingsView();
     return NAV_KEYS.includes(saved?.nav) ? saved.nav : 'general';
   });
-  const [searching, setSearching] = useState(() => Boolean(readSettingsView()?.searching));
+  const [userSearching, setSearching] = useState(() => Boolean(readSettingsView()?.searching));
+  const preview = useAppearancePreview((state) => state.settingsPage);
+  const requestedNav = preview ?? userNav;
+  const searching = !preview && userSearching;
   const [query, setQuery] = useState(() => readSettingsView()?.query || '');
   const [matchIndex, setMatchIndex] = useState(() => Number(readSettingsView()?.matchIndex) || 0);
   const contentRef = useRef(null);
@@ -242,19 +246,20 @@ function SettingsPage({ side = false }) {
   }, [activeNav]);
 
   useEffect(() => {
-    storeSettingsView({ searching, query, matchIndex });
-  }, [searching, query, matchIndex]);
+    if (!preview) storeSettingsView({ searching, query, matchIndex });
+  }, [searching, query, matchIndex, preview]);
 
   useEffect(() => () => window.clearTimeout(clearSearchTimer.current), []);
 
   useEffect(() => {
+    if (preview) return undefined;
     const saved = readSettingsView();
     if (!saved?.scrollTop) return undefined;
     const frame = requestAnimationFrame(() => {
       if (contentRef.current) contentRef.current.scrollTop = saved.scrollTop;
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [preview]);
   const clearSearchTimer = useRef(0);
   /** 关闭设置检索。 */
   const closeSearch = () => {
@@ -266,10 +271,14 @@ function SettingsPage({ side = false }) {
   };
   /** 展开检索并定位输入框。 */
   const openSearch = () => {
+    if (preview) {
+      activateNav(preview);
+      useAppearancePreview.setState({ settingsPage: null });
+    }
     window.clearTimeout(clearSearchTimer.current);
     setSearching(true);
   };
-  const activeNavRef = useRef(activeNav);
+  const activeNavRef = useRef(userNav);
   /** 激活指定的分类导航。 */
   const activateNav = useCallback((key) => {
     if (key === activeNavRef.current) return;
@@ -279,6 +288,7 @@ function SettingsPage({ side = false }) {
   }, []);
   /** 切换可见设置分组。 */
   const switchNav = (key) => {
+    if (preview) useAppearancePreview.setState({ settingsPage: null });
     closeSearch();
     if (key === activeNav && contentRef.current) contentRef.current.scrollTop = 0;
     activateNav(key);
@@ -543,7 +553,7 @@ function SettingsPage({ side = false }) {
             className="settings-modal__content"
             ref={contentRef}
             onScroll={(event) =>
-              activeNav === activeNavRef.current && storeSettingsView({
+              !preview && activeNav === activeNavRef.current && storeSettingsView({
                 nav: activeNav,
                 scrollTop: event.currentTarget.scrollTop,
               })
