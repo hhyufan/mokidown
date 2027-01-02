@@ -1,6 +1,6 @@
 [package]
 name = "mokidown-installer"
-version = "0.2.0"
+version = "1.0.0-rc.1"
 edition = "2021"
 description = "React installer for MokiDown"
 license = "GPL-3.0-only"
