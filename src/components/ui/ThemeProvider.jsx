@@ -1,7 +1,7 @@
 /** @file 把当前主题和用户外观设置同步到组件库及挂载到页面根部的浮层。 */
 
 import { useLayoutEffect } from 'react';
-import useThemeStore from '@store/useThemeStore';
+import { useDisplayTheme } from '@store/useAppearancePreview';
 import useConfigStore from '@store/useConfigStore';
 import { DEFAULT_BACKGROUND_TRANSPARENCY } from '@utils/workspaceBackground';
 import { getBackgroundTransparency } from '@utils/backgroundImage';
@@ -14,7 +14,7 @@ import './components.scss';
  * @param {import('react').ReactNode} props.children 使用组件库样式的应用内容。
  */
 export default function ThemeProvider({ children }) {
-  const theme = useThemeStore((s) => s.theme);
+  const theme = useDisplayTheme();
   const borders = useConfigStore((s) => s.componentBorders === true);
   const transparency = useConfigStore(
     (s) => s.defaultBackgroundTransparency ?? DEFAULT_BACKGROUND_TRANSPARENCY,

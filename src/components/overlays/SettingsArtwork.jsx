@@ -85,8 +85,8 @@ const illustrations = {
   ),
 };
 
-/** 插件页直接加载文档原图，其余分类独立生成 SVG 定义，避免分栏时图案引用串用。 */
-export default function SettingsArtwork({ section }) {
+/** 共用星轨画布。传入的动态字形自行控制位置，静态设置图标保留倾角与渐变。 */
+export default function SettingsArtwork({ section, children }) {
   const id = useId();
   if (section === 'languages') {
     return <img className="settings-feature__art" src={pluginArtwork} alt="" draggable={false} />;
@@ -114,9 +114,11 @@ export default function SettingsArtwork({ section }) {
         opacity=".58"
       />
       <g strokeLinejoin="round" strokeLinecap="round" strokeWidth="2">
-        <g transform="rotate(-10 108 74)" stroke="#457cfa" fill={`url(#${id}-blue)`}>
-          {illustrations[section]}
-        </g>
+        {children ?? (
+          <g transform="rotate(-10 108 74)" stroke="#457cfa" fill={`url(#${id}-blue)`}>
+            {illustrations[section]}
+          </g>
+        )}
         {section !== 'ai' && (
           <path
             d="M43 28q1 10 11 12-10 1-11 11-2-10-12-11 10-2 12-12"

@@ -42,7 +42,8 @@ const CONTROLS = PANELS + ', ' + ROLES;
 // 箭头、缩放预览和遮罩由伪元素或单独的缩放层绘制背景。
 const POSITION_ONLY = [
   '.app--mobile .sidebar', '.editor-scroll-edges', '.note-legend',
-  '.moki-ui-tooltip-arrow', '.preview-wallpaper', '.moki-math-preview--inline', '.moki-math-preview__arrow',
+  '.moki-ui-tooltip-arrow', '.moki-tour__arrow', '.preview-wallpaper',
+  '.moki-math-preview--inline', '.moki-math-preview__arrow',
 ].join(', ');
 const POPUPS = CONTROLS + ', ' + POSITION_ONLY;
 const POSITIONERS =

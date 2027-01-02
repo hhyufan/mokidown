@@ -11,6 +11,7 @@ import NativeTitleTooltips from '@components/ui/NativeTitleTooltips';
 import RuntimeLogHost from '@components/overlays/RuntimeLogDialog';
 import RuntimeErrorBoundary from '@components/overlays/RuntimeErrorBoundary';
 import { installRuntimeLogging } from '@/services/runtimeLogs';
+import { isFirstEditorLaunch } from '@/services/onboarding';
 import { installTauriEventCleanupGuard } from '@utils/tauriEventCleanup';
 import useThemeStore from '@store/useThemeStore';
 import useEditorStore from '@store/useEditorStore';
@@ -18,6 +19,7 @@ import useUpdateStore from '@store/useUpdateStore';
 import { preloadMonacoEditor } from '@utils/monacoRuntimeBoot';
 import '@styles/prism-theme.scss';
 
+const firstLaunch = isFirstEditorLaunch();
 installTauriEventCleanupGuard();
 installWebThemeBridge();
 const stopRuntimeLogging = installRuntimeLogging();
@@ -75,6 +77,7 @@ export async function mountEditor() {
         <RuntimeLogHost />
         <RuntimeErrorBoundary root onFailure={() => onStartupReady()}>
           <App
+            firstLaunch={firstLaunch}
             skipCliArgs={new URLSearchParams(location.search).has('editor')}
             onStartupReady={onStartupReady}
           />

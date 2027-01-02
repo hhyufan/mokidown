@@ -2,8 +2,7 @@ import { layout } from '@components/ui/layout';
 import { useRef, useState } from 'react';
 import { Button, Slider, Space, Switch } from '@components/ui';
 import { DeleteOutlined, PictureOutlined } from '@components/ui/icons';
-import { open } from '@/services/fileDialog';
-import { readFile } from '@tauri-apps/plugin-fs';
+import { chooseBackground, IMAGE_TYPES, installBackground } from '@/services/backgroundSelection';
 import { useTranslation } from 'react-i18next';
 import useConfigStore from '@store/useConfigStore';
 import useThemeStore from '@store/useThemeStore';
@@ -12,21 +11,9 @@ import { useBackgroundImage } from '@hooks/useBackgroundImage';
 import {
   deleteBackgroundImage,
   getBackgroundTransparency,
-  saveBackgroundImage,
   validateBackgroundImage,
 } from '@utils/backgroundImage';
 import { selectBackgroundTransparency } from '@utils/workspaceBackground';
-
-const IMAGE_TYPES = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  bmp: 'image/bmp',
-  avif: 'image/avif',
-  svg: 'image/svg+xml',
-};
 
 /** 管理内置和自选背景。更换图片时先校验并保存新资源，写入设置成功后才清理旧图片。 */
 export default function BackgroundSettings({ SettingGroup, SettingRow }) {
@@ -38,28 +25,6 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
 
-  /** 应用选中的背景图资源。 */
-  async function installImage(blob, name) {
-    await validateBackgroundImage(blob);
-    const id = await saveBackgroundImage(blob);
-    const previous = useConfigStore.getState().backgroundImage;
-    try {
-      config.loadConfig(
-        {
-          backgroundImage: id,
-          backgroundImageName: name,
-          backgroundEnabled: true,
-          defaultBackgroundEnabled: false,
-        },
-        { updatedAt: Date.now() },
-      );
-    } catch (failure) {
-      await deleteBackgroundImage(id);
-      throw failure;
-    }
-    await deleteBackgroundImage(previous).catch(() => {});
-  }
-
   /** 从本地选择壁纸。 */
   async function selectImage() {
     if (!window.__TAURI_INTERNALS__) {
@@ -68,15 +33,8 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
     }
     setBusy(true);
     try {
-      const path = await open({
-        multiple: false,
-        directory: false,
-        filters: [{ name: t('settings.background.images'), extensions: Object.keys(IMAGE_TYPES) }],
-      });
-      if (!path) return;
-      const name = path.split(/[\\/]/).pop();
-      const type = IMAGE_TYPES[name.split('.').pop().toLowerCase()];
-      await installImage(new Blob([await readFile(path)], { type }), name);
+      const image = await chooseBackground(t('settings.background.images'));
+      if (image) await installBackground(image);
     } catch {
       notify('error', t('notification.error'), t('settings.background.error'));
     } finally {
@@ -91,7 +49,8 @@ export default function BackgroundSettings({ SettingGroup, SettingRow }) {
     if (!file) return;
     setBusy(true);
     try {
-      await installImage(file, file.name);
+      await validateBackgroundImage(file);
+      await installBackground({ blob: file, name: file.name });
     } catch {
       notify('error', t('notification.error'), t('settings.background.error'));
     } finally {
