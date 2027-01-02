@@ -1,4 +1,4 @@
-import PluginComponent from './PluginComponent';
+import PluginComponent from './LazyPluginComponent';
 import PluginBadge from './PluginBadge';
 import './plugin-strip.scss';
 

@@ -19,7 +19,7 @@ afterEach(() => {
   useEditorStore.setState({ activeTabId: null });
 });
 
-it('按活动文档显示插槽，重名命令只发送给贡献控件的插件', () => {
+it('按活动文档显示插槽，重名命令只发送给贡献控件的插件', async () => {
   const send = vi.fn();
   const otherSend = vi.fn();
   registerPluginSender(plugin, send);
@@ -39,7 +39,7 @@ it('按活动文档显示插槽，重名命令只发送给贡献控件的插件'
   const { container } = render(<PluginSlot position="editor.bottom" />);
   expect(container).toBeEmptyDOMElement();
   act(() => useEditorStore.setState({ activeTabId: 'b' }));
-  const button = screen.getByRole('button', { name: '复查' });
+  const button = await screen.findByRole('button', { name: '复查' }, { timeout: 5000 });
   fireEvent.click(button);
   expect(send).not.toHaveBeenCalled();
   contributions.registerCommand(plugin, { id });

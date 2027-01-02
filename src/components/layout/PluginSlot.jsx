@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import PluginComponent from '@components/ui/PluginComponent';
+import PluginComponent from '@components/ui/LazyPluginComponent';
 import usePluginContributions from '@store/usePluginContributions';
 import useEditorStore from '@store/useEditorStore';
 import { sendToPlugin } from '@utils/pluginBus';

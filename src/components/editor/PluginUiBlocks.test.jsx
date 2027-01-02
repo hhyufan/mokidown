@@ -400,7 +400,9 @@ it('shares Markdown, KaTeX, Prism and live plugin style overrides with the docum
   const heading = await screen.findByText('标题', {}, { timeout: 5000 });
   expect(container.querySelector('.katex')).toBeTruthy();
   expect(container.querySelector('table')).toBeTruthy();
-  expect(container.querySelector('.token.keyword')).toBeTruthy();
+  await waitFor(() =>
+    expect(container.querySelector('code .token.keyword')).toHaveTextContent('const'),
+  );
   expect(container.querySelector('[data-footnote-ref]')).toBeTruthy();
   expect(screen.getByText('标记').style.position).toBe('');
   fireEvent.click(screen.getByText('查看'));
