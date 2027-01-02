@@ -22,12 +22,81 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    outputs:
+      prerelease: ${{ steps.meta.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
+      - name: Validate version and release channel
+        id: meta
+        shell: pwsh
+        run: |
+          $version = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
+          $tauriVersion = (Get-Content -LiteralPath src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if (!$version -or $version -cne $tauriVersion) {
+            throw 'package.json and tauri.conf.json must agree. Run npm run version:sync before releasing.'
+          }
+          $prerelease = [bool]([semver]$version).PreReleaseLabel
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Expected tag v$version, got $env:GITHUB_REF_NAME."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "prerelease=$($prerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "rc1=$(($version -ceq '1.0.0-rc.1').ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: Check public OSS downloads before the first release candidate
+        if: steps.meta.outputs.rc1 == 'true'
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import { setTimeout as sleep } from 'node:timers/promises';
+          const config = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'));
+          const [region, accelerated] = config.plugins.updater.endpoints.slice(0, 2).map(url => new URL(url));
+          const get = (url, headers) => fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(12000) });
+
+          async function check(endpoint) {
+            const manifest = await get(endpoint);
+            console.log(endpoint.href, manifest.status);
+            if (manifest.status !== 200) throw new Error('Cannot read latest.json');
+            const { platforms } = await manifest.json();
+            const exe = new URL(platforms['windows-x86_64'].url);
+            if (exe.origin !== region.origin || !/^\/updates\/MokiDown_[\w.+-]+_x64-setup\.exe$/.test(exe.pathname)) {
+              throw new Error('Expected the regional OSS URL for the Windows installer');
+            }
+            // 加速地址返回同一份清单。只替换下载主机，仍检查清单指定的对象。
+            exe.host = endpoint.host;
+            const file = await get(exe, { Range: 'bytes=0-1' });
+            console.log(exe.href, file.status, file.headers.get('content-range'));
+            if (file.status !== 206 || !/^bytes 0-1\/\d+$/.test(file.headers.get('content-range'))) {
+              await file.body?.cancel();
+              throw new Error('Expected HTTP 206 for the first two bytes');
+            }
+            const magic = Buffer.from(await file.arrayBuffer());
+            if (!magic.equals(Buffer.from('MZ'))) throw new Error('Missing MZ header');
+            console.log('Windows installer header verified (206 MZ)');
+          }
+
+          async function checkWithRetry(endpoint) {
+            try {
+              await check(endpoint);
+            } catch (error) {
+              console.log(endpoint.host, error.cause?.message ?? error.message);
+              await sleep(1500);
+              await check(endpoint);
+            }
+          }
+
+          try {
+            await checkWithRetry(region);
+          } catch (error) {
+            console.log(region.host, error.cause?.message ?? error.message);
+            console.log('::warning::OSS 区域地址检查失败，将使用加速地址验证同一个安装包。');
+            await checkWithRetry(accelerated);
+          }
+          NODE
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
@@ -41,11 +110,17 @@ jobs:
       - name: Configure Windows code signing
         shell: pwsh
         env:
+          VERSION: ${{ steps.meta.outputs.version }}
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE) -or
               [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)) {
+            # 仅首个候选版允许缺少 Authenticode 证书，更新签名仍为必需。
+            if ($env:VERSION -ceq '1.0.0-rc.1') {
+              Write-Output '::warning::MokiDown 1.0.0-rc.1 将不带 Windows Authenticode 签名。'
+              return
+            }
             throw 'Authenticode signing requires WINDOWS_CERTIFICATE and WINDOWS_CERTIFICATE_PASSWORD for public Windows releases.'
           }
           $pfxPath = Join-Path $env:RUNNER_TEMP 'mokidown-code-signing.pfx'
@@ -100,9 +175,12 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
         run: |
-          $version = (Get-Content -LiteralPath src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $version = $env:VERSION
           $tag = "v$version"
+          $prerelease = [bool]::Parse($env:PRERELEASE)
           $directory = 'src-tauri/target/release/react'
           $setup = Join-Path $directory "MokiDown_${version}_x64-setup.exe"
           $signature = "$setup.sig"
@@ -110,10 +188,26 @@ jobs:
           foreach ($file in @($setup, $signature, $manifest)) {
             if (!(Test-Path -LiteralPath $file)) { throw "Missing release artifact: $file" }
           }
-          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
+          # 手动从分支发版时，新标签会随 Release 发布创建。已有标签必须指向本次构建的提交。
+          $refs = @(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}")
+          if ($LASTEXITCODE -ne 0) { throw "Could not verify tag $tag." }
+          if ($refs.Count -and $refs[-1].Split("`t")[0] -cne $env:GITHUB_SHA) {
+            throw "Tag $tag already points at another commit."
+          }
+          $previewFlags = @('--prerelease', '--latest=false')
+          if ($version -ceq '1.0.0-rc.1') {
+            $previewFlags += @('--notes-file', '.github/release-notes/1.0.0-rc.1.md')
+          }
+          $existingRelease = gh release view $tag --repo $env:GITHUB_REPOSITORY --json 'isDraft,isPrerelease' 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "MokiDown $tag" --generate-notes --draft
+            [string[]]$createFlags = if ($prerelease) { $previewFlags } else { '--generate-notes' }
+            gh release create $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title "MokiDown $tag" --draft @createFlags
             if ($LASTEXITCODE -ne 0) { throw 'Could not create release.' }
+          } else {
+            $release = $existingRelease | ConvertFrom-Json
+            if (!$release.isDraft -and $release.isPrerelease -ne $prerelease) {
+              throw "Existing release $tag belongs to another channel."
+            }
           }
           # 重跑发布时同名资产已存在，必须先删掉再传。
           #
@@ -160,7 +254,11 @@ jobs:
             if (-not ($uploaded -ccontains $name)) { throw "上传后资产不在列表中：$name" }
           }
           Write-Output "已上传并确认：$(($uploaded | Where-Object { $_ -like 'MokiDown_*' -or $_ -eq 'latest.json' }) -join ', ')"
-          gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
+          if ($prerelease) {
+            gh release edit $tag --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --draft=false @previewFlags
+          } else {
+            gh release edit $tag --repo $env:GITHUB_REPOSITORY --draft=false --latest
+          }
           if ($LASTEXITCODE -ne 0) { throw 'Could not publish release.' }
 
   # 把同一个已签名安装器与更新清单镜像到 OSS。
@@ -171,6 +269,8 @@ jobs:
   # “走不通不报错”不需要客户端改代码，只要把顺序排成这样。
   sync-oss:
     needs: windows
+    # 候选版仅供 GitHub 抢先体验，不能覆盖正式版更新清单或清理正式安装包。
+    if: needs.windows.outputs.prerelease == 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
