@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 
 /** 在页面启动前安装桌面会话恢复所需的宿主替身。 */
-async function installDesktopMocks(page, readerDenied = false, recoverySnapshot = null) {
-  await page.addInitScript(({ readerDenied, recoverySnapshot }) => {
+async function installDesktopMocks(page, readerDenied = false, recoverySnapshot = null, firstLaunch = false) {
+  await page.addInitScript(({ readerDenied, recoverySnapshot, firstLaunch }) => {
+    if (!firstLaunch) localStorage.setItem('mokidown:onboarding', 'completed');
     let next = 0;
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
       /** 接收原生事件解绑请求，避免测试访问真实窗口。 */
@@ -29,7 +30,7 @@ async function installDesktopMocks(page, readerDenied = false, recoverySnapshot 
         return true;
       },
     };
-  }, { readerDenied, recoverySnapshot });
+  }, { readerDenied, recoverySnapshot, firstLaunch });
 }
 
 /** 准备跨刷新保留的标签和布局。 */
@@ -303,4 +304,52 @@ test('saving on blur before selectionchange preserves a backward Milkdown select
     const selection = window.getSelection();
     return [selection.toString(), selection.anchorOffset, selection.focusOffset];
   })).toEqual(['ragrap', 8, 2]);
+});
+
+test('first launch opens the configured tour once and removes an untouched demo', async ({ page }) => {
+  await installDesktopMocks(page, false, null, true);
+  await page.goto('/');
+  const tour = page.locator('.moki-tour');
+  const setup = page.locator('.moki-setup');
+  for (const step of ['language', 'appearance', 'preferences', 'launch']) {
+    await expect(setup).toHaveAttribute('data-step', step, { timeout: 25000 });
+    await expect(tour).toHaveCount(0);
+    await setup.locator('.moki-setup__next').click();
+  }
+  await expect(tour).toHaveAttribute('data-step', 'writing', { timeout: 25000 });
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(page.locator('.milkdown-editor > h1')).toBeVisible({ timeout: 15000 });
+  await tour.locator('.moki-tour__close').click();
+  await expect(tour).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('mokidown:onboarding'))).toBe('skipped');
+  await page.reload();
+  await expect(page.locator('.moki-welcome')).toBeVisible();
+  await expect(tour).toHaveCount(0);
+  await page.getByRole('button', { name: /功能导览|Feature tour/ }).click();
+  await expect(tour).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tour).toHaveCount(0);
+  expect(await page.evaluate(async () =>
+    (await import('/src/store/useEditorStore.js')).default.getState().tabs.length,
+  )).toBe(0);
+});
+
+test('replaying the tour from About leaves the current workspace intact', async ({ page }) => {
+  await installDesktopMocks(page);
+  await page.addInitScript(() => {
+    localStorage.setItem('mokidown-theme', JSON.stringify({ state: { theme: 'dark' }, version: 0 }));
+  });
+  await page.goto('/');
+  const tour = page.locator('.moki-tour');
+  await expect(page.locator('.moki-welcome')).toBeVisible({ timeout: 25000 });
+  await expect(tour).toHaveCount(0);
+  await page.keyboard.press('Control+Comma');
+  await page.locator('.settings-nav').getByRole('button', { name: /^(关于|About)$/ }).click();
+  await page.locator('.settings-about__meta .moki-ui-btn').click();
+  await expect(tour).toBeVisible();
+  await expect(tour.locator('.moki-sprite--dark')).toBeVisible({timeout: 15000});
+  await page.keyboard.press('Escape');
+  await expect(tour).toHaveCount(0);
+  await expect(page.locator('.settings-about')).toBeVisible();
+  await expect(page.locator('.settings-about__meta .moki-ui-btn')).toBeFocused();
 });

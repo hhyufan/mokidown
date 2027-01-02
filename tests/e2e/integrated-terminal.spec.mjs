@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import app from '../../src-tauri/tauri.conf.json' with { type: 'json' };
 
 test('the source console sends terminal keystrokes, resizes, and keeps the session when hidden', async ({ page }) => {
   await page.goto('/tests/terminal-harness.html');
@@ -173,4 +174,121 @@ test('dragging the bottom panel follows the pointer without a height transition 
   await page.mouse.up();
   await expect.poll(() => page.evaluate(async () => (await import('/src/store/useScriptStore.js')).default.getState().height)).toBeCloseTo(initial - 40, 0);
   await expect(panel).not.toHaveAttribute('data-resizing');
+});
+
+test('tour command playback never writes to the live xterm and restores its original shell', async ({ page }) => {
+  await page.goto('/tests/terminal-harness.html');
+  const rows = page.locator('#terminal-panel .xterm-rows');
+  await expect(rows).toContainText('ready>');
+  await expect.poll(() => page.evaluate(() => window.terminalTrial.commands.some(({ command }) => command === 'terminal_write'))).toBe(true);
+  await page.evaluate(async () => {
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    const { playTool } = await import('/src/components/onboarding/toolPlayback.js');
+    window.terminalTrial.commands.length = 0;
+    window.demoTab = editor.getState().createUntitledTab({name: 'Tour notes.md'}, {tour: true});
+    editor.getState().setViewMode('split');
+    window.stopTourTool = playTool('terminal', {
+      /** 记录动画指针所指的控件。 */
+      point: (selector) => { window.terminalTrial.pointer = selector; },
+      /** 标记这一轮动画已经结束。 */
+      done: () => { window.terminalTrial.finished = true; },
+    }, 'en');
+  });
+  await expect(page.locator('.output-console[data-tour-tool="terminal"]')).toBeVisible();
+  await expect(rows).toContainText('echo MokiDown');
+  await expect(rows).toContainText(/echo MokiDown\s*MokiDown\s*MokiDown >/);
+  await expect.poll(() => page.evaluate(() => window.terminalTrial.finished)).toBe(true);
+  expect(await page.evaluate(() => window.terminalTrial.pointer)).toBe('[data-tour="terminal"]');
+  await page.locator('#terminal-panel .xterm-helper-textarea').press('q');
+  await page.evaluate(() => {
+    window.terminalTrial.emit('live background text');
+    window.stopTourTool();
+  });
+  await expect(page.locator('.output-console[data-tour-tool]')).toHaveCount(0);
+  await page.evaluate(async () => {
+    const { default: editor } = await import('/src/store/useEditorStore.js');
+    editor.getState().closeTab(window.demoTab);
+  });
+  await expect(rows).toContainText('live background text');
+  await expect(rows).not.toContainText('echo MokiDown');
+  expect(await page.evaluate(() => window.terminalTrial.commands.filter(({command}) =>
+    ['terminal_start','terminal_close','terminal_write'].includes(command)))).toEqual([]);
+});
+
+test('the desktop tour explains terminal and console while typing without restarting the countdown', async ({ page }) => {
+  test.setTimeout(60000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript((version) => {
+    localStorage.setItem('mokidown:onboarding', 'completed');
+    window.tourCommands = [];
+    let next = 0;
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      /** 不向真实窗口注册事件。 */
+      unregisterListener() {},
+    };
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main' } },
+      /** 为桌面桥分配测试回调编号。 */
+      transformCallback: () => ++next,
+      /** 回调没有原生资源需要清理。 */
+      unregisterCallback() {},
+      /** 启用桌面版的真实工具入口，同时记录可能误发给终端或脚本后端的请求。 */
+      async invoke(command) {
+        if (/^(terminal_|start_script|stop_script|write_script_input)/.test(command))
+          window.tourCommands.push(command);
+        if (command.startsWith('plugin:event|')) return ++next;
+        if (command.startsWith('is_') || command === 'plugin:window|is_always_on_top') return false;
+        if (command === 'plugin:app|version') return version;
+        if (['reader_bootstrap', 'read_recovery_snapshot', 'plugin:updater|check'].includes(command)) return null;
+        if (['get_cli_args', 'list_language_plugins', 'history_list', 'read_runtime_logs', 'reader_editor_handover'].includes(command)) return [];
+        return true;
+      },
+    };
+  }, app.version);
+  await page.goto('/');
+  await expect(page.locator('.moki-welcome')).toBeVisible({ timeout: 30000 });
+  await page.keyboard.press('Shift+F1');
+  const tour = page.locator('.moki-tour');
+  const next = tour.locator('.moki-ui-btn-primary');
+  for (const step of ['writing', 'toolbar', 'wash', 'tasks', 'mode', 'split']) {
+    await expect(tour).toHaveAttribute('data-step', step);
+    await expect(tour).toHaveAttribute('data-positioned', 'true', { timeout: 15000 });
+    if (step !== 'split') await next.click();
+  }
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  for (const step of ['terminal', 'console']) {
+    await next.click();
+    await expect(tour).toHaveAttribute('data-step', step);
+    const tool = step === 'terminal' ? 'terminal' : 'output';
+    const panel = page.locator(`.output-console[data-tour-tool="${step}"]`);
+    // 每帧观察尚未输完的命令或价格，避免结束后才出现的讲解框也通过测试。
+    await page.waitForFunction((tool) => {
+      const bubble = document.querySelector('.moki-tour[data-positioned="animating"] .moki-tour__bubble');
+      if (!bubble?.checkVisibility() || !/^[1-5]s$/.test(bubble.querySelector('.moki-tour__countdown')?.textContent)) return false;
+      if (tool === 'output') {
+        const prices = document.querySelector('.output-console__footer input')?.value;
+        return !!prices && '12 8 5'.startsWith(prices) && prices !== '12 8 5';
+      }
+      const text = document.querySelector('#terminal-panel .xterm-rows')?.textContent.replace(/\s+/g, ' ');
+      return text?.includes('> ec') && !text.includes('echo MokiDown');
+    }, tool, { timeout: 6000 });
+    await expect(panel.locator(`#${tool}-tab`)).toHaveAttribute('aria-selected', 'true');
+    await expect(panel.locator(`#${tool}-panel`)).toBeVisible();
+    await expect(tour.locator('.moki-tour__bubble p')).toBeVisible();
+    await expect(tour.locator('.moki-tour__frame')).toBeVisible();
+    await expect(tour).toHaveAttribute('data-positioned', 'animating');
+    const timer = tour.locator('.moki-tour__bubble .moki-tour__countdown');
+    await expect(timer).toBeVisible();
+    const during = await timer.textContent();
+    expect(during).toMatch(/^[1-5]s$/);
+    await expect(tour).toHaveAttribute('data-positioned', 'true');
+    const after = await timer.textContent();
+    expect(after).toMatch(/^[1-4]s$/);
+    expect(parseInt(after, 10)).toBeLessThan(parseInt(during, 10));
+    if (tool === 'terminal') await expect(panel.locator('.xterm-rows')).toContainText(/echo MokiDown\s*MokiDown\s*MokiDown >/);
+    else await expect(panel.locator('#output-panel')).toContainText(/12 8 5\s*25/);
+  }
+  await tour.locator('.moki-tour__close').click();
+  expect(await page.evaluate(() => window.tourCommands)).toEqual([]);
 });
