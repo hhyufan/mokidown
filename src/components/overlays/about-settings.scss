@@ -47,11 +47,13 @@
     flex-wrap: wrap;
     align-items: center;
 
-    .moki-ui-btn-text {
-      color: var(--settings-accent);
-    }
-    .moki-ui-btn-text:first-child {
-      background: var(--moki-glass-selected);
+    .settings-about__link {
+      font-size: 13px;
+      text-decoration: none;
+
+      &:not(:first-child) {
+        margin-inline-start: 6px;
+      }
     }
   }
 

@@ -9,13 +9,22 @@ test.beforeEach(async ({ page }) => {
 test('关于页的外部链接和 Star 只在文字下方展开底线', async ({ page }) => {
   await page.locator('.settings-nav').getByRole('button', { name: '关于', exact: true }).click();
   const labels = page.locator('.settings-about__link-label');
-  await expect(labels).toHaveCount(4);
+  await expect(labels).toHaveCount(5);
+  const releases = page.getByRole('link', { name: /更新说明/ });
+  await expect(releases).toHaveAttribute('href', 'https://github.com/hhyufan/mokidown/releases');
+  await releases.hover();
+  await expect(releases).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   for (const label of await labels.all()) {
     await label.hover();
     await expectLinkLine(label, true);
     await page.mouse.move(0, 0);
     await expectLinkLine(label, false);
   }
+  await releases.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(releases).toBeFocused();
+  await expectLinkLine(releases.locator('.settings-about__link-label'), true);
 });
 
 test('切换设置在原位淡出旧页并淡入新页，快速连点以最后一次选择为准', async ({ page }) => {

@@ -115,13 +115,17 @@ export default function AboutSettings({ showCharacter }) {
                 </Button>
               )
             )}
-            <Button
-              type="text"
-              icon={<HistoryOutlined />}
-              onClick={() => visit(REPO_URL + '/releases')}
+            <a
+              className="settings-about__link"
+              href={REPO_URL + '/releases'}
+              onClick={(event) => {
+                event.preventDefault();
+                visit(event.currentTarget.href);
+              }}
             >
-              {t('tasks.releaseNotes')}
-            </Button>
+              <HistoryOutlined />
+              <span className="settings-about__link-label">{t('tasks.releaseNotes')}</span>
+            </a>
           </div>
         </div>
         <div className="settings-about__art" aria-hidden="true">
